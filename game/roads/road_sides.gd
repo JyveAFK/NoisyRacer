@@ -1,0 +1,405 @@
+class_name RoadSides
+extends RefCounted
+## What stands beside every road: each road is split into stretches of one Kind (town, hedged lane,
+## open moor...), picked from the land it crosses, and each stretch is given its parts on both sides:
+## paths, banks, hedges, walls, railings, fences and marker posts. Also answers the bike: what it
+## would hit, and where a path makes the ground higher.
+##
+## Drop it in: you don't; RoadNet makes one with the roads. ARR_BY_HAND sets a stretch by hand.
+## RoadSideMesh turns the parts into shapes and RoadSideView shows those near the camera.
+##
+## A place is a road's number, metres along it, and metres across (right of the middle is positive).
+
+enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST }
+enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS }
+
+const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast"]
+
+## Stretches set by hand, which win over what the land says: the island's seed, the road's number in
+## RoadNet.arrRoads, from and to in metres along that road, and the Kind.
+const ARR_BY_HAND: Array[Array] = [
+	[1, 6, 2100.0, 4350.0, Kind.TUNNEL], # A long tree tunnel on the test lap, miles 1.3 to 2.7.
+]
+
+## The land is looked at this often along a road, and no stretch is shorter than FLT_SHORTEST (m).
+const FLT_LOOK: float = 50.0
+const FLT_SHORTEST: float = 500.0
+## Nothing stands nearer than this to a junction (m): the turning and the barriers are there.
+const FLT_JUNCTION: float = 48.0
+const FLT_MOOR: float = 230.0
+const FLT_HILL: float = 130.0
+const FLT_SHORE: float = 450.0
+const FLT_TOWN: float = 700.0
+const FLT_VILLAGE: float = 350.0
+const FLT_WOOD: float = 0.45
+## A corner tighter than this (radius, m) gets rocks and gorse on its inside.
+const FLT_TIGHT: float = 75.0
+const FLT_PATH_HIGH: float = 0.1
+const FLT_POST_EVERY: float = 12.0
+## Squares to look roads up in (m).
+const FLT_SQUARE: float = 64.0
+## Where the parts are listed by, so few need looking through (m).
+const FLT_LIST: float = 100.0
+## Half the width of a bike and rider against a wall (m).
+const FLT_BIKE: float = 0.35
+
+
+## Where something is beside the roads. Keep one and hand it to find() again: it starts from there.
+class Spot:
+	extends RefCounted
+	var intRoad: int = -1
+	var fltAlong: float = 0.0
+	var fltAcross: float = 0.0
+	var fltRoadHeight: float = 0.0
+	var vc2Middle: Vector2 = Vector2.ZERO
+	var vc2Right: Vector2 = Vector2.RIGHT
+
+	## Metres right of the middle for another place close by, in world positions.
+	func across(fltX: float, fltZ: float) -> float:
+		return (Vector2(fltX, fltZ) - vc2Middle).dot(vc2Right)
+
+
+## One part along one side of a road. fltOut is from the tarmac's edge to its near face (m).
+class Run:
+	extends RefCounted
+	var intPart: Part = Part.PATH
+	var intKind: Kind = Kind.TOWN
+	var intRoad: int = 0
+	var fltFrom: float = 0.0
+	var fltTo: float = 0.0
+	var fltSide: float = 1.0
+	var fltOut: float = 0.0
+	var fltWide: float = 0.5
+	var fltHigh: float = 1.0
+	## Does the bike hit it?
+	var bolSolid: bool = true
+
+
+## For every road, its stretches in order: {"kind": Kind, "from": metres, "to": metres}.
+var arrStretches: Array[Array] = []
+var arrRuns: Array[Run] = []
+
+var _arrRoads: Array[RoadLine] = []
+## For every road, for every FLT_LIST metres: the numbers of the runs there.
+var _arrLists: Array[Array] = []
+## Square -> [road, point, road, point...], every 4th point.
+var _dicSquares: Dictionary = {}
+
+
+func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
+	_arrRoads = arrRoads
+	arrStretches.clear()
+	arrRuns.clear()
+	_arrLists.clear()
+	_dicSquares.clear()
+	for intRoad: int in arrRoads.size():
+		var objRoad: RoadLine = arrRoads[intRoad]
+		for intPoint: int in range(0, objRoad.vc3Points.size(), 4):
+			var vc2iSquare: Vector2i = _square(objRoad.vc3Points[intPoint].x, objRoad.vc3Points[intPoint].z)
+			if not _dicSquares.has(vc2iSquare):
+				_dicSquares[vc2iSquare] = PackedInt32Array()
+			var intHere: PackedInt32Array = _dicSquares[vc2iSquare]
+			intHere.append_array([intRoad, intPoint])
+			_dicSquares[vc2iSquare] = intHere
+		arrStretches.append(_split(resIsland, objRoad, intRoad, arrNodes))
+		var arrLists: Array[PackedInt32Array] = []
+		arrLists.resize(floori(objRoad.length() / FLT_LIST) + 1)
+		_arrLists.append(arrLists)
+		for dicStretch: Dictionary in arrStretches[intRoad]:
+			_furnish(resIsland, objRoad, intRoad, dicStretch)
+
+
+func kind_at(intRoad: int, fltAlong: float) -> Kind:
+	for dicStretch: Dictionary in arrStretches[intRoad]:
+		if fltAlong < float(dicStretch.to):
+			return dicStretch.kind
+	return arrStretches[intRoad][-1].kind
+
+
+## The runs that touch the FLT_LIST metres of road starting at intList times that.
+func runs_in(intRoad: int, intList: int) -> PackedInt32Array:
+	var arrLists: Array = _arrLists[intRoad]
+	return arrLists[intList] if intList >= 0 and intList < arrLists.size() else PackedInt32Array()
+
+
+# ---------------------------------------------------------------- where the kinds go
+
+## Looks at the land every FLT_LOOK metres, then lets every stretch too short to notice join the one
+## before it.
+func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes: Array[Dictionary]) -> Array[Dictionary]:
+	var intLooks: int = maxi(ceili(objRoad.length() / FLT_LOOK), 1)
+	var intKinds: PackedInt32Array = PackedInt32Array()
+	var nseFarms: FastNoiseLite = FastNoiseLite.new()
+	nseFarms.seed = resIsland.seed + 76
+	nseFarms.frequency = 1.0 / 2600.0
+	nseFarms.fractal_type = FastNoiseLite.FRACTAL_NONE
+	for intLook: int in intLooks:
+		intKinds.append(_look(resIsland, objRoad.at((float(intLook) + 0.5) * FLT_LOOK), arrNodes, nseFarms))
+	while true:
+		var intStarts: PackedInt32Array = _starts(intKinds)
+		var intShort: int = -1
+		var intLeast: int = roundi(FLT_SHORTEST / FLT_LOOK)
+		for intPart: int in intStarts.size():
+			var intEnd: int = intStarts[intPart + 1] if intPart + 1 < intStarts.size() else intLooks
+			if intKinds[intStarts[intPart]] > Kind.VILLAGE and intEnd - intStarts[intPart] < intLeast:
+				intLeast = intEnd - intStarts[intPart]
+				intShort = intPart
+		if intShort < 0 or intStarts.size() < 2:
+			break
+		var intInto: int = intKinds[intStarts[intShort - 1]] if intShort > 0 else intKinds[intStarts[1]]
+		for intLook: int in range(intStarts[intShort], intStarts[intShort] + intLeast):
+			intKinds[intLook] = intInto
+	for arrOne: Array in ARR_BY_HAND:
+		if int(arrOne[0]) == resIsland.seed and int(arrOne[1]) == intRoad:
+			for intLook: int in range(roundi(float(arrOne[2]) / FLT_LOOK), mini(roundi(float(arrOne[3]) / FLT_LOOK), intLooks)):
+				intKinds[intLook] = int(arrOne[4])
+	var arrOut: Array[Dictionary] = []
+	for intStart: int in _starts(intKinds):
+		if not arrOut.is_empty():
+			arrOut[-1].to = float(intStart) * FLT_LOOK
+		arrOut.append({"kind": intKinds[intStart] as Kind, "from": float(intStart) * FLT_LOOK, "to": objRoad.length()})
+	return arrOut
+
+
+## Where each run of the same number begins.
+static func _starts(intKinds: PackedInt32Array) -> PackedInt32Array:
+	var intStarts: PackedInt32Array = PackedInt32Array([0])
+	for intLook: int in range(1, intKinds.size()):
+		if intKinds[intLook] != intKinds[intLook - 1]:
+			intStarts.append(intLook)
+	return intStarts
+
+
+func _look(resIsland: IslandSettings, vc3At: Vector3, arrNodes: Array[Dictionary], nseFarms: FastNoiseLite) -> Kind:
+	for dicNode: Dictionary in arrNodes:
+		var strName: String = str(dicNode.name)
+		var fltFar: float = Vector2(vc3At.x - (dicNode.at as Vector3).x, vc3At.z - (dicNode.at as Vector3).z).length()
+		if (strName.contains("town") or strName.contains("port")) and fltFar < FLT_TOWN:
+			return Kind.TOWN
+		if strName.contains("village") and fltFar < FLT_VILLAGE:
+			return Kind.VILLAGE
+	if vc3At.y > FLT_MOOR:
+		return Kind.MOOR
+	if resIsland.moisture(vc3At.x, vc3At.z) > FLT_WOOD:
+		return Kind.TUNNEL
+	if resIsland.inland(vc3At.x, vc3At.z) < FLT_SHORE:
+		return Kind.COAST
+	if vc3At.y > FLT_HILL:
+		return Kind.BANKS
+	return Kind.HEDGES if nseFarms.get_noise_2d(vc3At.x, vc3At.z) > -0.05 else Kind.FARMLAND
+
+
+# ---------------------------------------------------------------- what each kind has beside the road
+
+func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStretch: Dictionary) -> void:
+	var fltFrom: float = maxf(float(dicStretch.from), FLT_JUNCTION)
+	var fltTo: float = minf(float(dicStretch.to), objRoad.length() - FLT_JUNCTION)
+	if fltTo - fltFrom < 20.0:
+		return
+	var intKind: Kind = dicStretch.kind
+	var intPick: int = hash([resIsland.seed, intRoad, roundi(fltFrom)])
+	var vc3Middle: Vector3 = objRoad.at((fltFrom + fltTo) * 0.5)
+	var vc2Right: Vector2 = _right(objRoad, (fltFrom + fltTo) * 0.5)
+	var fltToRight: float = resIsland.inland(vc3Middle.x + vc2Right.x * 150.0, vc3Middle.z + vc2Right.y * 150.0)
+	var fltToLeft: float = resIsland.inland(vc3Middle.x - vc2Right.x * 150.0, vc3Middle.z - vc2Right.y * 150.0)
+	var fltSeaSide: float = 1.0 if fltToRight < fltToLeft else -1.0
+	var bolSea: bool = minf(fltToRight, fltToLeft) < FLT_SHORE
+	var fltPathSide: float = 1.0 if (intPick & 1) == 0 else -1.0
+	for fltSide: float in [-1.0, 1.0]:
+		var bolPath: bool = fltSide == fltPathSide
+		var bolOther: bool = ((intPick >> (2 if fltSide > 0.0 else 3)) & 1) == 0
+		var arrNew: Array[Run] = []
+		match intKind:
+			Kind.TOWN:
+				arrNew.append(_run(Part.PATH, 0.0, 2.0, FLT_PATH_HIGH, false))
+				if bolSea and fltSide == fltSeaSide:
+					arrNew.append(_run(Part.RAILING, 2.1, 0.3, 1.15))
+				else:
+					arrNew.append(_run(Part.WALL, 2.05, 0.3, 0.95))
+				if bolPath:
+					arrNew.append(_run(Part.LAMPS, 1.7, 0.2, 7.0, false))
+			Kind.VILLAGE:
+				if bolPath:
+					arrNew.append(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false))
+				arrNew.append(_run(Part.WALL, 1.7, 0.45, 1.15) if bolPath or bolOther else _run(Part.HEDGE, 1.0, 1.1, 1.5))
+			Kind.TUNNEL:
+				if bolPath:
+					arrNew.append(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false))
+					arrNew.append(_run(Part.BANK, 1.65, 2.6, 0.9))
+				else:
+					arrNew.append(_run(Part.WALL, 0.9, 0.5, 1.05) if bolOther else _run(Part.HEDGE, 0.9, 1.4, 1.7))
+			Kind.HEDGES:
+				arrNew.append(_run(Part.HEDGE, 1.0, 1.5, 1.9))
+			Kind.FARMLAND:
+				arrNew.append(_run(Part.WALL, 1.3, 0.5, 0.95) if bolOther else _run(Part.FENCE, 1.6, 0.1, 1.1))
+			Kind.BANKS:
+				arrNew.append(_run(Part.BANK, 0.15, 3.4, 1.0))
+			Kind.MOOR:
+				arrNew.append(_run(Part.POSTS, 0.9, 0.12, 1.0, false))
+				arrNew.append(_run(Part.BANK, 1.5, 2.2, 0.28, false))
+			Kind.COAST:
+				arrNew.append(_run(Part.RAILING, 0.7, 0.3, 1.15) if fltSide == fltSeaSide else _run(Part.BANK, 0.2, 3.2, 0.9))
+		for objRun: Run in arrNew:
+			objRun.intKind = intKind
+			objRun.intRoad = intRoad
+			objRun.fltSide = fltSide
+			objRun.fltFrom = fltFrom
+			objRun.fltTo = fltTo
+			if intKind == Kind.TOWN or objRun.intPart == Part.PATH or (objRun.intPart == Part.RAILING):
+				_keep(objRun)
+			else:
+				_keep_round_rocks(objRoad, objRun)
+
+
+## Rocks and gorse take the place of what else would stand on the inside of a tight corner.
+func _keep_round_rocks(objRoad: RoadLine, objRun: Run) -> void:
+	var fltStart: float = objRun.fltFrom
+	var fltCorner: float = -1.0
+	var fltAt: float = objRun.fltFrom
+	while fltAt <= objRun.fltTo:
+		var bolTight: bool = _bend(objRoad, fltAt) * objRun.fltSide > 1.0 / FLT_TIGHT and fltAt < objRun.fltTo - 8.0
+		if bolTight and fltCorner < 0.0:
+			fltCorner = fltAt
+		elif not bolTight and fltCorner >= 0.0:
+			if fltAt - fltCorner > 20.0:
+				if objRun.bolSolid: # Only once: a stretch has one solid part on each side.
+					var objRocks: Run = _run(Part.ROCKS, maxf(objRun.fltOut - 0.4, 0.45), 0.9, 1.1)
+					objRocks.intKind = objRun.intKind
+					objRocks.intRoad = objRun.intRoad
+					objRocks.fltSide = objRun.fltSide
+					objRocks.fltFrom = fltCorner
+					objRocks.fltTo = fltAt
+					_keep(objRocks)
+				_keep(_part_of(objRun, fltStart, fltCorner))
+				fltStart = fltAt
+			fltCorner = -1.0
+		fltAt += 4.0
+	_keep(_part_of(objRun, fltStart, objRun.fltTo))
+
+
+static func _run(intPart: Part, fltOut: float, fltWide: float, fltHigh: float, bolSolid: bool = true) -> Run:
+	var objRun: Run = Run.new()
+	objRun.intPart = intPart
+	objRun.fltOut = fltOut
+	objRun.fltWide = fltWide
+	objRun.fltHigh = fltHigh
+	objRun.bolSolid = bolSolid
+	return objRun
+
+
+static func _part_of(objWhole: Run, fltFrom: float, fltTo: float) -> Run:
+	var objRun: Run = _run(objWhole.intPart, objWhole.fltOut, objWhole.fltWide, objWhole.fltHigh, objWhole.bolSolid)
+	objRun.intKind = objWhole.intKind
+	objRun.intRoad = objWhole.intRoad
+	objRun.fltSide = objWhole.fltSide
+	objRun.fltFrom = fltFrom
+	objRun.fltTo = fltTo
+	return objRun
+
+
+func _keep(objRun: Run) -> void:
+	if objRun.fltTo - objRun.fltFrom < 12.0:
+		return
+	var arrLists: Array = _arrLists[objRun.intRoad]
+	for intList: int in range(floori(objRun.fltFrom / FLT_LIST), mini(floori(objRun.fltTo / FLT_LIST), arrLists.size() - 1) + 1):
+		var intRuns: PackedInt32Array = arrLists[intList]
+		intRuns.append(arrRuns.size())
+		arrLists[intList] = intRuns
+	arrRuns.append(objRun)
+
+
+static func _right(objRoad: RoadLine, fltAlong: float) -> Vector2:
+	var vc3Way: Vector3 = objRoad.at(fltAlong + 2.0) - objRoad.at(fltAlong - 2.0)
+	return Vector2(-vc3Way.z, vc3Way.x).normalized()
+
+
+## 1 / radius, positive when it turns right.
+static func _bend(objRoad: RoadLine, fltAlong: float) -> float:
+	return RoadPlanner.bend(objRoad.at(fltAlong - 12.0), objRoad.at(fltAlong), objRoad.at(fltAlong + 12.0))
+
+
+# ---------------------------------------------------------------- what the bike asks
+
+static func _square(fltX: float, fltZ: float) -> Vector2i:
+	return Vector2i(floori(fltX / FLT_SQUARE), floori(fltZ / FLT_SQUARE))
+
+
+## Puts objSpot at the nearest road to this place (world position). False when none is near.
+func find(vc3At: Vector3, objSpot: Spot) -> bool:
+	var intPoint: int = -1
+	if objSpot.intRoad >= 0:
+		var objLast: RoadLine = _arrRoads[objSpot.intRoad]
+		if objSpot.fltAlong > FLT_JUNCTION and objSpot.fltAlong < objLast.length() - FLT_JUNCTION and absf(objSpot.across(vc3At.x, vc3At.z)) < 40.0 and objSpot.vc2Middle.distance_to(Vector2(vc3At.x, vc3At.z)) < 60.0:
+			intPoint = roundi(objSpot.fltAlong / objLast.fltStep)
+	if intPoint < 0: # Not on a road before, or near a junction where others are close.
+		var fltBest: float = INF
+		var vc2iMiddle: Vector2i = _square(vc3At.x, vc3At.z)
+		for intSquare: int in 9:
+			@warning_ignore("integer_division") # A row of three: rounding down is meant.
+			var vc2iSquare: Vector2i = vc2iMiddle + Vector2i(intSquare % 3 - 1, intSquare / 3 - 1)
+			var intHere: PackedInt32Array = _dicSquares.get(vc2iSquare, PackedInt32Array())
+			for intItem: int in range(0, intHere.size(), 2):
+				var vc3Point: Vector3 = _arrRoads[intHere[intItem]].vc3Points[intHere[intItem + 1]]
+				var fltFar: float = Vector2(vc3Point.x - vc3At.x, vc3Point.z - vc3At.z).length_squared()
+				if fltFar < fltBest:
+					fltBest = fltFar
+					objSpot.intRoad = intHere[intItem]
+					intPoint = intHere[intItem + 1]
+		if intPoint < 0:
+			objSpot.intRoad = -1
+			return false
+	var objRoad: RoadLine = _arrRoads[objSpot.intRoad]
+	var fltAlong: float = float(intPoint) * objRoad.fltStep if objSpot.fltAlong < FLT_JUNCTION or absf(objSpot.fltAlong - float(intPoint) * objRoad.fltStep) > objRoad.fltStep else objSpot.fltAlong
+	for intTry: int in 4:
+		var vc3Middle: Vector3 = objRoad.at(fltAlong)
+		var vc2Way: Vector2 = _right(objRoad, fltAlong).orthogonal() # Forwards.
+		var fltMore: float = (Vector2(vc3At.x, vc3At.z) - Vector2(vc3Middle.x, vc3Middle.z)).dot(vc2Way)
+		fltAlong = clampf(fltAlong + clampf(fltMore, -20.0, 20.0), 0.0, objRoad.length())
+		if absf(fltMore) < 0.05:
+			break
+	var vc3Here: Vector3 = objRoad.at(fltAlong)
+	objSpot.fltAlong = fltAlong
+	objSpot.fltRoadHeight = vc3Here.y
+	objSpot.vc2Middle = Vector2(vc3Here.x, vc3Here.z)
+	objSpot.vc2Right = _right(objRoad, fltAlong)
+	objSpot.fltAcross = objSpot.across(vc3At.x, vc3At.z)
+	return true
+
+
+## The part of this sort on one side (-1 left, 1 right) at this place, or null.
+func part_at(objSpot: Spot, fltSide: float, intPart: Part) -> Run:
+	if objSpot.intRoad < 0:
+		return null
+	for intRun: int in runs_in(objSpot.intRoad, floori(objSpot.fltAlong / FLT_LIST)):
+		var objRun: Run = arrRuns[intRun]
+		if objRun.intPart == intPart and objRun.fltSide == fltSide and objSpot.fltAlong >= objRun.fltFrom and objSpot.fltAlong <= objRun.fltTo:
+			return objRun
+	return null
+
+
+## What a bike going from one place to another beside this spot runs into: which way pushes it back
+## off, seen from above, or zero for nothing. fltUp is its height over the road (m).
+func hit(objSpot: Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vector2:
+	if objSpot.intRoad < 0:
+		return Vector2.ZERO
+	var fltTo: float = objSpot.across(vc3To.x, vc3To.z)
+	var fltSide: float = 1.0 if fltTo >= 0.0 else -1.0
+	var fltNow: float = absf(fltTo) - RoadNet.FLT_HALF_WIDTH
+	if fltNow < 0.0: # On the tarmac nothing is in the way.
+		return Vector2.ZERO
+	var fltBefore: float = objSpot.across(vc3From.x, vc3From.z) * fltSide - RoadNet.FLT_HALF_WIDTH
+	for intRun: int in runs_in(objSpot.intRoad, floori(objSpot.fltAlong / FLT_LIST)):
+		var objRun: Run = arrRuns[intRun]
+		if not objRun.bolSolid or objRun.fltSide != fltSide or objSpot.fltAlong < objRun.fltFrom + 2.0 or objSpot.fltAlong > objRun.fltTo - 2.0 or fltUp > objRun.fltHigh:
+			continue
+		var fltMiddle: float = objRun.fltOut + objRun.fltWide * 0.5
+		if fltBefore <= fltMiddle and fltNow > objRun.fltOut - FLT_BIKE:
+			return objSpot.vc2Right * -fltSide
+		if fltBefore > fltMiddle and fltNow < objRun.fltOut + objRun.fltWide + FLT_BIKE:
+			return objSpot.vc2Right * fltSide
+	return Vector2.ZERO
+
+
+## The marker posts along one side near here: numbers that count along the road, FLT_POST_EVERY apart.
+static func post_place(intPost: int) -> float:
+	return (float(intPost) + 0.5) * FLT_POST_EVERY

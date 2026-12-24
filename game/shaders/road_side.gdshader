@@ -1,0 +1,132 @@
+shader_type spatial;
+render_mode cull_back;
+// Everything beside the road (RoadSideMesh). COLOR.r is what a face is made of: the number in
+// RoadSideMesh.Stuff over 16. UV is metres along the road and metres round the shape, except on
+// grass blades, where UV.y runs from 0 at the ground to 1 at the tips.
+
+#include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
+
+uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 sun_direction = vec3(0.3, 0.8, 0.3);
+uniform float cloud_shadow_strength : hint_range(0.0, 1.0) = 0.6;
+uniform float nearer : hint_range(0.0, 0.1) = 0.02; // As in road.gdshader.
+uniform float moor_height = 190.0;
+// Drawn whole up to the first distance, gone by the second (m).
+uniform vec2 fade = vec2(720.0, 860.0);
+uniform float lamps_lit : hint_range(0.0, 1.0) = 0.0;
+
+group_uniforms colours;
+uniform vec3 grass_color : source_color = vec3(0.27, 0.37, 0.12);
+uniform vec3 long_grass_color : source_color = vec3(0.46, 0.46, 0.21);
+uniform vec3 moor_grass_color : source_color = vec3(0.55, 0.47, 0.25);
+uniform vec3 kerb_color : source_color = vec3(0.47, 0.46, 0.44);
+uniform vec3 path_color : source_color = vec3(0.27, 0.265, 0.26);
+uniform vec3 leaf_color : source_color = vec3(0.11, 0.23, 0.06);
+uniform vec3 leaf_light_color : source_color = vec3(0.24, 0.37, 0.10);
+uniform vec3 stone_color : source_color = vec3(0.40, 0.39, 0.36);
+uniform vec3 lichen_color : source_color = vec3(0.70, 0.71, 0.66);
+uniform vec3 metal_color : source_color = vec3(0.30, 0.21, 0.17);
+uniform vec3 wood_color : source_color = vec3(0.36, 0.31, 0.25);
+uniform vec3 gorse_color : source_color = vec3(0.86, 0.62, 0.05);
+uniform vec3 gorse_green_color : source_color = vec3(0.13, 0.21, 0.06);
+
+varying vec3 world_pos;
+varying float sun_shade;
+varying flat int stuff;
+
+void vertex() {
+	stuff = int(COLOR.r * 16.0 + 0.5);
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	seen *= 1.0 - nearer * smoothstep(60.0, 700.0, length(seen));
+	POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
+}
+
+float hash_at(vec2 cell) {
+	uvec2 u = uvec2(ivec2(cell));
+	uint h = u.x * 1597334677u ^ u.y * 3812015801u;
+	h = (h ^ (h >> 15u)) * 2654435769u;
+	return float((h ^ (h >> 13u)) & 0xFFFFu) / 65535.0;
+}
+
+// Stones laid in rows: how far into a gap between two this is, and a number for the stone in y.
+vec2 stones(vec2 at, vec2 size) {
+	at /= size;
+	float row = floor(at.y);
+	at.x += hash_at(vec2(row, 9.0));
+	vec2 in_stone = abs(fract(at) - 0.5) * 2.0;
+	float pixel = max(fwidth(at.x), fwidth(at.y)) * 2.0;
+	float gap = max(smoothstep(0.80 - pixel, 1.0, in_stone.x), smoothstep(0.72 - pixel, 1.0, in_stone.y));
+	return vec2(mix(gap, 0.3, smoothstep(0.4, 1.5, pixel)), hash_at(vec2(floor(at.x), row)));
+}
+
+void fragment() {
+	vec2 world_xz = world_pos.xz + world_origin;
+	float fine = texture(detail_noise, UV / 2.2).r;
+	float mid = texture(detail_noise, world_pos.xz / 9.0).r;
+	float broad = texture(detail_noise, world_pos.xz / 90.0).r;
+	float moor = smoothstep(moor_height - 30.0, moor_height + 40.0, world_pos.y);
+	vec3 grass = mix(mix(grass_color, long_grass_color, clamp(mid * 0.6 + broad * 0.6 - 0.2, 0.0, 1.0)), moor_grass_color, moor * 0.8);
+	vec3 colour = vec3(1.0, 0.0, 1.0);
+	float rough = 0.95;
+	if (stuff == 0) {
+		colour = grass * (0.65 + 0.6 * fine);
+	} else if (stuff == 1) {
+		colour = kerb_color * (0.8 + 0.35 * fine) * (1.0 - 0.45 * smoothstep(0.97, 1.0, abs(fract(UV.x / 0.9) - 0.5) * 2.0));
+	} else if (stuff == 2) {
+		colour = path_color * (0.8 + 0.4 * fine) * (0.9 + 0.2 * broad);
+	} else if (stuff == 3) {
+		float leaves = texture(detail_noise, UV / 0.8).r * 0.6 + fine * 0.4;
+		colour = mix(leaf_color, leaf_light_color, smoothstep(0.3, 0.7, leaves + (broad - 0.5) * 0.5)) * (0.75 + 0.8 * leaves);
+	} else if (stuff == 4) {
+		vec2 stone = stones(UV + vec2(0.0, fine * 0.05), vec2(0.44, 0.21));
+		colour = stone_color * (0.7 + 0.5 * stone.y) * (0.8 + 0.4 * fine);
+		colour = mix(colour, lichen_color, smoothstep(0.62, 0.8, mid * 0.6 + fine * 0.4) * 0.5);
+		colour *= 1.0 - 0.6 * stone.x;
+	} else if (stuff == 5) {
+		float spots = texture(detail_noise, UV / 1.3 + 0.37).r;
+		colour = mix(stone_color * 0.75, lichen_color, smoothstep(0.45, 0.62, spots * 0.7 + mid * 0.3)) * (0.7 + 0.5 * fine);
+	} else if (stuff == 6) {
+		colour = metal_color * (0.7 + 0.6 * fine);
+		rough = 0.7;
+	} else if (stuff == 7) {
+		colour = wood_color * (0.75 + 0.5 * fine);
+	} else if (stuff == 8 || stuff == 11) { // Blades: pointed, each its own height and lean.
+		float across = UV.x * (stuff == 8 ? 26.0 : 9.0);
+		float pixel = fwidth(across);
+		float blade = floor(across);
+		float tall = 0.45 + 0.55 * hash_at(vec2(blade, 3.0));
+		float lean = (hash_at(vec2(blade, 5.0)) - 0.5) * 0.7 * UV.y;
+		float half_wide = 0.5 * (1.0 - UV.y / tall);
+		float cover = half_wide - abs(fract(across) - 0.5 + lean * 0.5);
+		// Far off a blade is thinner than a pixel: a softer edge that keeps the same amount of grass.
+		if (mix(cover, tall * 0.6 - UV.y, smoothstep(0.5, 1.2, pixel)) < 0.0) {
+			discard;
+		}
+		colour = (stuff == 8 ? grass * (0.55 + 0.75 * UV.y) : mix(leaf_color, leaf_light_color, UV.y) * 1.2) * (0.8 + 0.4 * hash_at(vec2(blade, 7.0)));
+		// A few flowers at the tips.
+		float flower = stuff == 11 ? 0.0 : step(0.965, hash_at(vec2(blade, 11.0))) * step(tall * 0.68, UV.y);
+		colour = mix(colour, hash_at(vec2(blade, 13.0)) > 0.4 ? vec3(0.85, 0.72, 0.12) : vec3(0.88, 0.88, 0.84), flower * (1.0 - moor));
+	} else if (stuff == 9) {
+		float bloom = texture(detail_noise, world_xz / 2.7 + world_pos.y * 0.31).r * 0.4 + texture(detail_noise, world_xz / 0.35 + world_pos.y * 2.3).r * 0.6;
+		colour = mix(gorse_green_color, gorse_color, smoothstep(0.34, 0.62, bloom)) * (0.7 + 0.5 * fine);
+	} else {
+		colour = vec3(0.8, 0.78, 0.7);
+		EMISSION = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;
+	}
+	// Thins out in a pattern of dots instead of vanishing at once.
+	float gone = smoothstep(fade.x, fade.y, length(VERTEX));
+	if (gone > 0.0 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) < gone) {
+		discard;
+	}
+	ALBEDO = colour;
+	ROUGHNESS = rough;
+	SPECULAR = 0.2;
+	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
+	sun_shade = 1.0 - cloud_shadow_strength * cloud_shadow_at(world, normalize(sun_direction), TIME);
+}
+
+void light() {
+	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade : 1.0;
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * shade;
+}

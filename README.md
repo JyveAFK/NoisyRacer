@@ -32,7 +32,7 @@ A gamepad works too: triggers, left stick, and Y for the view.
 
 ## The bike
 
-Leaning turns it, and it turns less the faster it goes, so brake before the corner. Tyres share their grip between turning and braking, and grass has less than half the grip of tarmac. Crests taken fast enough are jumps. Brushing a barrier costs speed; hitting it hard, losing grip, landing too hard or reaching the sea is a crash, and you are back on the road after 3 seconds. Trees are not solid yet.
+Leaning turns it, and it turns less the faster it goes, so brake before the corner. Tyres share their grip between turning and braking, and grass has less than half the grip of tarmac. Crests taken fast enough are jumps. Brushing a barrier costs speed; hitting it hard, losing grip, landing too hard or reaching the sea is a crash, and you are back on the road after 3 seconds. Trees are not solid yet. Hedges, walls, fences, railings and high banks beside the road act like barriers. Clipping one marker post costs a little speed; hitting it squarely, or two within a second, is a crash.
 
 Its settings (top speed, power, brakes, lean, cameras) are on the `Bike` node in `game/main.tscn`. The lean you see grows with speed: `Flt Slow Lean`, `Flt Slow Speed` and `Flt Full Lean Speed` set how. The bike and rider are placeholders: put your own in `scnBike` and `scnRider` on `Bike/Model`.
 
@@ -45,6 +45,8 @@ To make it all again, delete the files in `user://maps`, or change any setting t
 ## The roads
 
 Twelve public roads, about 135 km, meeting at eight places. A route is a list of them; every other road it passes is closed with barriers. Lap times are estimates from the corners, braking and hills.
+
+What stands beside the road changes along the way: town, village, tree tunnel, hedged lane, open farmland, grass banks, open moor and coast. The land decides, and any stretch can be set by hand in `ARR_BY_HAND` in `game/roads/road_sides.gd`. `tools/side_check.gd -- --list` prints where each one is.
 
 | Route | Miles | About |
 | --- | --- | --- |

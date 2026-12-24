@@ -33,6 +33,7 @@ var arrNodes: Array[Dictionary] = []
 var arrRoads: Array[RoadLine] = []
 var arrRoutes: Array[RoadRoute] = []
 var objGround: RoadGround = RoadGround.new()
+var objSides: RoadSides = RoadSides.new()
 var bolWasSaved: bool = false
 
 
@@ -59,6 +60,7 @@ func fetch(resIsland: IslandSettings, bolSave: bool) -> void:
 			_save(strPath, intKey)
 	_make_routes()
 	objGround.setup(arrRoads, arrNodes)
+	objSides.setup(resIsland, arrRoads, arrNodes)
 	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
 
 
