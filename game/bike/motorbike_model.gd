@@ -68,7 +68,7 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	nodRider.transform = nodBike.transform * Transform3D(Basis(Vector3.RIGHT, -float(dicNow.dive) * 0.03), Vector3.DOWN * float(dicNow.dip) * 0.7)
 	_turn_wheels(float(dicNow.speed), fltDelta)
 	if _nodBars != null: # A bike's bars barely move at speed.
-		_fltBarTurn = lerpf(_fltBarTurn, -float(dicNow.steer) * lerpf(0.5, 0.03, clampf(absf(float(dicNow.speed)) / 12.0, 0.0, 1.0)), fltEase)
+		_fltBarTurn = lerpf(_fltBarTurn, -float(dicNow.steer) * lerpf(0.5, 0.03, clampf(absf(float(dicNow.speed)) / 18.0, 0.0, 1.0)), fltEase)
 		_nodBars.basis = _bscBars * Basis(Vector3.UP, _fltBarTurn)
 	if scnRider != null:
 		nodRider.transform = nodRider.transform * Transform3D(Basis(Vector3.FORWARD, _fltHang * 0.2), Vector3(_fltHang * 0.16, _fltStand * 0.1, 0.0))

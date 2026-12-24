@@ -34,7 +34,7 @@ A gamepad works too: triggers, left stick, and Y for the view.
 
 Leaning turns it, and it turns less the faster it goes, so brake before the corner. Tyres share their grip between turning and braking, and grass has less than half the grip of tarmac. Crests taken fast enough are jumps. Brushing a barrier costs speed; hitting it hard, losing grip, landing too hard or reaching the sea is a crash, and you are back on the road after 3 seconds. Trees are not solid yet.
 
-Its settings (top speed, power, brakes, lean, cameras) are on the `Bike` node in `game/main.tscn`. The bike and rider are placeholders: put your own in `scnBike` and `scnRider` on `Bike/Model`.
+Its settings (top speed, power, brakes, lean, cameras) are on the `Bike` node in `game/main.tscn`. The lean you see grows with speed: `Flt Slow Lean`, `Flt Slow Speed` and `Flt Full Lean Speed` set how. The bike and rider are placeholders: put your own in `scnBike` and `scnRider` on `Bike/Model`.
 
 ## The island
 
