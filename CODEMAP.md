@@ -40,7 +40,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/road_side_mesh.gd` (`RoadSideMesh`) | Builds the shapes of the roadside on worker threads: paths, banks, hedges, walls, rocks and gorse, railings, fences, gates, lamps. |
 | `game/roads/road_side_view.gd` (`RoadSideView`) | Shows the roadside near the camera (`shaders/road_side.gdshader`), and the marker posts with those knocked over. |
 | `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads; the scene is a placeholder to swap. |
-| `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach, road verges, and shade under trees where the Sun's real shadows end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
+| `game/shaders/island_terrain.gdshader` | Ground colours: fields (laid out by the addon's `fields.gdshaderinc`), moor, gorse, rock, beach, road verges, and shade under trees where the Sun's real shadows end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
@@ -67,4 +67,5 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
+- **Field borders, hedgerows, stone walls:** `fields` on the NoiseTerrain node in `main.tscn` (widths, colours, how many). Where they may stand: `field_cover()` in `island_settings.gd`.
 - **Woods:** `fltWoodCover` and `tree_line` in `island.tres`; the tree itself is on the NoiseTerrain node.
