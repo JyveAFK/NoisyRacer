@@ -2,7 +2,7 @@
 
 Motorbike road racing against the clock on an invented island, made from a seed. Made for Godot 4.8 (Forward+).
 
-**So far (steps 1 and 2):** the island and its public roads, to fly round or ride along. No bikes yet.
+**So far (steps 1 to 3):** the island, its public roads, and a motorbike to ride on them. No races yet.
 
 Open the project and press Play. The first start works out the island and its roads and saves them in `user://maps` (about 10 MB); later starts load them.
 
@@ -10,6 +10,9 @@ Open the project and press Play. The first start works out the island and its ro
 
 | Key | |
 | --- | --- |
+| B | Get on the bike at the start of the route, and off again. While riding along (R), take over from there |
+| W S, A D (or the arrows) | On the bike: throttle and brakes, lean left and right |
+| C | On the bike: chase view or rider's view |
 | R | Ride along the chosen route at racing speed, and stop again |
 | N | Next route |
 | Mouse wheel | Pace while riding, speed while flying |
@@ -17,6 +20,14 @@ Open the project and press Play. The first start works out the island and its ro
 | Right mouse or Tab | Look |
 | W A S D, E, Q, Shift | Fly, up, down, fast |
 | H | Hide the read-out |
+
+A gamepad works too: triggers, left stick, and Y for the view.
+
+## The bike
+
+Leaning turns it, and it turns less the faster it goes, so brake before the corner. Tyres share their grip between turning and braking, and grass has less than half the grip of tarmac. Crests taken fast enough are jumps. Brushing a barrier costs speed; hitting it hard, losing grip, landing too hard or reaching the sea is a crash, and you are back on the road after 3 seconds. Trees are not solid yet.
+
+Its settings (top speed, power, brakes, lean, cameras) are on the `Bike` node in `game/main.tscn`. The bike and rider are placeholders: put your own in `scnBike` and `scnRider` on `Bike/Model`.
 
 ## The island
 

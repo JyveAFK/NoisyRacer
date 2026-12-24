@@ -33,7 +33,18 @@ size = Vector3(0.07, 1.05, 0.5)
 material = SubResource("mat_sign")
 size = Vector3(1.9, 0.7, 0.05)
 
+[sub_resource type="BoxShape3D" id="solid"]
+size = Vector3(7.8, 1.6, 0.5)
+
 [node name="RoadClosed" type="Node3D"]
+
+[node name="Solid" type="StaticBody3D" parent="."]
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Solid"]
+position = Vector3(0, 0.8, 0)
+shape = SubResource("solid")
 
 [node name="Barrier1" type="Node3D" parent="."]
 position = Vector3(-2.6, 0, 0)
