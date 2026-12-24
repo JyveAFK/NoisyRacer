@@ -30,6 +30,8 @@ const ARR_NOT_IN_MAP: Array[String] = ["bolSaveMap", "tree_line", "snow_line", "
 const FLT_SEA_BED: float = -60.0
 ## No tree stands closer than this to the middle of a road (m).
 const FLT_NO_TREES: float = 11.0
+## No hedge or wall comes closer than this to the middle of a road (m).
+const FLT_NO_HEDGES: float = 14.0
 ## How far the shore slopes out before the sea bed is flat (m).
 const FLT_SHELF: float = 1500.0
 
@@ -326,6 +328,15 @@ func tree_moisture(fltX: float, fltZ: float) -> float:
 ## For the island shader (COLOR.b): 1 on a road and its verges, easing to 0.
 func ground_extra(fltX: float, fltZ: float) -> float:
 	return smoothstep(15.0, 7.0, _objGround.distance(fltX, fltZ)) if _objGround != null else 0.0
+
+
+## Where hedges and walls may stand: on low, gentle land, off the roads and their verges and out of the
+## woods. Matches where the island shader draws fields.
+func field_cover(fltX: float, fltZ: float, fltH: float, fltLevel: float) -> float:
+	var fltUp: float = fltH - sea_level
+	if fltUp < 7.0 or fltUp > 100.0 or fltLevel < 0.955 or moisture(fltX, fltZ) > 0.48:
+		return 0.0
+	return 0.0 if _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_HEDGES else 1.0
 
 
 ## A number that changes whenever the island would: the saved map is only used if it matches.

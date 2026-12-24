@@ -17,12 +17,16 @@
 [ext_resource type="Script" path="res://game/bike/road_bike.gd" id="15_bike"]
 [ext_resource type="Script" path="res://game/bike/motorbike_model.gd" id="16_model"]
 [ext_resource type="Script" path="res://game/title/title_camera.gd" id="17_title"]
+[ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_fields.gd" id="18_fields"]
 
 [sub_resource type="ShaderMaterial" id="mat_road"]
 shader = ExtResource("10_tarmac")
 
 [sub_resource type="ShaderMaterial" id="mat_ground"]
 shader = ExtResource("4_ground")
+
+[sub_resource type="Resource" id="fields"]
+script = ExtResource("18_fields")
 
 [sub_resource type="ShaderMaterial" id="mat_sky"]
 shader = ExtResource("5_sky")
@@ -64,6 +68,7 @@ settings = ExtResource("3_island")
 view_cells = 8
 tree_height = 12.0
 tree_preset = 2
+fields = SubResource("fields")
 terrain_material = SubResource("mat_ground")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]

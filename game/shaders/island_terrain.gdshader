@@ -3,11 +3,12 @@ shader_type spatial;
 // banks, heather and long golden grass on the moors, and rock on cliffs and steep faces.
 // Made from NoiseTerrain's terrain.gdshader: vertex() and the cloud shadows are the same (keep them
 // in step with it when the addon is updated), only the colours are the island's own.
-// COLOR.g is forest cover, COLOR.b is 1 on a road's verges. COLOR.r is not used here.
+// COLOR.g is forest cover, COLOR.b is 1 on a road's verges. COLOR.r and COLOR.a are not used here.
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/tree_fade.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/cell_ease.gdshaderinc"
+#include "res://addons/noise_terrain/shaders/fields.gdshaderinc" // Laid out by the terrain's `fields`.
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_normal : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -25,12 +26,7 @@ uniform vec3 moor_green_color : source_color = vec3(0.27, 0.32, 0.13);
 uniform vec3 gorse_color : source_color = vec3(0.80, 0.62, 0.08);
 
 group_uniforms fields;
-uniform vec2 field_size = vec2(170.0, 115.0); // Metres.
-uniform float hedge_width = 4.0;
-uniform vec3 pasture_color : source_color = vec3(0.25, 0.42, 0.11);
-uniform vec3 pasture_pale_color : source_color = vec3(0.40, 0.50, 0.19);
-uniform vec3 hay_color : source_color = vec3(0.62, 0.54, 0.27);
-uniform vec3 hedge_color : source_color = vec3(0.10, 0.18, 0.06);
+uniform vec3 pasture_pale_color : source_color = vec3(0.40, 0.50, 0.19); // Rough grass and verges.
 
 group_uniforms ground;
 uniform vec3 verge_color : source_color = vec3(0.30, 0.38, 0.15);
@@ -123,30 +119,6 @@ void vertex() {
 	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
 }
 
-float field_hash(vec2 cell) {
-	uvec2 u = uvec2(ivec2(cell));
-	uint h = u.x * 1597334677u ^ u.y * 3812015801u;
-	h = (h ^ (h >> 15u)) * 2654435769u;
-	return float((h ^ (h >> 13u)) & 0xFFFFu) / 65535.0;
-}
-
-// The field at a world position: rgb, and how much of it is hedge in a.
-vec4 field_at(vec2 at, float wobble) {
-	at = mat2(vec2(0.91, 0.41), vec2(-0.41, 0.91)) * at + wobble;
-	float row = floor(at.y / field_size.y);
-	at.x += field_hash(vec2(row, 77.0)) * field_size.x; // Rows are staggered, like brickwork.
-	vec2 cell = vec2(floor(at.x / field_size.x), row);
-	vec2 in_field = fract(at / field_size) * field_size;
-	vec2 to_edge = min(in_field, field_size - in_field);
-	float pick = field_hash(cell);
-	vec3 colour = mix(pasture_color, pasture_pale_color, field_hash(cell + 500.0));
-	colour = mix(colour, hay_color, step(0.80, pick) * 0.85);
-	float pixel = max(max(fwidth(at.x), fwidth(at.y)), 0.01); // Far away a hedge is thinner than a pixel.
-	float edge = min(to_edge.x, to_edge.y);
-	float hedge = (1.0 - smoothstep(hedge_width * 0.5, hedge_width * 0.5 + pixel, edge)) * min(1.0, hedge_width / pixel);
-	return vec4(colour, hedge);
-}
-
 void fragment() {
 	vec3 n = normalize(world_normal);
 	vec2 xz = world_pos.xz;
@@ -165,10 +137,10 @@ void fragment() {
 
 	// Low ground: fields, with rough grass on slopes too steep to farm.
 	float moor = smoothstep(moor_height - 45.0, moor_height + 55.0, h + (n_big - 0.5) * 190.0 + (n_mid - 0.5) * 60.0);
-	vec4 field = field_at(xz + world_origin, (n_big - 0.5) * 24.0);
+	FieldLook field = field_look(xz + world_origin);
 	vec3 rough_grass = mix(moor_green_color, pasture_pale_color, n_mid) * (0.75 + 0.5 * n_fine);
-	vec3 low = field.rgb * (0.82 + 0.36 * n_fine);
-	low = mix(low, hedge_color * (0.7 + 0.6 * n_fine), field.a);
+	vec3 low = field.ground * (0.82 + 0.36 * n_fine);
+	low = mix(low, field.border * (0.7 + 0.6 * n_fine), field.border_share);
 	low = mix(low, rough_grass, smoothstep(0.035, 0.075, slope + (n_mid - 0.5) * 0.02));
 
 	// High ground: patches of heather, grass between them.
