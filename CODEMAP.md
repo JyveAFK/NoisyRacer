@@ -30,7 +30,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/road_ground.gd` (`RoadGround`) | Levels the land under the roads, with cuttings and banks. Asked by every terrain thread. |
 | `game/roads/road_view.gd` (`RoadView`) | Draws the tarmac and junctions (`shaders/road.gdshader`). |
 | `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads; the scene is a placeholder to swap. |
-| `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach, road verges. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
+| `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach, road verges, and shade under trees where the Sun's real shadows end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/loading_screen.gd`, `view_hud.gd` | Start-up progress, and the read-out. |

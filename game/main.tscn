@@ -63,7 +63,8 @@ terrain_material = SubResource("mat_ground")
 light_color = Color(1, 0.95, 0.86, 1)
 light_energy = 1.35
 shadow_enabled = true
-directional_shadow_max_distance = 1200.0
+directional_shadow_mode = 1
+directional_shadow_max_distance = 300.0
 rotation_degrees = Vector3(-36, -40, 0)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
