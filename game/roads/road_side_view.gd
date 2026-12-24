@@ -1,8 +1,8 @@
 class_name RoadSideView
 extends Node3D
 ## Shows what stands beside the roads (RoadSides) near the camera: pieces of FLT_PIECE metres are
-## built on worker threads as it comes near, and dropped once it is well away. Also the marker posts,
-## which the bike can knock over.
+## built on worker threads as it comes near, and dropped once it is well away. Also the trees planted
+## along the road (RoadSideTrees), and the marker posts, which the bike can knock over.
 ##
 ## Drop it in: a Node3D with nodTerrain and a ShaderMaterial with
 ## game/shaders/road_side.gdshader. Call show_sides() once the island is prepared (Main does).
@@ -27,7 +27,7 @@ var _dicSquares: Dictionary = {}
 var _dicShown: Dictionary = {}
 ## Vector2i(road, piece) -> the worker's task number.
 var _dicBuilding: Dictionary = {}
-## Finished by the workers: {"key", "mesh": Array, "middle": Vector3}.
+## Finished by the workers: {"key", "mesh": Array, "middle": Vector3, "trees": RoadSideTrees}.
 var _arrDone: Array[Dictionary] = []
 var _mtxDone: Mutex = Mutex.new()
 var _vc2iQueue: Array[Vector2i] = []
@@ -140,8 +140,10 @@ func _build(vc2iKey: Vector2i) -> void:
 	var objMesh: RoadSideMesh = RoadSideMesh.new()
 	var fltFrom: float = float(vc2iKey.y) * FLT_PIECE
 	var arrMesh: Array = objMesh.build(_objNet.arrRoads[vc2iKey.x], arrRuns, fltFrom, fltFrom + FLT_PIECE)
+	var objTrees: RoadSideTrees = RoadSideTrees.new()
+	objTrees.plant(_objNet, nodTerrain.settings as IslandSettings, vc2iKey.x, fltFrom, minf(fltFrom + FLT_PIECE, _objNet.arrRoads[vc2iKey.x].length()))
 	_mtxDone.lock()
-	_arrDone.append({"key": vc2iKey, "mesh": arrMesh, "middle": objMesh.vc3Middle})
+	_arrDone.append({"key": vc2iKey, "mesh": arrMesh, "middle": objMesh.vc3Middle, "trees": objTrees})
 	_mtxDone.unlock()
 
 
@@ -155,18 +157,21 @@ func _add_finished() -> void:
 		var vc2iKey: Vector2i = dicDone.key
 		WorkerThreadPool.wait_for_task_completion(int(_dicBuilding[vc2iKey]))
 		_dicBuilding.erase(vc2iKey)
-		_dicShown[vc2iKey] = _add_piece(vc2iKey, dicDone.mesh as Array, dicDone.middle as Vector3)
+		_dicShown[vc2iKey] = _add_piece(vc2iKey, dicDone.mesh as Array, dicDone.middle as Vector3, dicDone.trees as RoadSideTrees)
 
 
-func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3) -> Node3D:
+func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3, objTrees: RoadSideTrees) -> Node3D:
 	var nodPosts: MultiMeshInstance3D = _add_posts(vc2iKey, vc3Middle)
-	if arrMesh.is_empty() and nodPosts == null:
+	var nodTrees: Node3D = _add_trees(objTrees, vc3Middle)
+	if arrMesh.is_empty() and nodPosts == null and nodTrees == null:
 		return null
 	var nodPiece: Node3D = Node3D.new()
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	nodPiece.position = vc3Middle - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
 	if nodPosts != null:
 		nodPiece.add_child(nodPosts)
+	if nodTrees != null:
+		nodPiece.add_child(nodTrees)
 	if not arrMesh.is_empty():
 		var mshPiece: ArrayMesh = ArrayMesh.new()
 		mshPiece.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrMesh)
@@ -182,7 +187,33 @@ func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3) -> Node3D
 func _set_shadows(nodPiece: Node3D, fltFar: float) -> void:
 	var intShadow: GeometryInstance3D.ShadowCastingSetting = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fltFar < FLT_SHADOWS else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for nodPart: Node in nodPiece.get_children():
-		(nodPart as GeometryInstance3D).cast_shadow = intShadow
+		if nodPart is GeometryInstance3D:
+			(nodPart as GeometryInstance3D).cast_shadow = intShadow
+			continue
+		for nodModels: Node in nodPart.find_children("Shady*", "GeometryInstance3D", true, false):
+			(nodModels as GeometryInstance3D).cast_shadow = intShadow
+
+
+## The trees along one piece of road, or null without any.
+func _add_trees(objTrees: RoadSideTrees, vc3Middle: Vector3) -> Node3D:
+	var nodTrees: Node3D = null
+	for intTree: int in mini(objTrees.arrPlaces.size(), nodTerrain.get_tree_kinds()):
+		var arrHere: Array[Transform3D] = []
+		for trnTree: Transform3D in objTrees.arrPlaces[intTree]:
+			arrHere.append(trnTree.translated(-vc3Middle))
+		var nodKind: Node3D = nodTerrain.plant_trees(intTree, arrHere, objTrees.arrRanks[intTree])
+		if nodKind == null:
+			continue
+		if nodTrees == null:
+			nodTrees = Node3D.new()
+			nodTrees.name = "Trees"
+		nodTrees.add_child(nodKind)
+		for nodLook: Node in nodKind.get_children(): # The cards, then the models. New trees fade in.
+			(nodLook as GeometryInstance3D).set_instance_shader_parameter("fresh_rank", 0.0)
+			(nodLook as GeometryInstance3D).set_instance_shader_parameter("fresh_time", nodTerrain.get_tree_clock())
+			if (nodLook as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				nodLook.name = "Shady"
+	return nodTrees
 
 
 # ---------------------------------------------------------------- marker posts

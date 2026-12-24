@@ -48,6 +48,8 @@ Twelve public roads, about 135 km, meeting at eight places. A route is a list of
 
 What stands beside the road changes along the way: town, village, tree tunnel, hedged lane, open farmland, grass banks, open moor and coast. The land decides, and any stretch can be set by hand in `ARR_BY_HAND` in `game/roads/road_sides.gd`. `tools/side_check.gd -- --list` prints where each one is.
 
+In the tree tunnels, tall and small trees lean over the road with shrubs beneath them. How many, how tall and how far they lean is in `game/roads/road_side_trees.gd`. The woods mix the same four kinds of tree: see `Tree Mix` on `NoiseTerrain` in `game/main.tscn`.
+
 | Route | Miles | About |
 | --- | --- | --- |
 | Test lap: bay, coast, up the link road and down the mountain | 11.9 | 6 min |
