@@ -2,12 +2,13 @@ class_name Main
 extends Node3D
 ## The main scene: once the island is known, starts the camera at the first viewpoint, before any
 ## ground is built, so the ground there is built first; then draws the roads and closes the ones the
-## chosen route does not use.
+## chosen route does not use. Then the title screen, over a slow camera; it also pauses the game, and
+## uses the player's options (GameSettings) on the scene.
 ##
 ## Drop it in: the root of game/main.tscn. The sun, sky, cameras, roads and terrain are nodes of their
 ## own there, to adjust in the editor; this only connects them.
 ##
-## Keys: B gets on the bike at the start of the route (or takes over where the ride along is) and off
+## Keys once past the title screen: Esc (Start on a gamepad) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
 ## again, R rides along the route and stops again, N picks the next route.
 
 signal route_changed(objRoute: RoadRoute, intClosed: int)
@@ -18,22 +19,67 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodBike: RoadBike
 @export var nodRoads: RoadView
 @export var nodBarriers: RaceBarriers
+@export var nodSun: DirectionalLight3D
+@export var nodSky: WorldEnvironment
+@export var nodTitle: TitleCamera
+@export var nodLoading: LoadingScreen
+@export var nodHud: CanvasLayer
+@export var nodMenus: CanvasLayer
+## Off: straight to the fly camera, with the scene as it is saved and none of the player's settings.
+## The tools do this, so they give the same result on any computer.
+@export var bolShowTitle: bool = true
 
 ## The chosen route's number in RoadNet.arrRoutes.
 var intRoute: int = 0
+## Past the title screen.
+var bolPlaying: bool = false
+
+## The title or pause menu on screen, if there is one.
+var _ctlMenu: Control = null
+## What to do once the loading screen goes.
+var _cbReady: Callable = Callable()
+var _fltShadows: float = 0.0
+var _fltNear: float = 0.0
+var _fltFar: float = 0.0
+
+
+## Before the terrain starts: the island and the settings that shape it.
+func _enter_tree() -> void:
+	if not bolShowTitle:
+		return
+	GameSettings.setup()
+	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
+	nodTerrain.settings.seed = GameSettings.intSeed
+	nodTerrain.tree_detail_boost = GameSettings.ARR_TREE_BOOST[GameSettings.intTrees]
+	nodTerrain.tree_model_cell_size = GameSettings.ARR_TREE_MODELS[GameSettings.intTrees]
 
 
 func _ready() -> void:
 	# The terrain may already have begun: its _ready() ran before this one.
 	nodTerrain.stage_started.connect(_on_stage)
 	nodCamera.set_active(true)
+	nodLoading.finished.connect(_on_loaded)
+	if not bolShowTitle:
+		return
+	_fltShadows = nodSun.directional_shadow_max_distance
+	_fltNear = nodBike.fltChaseNear
+	_fltFar = nodBike.fltChaseFar
+	nodSky.environment = nodSky.environment.duplicate(true) as Environment
+	nodHud.visible = false
+	use_options()
+	use_time()
 
 
 func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 	if intStep == 3: # The island is prepared; the ground comes next.
-		nodCamera.go_to_view(0)
 		nodRoads.show_roads(get_net())
-		choose_route(0)
+		if bolShowTitle:
+			choose_route(GameSettings.intRoute)
+			_to_title()
+			IslandMap.tidy(nodTerrain.settings.seed)
+		else:
+			nodCamera.go_to_view(0)
+			choose_route(0)
 
 
 func get_net() -> RoadNet:
@@ -81,6 +127,8 @@ func _fly_from(nodSeen: Camera3D) -> void:
 
 func _unhandled_key_input(evInput: InputEvent) -> void:
 	var evKey: InputEventKey = evInput as InputEventKey
+	if bolShowTitle and (not bolPlaying or nodLoading.is_covering()):
+		return
 	if evKey == null or not evKey.pressed or evKey.echo or get_net() == null or nodTerrain.get_cell_count() == 0:
 		return
 	if evKey.physical_keycode == KEY_R:
@@ -89,3 +137,125 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 		ride_bike(nodBike.objRoute == null)
 	elif evKey.physical_keycode == KEY_N:
 		choose_route(intRoute + 1)
+
+
+# ---------------------------------------------------------------- the title screen and the pause menu
+
+## Back to the slow camera; the menu comes once the ground there is ready.
+func _to_title() -> void:
+	bolPlaying = false
+	nodHud.visible = false
+	nodBike.stop()
+	nodRide.stop()
+	nodCamera.set_active(false)
+	nodTitle.start()
+	_cbReady = _open_title
+
+
+func _open_title() -> void:
+	var ctlTitle: TitleMenu = TitleMenu.new()
+	ctlTitle.nodMain = self
+	ctlTitle.ride_pressed.connect(start_ride)
+	ctlTitle.look_pressed.connect(look_round)
+	ctlTitle.load_pressed.connect(func() -> void: get_tree().reload_current_scene())
+	ctlTitle.time_changed.connect(use_time)
+	ctlTitle.route_changed.connect(func() -> void: choose_route(GameSettings.intRoute))
+	ctlTitle.options_changed.connect(use_options)
+	_show_menu(ctlTitle)
+
+
+## On the bike at the start of the chosen route, once the ground there is ready.
+func start_ride() -> void:
+	_start_playing()
+	nodRide.stop()
+	ride_bike(true)
+	nodBike.set_process(false)
+	_cbReady = func() -> void: nodBike.set_process(true)
+	nodLoading.cover()
+
+
+func look_round() -> void:
+	_start_playing()
+	nodCamera.set_active(true)
+	nodCamera.go_to_view(0)
+	nodLoading.cover()
+
+
+func _start_playing() -> void:
+	_show_menu(null)
+	nodTitle.stop()
+	bolPlaying = true
+	nodHud.visible = true
+
+
+func pause() -> void:
+	var ctlPause: PauseMenu = PauseMenu.new()
+	ctlPause.bolRiding = nodBike.objRoute != null
+	ctlPause.resume_pressed.connect(_show_menu.bind(null))
+	ctlPause.restart_pressed.connect(start_ride)
+	ctlPause.title_pressed.connect(func() -> void:
+		_show_menu(null)
+		_to_title()
+		nodLoading.cover())
+	ctlPause.options_changed.connect(use_options)
+	_show_menu(ctlPause)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+
+
+## Puts this menu up in place of the one there, or none.
+func _show_menu(ctlNew: Control) -> void:
+	get_tree().paused = false
+	if _ctlMenu != null:
+		_ctlMenu.queue_free()
+	_ctlMenu = ctlNew
+	if ctlNew != null:
+		nodMenus.add_child(ctlNew)
+
+
+func _on_loaded() -> void:
+	var cbNext: Callable = _cbReady
+	_cbReady = Callable()
+	if cbNext.is_valid():
+		cbNext.call()
+
+
+static func is_pause(evInput: InputEvent) -> bool:
+	var evKey: InputEventKey = evInput as InputEventKey
+	var evButton: InputEventJoypadButton = evInput as InputEventJoypadButton
+	return (evKey != null and evKey.pressed and not evKey.echo and evKey.physical_keycode == KEY_ESCAPE) \
+			or (evButton != null and evButton.pressed and evButton.button_index == JOY_BUTTON_START)
+
+
+func _unhandled_input(evInput: InputEvent) -> void:
+	if bolShowTitle and bolPlaying and _ctlMenu == null and not nodLoading.is_covering() and is_pause(evInput):
+		get_viewport().set_input_as_handled()
+		pause()
+
+
+# ---------------------------------------------------------------- the player's settings
+
+## True when the chosen seed or tree distance is not what this island was loaded with.
+func needs_loading() -> bool:
+	return nodTerrain.settings.seed != GameSettings.intSeed or nodTerrain.tree_detail_boost != GameSettings.ARR_TREE_BOOST[GameSettings.intTrees]
+
+
+func use_options() -> void:
+	nodTerrain.view_cells = GameSettings.ARR_DETAIL_CELLS[GameSettings.intDetail]
+	var fltTimes: float = GameSettings.ARR_SHADOW_TIMES[GameSettings.intShadows]
+	nodSun.shadow_enabled = fltTimes > 0.0
+	if fltTimes > 0.0:
+		nodSun.directional_shadow_max_distance = _fltShadows * fltTimes
+	nodBike.fltChaseNear = _fltNear * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
+	nodBike.fltChaseFar = _fltFar * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
+	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]
+	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
+
+
+func use_time() -> void:
+	GameSettings.apply_time(nodSun, nodSky.environment)
+	# The ground hears of the sun's new place on the next frame, and the roads copy it from there.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if nodTerrain.terrain_material != null:
+		nodRoads.share_look()

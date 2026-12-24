@@ -1,0 +1,110 @@
+class_name Ui
+extends RefCounted
+## The menus' shared look: rounded dark green cards with an amber top edge, big titles, and rows of a
+## label and a control. After SnowTrain's Ui, in NoisyRacer's colours.
+##
+## Drop it in: nothing to add; the menus call these.
+
+const COL_CARD: Color = Color(0.06, 0.12, 0.1)
+const COL_EDGE: Color = Color(0.96, 0.66, 0.13)
+
+
+static func theme() -> Theme:
+	var thmMenus: Theme = Theme.new()
+	thmMenus.default_font_size = 22
+	for strState: String in ["normal", "hover", "pressed", "disabled"]:
+		var fltLight: float = {"normal": 0.0, "hover": 0.07, "pressed": -0.03, "disabled": -0.04}[strState]
+		var sbxButton: StyleBoxFlat = StyleBoxFlat.new()
+		sbxButton.bg_color = Color(0.13 + fltLight, 0.23 + fltLight, 0.19 + fltLight, 0.95)
+		sbxButton.set_corner_radius_all(8)
+		sbxButton.set_content_margin_all(8.0)
+		sbxButton.content_margin_left = 14.0
+		sbxButton.content_margin_right = 14.0
+		for strKind: String in ["Button", "OptionButton"]:
+			thmMenus.set_stylebox(strState, strKind, sbxButton)
+	for strState: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		thmMenus.set_stylebox(strState, "CheckButton", StyleBoxEmpty.new())
+	var sbxFocus: StyleBoxFlat = StyleBoxFlat.new()
+	sbxFocus.draw_center = false
+	sbxFocus.border_color = COL_EDGE
+	sbxFocus.set_border_width_all(2)
+	sbxFocus.set_corner_radius_all(8)
+	for strKind: String in ["Button", "OptionButton", "CheckButton"]:
+		thmMenus.set_stylebox("focus", strKind, sbxFocus)
+	return thmMenus
+
+
+## Makes this panel a card and returns the box inside it, for the rows.
+static func fill_card(pnlCard: PanelContainer, fltWide: float) -> VBoxContainer:
+	var sbxCard: StyleBoxFlat = StyleBoxFlat.new()
+	sbxCard.bg_color = Color(COL_CARD, 0.86)
+	sbxCard.border_color = COL_EDGE
+	sbxCard.border_width_top = 4
+	sbxCard.set_corner_radius_all(18)
+	sbxCard.set_content_margin_all(28.0)
+	pnlCard.add_theme_stylebox_override("panel", sbxCard)
+	pnlCard.custom_minimum_size = Vector2(fltWide, 0.0)
+	pnlCard.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 48)
+	pnlCard.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var boxInside: VBoxContainer = VBoxContainer.new()
+	boxInside.add_theme_constant_override("separation", 13)
+	pnlCard.add_child(boxInside)
+	return boxInside
+
+
+static func title(strText: String, intSize: int) -> Label:
+	var lblTitle: Label = text(strText, intSize)
+	lblTitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lblTitle.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.4))
+	return lblTitle
+
+
+static func text(strText: String, intSize: int = 22) -> Label:
+	var lblText: Label = Label.new()
+	lblText.text = strText
+	lblText.add_theme_font_size_override("font_size", intSize)
+	return lblText
+
+
+static func button(strText: String, cbPressed: Callable, fltHeight: float = 46.0) -> Button:
+	var btnNew: Button = Button.new()
+	btnNew.text = strText
+	btnNew.custom_minimum_size = Vector2(0.0, fltHeight)
+	btnNew.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btnNew.pressed.connect(cbPressed)
+	return btnNew
+
+
+## Things side by side.
+static func side_by_side(arrControls: Array[Control]) -> HBoxContainer:
+	var boxRow: HBoxContainer = HBoxContainer.new()
+	boxRow.add_theme_constant_override("separation", 12)
+	for ctlOne: Control in arrControls:
+		boxRow.add_child(ctlOne)
+	return boxRow
+
+
+## A label, then the control filling the rest.
+static func row(strLabel: String, ctlControl: Control) -> HBoxContainer:
+	var lblName: Label = text(strLabel)
+	lblName.custom_minimum_size = Vector2(170.0, 0.0)
+	ctlControl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return side_by_side([lblName, ctlControl])
+
+
+## A drop-down list; cbPicked gets the number picked.
+static func choice(arrNames: Array[String], intNow: int, cbPicked: Callable) -> OptionButton:
+	var optNew: OptionButton = OptionButton.new()
+	for strName: String in arrNames:
+		optNew.add_item(strName)
+	optNew.selected = intNow
+	optNew.item_selected.connect(cbPicked)
+	return optNew
+
+
+static func tick(strText: String, bolNow: bool, cbToggled: Callable) -> CheckButton:
+	var chkNew: CheckButton = CheckButton.new()
+	chkNew.text = strText
+	chkNew.button_pressed = bolNow
+	chkNew.toggled.connect(cbToggled)
+	return chkNew

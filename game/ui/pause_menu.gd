@@ -1,0 +1,62 @@
+class_name PauseMenu
+extends Control
+## The pause card (Esc, or Start on a gamepad): carry on, back to the start of the route, options, the
+## title screen or quit. The game stands still behind it.
+##
+## Drop it in: Main makes one in its Menus layer and listens to its signals. Set bolRiding first.
+
+signal resume_pressed
+signal restart_pressed
+signal title_pressed
+signal options_changed
+
+## On the bike, rather than looking round.
+var bolRiding: bool = true
+
+var _pnlCard: PanelContainer
+var _nodOptions: OptionsMenu
+var _btnResume: Button
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	theme = Ui.theme()
+	_pnlCard = PanelContainer.new()
+	add_child(_pnlCard)
+	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, 460.0)
+	boxCard.add_child(Ui.title("Paused", 54))
+	_btnResume = Ui.button("Keep riding" if bolRiding else "Keep looking", func() -> void: resume_pressed.emit(), 62.0)
+	boxCard.add_child(_btnResume)
+	boxCard.add_child(Ui.button("Back to the start" if bolRiding else "Ride the route", func() -> void: restart_pressed.emit()))
+	boxCard.add_child(Ui.button("Options", _show_options))
+	boxCard.add_child(Ui.button("Title screen", func() -> void: title_pressed.emit()))
+	boxCard.add_child(Ui.button("Quit", func() -> void: get_tree().quit()))
+	_nodOptions = OptionsMenu.new()
+	_nodOptions.visible = false
+	add_child(_nodOptions)
+	_nodOptions.changed.connect(func() -> void: options_changed.emit())
+	_nodOptions.closed.connect(_hide_options)
+	_btnResume.grab_focus.call_deferred()
+
+
+func _show_options() -> void:
+	_pnlCard.visible = false
+	_nodOptions.open()
+
+
+func _hide_options() -> void:
+	_nodOptions.visible = false
+	_pnlCard.visible = true
+	_btnResume.grab_focus()
+
+
+func _unhandled_input(evInput: InputEvent) -> void:
+	if not evInput.is_action_pressed("ui_cancel") and not Main.is_pause(evInput):
+		return
+	get_viewport().set_input_as_handled()
+	if _nodOptions.visible:
+		_hide_options()
+	else:
+		resume_pressed.emit()
