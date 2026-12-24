@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="IslandSettings" format=3]
+
+[ext_resource type="Script" path="res://game/island/island_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+seed = 1
+tree_line = 150.0
+snow_line = 5000.0

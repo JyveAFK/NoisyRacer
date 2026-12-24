@@ -1,0 +1,57 @@
+extends SceneTree
+## Takes a picture from each viewpoint. Needs a display. Waits for the ground to finish building.
+## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down]
+## --look adds a view of your own: world x and z, metres above the ground, and which way to face and
+## how far down, in degrees. Repeatable.
+
+var _strOut: String = "user://shots"
+
+
+func _init() -> void:
+	_run()
+
+
+func _run() -> void:
+	var intViews: PackedInt32Array = PackedInt32Array([1, 2, 3, 4, 5])
+	var arrLooks: Array[PackedFloat64Array] = []
+	for strArg: String in OS.get_cmdline_user_args():
+		if strArg.begins_with("--out="):
+			_strOut = strArg.trim_prefix("--out=")
+		elif strArg.begins_with("--views="):
+			intViews.clear()
+			for strView: String in strArg.trim_prefix("--views=").split(",", false):
+				intViews.append(int(strView))
+		elif strArg.begins_with("--look="):
+			arrLooks.append(strArg.trim_prefix("--look=").split_floats(","))
+	DirAccess.make_dir_recursive_absolute(_strOut)
+	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
+	root.add_child(nodMain)
+	nodMain.nodTerrain.target_fps = 0
+	(nodMain.get_node("HUD") as CanvasLayer).visible = false
+	while nodMain.nodTerrain.get_cell_count() == 0:
+		await process_frame
+	(nodMain.get_node("Loading") as LoadingScreen).visible = false
+	for intView: int in intViews:
+		nodMain.nodCamera.go_to_view(intView - 1)
+		await _shoot(nodMain, "view_%d" % intView)
+	for intLook: int in arrLooks.size():
+		var fltLook: PackedFloat64Array = arrLooks[intLook]
+		var vc2Origin: Vector2 = nodMain.nodTerrain.get_origin()
+		nodMain.nodCamera.global_position = Vector3(fltLook[0] - vc2Origin.x, nodMain.nodTerrain.settings.height(fltLook[0], fltLook[1]) + fltLook[2], fltLook[1] - vc2Origin.y)
+		nodMain.nodCamera.rotation_degrees = Vector3(-fltLook[4], fltLook[3], 0.0)
+		await _shoot(nodMain, "look_%d" % (intLook + 1))
+	quit()
+
+
+func _shoot(nodMain: Main, strName: String) -> void:
+	for intFrame: int in 3:
+		await process_frame
+	root.disable_3d = true # Nothing to draw until it is built: much quicker without a graphics card.
+	while nodMain.nodTerrain.is_loading():
+		await process_frame
+	root.disable_3d = false
+	for intFrame: int in 4:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var strPath: String = _strOut.path_join(strName + ".png")
+	print("[screenshot] %s %s" % [strPath, error_string(root.get_texture().get_image().save_png(strPath))])

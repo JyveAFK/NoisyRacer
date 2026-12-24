@@ -1,0 +1,86 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="2_terrain"]
+[ext_resource type="Resource" path="res://game/island/island.tres" id="3_island"]
+[ext_resource type="Shader" path="res://game/shaders/island_terrain.gdshader" id="4_ground"]
+[ext_resource type="Shader" path="res://addons/noise_terrain/shaders/sky_clouds.gdshader" id="5_sky"]
+[ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_sky.gd" id="6_clouds"]
+[ext_resource type="Script" path="res://game/camera/fly_camera.gd" id="7_camera"]
+[ext_resource type="Script" path="res://game/ui/view_hud.gd" id="8_hud"]
+[ext_resource type="Script" path="res://game/ui/loading_screen.gd" id="9_loading"]
+
+[sub_resource type="ShaderMaterial" id="mat_ground"]
+shader = ExtResource("4_ground")
+
+[sub_resource type="ShaderMaterial" id="mat_sky"]
+shader = ExtResource("5_sky")
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("mat_sky")
+process_mode = 2
+radiance_size = 1
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.72, 0.81, 0.9, 1)
+fog_sun_scatter = 0.12
+fog_density = 3e-05
+fog_sky_affect = 0.0
+
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera")]
+script = ExtResource("1_main")
+nodTerrain = NodePath("NoiseTerrain")
+nodCamera = NodePath("FlyCamera")
+
+[node name="NoiseTerrain" type="Node3D" parent="."]
+script = ExtResource("2_terrain")
+settings = ExtResource("3_island")
+tree_height = 12.0
+tree_preset = 2
+terrain_material = SubResource("mat_ground")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 1.35
+shadow_enabled = true
+directional_shadow_max_distance = 1200.0
+rotation_degrees = Vector3(-36, -40, 0)
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="NoiseTerrainSky" type="Node" parent="." node_paths=PackedStringArray("terrain", "sun", "world_environment")]
+script = ExtResource("6_clouds")
+terrain = NodePath("../NoiseTerrain")
+sun = NodePath("../Sun")
+world_environment = NodePath("../WorldEnvironment")
+cloud_height = 1900.0
+cloud_coverage = 0.42
+
+[node name="FlyCamera" type="Camera3D" parent="." node_paths=PackedStringArray("nodTerrain")]
+current = true
+fov = 65.0
+near = 0.2
+far = 80000.0
+script = ExtResource("7_camera")
+nodTerrain = NodePath("../NoiseTerrain")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="ViewHud" type="Label" parent="HUD" node_paths=PackedStringArray("nodTerrain", "nodCamera")]
+offset_left = 14.0
+offset_top = 10.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 5
+script = ExtResource("8_hud")
+nodTerrain = NodePath("../../NoiseTerrain")
+nodCamera = NodePath("../../FlyCamera")
+
+[node name="Loading" type="CanvasLayer" parent="." node_paths=PackedStringArray("nodTerrain")]
+script = ExtResource("9_loading")
+nodTerrain = NodePath("../NoiseTerrain")

@@ -1,0 +1,188 @@
+shader_type spatial;
+// Colours the ground from height, slope and the climate values stored per vertex
+// (COLOR.r = moisture, COLOR.g = forest cover; COLOR.b is spare, see
+// NoiseTerrainSettings.ground_extra), and adds the cloud shadows.
+// Where there is forest, the ground gets a darker forest-floor tint at every distance, and
+// takes on the canopy colour as the trees thin out with distance (see tree_fade.gdshaderinc).
+
+#include "clouds.gdshaderinc"
+#include "tree_fade.gdshaderinc"
+#include "cell_ease.gdshaderinc"
+
+uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D detail_normal : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float sea_level = 0.0;
+uniform float snow_line = 1650.0;
+uniform vec3 sun_direction = vec3(0.3, 0.8, 0.3); // Towards the sun.
+uniform float cloud_shadow_strength : hint_range(0.0, 1.0) = 0.65;
+
+uniform vec3 desert_color_a : source_color = vec3(0.80, 0.52, 0.33);
+uniform vec3 desert_color_b : source_color = vec3(0.87, 0.68, 0.45);
+uniform vec3 beach_color : source_color = vec3(0.84, 0.78, 0.60);
+uniform vec3 grass_dry_color : source_color = vec3(0.50, 0.47, 0.25);
+uniform vec3 grass_lush_color : source_color = vec3(0.24, 0.40, 0.13);
+uniform vec3 forest_color : source_color = vec3(0.09, 0.19, 0.07); // Canopy seen from afar.
+uniform float forest_floor_strength : hint_range(0.0, 1.0) = 0.85;
+uniform vec3 rock_color : source_color = vec3(0.36, 0.33, 0.30);
+uniform vec3 rock_dry_color : source_color = vec3(0.55, 0.33, 0.22);
+uniform vec3 snow_color : source_color = vec3(0.93, 0.95, 0.98);
+
+varying vec3 world_pos;
+varying vec3 world_normal;
+varying float sun_shade;
+
+// How many levels coarser the shown cell across each edge is (z-, z+, x-, x+); set per cell
+// by NoiseTerrain. Each edge has 8 numbers of 4 bits, one for every eighth of it. Edge points move
+// onto the coarser cell's edge (CUSTOM0 holds the moves for 1 to 4 levels, CUSTOM2 for 5 to 8, UV.x
+// which edge the point is on and how far along it, or which corner it is), so no crack or skirt
+// wall shows.
+instance uniform ivec4 edge_drop = ivec4(0);
+// The same before the last change, and when that was, for each eighth of the four edges: they ease
+// from one to the other.
+instance uniform ivec4 edge_from = ivec4(0);
+instance uniform vec4 edge_start_0 = vec4(-100.0);
+instance uniform vec4 edge_start_1 = vec4(-100.0);
+instance uniform vec4 edge_start_2 = vec4(-100.0);
+instance uniform vec4 edge_start_3 = vec4(-100.0);
+instance uniform vec4 edge_start_4 = vec4(-100.0);
+instance uniform vec4 edge_start_5 = vec4(-100.0);
+instance uniform vec4 edge_start_6 = vec4(-100.0);
+instance uniform vec4 edge_start_7 = vec4(-100.0);
+
+#ifdef SWAP_FADE
+// x: 1 fading in, -1 fading out, 0 neither. y: when it began.
+instance uniform vec2 cell_fade = vec2(0.0);
+// Which of the 16 x 16 pieces of the cell are drawn, a bit each, and how wide they are (0 = draw all).
+instance uniform ivec4 pieces_low = ivec4(0);
+instance uniform ivec4 pieces_high = ivec4(0);
+instance uniform float piece_size = 0.0;
+varying vec2 in_cell; // Metres from the cell's corner.
+#endif
+
+float edge_start(int e, int part) {
+	vec4 starts = part < 4
+			? (part < 2 ? (part == 0 ? edge_start_0 : edge_start_1) : (part == 2 ? edge_start_2 : edge_start_3))
+			: (part < 6 ? (part == 4 ? edge_start_4 : edge_start_5) : (part == 6 ? edge_start_6 : edge_start_7));
+	return starts[e];
+}
+
+// Ground normal (x, z) and forest cover of a coarser shape at this point, packed in 8 bits each by
+// NoiseTerrain._coarser_shapes(). Returns the cell's own for its own shape, or if none is stored.
+vec4 shape_look(vec4 stored, float levels, vec4 own) {
+	float v = shape_value(stored, levels);
+	if (v < 0.5) {
+		return own;
+	}
+	float nx = floor(v / 65536.0) / 127.0 - 1.0;
+	float nz = floor(mod(v, 65536.0) / 256.0) / 127.0 - 1.0;
+	return vec4(nx, sqrt(max(1.0 - nx * nx - nz * nz, 0.0)), nz, mod(v, 256.0) / 255.0);
+}
+
+void vertex() {
+#ifdef SWAP_FADE
+	in_cell = VERTEX.xz;
+#endif
+	int edge = int(UV.x);
+	if (edge > 0) {
+		int e = edge - 1;
+		int part = min(int(fract(UV.x) / 0.875 * 8.0 + 0.01), 7);
+		if (edge > 4) { // A corner, which has two edges: the coarser one counts, or the one that changed last.
+			int row = (edge - 5) & 1;
+			int column = (edge - 5) >> 1;
+			e = row;
+			part = column * 7;
+			int drop = (edge_drop[e] >> (part * 4)) & 15;
+			int other = (edge_drop[2 + column] >> (row * 28)) & 15;
+			if (other > drop || (other == drop && edge_start(2 + column, row * 7) > edge_start(e, part))) {
+				e = 2 + column;
+				part = row * 7;
+			}
+		}
+		int to = (edge_drop[e] >> (part * 4)) & 15;
+		int from = (edge_from[e] >> (part * 4)) & 15;
+		float move = to > 4 ? CUSTOM2[to - 5] : (to > 0 ? CUSTOM0[to - 1] : 0.0);
+		if (from != to) {
+			float old = from > 4 ? CUSTOM2[from - 5] : (from > 0 ? CUSTOM0[from - 1] : 0.0);
+			move = mix(old, move, swap_progress(edge_start(e, part)));
+		}
+		VERTEX.y += move;
+	}
+	float eased = swap_progress(cell_ease.z);
+	if (cell_ease.x + cell_ease.y * eased > 0.0 && (eased < 1.0 || cell_ease.y > 0.0)) {
+		if (edge == 0) {
+			VERTEX.y += mix(shape_value(CUSTOM0, cell_ease.x), shape_value(CUSTOM0, cell_ease.y), eased);
+		}
+		vec4 own = vec4(NORMAL, COLOR.g);
+		vec4 look = mix(shape_look(CUSTOM1, cell_ease.x, own), shape_look(CUSTOM1, cell_ease.y, own), eased);
+		NORMAL = normalize(look.xyz);
+		COLOR.g = look.w;
+	}
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
+}
+
+void fragment() {
+#ifdef SWAP_FADE
+	if (piece_size > 0.0) {
+		ivec2 piece = clamp(ivec2(in_cell / piece_size), ivec2(0), ivec2(15));
+		int number = piece.y * 16 + piece.x;
+		int word = number >> 5;
+		int bits = word < 4 ? pieces_low[word] : pieces_high[word - 4];
+		if (((bits >> (number & 31)) & 1) == 0) {
+			discard;
+		}
+	}
+	if (cell_fade.x != 0.0) {
+		// The new ground takes exactly the pixels the old gives up.
+		bool taken = tree_dither(FRAGCOORD.xy) < swap_progress(cell_fade.y);
+		if (taken != (cell_fade.x > 0.0)) {
+			discard;
+		}
+	}
+#endif
+	vec3 n = normalize(world_normal);
+	vec2 xz = world_pos.xz;
+	float dist = length(VERTEX);
+	float n_fine = texture(detail_noise, xz / 16.0).r;
+	float n_mid = texture(detail_noise, xz / 128.0).r;
+	float n_big = texture(detail_noise, xz / 1024.0).r;
+
+	// Fine bumps close to the camera.
+	vec3 bump = texture(detail_normal, xz / 32.0).rgb * 2.0 - 1.0;
+	n = normalize(n + vec3(bump.x, 0.0, bump.y) * 0.35 * smoothstep(500.0, 30.0, dist));
+
+	float h = world_pos.y;
+	float slope = 1.0 - n.y;
+	float moist = COLOR.r + (n_big - 0.5) * 0.12;
+	float forest = COLOR.g;
+
+	vec3 sand = mix(desert_color_a, desert_color_b, n_big);
+	vec3 grass = mix(grass_dry_color, grass_lush_color, smoothstep(0.4, 0.75, moist)) * (0.8 + 0.4 * n_mid);
+	vec3 colour = mix(sand, grass, smoothstep(0.34, 0.46, moist));
+	// Forest: the same weighting the trees are placed with, so tint and trees match.
+	float trees_here = pow(clamp(forest, 0.0, 1.0), 0.6);
+	colour = mix(colour, forest_floor_color * (0.75 + 0.5 * n_mid), trees_here * forest_floor_strength);
+	float canopy = trees_here * (1.0 - tree_drawn_share(tree_metric(world_pos)));
+	colour = mix(colour, forest_color * (0.7 + 0.6 * n_mid), canopy * 0.9);
+	colour = mix(colour, beach_color, smoothstep(sea_level + 6.0, sea_level + 1.5, h + (n_mid - 0.5) * 3.0));
+
+	vec3 rock = mix(rock_dry_color, rock_color, smoothstep(0.3, 0.5, moist)) * (0.65 + 0.7 * n_fine * n_mid * 2.0);
+	colour = mix(colour, rock, smoothstep(0.2, 0.38, slope + (n_mid - 0.5) * 0.14));
+
+	float snow = smoothstep(snow_line - 200.0, snow_line + 200.0, h + (n_big - 0.5) * 500.0) * smoothstep(0.55, 0.3, slope + (n_mid - 0.5) * 0.2);
+	colour = mix(colour, snow_color, snow);
+	colour *= mix(1.0, 0.55, smoothstep(sea_level, sea_level - 5.0, h)); // Wet ground under water.
+
+	ALBEDO = colour;
+	ROUGHNESS = mix(0.95, 0.55, snow);
+	SPECULAR = 0.2;
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+
+	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
+	sun_shade = 1.0 - cloud_shadow_strength * cloud_shadow_at(world, normalize(sun_direction), TIME);
+}
+
+void light() {
+	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade : 1.0;
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * shade;
+}
