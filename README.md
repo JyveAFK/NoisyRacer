@@ -2,9 +2,16 @@
 
 Motorbike road racing against the clock on an invented island, made from a seed. Made for Godot 4.8 (Forward+).
 
-**So far (steps 1 to 3):** the island, its public roads, and a motorbike to ride on them. No races yet.
+**So far (steps 1 to 4):** the island, its public roads, a motorbike to ride on them, and the title and options screens. No races yet.
 
 Open the project and press Play. The first start works out the island and its roads and saves them in `user://maps` (about 10 MB); later starts load them.
+
+## Title screen, options and pause
+
+- **Island seed:** every seed is another island with its own roads. Change it (or press Random) and the main button makes that island, in about 20 seconds the first time. Seed 1 is the one to test with. The last few islands are kept in `user://maps`, about 10 MB each.
+- **Route and time of day:** picked before you ride. **Look round the island** goes to the fly camera instead.
+- **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, tree distance, smooth edges, frame limit, the read-out and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
+- **Esc** (Start on a gamepad) pauses. Everything is saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
 
 ## Keys
 
@@ -31,7 +38,7 @@ Its settings (top speed, power, brakes, lean, cameras) are on the `Bike` node in
 
 ## The island
 
-About 17 by 49 km and 590 square km, close to the Isle of Man's size, but invented: no real map data. The seed decides the coast, a wide bay with gentle land for a town, the main mountain (about 600 m) behind the bay, hills parted by a central valley, a flat northern plain, glens, woods, beaches and cliffs. The seed is locked to 1 in `game/island/island.tres` while testing.
+About 17 by 49 km and 590 square km, close to the Isle of Man's size, but invented: no real map data. The seed decides the coast, a wide bay with gentle land for a town, the main mountain (about 600 m) behind the bay, hills parted by a central valley, a flat northern plain, glens, woods, beaches and cliffs. The title screen starts with seed 1.
 
 To make it all again, delete the files in `user://maps`, or change any setting that shapes the island.
 

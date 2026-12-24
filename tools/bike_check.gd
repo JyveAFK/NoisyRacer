@@ -18,6 +18,7 @@ func _run() -> void:
 		if strParts.size() == 2 and dicSet.has(strParts[0]):
 			dicSet[strParts[0]] = float(strParts[1])
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
+	nodMain.bolShowTitle = false
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame

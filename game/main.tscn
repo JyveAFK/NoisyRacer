@@ -16,6 +16,7 @@
 [ext_resource type="Script" path="res://game/camera/ride_camera.gd" id="14_ride"]
 [ext_resource type="Script" path="res://game/bike/road_bike.gd" id="15_bike"]
 [ext_resource type="Script" path="res://game/bike/motorbike_model.gd" id="16_model"]
+[ext_resource type="Script" path="res://game/title/title_camera.gd" id="17_title"]
 
 [sub_resource type="ShaderMaterial" id="mat_road"]
 shader = ExtResource("10_tarmac")
@@ -42,7 +43,7 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodRoads", "nodBarriers")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodRoads", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
@@ -50,6 +51,12 @@ nodRide = NodePath("RideCamera")
 nodBike = NodePath("Bike")
 nodRoads = NodePath("Roads")
 nodBarriers = NodePath("RaceBarriers")
+nodSun = NodePath("Sun")
+nodSky = NodePath("WorldEnvironment")
+nodTitle = NodePath("TitleCamera")
+nodLoading = NodePath("Loading")
+nodHud = NodePath("HUD")
+nodMenus = NodePath("Menus")
 
 [node name="NoiseTerrain" type="Node3D" parent="."]
 script = ExtResource("2_terrain")
@@ -92,6 +99,13 @@ far = 80000.0
 script = ExtResource("14_ride")
 nodTerrain = NodePath("../NoiseTerrain")
 
+[node name="TitleCamera" type="Camera3D" parent="." node_paths=PackedStringArray("nodTerrain")]
+fov = 60.0
+near = 0.2
+far = 80000.0
+script = ExtResource("17_title")
+nodTerrain = NodePath("../NoiseTerrain")
+
 [node name="Bike" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("15_bike")
 nodTerrain = NodePath("../NoiseTerrain")
@@ -118,6 +132,9 @@ theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
 script = ExtResource("8_hud")
 nodMain = NodePath("../..")
+
+[node name="Menus" type="CanvasLayer" parent="."]
+layer = 50
 
 [node name="Loading" type="CanvasLayer" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("9_loading")

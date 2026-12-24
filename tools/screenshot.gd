@@ -29,6 +29,7 @@ func _run() -> void:
 			arrRides.append(strArg.trim_prefix("--ride=").split_floats(","))
 	DirAccess.make_dir_recursive_absolute(_strOut)
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
+	nodMain.bolShowTitle = false
 	root.add_child(nodMain)
 	nodMain.nodTerrain.target_fps = 0
 	(nodMain.get_node("HUD") as CanvasLayer).visible = false

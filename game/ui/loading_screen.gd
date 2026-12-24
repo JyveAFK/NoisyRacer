@@ -1,7 +1,8 @@
 class_name LoadingScreen
 extends CanvasLayer
 ## Covers the start: says what is being made and how far along it is, then fades away once the
-## ground near the camera and ahead of it is there in full detail.
+## ground near the camera and ahead of it is there in full detail. cover() does the same again after a
+## jump to somewhere else on the island.
 ##
 ## Drop it in: a CanvasLayer in the main scene, with nodTerrain set. It makes its own labels.
 
@@ -18,6 +19,8 @@ var _intDone: int = 0
 var _intTotal: int = 0
 var _intStart: int = 0
 var _bolHiding: bool = false
+var _intSettle: int = 0 # Frames until the terrain has noticed the camera's new place.
+var _twnFade: Tween = null
 var _intTargetFps: int = 0
 var _ctlRoot: ColorRect
 var _lblStage: Label
@@ -58,6 +61,25 @@ func _ready() -> void:
 	(nodTerrain.settings as IslandSettings).map_progress.connect(_on_map_progress)
 
 
+## Hides the world again until the ground round the current camera is ready; then `finished` is sent.
+func cover() -> void:
+	if _twnFade != null:
+		_twnFade.kill()
+	if _bolHiding:
+		_intTargetFps = nodTerrain.target_fps
+		nodTerrain.target_fps = 0
+	_bolHiding = false
+	_intSettle = 3
+	_intStart = Time.get_ticks_msec()
+	_ctlRoot.modulate.a = 1.0
+	_show_stage("Building the ground…", 0.0)
+	visible = true
+
+
+func is_covering() -> bool:
+	return not _bolHiding
+
+
 func _on_progress(intDone: int, intTotal: int) -> void:
 	_intDone = intDone
 	_intTotal = intTotal
@@ -69,6 +91,9 @@ func _on_map_progress(fltDone: float) -> void:
 
 func _process(_fltDelta: float) -> void:
 	if _bolHiding:
+		return
+	if _intSettle > 0:
+		_intSettle -= 1
 		return
 	match nodTerrain.start_stage:
 		0, 1:
@@ -96,6 +121,6 @@ func _hide() -> void:
 	nodTerrain.target_fps = _intTargetFps
 	print("[LoadingScreen] ready in %.1f s" % (float(Time.get_ticks_msec() - _intStart) / 1000.0))
 	finished.emit()
-	var twnFade: Tween = create_tween()
-	twnFade.tween_property(_ctlRoot, "modulate:a", 0.0, fltFade)
-	twnFade.tween_callback(queue_free)
+	_twnFade = create_tween()
+	_twnFade.tween_property(_ctlRoot, "modulate:a", 0.0, fltFade)
+	_twnFade.tween_callback(hide)
