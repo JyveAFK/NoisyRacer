@@ -18,6 +18,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodRide: RideCamera
 @export var nodBike: RoadBike
 @export var nodRoads: RoadView
+@export var nodSides: RoadSideView
 @export var nodBarriers: RaceBarriers
 @export var nodSun: DirectionalLight3D
 @export var nodSky: WorldEnvironment
@@ -73,6 +74,8 @@ func _ready() -> void:
 func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 	if intStep == 3: # The island is prepared; the ground comes next.
 		nodRoads.show_roads(get_net())
+		nodSides.show_sides(get_net())
+		nodSides.share_look(0.0)
 		if bolShowTitle:
 			choose_route(GameSettings.intRoute)
 			_to_title()
@@ -185,6 +188,7 @@ func _start_playing() -> void:
 	_show_menu(null)
 	nodTitle.stop()
 	bolPlaying = true
+	use_time() # The clock may have moved on; from here the light stays as it is.
 	nodHud.visible = true
 
 
@@ -252,10 +256,13 @@ func use_options() -> void:
 	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
 
 
+## The light for the chosen time of day, and the headlight if it is dark.
 func use_time() -> void:
-	GameSettings.apply_time(nodSun, nodSky.environment)
+	var dicLook: Dictionary = GameSettings.apply_time(nodSun, nodSky.environment)
+	nodBike.nodModel.bolHeadlight = float(dicLook.lamp) > 0.5
 	# The ground hears of the sun's new place on the next frame, and the roads copy it from there.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if nodTerrain.terrain_material != null:
 		nodRoads.share_look()
+		nodSides.share_look(float(dicLook.lamp))

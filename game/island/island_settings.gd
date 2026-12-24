@@ -30,8 +30,9 @@ const ARR_NOT_IN_MAP: Array[String] = ["bolSaveMap", "tree_line", "snow_line", "
 const FLT_SEA_BED: float = -60.0
 ## No tree stands closer than this to the middle of a road (m).
 const FLT_NO_TREES: float = 11.0
-## No hedge or wall comes closer than this to the middle of a road (m).
-const FLT_NO_HEDGES: float = 14.0
+## No field hedge or wall comes closer than this to the middle of a road (m). The roadsides' own hedges,
+## walls and banks (RoadSides) reach about 11 m out.
+const FLT_NO_HEDGES: float = 16.0
 ## How far the shore slopes out before the sea bed is flat (m).
 const FLT_SHELF: float = 1500.0
 

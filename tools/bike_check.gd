@@ -104,12 +104,15 @@ func _crashes(nodMain: Main) -> void:
 	var arrSeen: Array[String] = []
 	nodBike.crashed.connect(func(strWhy: String) -> void: arrSeen.append(strWhy))
 	nodBike.recovered.connect(func() -> void: arrSeen.append("back"))
-	# Off the road on purpose: full lean, flat out.
-	nodBike.start(objRoute, 3000.0, 50.0)
+	# Off the road on purpose: full lean, flat out, straight onto grass with no hedge in the way.
+	var cbWall: Callable = nodBike.cbWall
+	nodBike.cbWall = Callable()
+	nodBike.start(objRoute, _bare(nodMain, objRoute), 50.0)
 	nodBike.fltThrottleOverride = 1.0
 	nodBike.fltBrakeOverride = 0.0
 	nodBike.fltSteerOverride = 1.0
 	_pass(nodBike, 4.0)
+	nodBike.cbWall = cbWall
 	_expect(arrSeen.has("lost grip"), "full lean onto the grass is a crash: %s" % [arrSeen])
 	nodBike.fltSteerOverride = 0.0
 	_pass(nodBike, 3.2)
@@ -145,6 +148,32 @@ func _crashes(nodMain: Main) -> void:
 	_expect(nodBike.bolGrounded and absf(nodBike.fltAcross - fltBefore) < 0.5 and nodBike.nodCamera.global_position.distance_to(nodBike.global_position) < 12.0, "and rides on, with its camera")
 	nodMain.ride_bike(false)
 	_expect(nodMain.nodCamera.current and not nodBike.visible, "getting off goes back to the fly camera")
+
+
+## Somewhere on the route with level ground, and neither a path nor posts beside the road, for the
+## next 150 m.
+func _bare(nodMain: Main, objRoute: RoadRoute) -> float:
+	var objSides: RoadSides = nodMain.get_net().objSides
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	var fltBareFor: float = 0.0
+	var fltAlong: float = 1000.0
+	while fltAlong < objRoute.length() - 500.0:
+		objSpot.intRoad = -1
+		objSides.find(objRoute.at(fltAlong), objSpot)
+		fltBareFor += 10.0
+		for fltSide: float in [-1.0, 1.0]:
+			for intPart: RoadSides.Part in [RoadSides.Part.PATH, RoadSides.Part.POSTS]:
+				if objSides.part_at(objSpot, fltSide, intPart) != null:
+					fltBareFor = 0.0
+		var vc3Here: Vector3 = objRoute.at(fltAlong)
+		for fltFar: float in [-25.0, -10.0, 10.0, 25.0]:
+			var vc2Beside: Vector2 = Vector2(vc3Here.x, vc3Here.z) + objSpot.vc2Right * fltFar
+			if absf(nodMain.nodTerrain.settings.height(vc2Beside.x, vc2Beside.y) - vc3Here.y) > 1.5:
+				fltBareFor = 0.0
+		if fltBareFor > 150.0:
+			return fltAlong - 150.0
+		fltAlong += 10.0
+	return 3000.0
 
 
 func _pass(nodBike: RoadBike, fltSeconds: float) -> void:

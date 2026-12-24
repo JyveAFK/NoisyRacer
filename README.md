@@ -9,7 +9,7 @@ Open the project and press Play. The first start works out the island and its ro
 ## Title screen, options and pause
 
 - **Island seed:** every seed is another island with its own roads. Change it (or press Random) and the main button makes that island, in about 20 seconds the first time. Seed 1 is the one to test with. The last few islands are kept in `user://maps`, about 10 MB each.
-- **Route and time of day:** picked before you ride. **Look round the island** goes to the fly camera instead.
+- **Route and time of day:** picked before you ride. **Current machine time** lights the island for the hour on your computer's clock, and keeps it for the whole ride. The day is the same all year: sunrise about 5:15, sunset about 20:40. After dark there is a moon, and the bike has its headlight on. **Look round the island** goes to the fly camera instead.
 - **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, tree distance, smooth edges, frame limit, the read-out and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
 - **Esc** (Start on a gamepad) pauses. Everything is saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
 
@@ -32,7 +32,7 @@ A gamepad works too: triggers, left stick, and Y for the view.
 
 ## The bike
 
-Leaning turns it, and it turns less the faster it goes, so brake before the corner. Tyres share their grip between turning and braking, and grass has less than half the grip of tarmac. Crests taken fast enough are jumps. Brushing a barrier costs speed; hitting it hard, losing grip, landing too hard or reaching the sea is a crash, and you are back on the road after 3 seconds. Trees are not solid yet.
+Leaning turns it, and it turns less the faster it goes, so brake before the corner. Tyres share their grip between turning and braking, and grass has less than half the grip of tarmac. Crests taken fast enough are jumps. Brushing a barrier costs speed; hitting it hard, losing grip, landing too hard or reaching the sea is a crash, and you are back on the road after 3 seconds. Trees are not solid yet. Hedges, walls, fences, railings and high banks beside the road act like barriers. Clipping one marker post costs a little speed; hitting it squarely, or two within a second, is a crash.
 
 Its settings (top speed, power, brakes, lean, cameras) are on the `Bike` node in `game/main.tscn`. The lean you see grows with speed: `Flt Slow Lean`, `Flt Slow Speed` and `Flt Full Lean Speed` set how. The bike and rider are placeholders: put your own in `scnBike` and `scnRider` on `Bike/Model`.
 
@@ -45,6 +45,8 @@ To make it all again, delete the files in `user://maps`, or change any setting t
 ## The roads
 
 Twelve public roads, about 135 km, meeting at eight places. A route is a list of them; every other road it passes is closed with barriers. Lap times are estimates from the corners, braking and hills.
+
+What stands beside the road changes along the way: town, village, tree tunnel, hedged lane, open farmland, grass banks, open moor and coast. The land decides, and any stretch can be set by hand in `ARR_BY_HAND` in `game/roads/road_sides.gd`. `tools/side_check.gd -- --list` prints where each one is.
 
 | Route | Miles | About |
 | --- | --- | --- |

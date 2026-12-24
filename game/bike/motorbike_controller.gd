@@ -11,7 +11,9 @@ extends Node3D
 ##      makes the bike and rider you see (placeholders, or your own models in its slots).
 ##   2. Ground with collision: set intGroundMask. Ground without (heightmaps, streamed worlds): set
 ##      cbGroundHeight to a func(x, z) -> float, in the same space as this node's global_position.
-##   3. Optional: cbGrip, a func(x, z) -> float, 1 on tarmac and about 0.45 on grass. Walls need
+##   3. Optional: cbGrip, a func(x, z) -> float, 1 on tarmac and about 0.45 on grass. cbWall, a
+##      func(from: Vector3, to: Vector3) -> Vector3, for walls that are not in the physics world: the
+##      way out of the one in between, or zero. Other walls need
 ##      collision on intWallMask. cbRespawn, a func(vc3Crashed) -> Transform3D, says where to get
 ##      back on after a crash (left empty: on the spot). cbCorner, a func() -> float, 0 on a long
 ##      straight to 1 as a corner nears, moves the chase camera in ahead of time (left empty: it
@@ -126,6 +128,7 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 var cbGroundHeight: Callable
 var cbGrip: Callable
 var cbRespawn: Callable
+var cbWall: Callable
 var cbCorner: Callable
 
 # --- state -----------------------------------------------------------------
@@ -370,6 +373,10 @@ func _move(fltDelta: float) -> bool:
 				dicHit = get_world_3d().direct_space_state.intersect_ray(prmRay)
 				if not dicHit.is_empty():
 					break
+		if dicHit.is_empty() and cbWall.is_valid():
+			var vc3Wall: Vector3 = cbWall.call(vc3From, vc3From + vc3Go)
+			if vc3Wall != Vector3.ZERO:
+				dicHit = {"normal": vc3Wall}
 		if not dicHit.is_empty():
 			var vc3Out: Vector3 = dicHit.normal
 			vc3Out.y = 0.0

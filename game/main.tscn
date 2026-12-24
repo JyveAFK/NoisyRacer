@@ -17,7 +17,12 @@
 [ext_resource type="Script" path="res://game/bike/road_bike.gd" id="15_bike"]
 [ext_resource type="Script" path="res://game/bike/motorbike_model.gd" id="16_model"]
 [ext_resource type="Script" path="res://game/title/title_camera.gd" id="17_title"]
-[ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_fields.gd" id="18_fields"]
+[ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_fields.gd" id="20_fields"]
+[ext_resource type="Shader" path="res://game/shaders/road_side.gdshader" id="18_side"]
+[ext_resource type="Script" path="res://game/roads/road_side_view.gd" id="19_sides"]
+
+[sub_resource type="ShaderMaterial" id="mat_sides"]
+shader = ExtResource("18_side")
 
 [sub_resource type="ShaderMaterial" id="mat_road"]
 shader = ExtResource("10_tarmac")
@@ -26,7 +31,7 @@ shader = ExtResource("10_tarmac")
 shader = ExtResource("4_ground")
 
 [sub_resource type="Resource" id="fields"]
-script = ExtResource("18_fields")
+script = ExtResource("20_fields")
 
 [sub_resource type="ShaderMaterial" id="mat_sky"]
 shader = ExtResource("5_sky")
@@ -47,13 +52,14 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodRoads", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodRoads", "nodSides", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
 nodRide = NodePath("RideCamera")
 nodBike = NodePath("Bike")
 nodRoads = NodePath("Roads")
+nodSides = NodePath("RoadSides")
 nodBarriers = NodePath("RaceBarriers")
 nodSun = NodePath("Sun")
 nodSky = NodePath("WorldEnvironment")
@@ -69,6 +75,7 @@ view_cells = 8
 tree_height = 12.0
 tree_preset = 2
 fields = SubResource("fields")
+tree_shade_near = 0.0
 terrain_material = SubResource("mat_ground")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
@@ -112,9 +119,10 @@ far = 80000.0
 script = ExtResource("17_title")
 nodTerrain = NodePath("../NoiseTerrain")
 
-[node name="Bike" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
+[node name="Bike" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodSides")]
 script = ExtResource("15_bike")
 nodTerrain = NodePath("../NoiseTerrain")
+nodSides = NodePath("../RoadSides")
 
 [node name="Model" type="Node3D" parent="Bike"]
 script = ExtResource("16_model")
@@ -123,6 +131,11 @@ script = ExtResource("16_model")
 script = ExtResource("11_roads")
 nodTerrain = NodePath("../NoiseTerrain")
 matRoad = SubResource("mat_road")
+
+[node name="RoadSides" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
+script = ExtResource("19_sides")
+nodTerrain = NodePath("../NoiseTerrain")
+matSides = SubResource("mat_sides")
 
 [node name="RaceBarriers" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("12_barriers")
