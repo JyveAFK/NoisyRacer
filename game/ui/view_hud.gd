@@ -1,19 +1,30 @@
 class_name ViewHud
 extends Label
-## The read-out while looking round the island: version, frame rate, place, height and the keys.
+## The read-out while looking round the island: version, frame rate, place, height, the chosen route
+## and the keys. While riding along: speed, distance and time round the lap.
 ##
-## Drop it in: a Label with nodTerrain and nodCamera set. H hides it.
+## Drop it in: a Label with nodMain set. H hides it.
 
 const FLT_MPH: float = 2.236936
+const FLT_MILE: float = 1609.344
 
-@export var nodTerrain: NoiseTerrain
-@export var nodCamera: FlyCamera
+@export var nodMain: Main
 
 var _strView: String = ""
+var _strRoute: String = ""
 
 
 func _ready() -> void:
-	nodCamera.view_changed.connect(func(strName: String) -> void: _strView = strName)
+	nodMain.nodCamera.view_changed.connect(func(strName: String) -> void: _strView = strName)
+	nodMain.route_changed.connect(_on_route_changed)
+
+
+func _on_route_changed(objRoute: RoadRoute, intClosed: int) -> void:
+	_strRoute = "Route: %s, %.1f miles, about %s a lap, %d roads closed" % [objRoute.strName, objRoute.length() / FLT_MILE, clock(objRoute.fltLapTime), intClosed]
+
+
+static func clock(fltSeconds: float) -> String:
+	return "%d:%02d" % [floori(fltSeconds / 60.0), floori(fmod(fltSeconds, 60.0))]
 
 
 func _unhandled_key_input(evInput: InputEvent) -> void:
@@ -25,8 +36,16 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 func _process(_fltDelta: float) -> void:
 	if not visible:
 		return
-	var vc3At: Vector3 = nodTerrain.to_world(nodCamera.global_position)
+	var nodTerrain: NoiseTerrain = nodMain.nodTerrain
 	var strBuilding: String = "   building %d" % nodTerrain.get_pending_count() if nodTerrain.is_loading() else ""
-	text = "NoisyRacer, build %s   seed %d   %d fps%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\n1 to 5 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   H hide" % [
-		ProjectSettings.get_setting("application/config/version"), nodTerrain.settings.seed, Engine.get_frames_per_second(), strBuilding,
-		_strView, vc3At.x, vc3At.z, vc3At.y, nodCamera.fltSpeed * FLT_MPH]
+	var strTop: String = "NoisyRacer, build %s   seed %d   %d fps%s\n%s" % [
+		ProjectSettings.get_setting("application/config/version"), nodTerrain.settings.seed, Engine.get_frames_per_second(), strBuilding, _strRoute]
+	var nodRide: RideCamera = nodMain.nodRide
+	if nodRide.objRoute != null:
+		text = "%s\n%.0f mph   mile %.1f of %.1f   %s   jumps %d%s\nR stop riding   N next route   Wheel pace (%d%%)   H hide" % [
+			strTop, nodRide.fltSpeed * FLT_MPH, nodRide.fltAlong / FLT_MILE, nodRide.objRoute.length() / FLT_MILE, clock(nodRide.fltClock), nodRide.intJumps,
+			"   in the air" if nodRide.fltAir > 0.15 else "", roundi(nodRide.fltPace * 100.0)]
+		return
+	var vc3At: Vector3 = nodTerrain.to_world(nodMain.nodCamera.global_position)
+	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\nR ride along the route   N next route   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   H hide" % [
+		strTop, _strView, vc3At.x, vc3At.z, vc3At.y, nodMain.nodCamera.fltSpeed * FLT_MPH]

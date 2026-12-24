@@ -7,19 +7,28 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `game/main.tscn` is the start scene. The sun, WorldEnvironment, sky, camera and terrain are nodes in it, to adjust in the editor.
 - `NoiseTerrain` (the addon) draws the ground, sea and trees round the camera. It asks `IslandSettings` for every height.
-- `IslandSettings` makes the island from `seed`: `prepare()` places the bay, mountain and hills, then gets the map of heights from `IslandMap`, which loads it from `user://maps` or makes and saves it. `height()` reads that map.
+- `IslandSettings` makes the island from `seed`: `prepare()` places the bay, mountain and hills, then gets the map of heights from `IslandMap`, which loads it from `user://maps` or makes and saves it. `natural_height()` reads that map.
+- `RoadNet` then plans the public roads on that land (`RoadPlanner`) or loads them, also in `user://maps`. `height()` is the land with the roads cut in (`RoadGround`), so everything standing on the ground follows them.
+- A place on a road is a distance along it and metres across. A `RoadRoute` is a list of whole roads joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `game/main.gd` | Connects the scene: puts the camera at the first viewpoint once the island is known. |
+| `game/main.gd` | Connects the scene once the island is known: first viewpoint, roads, the chosen route (N) and riding along it (R). |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/island.tres` | The island in use, and its seed (locked to 1 while testing). |
-| `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
+| `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
+| `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps. |
+| `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one road, and one route with its racing speeds. |
+| `game/roads/road_ground.gd` (`RoadGround`) | Levels the land under the roads, with cuttings and banks. Asked by every terrain thread. |
+| `game/roads/road_view.gd` (`RoadView`) | Draws the tarmac and junctions (`shaders/road.gdshader`). |
+| `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads; the scene is a placeholder to swap. |
+| `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach, road verges. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
+| `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed, a stand-in until there is a bike. |
 | `game/ui/loading_screen.gd`, `view_hud.gd` | Start-up progress, and the read-out. |
 | `addons/noise_terrain/` | Streamed terrain, trees and clouds, copied unchanged from JyveAFK/NoisyTerrain (its code map is there). |
 
@@ -27,11 +36,14 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `check_scripts.gd`: every script, shader and scene loads.
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
-- `screenshot.gd`: pictures from the viewpoints (needs a display, so without `--headless`).
+- `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
+- `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).
 
 ## Where to start for common jobs
 
 - **Shape of the island:** the settings in `island.tres`, then `shape_height()` in `island_settings.gd`. Changed the code? Raise `INT_VERSION`, or the old saved map is used. Check with `island_check.gd`.
+- **Where the roads go:** `RoadPlanner.plan()` lists them and `_place_nodes()` the places. Changed what it gives? Raise `RoadNet.INT_VERSION`. Check with `road_check.gd`.
+- **A new route:** a line in `RoadNet.ARR_ROUTES`.
 - **Another seed:** `seed` in `island.tres`.
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
 - **Woods:** `fltWoodCover` and `tree_line` in `island.tres`; the tree itself is on the NoiseTerrain node.

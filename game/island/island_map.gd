@@ -14,11 +14,11 @@ signal progress(fltDone: float)
 
 const STR_FOLDER: String = "user://maps"
 const INT_MARK: int = 0x4E524D31 # "NRM1"
-const FLT_STEP: float = 8.0
-const FLT_HALF_X: float = 8192.0
-const FLT_HALF_Z: float = 12288.0
-const INT_WIDE: int = 2049 # Points across (x), both edges included.
-const INT_LONG: int = 3073 # Points along (z).
+const FLT_STEP: float = 12.0
+const FLT_HALF_X: float = 14400.0
+const FLT_HALF_Z: float = 26640.0
+const INT_WIDE: int = 2401 # Points across (x), both edges included.
+const INT_LONG: int = 4441 # Points along (z).
 const FLT_LOWEST: float = -100.0
 const FLT_UNIT: float = 1.0 / 64.0
 const INT_ROWS_PER_JOB: int = 32

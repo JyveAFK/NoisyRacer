@@ -2,12 +2,13 @@ extends SceneTree
 ## Checks the island for one or more seeds, without a display: one piece of land inside the map, a
 ## mountain of about the right height, the sea in sight from the mountain view, flat ground for the
 ## town, and the saved map (same heights when loaded, ignored when damaged or for other settings).
-## Exits with code 1 if anything fails. --picture=FOLDER also draws a small map of each seed.
+## Exits with code 1 if anything fails. --picture=FOLDER also draws a small map of each seed, and
+## --shape-only leaves out the saved map (to run several seeds side by side).
 ## Uses its own files in user://maps, for seeds from 900001 up, and removes them afterwards.
-## godot --headless --path . -s tools/island_check.gd [-- --seeds=1,2,3 --picture=FOLDER]
+## godot --headless --path . -s tools/island_check.gd [-- --seeds=1,2,3 --picture=FOLDER --shape-only]
 
 const INT_TEST_SEED: int = 900001
-const FLT_LOOK_STEP: float = 64.0
+const FLT_LOOK_STEP: float = 80.0
 
 var _intFailed: int = 0
 
@@ -29,7 +30,8 @@ func _run() -> void:
 			strPicture = strArg.trim_prefix("--picture=")
 	for intSeed: int in intSeeds:
 		await _check_shape(intSeed, strPicture)
-	await _check_saving()
+	if not OS.get_cmdline_user_args().has("--shape-only"):
+		await _check_saving()
 	print("[island_check] %s" % ("all passed" if _intFailed == 0 else "%d FAILED" % _intFailed))
 	quit(1 if _intFailed > 0 else 0)
 
@@ -76,6 +78,19 @@ func _check_shape(intSeed: int, strPicture: String) -> void:
 	var intMain: int = _flood(fltHeights, intWide, intLong, resIsland.vc2Peak)
 	_expect(not bolEdgeDry, "sea all round the edge of the map")
 	_expect(float(intMain) > float(intLand) * 0.97, "one main island: %.1f%% of %.0f square km" % [100.0 * float(intMain) / float(maxi(intLand, 1)), fltArea])
+	_expect(fltArea > 480.0 and fltArea < 680.0, "about the Isle of Man's size (572 square km)")
+	# The plain is low, and the hills part at the valley.
+	var fltPlain: float = -INF
+	var fltPass: float = INF
+	for intStep: int in 81:
+		var fltAcross: float = (float(intStep) - 40.0) * 100.0
+		var vc2Plain: Vector2 = Vector2(fltAcross, resIsland.fltPeakAlong - 10000.0).rotated(resIsland.fltTilt)
+		fltPlain = maxf(fltPlain, resIsland.height(vc2Plain.x, vc2Plain.y))
+	for intStep: int in 61:
+		var vc2Pass: Vector2 = Vector2(0.0, resIsland.fltValleyAlong + (float(intStep) - 30.0) * 100.0).rotated(resIsland.fltTilt)
+		fltPass = minf(fltPass, resIsland.height(vc2Pass.x, vc2Pass.y))
+	_expect(fltPlain < 90.0, "the northern plain is below %.0f m" % fltPlain)
+	_expect(fltPass < 130.0 and fltPass > 0.0, "the central valley's floor is at %.0f m" % fltPass)
 	_expect(fltTop > resIsland.fltPeakHeight * 0.85 and fltTop < resIsland.fltPeakHeight * 1.35, "highest ground %.0f m, %.0f m from the mountain's middle" % [fltTop, vc2Top.distance_to(resIsland.vc2Peak)])
 	_expect(vc2Top.distance_to(resIsland.vc2Peak) < 1500.0, "and it is the mountain")
 	_expect(resIsland.height(resIsland.vc2Bay.x, resIsland.vc2Bay.y) < -5.0, "the bay is water")
@@ -153,10 +168,10 @@ func _check_saving() -> void:
 	var rngSpot: RandomNumberGenerator = RandomNumberGenerator.new()
 	rngSpot.seed = 1
 	for intSpot: int in 20000:
-		var fltX: float = rngSpot.randf_range(-6000.0, 6000.0)
-		var fltZ: float = rngSpot.randf_range(-9000.0, 9000.0)
+		var fltX: float = rngSpot.randf_range(-9000.0, 9000.0)
+		var fltZ: float = rngSpot.randf_range(-22000.0, 22000.0)
 		fltWorst = maxf(fltWorst, absf(resFirst.height(fltX, fltZ) - resSecond.height(fltX, fltZ)))
-		fltFromShape = maxf(fltFromShape, absf(resSecond.height(fltX, fltZ) - resSecond.shape_height(fltX, fltZ)))
+		fltFromShape = maxf(fltFromShape, absf(resSecond.natural_height(fltX, fltZ) - resSecond.shape_height(fltX, fltZ)))
 	_expect(fltWorst == 0.0, "the same heights when loaded")
 	_expect(fltFromShape < 3.0, "at most %.2f m from the exact shape, bumps included" % fltFromShape)
 	var resOther: IslandSettings = _settings(INT_TEST_SEED, true)
@@ -173,6 +188,7 @@ func _check_saving() -> void:
 	await resDamaged.prepare()
 	_expect(not resDamaged.bolMapWasSaved, "made again when the file is damaged")
 	DirAccess.remove_absolute(strPath)
+	DirAccess.remove_absolute(RoadNet.path_for(INT_TEST_SEED))
 	# What the map saves: the time for a million heights, one thread.
 	for bolMap: bool in [false, true]:
 		var intStart: int = Time.get_ticks_msec()

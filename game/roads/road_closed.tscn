@@ -1,0 +1,104 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="stripes"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.5)
+colors = PackedColorArray(0.78, 0.06, 0.05, 1, 0.93, 0.93, 0.9, 1)
+
+[sub_resource type="GradientTexture2D" id="stripe_texture"]
+gradient = SubResource("stripes")
+width = 32
+height = 4
+
+[sub_resource type="StandardMaterial3D" id="mat_stripes"]
+albedo_texture = SubResource("stripe_texture")
+roughness = 0.7
+uv1_scale = Vector3(6, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_post"]
+albedo_color = Color(0.25, 0.25, 0.26, 1)
+
+[sub_resource type="StandardMaterial3D" id="mat_sign"]
+albedo_color = Color(0.72, 0.05, 0.05, 1)
+
+[sub_resource type="BoxMesh" id="board"]
+material = SubResource("mat_stripes")
+size = Vector3(2.4, 0.28, 0.05)
+
+[sub_resource type="BoxMesh" id="post"]
+material = SubResource("mat_post")
+size = Vector3(0.07, 1.05, 0.5)
+
+[sub_resource type="BoxMesh" id="sign"]
+material = SubResource("mat_sign")
+size = Vector3(1.9, 0.7, 0.05)
+
+[node name="RoadClosed" type="Node3D"]
+
+[node name="Barrier1" type="Node3D" parent="."]
+position = Vector3(-2.6, 0, 0)
+
+[node name="Top" type="MeshInstance3D" parent="Barrier1"]
+position = Vector3(0, 0.88, 0.05)
+mesh = SubResource("board")
+
+[node name="Bottom" type="MeshInstance3D" parent="Barrier1"]
+position = Vector3(0, 0.45, 0.05)
+mesh = SubResource("board")
+
+[node name="PostLeft" type="MeshInstance3D" parent="Barrier1"]
+position = Vector3(-1.05, 0.525, -0.02)
+mesh = SubResource("post")
+
+[node name="PostRight" type="MeshInstance3D" parent="Barrier1"]
+position = Vector3(1.05, 0.525, -0.02)
+mesh = SubResource("post")
+
+[node name="Barrier2" type="Node3D" parent="."]
+position = Vector3(0, 0, 0)
+
+[node name="Top" type="MeshInstance3D" parent="Barrier2"]
+position = Vector3(0, 0.88, 0.05)
+mesh = SubResource("board")
+
+[node name="Bottom" type="MeshInstance3D" parent="Barrier2"]
+position = Vector3(0, 0.45, 0.05)
+mesh = SubResource("board")
+
+[node name="PostLeft" type="MeshInstance3D" parent="Barrier2"]
+position = Vector3(-1.05, 0.525, -0.02)
+mesh = SubResource("post")
+
+[node name="PostRight" type="MeshInstance3D" parent="Barrier2"]
+position = Vector3(1.05, 0.525, -0.02)
+mesh = SubResource("post")
+
+[node name="Barrier3" type="Node3D" parent="."]
+position = Vector3(2.6, 0, 0)
+
+[node name="Top" type="MeshInstance3D" parent="Barrier3"]
+position = Vector3(0, 0.88, 0.05)
+mesh = SubResource("board")
+
+[node name="Bottom" type="MeshInstance3D" parent="Barrier3"]
+position = Vector3(0, 0.45, 0.05)
+mesh = SubResource("board")
+
+[node name="PostLeft" type="MeshInstance3D" parent="Barrier3"]
+position = Vector3(-1.05, 0.525, -0.02)
+mesh = SubResource("post")
+
+[node name="PostRight" type="MeshInstance3D" parent="Barrier3"]
+position = Vector3(1.05, 0.525, -0.02)
+mesh = SubResource("post")
+
+[node name="Sign" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.45, 0.06)
+mesh = SubResource("sign")
+
+[node name="Words" type="Label3D" parent="Sign"]
+position = Vector3(0, 0, 0.04)
+pixel_size = 0.004
+text = "ROAD CLOSED"
+font_size = 64
+outline_size = 0

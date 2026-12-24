@@ -3,7 +3,7 @@ shader_type spatial;
 // banks, heather and long golden grass on the moors, and rock on cliffs and steep faces.
 // Made from NoiseTerrain's terrain.gdshader: vertex() and the cloud shadows are the same (keep them
 // in step with it when the addon is updated), only the colours are the island's own.
-// COLOR.g is forest cover. COLOR.r and COLOR.b are not used here.
+// COLOR.g is forest cover, COLOR.b is 1 on a road's verges. COLOR.r is not used here.
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/tree_fade.gdshaderinc"
@@ -33,6 +33,7 @@ uniform vec3 hay_color : source_color = vec3(0.62, 0.54, 0.27);
 uniform vec3 hedge_color : source_color = vec3(0.10, 0.18, 0.06);
 
 group_uniforms ground;
+uniform vec3 verge_color : source_color = vec3(0.30, 0.38, 0.15);
 uniform vec3 beach_color : source_color = vec3(0.76, 0.69, 0.52);
 uniform vec3 rock_color : source_color = vec3(0.33, 0.32, 0.31);
 uniform vec3 forest_color : source_color = vec3(0.09, 0.19, 0.07); // Woods seen from afar.
@@ -190,6 +191,11 @@ void fragment() {
 	vec3 rock = rock_color * (0.65 + 0.7 * n_fine * n_mid * 2.0);
 	colour = mix(colour, rock, smoothstep(0.16, 0.30, slope + (n_mid - 0.5) * 0.12));
 	colour = mix(colour, beach_color * (0.9 + 0.2 * n_fine), smoothstep(4.2, 2.2, h + (n_mid - 0.5) * 2.0));
+	// Mown grass beside the roads, dusty at the tarmac. (Far away the ground is too coarse for it.)
+	float verge = COLOR.b * smoothstep(1500.0, 700.0, dist);
+	vec3 verge_look = mix(mix(verge_color, pasture_pale_color * 0.9, n_mid), mix(moor_grass_color, verge_color, 0.4), moor) * (0.7 + 0.6 * n_fine);
+	verge = smoothstep(0.25, 0.75, verge + (n_fine - 0.5) * 0.7);
+	colour = mix(colour, verge_look, verge * 0.85);
 	colour *= mix(1.0, 0.55, smoothstep(0.4, -4.0, h)); // Wet sand, and ground under water.
 
 	ALBEDO = colour;

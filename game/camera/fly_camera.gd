@@ -5,7 +5,7 @@ extends Camera3D
 ## Drop it in: add it to the scene and point nodTerrain at the NoiseTerrain node.
 ##
 ## Keys: hold the right mouse button (or press Tab) to look, WASD to fly, E / Q up and down, Shift
-## fast, mouse wheel to change speed. 1 to 5 jump to the viewpoints in IslandSettings.viewpoints().
+## fast, mouse wheel to change speed. 1 to 9 jump to the viewpoints in IslandSettings.viewpoints().
 
 signal view_changed(strName: String)
 
@@ -43,8 +43,17 @@ func _unhandled_input(evInput: InputEvent) -> void:
 			return
 		if evKey.physical_keycode == KEY_TAB:
 			_set_looking(not _bolLooking)
-		elif evKey.physical_keycode >= KEY_1 and evKey.physical_keycode <= KEY_5:
+		elif evKey.physical_keycode >= KEY_1 and evKey.physical_keycode <= KEY_9:
 			go_to_view(evKey.physical_keycode - KEY_1)
+
+
+## Off while another camera has the view.
+func set_active(bolOn: bool) -> void:
+	_set_looking(false)
+	set_process(bolOn)
+	set_process_unhandled_input(bolOn)
+	if bolOn:
+		make_current()
 
 
 func _set_looking(bolOn: bool) -> void:
