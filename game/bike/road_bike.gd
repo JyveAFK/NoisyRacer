@@ -14,8 +14,19 @@ const FLT_GRASS: float = 0.45
 const FLT_LOST: float = 60.0
 ## Points of the route skipped over in that search.
 const INT_SKIP: int = 8
+## Less time than this in the air is a bump, not a jump (s).
+const FLT_JUMP_TIME: float = 0.25
+## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
+## second (m).
+const FLT_CLIP: float = 0.42
+const FLT_SQUARE_ON: float = 0.13
+## What a clip leaves of the speed, and how soon a second one is a crash (s).
+const FLT_CLIP_SPEED: float = 0.93
+const FLT_CLIP_AGAIN: float = 1.0
 
 @export var nodTerrain: NoiseTerrain
+## Shows posts knocked over. Can be left empty.
+@export var nodSides: RoadSideView
 
 var objRoute: RoadRoute = null
 ## Metres round the lap, metres right of the middle of the road, and seconds into the lap.
@@ -27,15 +38,21 @@ var intJumps: int = 0
 var _fltCorner: float = 0.0
 var _fltCornerWait: float = 0.0
 var _fltLostWait: float = 0.0
+var _objSides: RoadSides = null
+var _objSpot: RoadSides.Spot = RoadSides.Spot.new()
+var _fltSinceClip: float = INF
 
 
 func _ready() -> void:
 	super()
 	cbGroundHeight = _height
 	cbGrip = _grip_at
+	cbWall = _wall_at
 	cbRespawn = _back_on
 	cbCorner = func() -> float: return _fltCorner
-	took_off.connect(func() -> void: intJumps += 1)
+	landed.connect(func(_fltFall: float) -> void:
+		if fltAirTime > FLT_JUMP_TIME:
+			intJumps += 1)
 	nodTerrain.origin_shifted.connect(shift)
 	if nodCamera != null:
 		nodCamera.clear_current(false)
@@ -49,6 +66,11 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	fltClock = 0.0
 	intJumps = 0
 	_fltCornerWait = 0.0
+	_fltSinceClip = INF
+	_objSides = (nodTerrain.settings as IslandSettings).objRoads.objSides
+	_objSpot = RoadSides.Spot.new()
+	if nodSides != null:
+		nodSides.stand_up()
 	place(_on_route(fltFrom), fltAtSpeed)
 	visible = true
 	set_process(true)
@@ -65,9 +87,14 @@ func stop() -> void:
 
 
 func step(fltDelta: float) -> void:
+	var vc3Before: Vector3 = nodTerrain.to_world(global_position)
+	_objSides.find(vc3Before, _objSpot)
 	super(fltDelta)
 	fltClock += fltDelta
 	var vc3At: Vector3 = nodTerrain.to_world(global_position)
+	_fltSinceClip += fltDelta
+	if not bolCrashed:
+		_feel_posts(vc3Before, vc3At)
 	var fltNow: float = _nearest(vc3At, fltAlong)
 	_fltLostWait -= fltDelta
 	if absf(fltAcross) > FLT_LOST and _fltLostWait <= 0.0:
@@ -107,14 +134,64 @@ func _height(fltX: float, fltZ: float) -> float:
 	if objRoute != null and absf(fltAcross) < FLT_LOST:
 		var fltHere: float = _nearest(vc3At, fltAlong)
 		var fltOff: float = absf(_across(vc3At, fltHere)) - RoadNet.FLT_HALF_WIDTH
-		if fltOff < 1.0:
+		if fltOff < maxf(1.0, _path_beside(vc3At)):
 			var fltRoad: float = objRoute.at(fltHere).y
+			var fltPath: float = _path_beside(vc3At)
+			if fltPath > 0.0 and fltOff > 0.0: # Up a kerb and along the path.
+				return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOff / 0.15, 0.0, 1.0)
 			return fltRoad if fltOff <= 0.0 else lerpf(fltRoad, nodTerrain.settings.height(vc3At.x, vc3At.z), fltOff)
 	return nodTerrain.settings.height(vc3At.x, vc3At.z)
 
 
+## How wide the path is on the side of the road this place is on, or 0 without one.
+func _path_beside(vc3At: Vector3) -> float:
+	if _objSides == null or _objSpot.intRoad < 0:
+		return 0.0
+	var objPath: RoadSides.Run = _objSides.part_at(_objSpot, 1.0 if _objSpot.across(vc3At.x, vc3At.z) >= 0.0 else -1.0, RoadSides.Part.PATH)
+	return objPath.fltWide if objPath != null else 0.0
+
+
+## The hedges, walls and banks are not in the physics world; the roads know where they are.
+func _wall_at(vc3From: Vector3, vc3To: Vector3) -> Vector3:
+	var vc2Out: Vector2 = _objSides.hit(_objSpot, nodTerrain.to_world(vc3From), nodTerrain.to_world(vc3To), vc3From.y - _objSpot.fltRoadHeight)
+	return Vector3(vc2Out.x, 0.0, vc2Out.y)
+
+
+## Marker posts: a slight clip of one costs a little speed; hitting it squarely, or a second one
+## within a second, is a crash.
+func _feel_posts(vc3Before: Vector3, vc3Now: Vector3) -> void:
+	if _objSpot.intRoad < 0 or vc3Now.y - _objSpot.fltRoadHeight > 0.95:
+		return
+	var fltAcrossNow: float = _objSpot.across(vc3Now.x, vc3Now.z)
+	if absf(fltAcrossNow) < RoadNet.FLT_HALF_WIDTH:
+		return
+	var fltSide: float = signf(fltAcrossNow)
+	var objPosts: RoadSides.Run = _objSides.part_at(_objSpot, fltSide, RoadSides.Part.POSTS)
+	if objPosts == null:
+		return
+	# How far along the road it went in this step, and whether a post was in between.
+	var vc2Way: Vector2 = _objSpot.vc2Right.orthogonal()
+	var fltWent: float = Vector2(vc3Now.x - vc3Before.x, vc3Now.z - vc3Before.z).dot(vc2Way)
+	var intPost: int = ceili(minf(_objSpot.fltAlong, _objSpot.fltAlong + fltWent) / RoadSides.FLT_POST_EVERY - 0.5)
+	var fltPost: float = RoadSides.post_place(intPost)
+	if fltPost >= maxf(_objSpot.fltAlong, _objSpot.fltAlong + fltWent) or fltPost < objPosts.fltFrom or fltPost > objPosts.fltTo:
+		return
+	var fltMiss: float = absf(absf(fltAcrossNow) - RoadNet.FLT_HALF_WIDTH - objPosts.fltOut - objPosts.fltWide * 0.5)
+	if fltMiss > FLT_CLIP or (nodSides != null and nodSides.is_down(_objSpot.intRoad, fltSide, intPost)):
+		return
+	if nodSides != null:
+		nodSides.knock_over(_objSpot.intRoad, fltSide, intPost, forward())
+	if fltMiss < FLT_SQUARE_ON or _fltSinceClip < FLT_CLIP_AGAIN:
+		crash("hit a post" if fltMiss < FLT_SQUARE_ON else "hit two posts")
+		return
+	_fltSinceClip = 0.0
+	fltSpeed *= FLT_CLIP_SPEED
+
+
 func _grip_at(fltX: float, fltZ: float) -> float:
 	var fltOff: float = absf(fltAcross)
+	if fltOff > RoadNet.FLT_HALF_WIDTH and fltOff < RoadNet.FLT_HALF_WIDTH + _path_beside(nodTerrain.to_world(global_position)):
+		return 1.0
 	if fltOff > RoadNet.FLT_HALF_WIDTH: # Perhaps it is on another road.
 		var vc2Origin: Vector2 = nodTerrain.get_origin()
 		fltOff = minf(fltOff, (nodTerrain.settings as IslandSettings).objRoads.objGround.distance(fltX + vc2Origin.x, fltZ + vc2Origin.y))

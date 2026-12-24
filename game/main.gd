@@ -18,6 +18,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodRide: RideCamera
 @export var nodBike: RoadBike
 @export var nodRoads: RoadView
+@export var nodSides: RoadSideView
 @export var nodBarriers: RaceBarriers
 @export var nodSun: DirectionalLight3D
 @export var nodSky: WorldEnvironment
@@ -73,6 +74,8 @@ func _ready() -> void:
 func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 	if intStep == 3: # The island is prepared; the ground comes next.
 		nodRoads.show_roads(get_net())
+		nodSides.show_sides(get_net())
+		nodSides.share_look(0.0)
 		if bolShowTitle:
 			choose_route(GameSettings.intRoute)
 			_to_title()
@@ -262,3 +265,4 @@ func use_time() -> void:
 	await get_tree().process_frame
 	if nodTerrain.terrain_material != null:
 		nodRoads.share_look()
+		nodSides.share_look(float(dicLook.lamp))

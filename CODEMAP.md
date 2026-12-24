@@ -12,7 +12,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - A place on a road is a distance along it and metres across. A `RoadRoute` is a list of whole roads joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
 
-- `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision; only the barriers are solid (layer 3).
+- `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision, and only the barriers are in the physics world (layer 3). Hedges, walls, banks, railings and posts are solid because `RoadSides` says where they are (`cbWall`).
+- What stands beside a road comes from `RoadSides`: every road is split into stretches of one `Kind`, picked from the land or set in `ARR_BY_HAND`, and `_furnish()` gives each kind its parts. It is worked out at every start, not saved.
 
 - `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
 - `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there.
@@ -35,6 +36,9 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one road, and one route with its racing speeds. |
 | `game/roads/road_ground.gd` (`RoadGround`) | Levels the land under the roads, with cuttings and banks. Asked by every terrain thread. |
 | `game/roads/road_view.gd` (`RoadView`) | Draws the tarmac and junctions (`shaders/road.gdshader`). |
+| `game/roads/road_sides.gd` (`RoadSides`) | What stands beside each road and where: the kinds of stretch, their parts, and what the bike hits. |
+| `game/roads/road_side_mesh.gd` (`RoadSideMesh`) | Builds the shapes of the roadside on worker threads: paths, banks, hedges, walls, rocks and gorse, railings, fences, gates, lamps. |
+| `game/roads/road_side_view.gd` (`RoadSideView`) | Shows the roadside near the camera (`shaders/road_side.gdshader`), and the marker posts with those knocked over. |
 | `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads; the scene is a placeholder to swap. |
 | `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach, road verges, and shade under trees where the Sun's real shadows end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
@@ -49,6 +53,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
+- `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
 - `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).
 
@@ -56,6 +61,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - **Shape of the island:** the settings in `island.tres`, then `shape_height()` in `island_settings.gd`. Changed the code? Raise `INT_VERSION`, or the old saved map is used. Check with `island_check.gd`.
 - **Where the roads go:** `RoadPlanner.plan()` lists them and `_place_nodes()` the places. Changed what it gives? Raise `RoadNet.INT_VERSION`. Check with `road_check.gd`.
+- **What stands beside a stretch of road:** `ARR_BY_HAND` in `road_sides.gd` for one place, `_look()` for the rules, `_furnish()` for what a kind has. Check with `side_check.gd`.
 - **A new route:** a line in `RoadNet.ARR_ROUTES`.
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
