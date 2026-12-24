@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_tree.gd" id="tree_kind"]
 [ext_resource type="Script" path="res://game/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="2_terrain"]
 [ext_resource type="Resource" path="res://game/island/island.tres" id="3_island"]
@@ -29,6 +30,23 @@ shader = ExtResource("10_tarmac")
 
 [sub_resource type="ShaderMaterial" id="mat_ground"]
 shader = ExtResource("4_ground")
+
+[sub_resource type="Resource" id="tree_tall"]
+script = ExtResource("tree_kind")
+preset = 4
+share = 0.2
+height = 17.0
+
+[sub_resource type="Resource" id="tree_small"]
+script = ExtResource("tree_kind")
+share = 0.2
+
+[sub_resource type="Resource" id="tree_shrub"]
+script = ExtResource("tree_kind")
+preset = 6
+share = 0.15
+height = 2.5
+shadows = false
 
 [sub_resource type="Resource" id="fields"]
 script = ExtResource("20_fields")
@@ -74,6 +92,7 @@ settings = ExtResource("3_island")
 view_cells = 8
 tree_height = 12.0
 tree_preset = 2
+tree_mix = Array[ExtResource("tree_kind")]([SubResource("tree_tall"), SubResource("tree_small"), SubResource("tree_shrub")])
 fields = SubResource("fields")
 tree_shade_near = 0.0
 terrain_material = SubResource("mat_ground")

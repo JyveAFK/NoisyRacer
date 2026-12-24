@@ -1,6 +1,7 @@
 extends SceneTree
 ## Checks what stands beside the roads: that every road is split into stretches from end to end, that
-## nothing stands on the tarmac or near a junction, that every kind and part can be built; then rides
+## nothing stands on the tarmac or near a junction, that every kind and part can be built, that the trees
+## planted along the road leave room to ride; then rides
 ## the bike into hedges, up kerbs and at marker posts, and checks what happens.
 ## godot --headless --path . -s tools/side_check.gd [-- --list]
 ## --list prints the stretches along every route, in miles.
@@ -31,6 +32,7 @@ func _run() -> void:
 			_list(objNet, objRoute)
 	_check_stretches(objNet)
 	_check_shapes(objNet)
+	_check_trees(nodMain)
 	_check_bike(nodMain)
 	print("[side_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
@@ -104,6 +106,46 @@ func _check_shapes(objNet: RoadNet) -> void:
 					bolGood = false # (Street lamps reach a metre over the road.)
 	_expect(bolGood and intMost < 8000, "%d pieces built, none over the road, at most %d triangles each" % [intPieces, intMost])
 	_expect(dicParts.size() == RoadSides.Part.size(), "every part is used (%d)" % dicParts.size())
+
+
+## Builds the trees of every third piece of road and looks where each one's leaves and trunk are.
+func _check_trees(nodMain: Main) -> void:
+	var objNet: RoadNet = nodMain.get_net()
+	var resIsland: IslandSettings = nodMain.nodTerrain.settings as IslandSettings
+	_expect(nodMain.nodTerrain.get_tree_kinds() == RoadSideTrees.Sort.size(), "the terrain has the kinds of tree that are planted")
+	var arrShapes: Array[PackedVector3Array] = []
+	for intTree: int in nodMain.nodTerrain.get_tree_kinds():
+		arrShapes.append((nodMain.nodTerrain._tree_kinds[intTree].model as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+	var fltLowest: float = INF
+	var fltNearest: float = INF
+	var intTrees: int = 0
+	var intOver: int = 0
+	var fltTunnels: float = 0.0
+	var bolSame: bool = true
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	for intRoad: int in objNet.arrRoads.size():
+		for intPiece: int in range(0, floori(objNet.arrRoads[intRoad].length() / RoadSideView.FLT_PIECE), 3):
+			var fltFrom: float = float(intPiece) * RoadSideView.FLT_PIECE
+			var objTrees: RoadSideTrees = RoadSideTrees.new()
+			objTrees.plant(objNet, resIsland, intRoad, fltFrom, fltFrom + RoadSideView.FLT_PIECE)
+			if objNet.objSides.kind_at(intRoad, fltFrom) == RoadSides.Kind.TUNNEL and objNet.objSides.kind_at(intRoad, fltFrom + RoadSideView.FLT_PIECE) == RoadSides.Kind.TUNNEL:
+				fltTunnels += RoadSideView.FLT_PIECE
+			for intTree: int in arrShapes.size():
+				bolSame = bolSame and objTrees.arrPlaces[intTree].size() == objTrees.arrRanks[intTree].size()
+				for trnTree: Transform3D in objTrees.arrPlaces[intTree]:
+					intTrees += 1
+					fltNearest = minf(fltNearest, objNet.objGround.distance(trnTree.origin.x, trnTree.origin.z))
+					var bolOver: bool = false
+					for intPoint: int in range(0, arrShapes[intTree].size(), 5):
+						var vc3At: Vector3 = trnTree * arrShapes[intTree][intPoint]
+						if objNet.objSides.find(vc3At, objSpot) and absf(objSpot.fltAcross) < RoadNet.FLT_HALF_WIDTH:
+							fltLowest = minf(fltLowest, vc3At.y - objSpot.fltRoadHeight)
+							bolOver = true
+					intOver += 1 if bolOver else 0
+	_expect(bolSame and intTrees > 1000, "%d trees planted in a third of the island's roads" % intTrees)
+	_expect(fltNearest >= RoadSideTrees.FLT_CLEAR, "no trunk nearer than %.1f m to the middle of a road" % fltNearest)
+	_expect(fltLowest >= RoadSideTrees.FLT_HEADROOM, "nothing hangs lower than %.1f m over the tarmac" % fltLowest)
+	_expect(float(intOver) > fltTunnels / 20.0, "%d of them reach over the road, in %.1f miles of tunnel" % [intOver, fltTunnels / ViewHud.FLT_MILE])
 
 
 ## The middle of the longest run of this part, on roads the test lap uses.

@@ -1,0 +1,104 @@
+class_name RoadSideTrees
+extends RefCounted
+## Works out the trees planted beside the roads, by their distance along the road: rows of tall and
+## small trees leaning over the "tree tunnel" stretches with shrubs beneath them, and single trees
+## along hedged lanes and farmland. RoadSideView draws them with NoiseTerrain.plant_trees(). The woods
+## themselves are the terrain's, and keep IslandSettings.FLT_NO_TREES away from a road's middle.
+## Safe on a worker thread.
+
+## The kinds of tree, in the order the terrain has them: its own, then its tree_mix (in main.tscn).
+enum Sort { BROAD, TALL, SMALL, SHRUB }
+
+## A trunk stays this far from the middle of every road (m).
+const FLT_CLEAR: float = RoadNet.FLT_HALF_WIDTH + 1.3
+## Nothing hangs lower than this over the tarmac (m).
+const FLT_HEADROOM: float = 3.5
+
+## One list for each Sort: where they stand (world positions, scaled to their height), and how far out
+## each shows (see NoiseTerrain.plant_trees()).
+var arrPlaces: Array[Array] = [[], [], [], []]
+var arrRanks: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+
+var _objNet: RoadNet
+var _resIsland: IslandSettings
+var _objRoad: RoadLine
+var _intRoad: int = 0
+
+
+## Fills the lists for the road between two places along it.
+func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: float, fltTo: float) -> void:
+	_objNet = objNet
+	_resIsland = resIsland
+	_intRoad = intRoad
+	_objRoad = objNet.arrRoads[intRoad]
+	for fltSide: float in [-1.0, 1.0]:
+		# Every row keeps its own places along the whole road, so pieces join without gaps.
+		_row(fltSide, fltFrom, fltTo, 1, 8.5, RoadSides.Kind.TUNNEL, func(fltAt: float, fltOut: float, fltDice: float) -> void:
+			if fltDice < 0.55:
+				_add(Sort.TALL, fltSide, fltAt, fltOut + 1.0 + fltDice * 1.6, 13.5 + fltDice * 7.0, 9.0 + fltDice * 11.0, 0.05)
+			else:
+				_add(Sort.BROAD, fltSide, fltAt, fltOut + 0.9 + (fltDice - 0.55) * 2.5, 12.0 + (fltDice - 0.55) * 8.0, 8.0 + fltDice * 5.0, 0.05))
+		_row(fltSide, fltFrom, fltTo, 2, 7.0, RoadSides.Kind.TUNNEL, func(fltAt: float, fltOut: float, fltDice: float) -> void:
+			_add(Sort.SMALL, fltSide, fltAt, fltOut + 1.4 + fltDice * 1.8, 5.5 + fltDice * 3.5, 5.0 + fltDice * 8.0, 0.2))
+		_row(fltSide, fltFrom, fltTo, 3, 4.2, RoadSides.Kind.TUNNEL, func(fltAt: float, fltOut: float, fltDice: float) -> void:
+			var fltHigh: float = 1.5 + fltDice * 1.3
+			_add(Sort.SHRUB, fltSide, fltAt, fltOut + fltHigh * 0.75 + fltDice * 1.5, fltHigh, 0.0, 0.3 + fltDice * 0.6))
+		# Depth behind them, where the land has no woods of its own.
+		for intBack: int in 2:
+			_row(fltSide, fltFrom, fltTo, 4 + intBack, 7.5, RoadSides.Kind.TUNNEL, func(fltAt: float, _fltOut: float, fltDice: float) -> void:
+				_add([Sort.BROAD, Sort.TALL, Sort.SMALL][mini(int(fltDice * 3.0), 2)], fltSide, fltAt, 8.0 + float(intBack) * 5.5 + fposmod(fltDice * 7.0, 1.0) * 4.0, 9.0 + fposmod(fltDice * 5.0, 1.0) * 6.0, 0.0, 0.1 + fltDice * 0.3, true))
+		_row(fltSide, fltFrom, fltTo, 6, 42.0, RoadSides.Kind.HEDGES, func(fltAt: float, fltOut: float, fltDice: float) -> void:
+			if fltDice < 0.5:
+				_add(Sort.BROAD, fltSide, fltAt, fltOut + 1.6 + fltDice * 3.0, 10.0 + fltDice * 6.0, 2.0, 0.05)
+			elif fltDice < 0.85:
+				_add(Sort.SMALL, fltSide, fltAt, fltOut + 1.2 + fltDice, 4.5 + fltDice * 3.0, 4.0, 0.15))
+		_row(fltSide, fltFrom, fltTo, 7, 110.0, RoadSides.Kind.FARMLAND, func(fltAt: float, fltOut: float, fltDice: float) -> void:
+			_add(Sort.BROAD if fltDice < 0.5 else Sort.SMALL, fltSide, fltAt, fltOut + 2.0 + fltDice * 4.0, 6.0 + fltDice * 4.0, 0.0, 0.05))
+
+
+## Calls cbTree(along, outer edge of what already stands there, dice) for the places of one row that fall
+## in stretches of this kind.
+func _row(fltSide: float, fltFrom: float, fltTo: float, intRow: int, fltEvery: float, intKind: RoadSides.Kind, cbTree: Callable) -> void:
+	var intSalt: int = intRow * 2 + (1 if fltSide > 0.0 else 0)
+	for intTree: int in range(floori(fltFrom / fltEvery) - 1, ceili(fltTo / fltEvery) + 1):
+		var fltAt: float = (float(intTree) + 0.15 + 0.7 * _dice(intTree, intSalt)) * fltEvery
+		if fltAt < fltFrom or fltAt >= fltTo or fltAt < RoadSides.FLT_JUNCTION or fltAt > _objRoad.length() - RoadSides.FLT_JUNCTION:
+			continue
+		if _objNet.objSides.kind_at(_intRoad, fltAt) == intKind:
+			cbTree.call(fltAt, _outer_edge(fltSide, fltAt), _dice(intTree, intSalt + 100))
+
+
+## The outer edge of the walls, hedges and banks on this side, from the tarmac's edge (m).
+func _outer_edge(fltSide: float, fltAt: float) -> float:
+	var fltOut: float = 1.0
+	for intRun: int in _objNet.objSides.runs_in(_intRoad, floori(fltAt / RoadSides.FLT_LIST)):
+		var objRun: RoadSides.Run = _objNet.objSides.arrRuns[intRun]
+		if objRun.fltSide == fltSide and fltAt >= objRun.fltFrom and fltAt <= objRun.fltTo:
+			# A bank can have trees on its far half.
+			fltOut = maxf(fltOut, objRun.fltOut + objRun.fltWide * (0.5 if objRun.intPart == RoadSides.Part.BANK else 1.0))
+	return fltOut
+
+
+func _add(intTree: Sort, fltSide: float, fltAt: float, fltOut: float, fltHigh: float, fltLeanDeg: float, fltRank: float, bolNotInWoods: bool = false) -> void:
+	var vc3Road: Vector3 = _objRoad.at(fltAt)
+	var vc3Way: Vector3 = _objRoad.at(fltAt + 2.0) - _objRoad.at(fltAt - 2.0)
+	vc3Way = Vector3(vc3Way.x, 0.0, vc3Way.z).normalized()
+	var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
+	var vc3At: Vector3 = vc3Road + vc3Out * (RoadNet.FLT_HALF_WIDTH + fltOut)
+	if _objNet.objGround.distance(vc3At.x, vc3At.z) < FLT_CLEAR:
+		return
+	if bolNotInWoods and _resIsland.tree_moisture(vc3At.x, vc3At.z) > 0.5:
+		return
+	vc3At.y = _resIsland.height(vc3At.x, vc3At.z)
+	if vc3At.y < _resIsland.sea_level + 1.5 or absf(vc3At.y - vc3Road.y) > 12.0:
+		return
+	fltHigh += maxf(vc3Road.y - vc3At.y, 0.0) * 1.4 # Taller from lower ground, to keep clear of riders.
+	vc3At.y -= 0.25
+	var bssTree: Basis = Basis(vc3Way * fltSide, -deg_to_rad(fltLeanDeg)) if fltLeanDeg > 0.0 else Basis.IDENTITY
+	bssTree = (bssTree * Basis(Vector3.UP, TAU * _dice(roundi(fltAt * 4.0), roundi(fltOut * 50.0)))).scaled(Vector3.ONE * fltHigh)
+	arrPlaces[intTree].append(Transform3D(bssTree, vc3At))
+	arrRanks[intTree].append(fltRank)
+
+
+func _dice(intA: int, intB: int) -> float:
+	return float(hash([_intRoad, intA, intB]) & 0xffff) / 65536.0
