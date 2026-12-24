@@ -345,6 +345,18 @@ func map_key() -> int:
 	return hash(arrParts)
 
 
+## How far along this road it passes nearest to vc2View (m).
+func road_nearest_view(objRoad: RoadLine) -> float:
+	var fltAlong: float = 0.0
+	var fltNearest: float = INF
+	for intPoint: int in objRoad.vc3Points.size():
+		var fltAway: float = Vector2(objRoad.vc3Points[intPoint].x, objRoad.vc3Points[intPoint].z).distance_to(vc2View)
+		if fltAway < fltNearest:
+			fltNearest = fltAway
+			fltAlong = float(intPoint) * objRoad.fltStep
+	return fltAlong
+
+
 ## Good places to look from, for the fly camera: name, world x and z, metres above the ground, and
 ## the world x and z to look at with how far down (degrees).
 func viewpoints() -> Array[Dictionary]:
@@ -357,14 +369,7 @@ func viewpoints() -> Array[Dictionary]:
 	var vc2Plain: Vector2 = Vector2(0.0, fltPeakAlong - 9500.0).rotated(fltTilt)
 	# On the road where it comes over the shoulder of the mountain, and high above its way down.
 	var objDown: RoadLine = objRoads.arrRoads[1]
-	var fltOver: float = 0.0
-	var fltNearest: float = INF
-	for intPoint: int in objDown.vc3Points.size():
-		var fltAway: float = Vector2(objDown.vc3Points[intPoint].x, objDown.vc3Points[intPoint].z).distance_to(vc2View)
-		if fltAway < fltNearest:
-			fltNearest = fltAway
-			fltOver = float(intPoint) * objDown.fltStep
-	var vc3Over: Vector3 = objDown.at(fltOver)
+	var vc3Over: Vector3 = objDown.at(road_nearest_view(objDown))
 	var vc2Village: Vector2 = Vector2(objRoads.arrNodes[3].at.x, objRoads.arrNodes[3].at.z)
 	var vc3Closed: Vector3 = objRoads.arrRoads[8].at(RaceBarriers.FLT_OUT) # The coast road south.
 	var vc2Closed: Vector2 = Vector2(vc3Closed.x, vc3Closed.z)

@@ -29,6 +29,8 @@ static func clock(fltSeconds: float) -> String:
 
 func _unhandled_key_input(evInput: InputEvent) -> void:
 	var evKey: InputEventKey = evInput as InputEventKey
+	if nodMain.bolShowTitle and not nodMain.bolPlaying:
+		return
 	if evKey != null and evKey.pressed and not evKey.echo and evKey.physical_keycode == KEY_H:
 		visible = not visible
 
@@ -42,7 +44,7 @@ func _process(_fltDelta: float) -> void:
 		ProjectSettings.get_setting("application/config/version"), nodTerrain.settings.seed, Engine.get_frames_per_second(), strBuilding, _strRoute]
 	var nodBike: RoadBike = nodMain.nodBike
 	if nodBike.objRoute != null:
-		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   H hide" % [
+		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   H hide   Esc pause" % [
 			strTop, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodBike.fltAlong / FLT_MILE, nodBike.objRoute.length() / FLT_MILE, clock(nodBike.fltClock), nodBike.intJumps,
 			_state(nodBike)]
 		return

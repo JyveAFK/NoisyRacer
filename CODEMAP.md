@@ -14,16 +14,21 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision; only the barriers are solid (layer 3).
 
+- `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
+- `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there.
+
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `game/main.gd` | Connects the scene once the island is known: first viewpoint, roads, the chosen route (N), the bike (B) and riding along (R). |
+| `game/main.gd` | Connects the scene once the island is known: roads, the chosen route (N), the bike (B) and riding along (R); goes between the title screen, playing and the pause menu; uses the options. |
+| `game/settings/game_settings.gd` (`GameSettings`) | The player's choices and their tables (times of day, detail, shadows...), saved in `user://settings.cfg`; the audio buses. |
+| `game/title/title_camera.gd` (`TitleCamera`) | The slow view behind the title screen. |
 | `game/bike/road_bike.gd` (`RoadBike`) | The bike on the island: tarmac, grass and sea, place on the route, getting back on, corners coming up for the camera. |
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
-| `game/island/island.tres` | The island in use, and its seed (locked to 1 while testing). |
+| `game/island/island.tres` | The island in use. The title screen sets its seed; the one saved here is for the tools. |
 | `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
 | `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps. |
 | `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one road, and one route with its racing speeds. |
@@ -33,7 +38,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach, road verges, and shade under trees where the Sun's real shadows end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
-| `game/ui/loading_screen.gd`, `view_hud.gd` | Start-up progress, and the read-out. |
+| `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
+| `game/ui/loading_screen.gd`, `view_hud.gd` | Covers the start and every jump to another place until the ground is ready; the read-out. |
 | `addons/noise_terrain/` | Streamed terrain, trees and clouds, copied unchanged from JyveAFK/NoisyTerrain (its code map is there). |
 
 ## Tools (`godot --headless --path . -s tools/<name>.gd`; options at the top of each)
@@ -42,6 +48,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
+- `menu_check.gd`: goes through every screen as a player would, and loads another seed.
 - `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).
 
 ## Where to start for common jobs
@@ -49,7 +56,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Shape of the island:** the settings in `island.tres`, then `shape_height()` in `island_settings.gd`. Changed the code? Raise `INT_VERSION`, or the old saved map is used. Check with `island_check.gd`.
 - **Where the roads go:** `RoadPlanner.plan()` lists them and `_place_nodes()` the places. Changed what it gives? Raise `RoadNet.INT_VERSION`. Check with `road_check.gd`.
 - **A new route:** a line in `RoadNet.ARR_ROUTES`.
-- **Another seed:** `seed` in `island.tres`.
+- **Another seed:** the title screen.
+- **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
 - **Woods:** `fltWoodCover` and `tree_line` in `island.tres`; the tree itself is on the NoiseTerrain node.
