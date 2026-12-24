@@ -42,6 +42,7 @@ uniform float forest_floor_strength : hint_range(0.0, 1.0) = 0.85;
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float sun_shade;
+varying float under_trees; // Shade from the trees round this point.
 
 // How many levels coarser the shown cell across each edge is (z-, z+, x-, x+); set per cell
 // by NoiseTerrain. Each edge has 8 numbers of 4 bits, one for every eighth of it. Edge points move
@@ -82,6 +83,7 @@ vec4 shape_look(vec4 stored, float levels, vec4 own) {
 }
 
 void vertex() {
+	under_trees = UV.y;
 	int edge = int(UV.x);
 	if (edge > 0) {
 		int e = edge - 1;
@@ -196,6 +198,7 @@ void fragment() {
 	vec3 verge_look = mix(mix(verge_color, pasture_pale_color * 0.9, n_mid), mix(moor_grass_color, verge_color, 0.4), moor) * (0.7 + 0.6 * n_fine);
 	verge = smoothstep(0.25, 0.75, verge + (n_fine - 0.5) * 0.7);
 	colour = mix(colour, verge_look, verge * 0.85);
+	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);
 	colour *= mix(1.0, 0.55, smoothstep(0.4, -4.0, h)); // Wet sand, and ground under water.
 
 	ALBEDO = colour;
