@@ -27,7 +27,9 @@ extends Node3D
 ##   C           chase view / rider's view
 ##
 ## How it rides: leaning is what turns it, and it turns less the faster it goes, so a corner taken
-## too fast runs wide. Tyres share their grip between turning and braking, so brake before leaning.
+## too fast runs wide. Slowly, the handlebars do most of that: the lean you see grows with speed.
+## A tap of a key leans it a little, holding it leans it all the way. Tyres share their grip
+## between turning and braking, so brake before leaning.
 ## It leaves the ground wherever the road drops away faster than gravity pulls it down.
 
 signal took_off
@@ -76,7 +78,13 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export var fltMaxLeanDeg: float = 56.0
 @export var fltLeanRateDeg: float = 125.0       # deg/s, how fast it tips in at low speed
 @export var fltFastLeanRateDeg: float = 75.0    # and at top speed
-@export var fltSteerResponse: float = 7.0       # how quickly a key press builds up
+@export var fltSteerResponse: float = 3.5       # how quickly a key press builds up
+@export var fltSteerRelease: float = 8.0        # and dies away when let go or reversed
+## The share of the lean that shows at fltSlowSpeed and below; it grows to all of it at
+## fltFullLeanSpeed. It only changes the look: the bike turns just as well.
+@export_range(0.0, 1.0) var fltSlowLean: float = 0.2
+@export var fltSlowSpeed: float = 7.0           # m/s (7 is about 16 mph)
+@export var fltFullLeanSpeed: float = 42.0      # m/s (42 is about 94 mph)
 @export var fltTightestTurn: float = 5.0        # radius at walking pace (m)
 ## Sideways pull the tyres can hold on tarmac (m/s²).
 @export var fltTyreGrip: float = 16.0
@@ -106,7 +114,9 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export var bolRiderView: bool = false
 @export var fltChaseNear: float = 3.4           # behind the bike in and before corners (m)
 @export var fltChaseFar: float = 7.0            # on a long straight
-@export var fltChaseHeight: float = 1.55
+@export var fltChaseHeight: float = 2.2       # above the road; a little more on straights, less in corners
+@export var fltChaseLookAhead: float = 6.0      # it looks at a spot this far in front of the bike (m)
+@export var fltChaseLookHeight: float = 0.9     # and this high above the road
 @export var fltFov: float = 68.0
 @export var fltFastFov: float = 88.0            # at top speed
 @export_range(0.0, 1.0) var fltChaseLean: float = 0.25  # share of the lean each view tilts with
@@ -126,7 +136,8 @@ var fltBrake: float = 0.0                       # 0 .. 1
 var fltSteer: float = 0.0                       # -1 left .. 1 right
 var fltSpeed: float = 0.0                       # m/s forwards (negative: walking it back)
 var fltHeading: float = 0.0                     # radians about Y
-var fltLean: float = 0.0                        # radians, positive to the right
+var fltLean: float = 0.0                        # radians, positive to the right: what turns it
+var fltShownLean: float = 0.0                   # and what you see of it (fltSlowLean)
 var fltRise: float = 0.0                        # m/s upwards
 var fltAir: float = 0.0                         # metres off the ground
 var fltAirTime: float = 0.0                     # of this jump, or of the last one (s)
@@ -279,7 +290,8 @@ func _read_controls(fltDelta: float) -> void:
 	else:
 		fltThrottle = 0.0
 		fltBrake = 0.0
-	fltSteer = lerpf(fltSteer, fltWanted, _ease(fltSteerResponse, fltDelta))
+	var bolMore: bool = fltWanted * fltSteer >= 0.0 and absf(fltWanted) > absf(fltSteer)
+	fltSteer = lerpf(fltSteer, fltWanted, _ease(fltSteerResponse if bolMore else fltSteerRelease, fltDelta))
 
 
 # ---------------------------------------------------------------- riding
@@ -481,13 +493,14 @@ func _tumble(fltDelta: float) -> void:
 
 func _pose(fltDelta: float) -> void:
 	global_basis = Basis(Vector3.UP, fltHeading)
+	fltShownLean = fltLean * lerpf(fltSlowLean, 1.0, smoothstep(fltSlowSpeed, fltFullLeanSpeed, absf(fltSpeed)))
 	var fltShare: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
 	intGear = 1
 	while intGear < ARR_GEARS.size() and fltShare > ARR_GEARS[intGear - 1]:
 		intGear += 1
 	fltRevs = clampf(fltShare / ARR_GEARS[intGear - 1], 0.12, 1.0)
 	if bolCrashed:
-		nodModel.pose_crash(fltCrashClock, _vc3Slide.length(), _vc3Rider, _vc3RiderSpeed, fltLean)
+		nodModel.pose_crash(fltCrashClock, _vc3Slide.length(), _vc3Rider, _vc3RiderSpeed, fltShownLean)
 		return
 	# The front lifts under hard acceleration, more so over a crest, and dives under the brakes.
 	var fltLift: float = 0.0
@@ -498,7 +511,7 @@ func _pose(fltDelta: float) -> void:
 	fltWheelie = lerpf(fltWheelie, fltLift, _ease(3.5, fltDelta))
 	_fltDip = lerpf(_fltDip, 0.0, _ease(7.0, fltDelta))
 	nodModel.pose({
-		"lean": fltLean, "slope": fltSlope, "wheelie": fltWheelie, "dip": _fltDip,
+		"lean": fltShownLean, "slope": fltSlope, "wheelie": fltWheelie, "dip": _fltDip,
 		"dive": clampf(-_fltPull / fltBraking, 0.0, 1.0), "steer": fltSteer,
 		"tuck": smoothstep(0.35, 0.75, fltShare) * (1.0 - absf(fltLean) / deg_to_rad(fltMaxLeanDeg)) * (1.0 - fltBrake),
 		"speed": fltSpeed, "air": not bolGrounded,
@@ -512,7 +525,7 @@ func _place_camera(fltDelta: float) -> void:
 	var fltShare: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
 	var fltFovNow: float = lerpf(fltFov, fltFastFov, fltShare * fltShare)
 	nodCamera.fov = lerpf(nodCamera.fov, fltFovNow, _ease(3.0, fltDelta) if fltDelta > 0.0 else 1.0)
-	_fltCamLean = lerpf(_fltCamLean, fltLean, fltEase)
+	_fltCamLean = lerpf(_fltCamLean, fltShownLean, fltEase)
 	nodModel.set_seen_from_seat(bolRiderView and not bolCrashed)
 	if bolRiderView and not bolCrashed:
 		# Moves with the rider's head, but tilts and pitches less than the bike does.
@@ -536,7 +549,7 @@ func _place_camera(fltDelta: float) -> void:
 	var vc3At: Vector3 = Vector3(global_position.x, _fltCamY, global_position.z) + vc3Behind * fltBack
 	vc3At.y += fltUp - sin(fltSlope) * fltBack
 	vc3At.y = maxf(vc3At.y, ground_at(vc3At) + 0.6)
-	var vc3Look: Vector3 = global_position - vc3Behind * 6.0 + Vector3.UP * (0.9 + sin(fltSlope) * 6.0)
+	var vc3Look: Vector3 = global_position - vc3Behind * fltChaseLookAhead + Vector3.UP * (fltChaseLookHeight + sin(fltSlope) * fltChaseLookAhead)
 	nodCamera.global_transform = Transform3D(Basis.looking_at(vc3Look - vc3At) * Basis(Vector3.FORWARD, _fltCamLean * fltChaseLean), vc3At)
 
 
