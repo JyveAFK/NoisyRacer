@@ -185,6 +185,7 @@ func _start_playing() -> void:
 	_show_menu(null)
 	nodTitle.stop()
 	bolPlaying = true
+	use_time() # The clock may have moved on; from here the light stays as it is.
 	nodHud.visible = true
 
 
@@ -252,8 +253,10 @@ func use_options() -> void:
 	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
 
 
+## The light for the chosen time of day, and the headlight if it is dark.
 func use_time() -> void:
-	GameSettings.apply_time(nodSun, nodSky.environment)
+	var dicLook: Dictionary = GameSettings.apply_time(nodSun, nodSky.environment)
+	nodBike.nodModel.bolHeadlight = float(dicLook.lamp) > 0.5
 	# The ground hears of the sun's new place on the next frame, and the roads copy it from there.
 	await get_tree().process_frame
 	await get_tree().process_frame

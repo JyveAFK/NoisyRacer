@@ -84,6 +84,23 @@ func _check_files() -> void:
 	_expect(intIslands == IslandMap.INT_KEEP, "and the newest %d (%d)" % [IslandMap.INT_KEEP, intIslands])
 
 
+## No jumps in the light all day and night, apart from the sun and moon changing places in the dark.
+func _check_day() -> void:
+	var fltMostTurn: float = 0.0
+	var fltMostStep: float = 0.0
+	var dicBefore: Dictionary = DayLight.at(23.99)
+	for intMinute: int in 24 * 60:
+		var dicNow: Dictionary = DayLight.at(float(intMinute) / 60.0)
+		if maxf(float(dicNow.energy), float(dicBefore.energy)) > 0.05:
+			fltMostTurn = maxf(fltMostTurn, (dicNow.sun as Vector3).distance_to(dicBefore.sun as Vector3))
+		fltMostStep = maxf(fltMostStep, absf(float(dicNow.energy) - float(dicBefore.energy)))
+		dicBefore = dicNow
+	_expect(fltMostTurn < 1.0 and fltMostStep < 0.03, "the light moves smoothly all day: most in a minute %.2f degrees, %.3f of strength" % [fltMostTurn, fltMostStep])
+	_expect(float(DayLight.at(0.0).lamp) > 0.5 and float(DayLight.at(13.0).lamp) < 0.5, "it needs a headlight at midnight and not at midday")
+	var fltClock: float = DayLight.clock_hour()
+	_expect(fltClock >= 0.0 and fltClock < 24.0, "the computer's clock says %.2f hours" % fltClock)
+
+
 func _check_menus(intOther: int) -> void:
 	var nodMain: Main = current_scene as Main
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
@@ -93,12 +110,14 @@ func _check_menus(intOther: int) -> void:
 	await _frames(2)
 	_expect(nodMain.nodBike.objRoute == null, "the riding keys do nothing there")
 	# The time of day and the route.
-	for intTime: int in GameSettings.ARR_TIMES.size():
+	for intTime: int in GameSettings.ARR_TIME_HOURS.size():
 		GameSettings.intTime = intTime
 		nodMain.use_time()
 		await _frames(4)
-		await _picture("time_%s" % GameSettings.ARR_TIME_NAMES[intTime].to_lower())
-		_expect(nodMain.nodSun.rotation_degrees.is_equal_approx(GameSettings.ARR_TIMES[intTime].sun) and (nodMain.nodRoads.matRoad.get_shader_parameter("sun_direction") as Vector3).is_equal_approx(nodMain.nodSun.global_basis.z), "%s lights the scene and the roads" % GameSettings.ARR_TIME_NAMES[intTime])
+		await _picture("time_%s" % GameSettings.ARR_TIME_NAMES[intTime].to_snake_case())
+		_expect(nodMain.nodSun.rotation_degrees.is_equal_approx(DayLight.at(GameSettings.hour()).sun) and (nodMain.nodRoads.matRoad.get_shader_parameter("sun_direction") as Vector3).is_equal_approx(nodMain.nodSun.global_basis.z), "%s lights the scene and the roads" % GameSettings.ARR_TIME_NAMES[intTime])
+		_expect(nodMain.nodBike.nodModel.bolHeadlight == (float(DayLight.at(GameSettings.hour()).lamp) > 0.5), "the headlight is %s" % ("on" if nodMain.nodBike.nodModel.bolHeadlight else "off"))
+	_check_day()
 	GameSettings.intTime = 2
 	nodMain.use_time()
 	ctlTitle._optRoute.select(3)

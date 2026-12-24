@@ -23,6 +23,16 @@ const VC3_PEG: Vector3 = Vector3(0.21, 0.42, 0.27)
 @export var colSuit: Color = Color(0.11, 0.12, 0.15)
 @export var colHelmet: Color = Color(0.95, 0.75, 0.1)
 
+@export_group("Headlight")
+## For riding in the dark. The tail light glows with it.
+@export var bolHeadlight: bool = false:
+	set(bolOn):
+		bolHeadlight = bolOn
+		_switch_lamps()
+@export var vc3Lamp: Vector3 = Vector3(0.0, 0.8, -0.76)  # where it is on the bike
+@export var fltLampReach: float = 220.0         # how far the main beam goes (m)
+@export var fltLampStrength: float = 70.0
+
 var nodBike: Node3D
 var nodRider: Node3D
 
@@ -30,6 +40,7 @@ var _nodFrontWheel: Node3D
 var _nodBackWheel: Node3D
 var _nodBars: Node3D
 var _bscBars: Basis = Basis.IDENTITY
+var _nodLamps: Node3D
 var _fltTurned: float = 0.0
 var _fltHang: float = 0.0                       # -1 left .. 1 right
 var _fltTuck: float = 0.0
@@ -50,6 +61,7 @@ func _ready() -> void:
 	_nodBars = nodBike.find_child("Bars", true, false) as Node3D
 	if _nodBars != null:
 		_bscBars = _nodBars.basis
+	_switch_lamps()
 
 
 ## Called every frame by the controller. dicNow: lean, slope, wheelie (radians), dip (m), dive, tuck
@@ -174,6 +186,55 @@ func _make_rider() -> Node3D:
 		_dicParts["Shin" + strSide] = _add(nodRoot, "Shin" + strSide, _limb(0.07, 0.055), Vector3.ZERO, matTrim)
 		_dicParts["Boot" + strSide] = _add(nodRoot, "Boot" + strSide, _limb(0.05, 0.05), Vector3.ZERO, matSuit)
 	return nodRoot
+
+
+# ---------------------------------------------------------------- the headlight
+
+## Makes the lamps the first time they are wanted: by day they cost nothing.
+func _switch_lamps() -> void:
+	if nodBike == null:
+		return
+	if _nodLamps == null:
+		if not bolHeadlight:
+			return
+		_make_lamps()
+	_nodLamps.visible = bolHeadlight
+
+
+## A long narrow beam for the road far ahead, and a wide one for the ground and hedges close by. No
+## shadows: drawing the woods again for the lamp would cost far more than it shows.
+func _make_lamps() -> void:
+	_nodLamps = Node3D.new()
+	_nodLamps.name = "Lamps"
+	nodBike.add_child(_nodLamps)
+	_add_beam("MainBeam", 13.0, fltLampReach, fltLampStrength, 2.2)
+	_add_beam("LowBeam", 38.0, fltLampReach * 0.3, fltLampStrength * 0.1, 9.0)
+	var matLamp: StandardMaterial3D = _paint(Color(1.0, 0.97, 0.88), 0.2)
+	matLamp.emission_enabled = true
+	matLamp.emission = Color(1.0, 0.95, 0.82)
+	matLamp.emission_energy_multiplier = 4.0
+	_add(_nodLamps, "Lens", _box(Vector3(0.2, 0.07, 0.02)), vc3Lamp, matLamp)
+	if scnBike == null:
+		var matTail: StandardMaterial3D = _paint(Color(1.0, 0.05, 0.04), 0.3)
+		matTail.emission_enabled = true
+		matTail.emission = Color(1.0, 0.04, 0.03)
+		matTail.emission_energy_multiplier = 3.0
+		_add(_nodLamps, "TailGlow", _box(Vector3(0.11, 0.045, 0.02)), Vector3(0.0, 0.93, 0.875), matTail)
+
+
+func _add_beam(strName: String, fltWide: float, fltReach: float, fltStrength: float, fltDownDeg: float) -> void:
+	var nodBeam: SpotLight3D = SpotLight3D.new()
+	nodBeam.name = strName
+	nodBeam.position = vc3Lamp + Vector3(0.0, 0.0, -0.3) # Past the front wheel, so the bike does not light itself.
+	nodBeam.rotation_degrees.x = -fltDownDeg
+	nodBeam.light_color = Color(1.0, 0.95, 0.84)
+	nodBeam.light_energy = fltStrength
+	nodBeam.spot_range = fltReach
+	nodBeam.spot_angle = fltWide
+	nodBeam.spot_attenuation = 0.6
+	nodBeam.spot_angle_attenuation = 0.8
+	nodBeam.shadow_enabled = false
+	_nodLamps.add_child(nodBeam)
 
 
 # ---------------------------------------------------------------- the placeholder bike
