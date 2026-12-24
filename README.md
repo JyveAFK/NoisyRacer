@@ -9,7 +9,7 @@ Open the project and press Play. The first start works out the island and its ro
 ## Title screen, options and pause
 
 - **Island seed:** every seed is another island with its own roads. Change it (or press Random) and the main button makes that island, in about 20 seconds the first time. Seed 1 is the one to test with. The last few islands are kept in `user://maps`, about 10 MB each.
-- **Route and time of day:** picked before you ride. **Look round the island** goes to the fly camera instead.
+- **Route and time of day:** picked before you ride. **Current machine time** lights the island for the hour on your computer's clock, and keeps it for the whole ride. The day is the same all year: sunrise about 5:15, sunset about 20:40. After dark there is a moon, and the bike has its headlight on. **Look round the island** goes to the fly camera instead.
 - **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, tree distance, smooth edges, frame limit, the read-out and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
 - **Esc** (Start on a gamepad) pauses. Everything is saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
 

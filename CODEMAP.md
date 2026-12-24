@@ -22,7 +22,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | File | What it does |
 | --- | --- |
 | `game/main.gd` | Connects the scene once the island is known: roads, the chosen route (N), the bike (B) and riding along (R); goes between the title screen, playing and the pause menu; uses the options. |
-| `game/settings/game_settings.gd` (`GameSettings`) | The player's choices and their tables (times of day, detail, shadows...), saved in `user://settings.cfg`; the audio buses. |
+| `game/settings/game_settings.gd` (`GameSettings`) | The player's choices and their tables (hours to choose, detail, shadows...), saved in `user://settings.cfg`; the audio buses. |
+| `game/settings/day_light.gd` (`DayLight`) | How the island is lit at any hour: sun, moon, haze, sky, and when the headlight is needed. |
 | `game/title/title_camera.gd` (`TitleCamera`) | The slow view behind the title screen. |
 | `game/bike/road_bike.gd` (`RoadBike`) | The bike on the island: tarmac, grass and sea, place on the route, getting back on, corners coming up for the camera. |
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |

@@ -64,6 +64,7 @@ settings = ExtResource("3_island")
 view_cells = 8
 tree_height = 12.0
 tree_preset = 2
+tree_shade_near = 0.0
 terrain_material = SubResource("mat_ground")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
