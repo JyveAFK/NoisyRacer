@@ -1,8 +1,9 @@
 extends SceneTree
 ## Takes a picture from each viewpoint. Needs a display. Waits for the ground to finish building.
-## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down]
+## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres]
 ## --look adds a view of your own: world x and z, metres above the ground, and which way to face and
-## how far down, in degrees. Repeatable.
+## how far down, in degrees. --ride is the ride-along view that far round a route (0 is the test
+## lap). Both repeatable.
 
 var _strOut: String = "user://shots"
 
@@ -12,8 +13,9 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var intViews: PackedInt32Array = PackedInt32Array([1, 2, 3, 4, 5])
+	var intViews: PackedInt32Array = PackedInt32Array([1, 2, 3, 4, 5, 6, 7, 8, 9])
 	var arrLooks: Array[PackedFloat64Array] = []
+	var arrRides: Array[PackedFloat64Array] = []
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--out="):
 			_strOut = strArg.trim_prefix("--out=")
@@ -23,6 +25,8 @@ func _run() -> void:
 				intViews.append(int(strView))
 		elif strArg.begins_with("--look="):
 			arrLooks.append(strArg.trim_prefix("--look=").split_floats(","))
+		elif strArg.begins_with("--ride="):
+			arrRides.append(strArg.trim_prefix("--ride=").split_floats(","))
 	DirAccess.make_dir_recursive_absolute(_strOut)
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	root.add_child(nodMain)
@@ -40,6 +44,12 @@ func _run() -> void:
 		nodMain.nodCamera.global_position = Vector3(fltLook[0] - vc2Origin.x, nodMain.nodTerrain.settings.height(fltLook[0], fltLook[1]) + fltLook[2], fltLook[1] - vc2Origin.y)
 		nodMain.nodCamera.rotation_degrees = Vector3(-fltLook[4], fltLook[3], 0.0)
 		await _shoot(nodMain, "look_%d" % (intLook + 1))
+	for intRide: int in arrRides.size():
+		nodMain.choose_route(int(arrRides[intRide][0]))
+		nodMain.ride(true)
+		nodMain.nodRide.start(nodMain.get_net().arrRoutes[nodMain.intRoute], arrRides[intRide][1])
+		nodMain.nodRide.set_process(false)
+		await _shoot(nodMain, "ride_%d" % (intRide + 1))
 	quit()
 
 
@@ -52,6 +62,8 @@ func _shoot(nodMain: Main, strName: String) -> void:
 	root.disable_3d = false
 	for intFrame: int in 4:
 		await process_frame
+	if nodMain.nodRide.objRoute != null:
+		nodMain.nodRide.step(0.0)
 	await RenderingServer.frame_post_draw
 	var strPath: String = _strOut.path_join(strName + ".png")
 	print("[screenshot] %s %s" % [strPath, error_string(root.get_texture().get_image().save_png(strPath))])

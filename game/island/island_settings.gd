@@ -3,7 +3,8 @@ extends NoiseTerrainSettings
 ## The shape of the island: NoiseTerrain's recipe, replaced by one island of a fixed size in open
 ## sea. Everything about it comes from `seed`: the coast, a wide bay with flat land for a town, the
 ## main mountain standing behind the bay (so the road down it looks over the town and the sea), a
-## line of lower hills, glens, woods and cliffs.
+## line of lower hills parted by a central valley, a flat plain in the north, glens, woods and cliffs.
+## North is -z. The roads (RoadNet) are planned on the finished land, and height() levels it under them.
 ##
 ## Drop it in:
 ##   1. Make an IslandSettings resource (or use game/island/island.tres) and put it in a NoiseTerrain
@@ -22,43 +23,54 @@ extends NoiseTerrainSettings
 signal map_progress(fltDone: float)
 
 ## Raise this when the code below gives a different island for the same settings.
-const INT_VERSION: int = 1
+const INT_VERSION: int = 2
 ## Settings that change nothing in the saved map, so changing them doesn't make it again.
 const ARR_NOT_IN_MAP: Array[String] = ["bolSaveMap", "tree_line", "snow_line", "fltBumps", "fltWoodScale", "fltWoodCover"]
 ## Height of the sea bed away from the coast (m).
 const FLT_SEA_BED: float = -60.0
+## No tree stands closer than this to the middle of a road (m).
+const FLT_NO_TREES: float = 11.0
 ## How far the shore slopes out before the sea bed is flat (m).
 const FLT_SHELF: float = 1500.0
 
 @export_group("Island")
 ## Half the island's width and length (m), before the coast is made ragged.
-@export var vc2HalfSize: Vector2 = Vector2(6000.0, 10000.0)
+@export var vc2HalfSize: Vector2 = Vector2(7900.0, 24500.0)
 ## Most the island is turned from north-south, either way (degrees).
 @export_range(0.0, 20.0) var fltMostTilt: float = 20.0
 ## How far in and out the coast wanders (m), and metres across one headland.
-@export var fltCoastWander: float = 850.0
-@export var fltCoastScale: float = 5200.0
+@export var fltCoastWander: float = 1500.0
+@export var fltCoastScale: float = 9500.0
 ## Height of the cliffs where the coast is steep (m).
 @export var fltCliffHeight: float = 45.0
 
 @export_group("Bay and town")
 ## Radius of the bay (m).
-@export var fltBayRadius: float = 1700.0
+@export var fltBayRadius: float = 2200.0
 ## The land is kept low and smooth this far from the middle of the bay, for the town (m).
-@export var fltTownReach: float = 3600.0
+@export var fltTownReach: float = 4400.0
 
 @export_group("Mountains")
 ## Height of the main mountain (m).
 @export var fltPeakHeight: float = 610.0
 ## Metres from the middle of the bay to the top of the main mountain.
-@export var fltPeakFromBay: float = 5500.0
+@export var fltPeakFromBay: float = 7600.0
 ## Metres from the top to where the main mountain has mostly levelled out.
-@export var fltPeakWidth: float = 2100.0
+@export var fltPeakWidth: float = 2700.0
 ## Height of the line of hills running along the island (m), and how wide it is.
-@export var fltHillHeight: float = 330.0
-@export var fltHillWidth: float = 2100.0
+@export var fltHillHeight: float = 350.0
+@export var fltHillWidth: float = 3000.0
 ## Depth of the glens cut into the hills (m).
-@export var fltGlenDepth: float = 95.0
+@export var fltGlenDepth: float = 115.0
+
+@export_group("Plain and central valley")
+## How flat the north end is, beyond the hills: 0 as anywhere else, 1 almost level.
+@export_range(0.0, 1.0) var fltPlainFlat: float = 0.8
+## How completely the central valley parts the hills in two: 0 not at all, 1 down to the lowland.
+@export_range(0.0, 1.0) var fltValleyCut: float = 1.0
+## Metres from the mountain south to the middle of the valley, and how wide the valley is.
+@export var fltValleyFromPeak: float = 11500.0
+@export var fltValleyWidth: float = 2200.0
 
 @export_group("Lowland")
 ## Height the land climbs to between the shore and the hills (m), and how much it rolls.
@@ -82,15 +94,21 @@ var vc2Peak: Vector2 = Vector2.ZERO
 var vc2HillsFrom: Vector2 = Vector2.ZERO
 var vc2HillsTo: Vector2 = Vector2.ZERO
 var fltTilt: float = 0.0
+## How far along the island (its own z, before it is tilted) the mountain and the valley are.
+var fltPeakAlong: float = 0.0
+var fltValleyAlong: float = 0.0
 ## The spot high on the mountain that sees most of the town land and beach round the bay.
 var vc2View: Vector2 = Vector2.ZERO
 ## True when prepare() loaded a saved map instead of making one.
 var bolMapWasSaved: bool = false
+## The public roads. The land is levelled under them by height(); natural_height() is without them.
+var objRoads: RoadNet = null
 
 ## The map (see IslandMap). Whole numbers because thread_copy() shares these between threads, but
 ## copies arrays of floats for every cell, which would be far too slow at this size.
 var _intMap: PackedInt32Array = PackedInt32Array()
 var _bolMapReady: bool = false
+var _objGround: RoadGround = null
 var _nseCoast: FastNoiseLite = FastNoiseLite.new()
 var _nseShore: FastNoiseLite = FastNoiseLite.new()
 var _nseCliff: FastNoiseLite = FastNoiseLite.new()
@@ -103,14 +121,15 @@ var _nseBumps: FastNoiseLite = FastNoiseLite.new()
 
 func prepare() -> void:
 	_bolMapReady = false
+	_objGround = null
 	await super.prepare()
 	_setup(_nseCoast, 40, 1.0 / fltCoastScale, 4, FastNoiseLite.FRACTAL_FBM)
 	_setup(_nseShore, 41, 1.0 / 900.0, 3, FastNoiseLite.FRACTAL_FBM)
-	_setup(_nseCliff, 42, 1.0 / 3800.0, 2, FastNoiseLite.FRACTAL_FBM)
-	_setup(_nseRoll, 43, 1.0 / 1500.0, 4, FastNoiseLite.FRACTAL_FBM)
-	_setup(_nseHills, 44, 1.0 / 2400.0, 5, FastNoiseLite.FRACTAL_FBM)
+	_setup(_nseCliff, 42, 1.0 / 5000.0, 2, FastNoiseLite.FRACTAL_FBM)
+	_setup(_nseRoll, 43, 1.0 / 1800.0, 4, FastNoiseLite.FRACTAL_FBM)
+	_setup(_nseHills, 44, 1.0 / 3000.0, 5, FastNoiseLite.FRACTAL_FBM)
 	_nseHills.fractal_gain = 0.4 # Rounded moors rather than crags.
-	_setup(_nseGlen, 45, 1.0 / 3600.0, 2, FastNoiseLite.FRACTAL_FBM)
+	_setup(_nseGlen, 45, 1.0 / 4200.0, 2, FastNoiseLite.FRACTAL_FBM)
 	_setup(_nseWood, 46, 1.0 / fltWoodScale, 3, FastNoiseLite.FRACTAL_FBM)
 	_setup(_nseBumps, 47, 1.0 / 42.0, 2, FastNoiseLite.FRACTAL_FBM)
 	_place_landmarks()
@@ -120,6 +139,18 @@ func prepare() -> void:
 	bolMapWasSaved = objMap.bolWasSaved
 	_bolMapReady = true
 	_find_view()
+	var objNet: RoadNet = RoadNet.new()
+	await objNet.fetch(self, bolSaveMap)
+	objRoads = objNet
+	_objGround = objNet.objGround
+
+
+## Each thread needs its own look at the roads, or they queue up for it.
+func thread_copy() -> NoiseTerrainSettings:
+	var resCopy: IslandSettings = super.thread_copy() as IslandSettings
+	if _objGround != null:
+		resCopy._objGround = _objGround.thread_view()
+	return resCopy
 
 
 ## Tries spots on the mountain's bay side and keeps the one that sees most of the town land; higher
@@ -167,22 +198,22 @@ func can_see(vc2From: Vector2, fltUp: float, vc2To: Vector2) -> bool:
 	return true
 
 
-## Where the bay, the mountain and the hills go. The bay is on one of the long sides, away from the
-## ends; the mountain stands straight inland from it; the hills run on along the island.
+## Where the bay, the mountain, the hills and the valley go. The bay is on one of the long sides, in the
+## northern half; the mountain stands straight inland from it; the hills run on south from there.
 func _place_landmarks() -> void:
 	var rngPlace: RandomNumberGenerator = RandomNumberGenerator.new()
 	rngPlace.seed = hash(Vector2i(seed, 5381))
 	fltTilt = deg_to_rad(rngPlace.randf_range(-fltMostTilt, fltMostTilt))
 	var fltSide: float = 1.0 if rngPlace.randf() < 0.5 else -1.0
-	var fltAlong: float = rngPlace.randf_range(-0.45, 0.45)
+	var fltAlong: float = rngPlace.randf_range(-0.42, -0.22)
 	var vc2Shore: Vector2 = Vector2(fltSide * sqrt(1.0 - fltAlong * fltAlong), fltAlong) * vc2HalfSize
 	var vc2In: Vector2 = Vector2(-vc2Shore.x / (vc2HalfSize.x * vc2HalfSize.x), -vc2Shore.y / (vc2HalfSize.y * vc2HalfSize.y)).normalized()
 	vc2Bay = (vc2Shore - vc2In * fltBayRadius * 0.1).rotated(fltTilt)
 	vc2Peak = vc2Bay + vc2In.rotated(fltTilt) * fltPeakFromBay
-	# The hills run from the mountain towards the far end, and a little way the other way.
-	var fltWay: float = -1.0 if fltAlong > 0.0 else 1.0
-	vc2HillsFrom = vc2Peak + Vector2(-fltSide * 500.0, -fltWay * vc2HalfSize.y * 0.2).rotated(fltTilt)
-	vc2HillsTo = Vector2(-fltSide * vc2HalfSize.x * 0.12, fltWay * vc2HalfSize.y * 0.6).rotated(fltTilt)
+	fltPeakAlong = vc2Peak.rotated(-fltTilt).y
+	fltValleyAlong = fltPeakAlong + fltValleyFromPeak
+	vc2HillsFrom = Vector2(vc2Peak.rotated(-fltTilt).x * 0.5, fltPeakAlong - 3500.0).rotated(fltTilt)
+	vc2HillsTo = Vector2(-fltSide * vc2HalfSize.x * 0.15, vc2HalfSize.y * 0.6).rotated(fltTilt)
 
 
 ## Metres inland from the coast (roughly), negative out at sea. Safe on any thread after prepare().
@@ -204,21 +235,26 @@ func shape_height(fltX: float, fltZ: float) -> float:
 		var fltOut: float = minf(-fltIn / FLT_SHELF, 1.0)
 		return sea_level + lerpf(-fltOut * 40.0, FLT_SEA_BED, smoothstep(0.0, 1.0, fltOut))
 	var vc2At: Vector2 = Vector2(fltX, fltZ)
-	var fltTown: float = smoothstep(fltTownReach, fltTownReach * 0.72, vc2At.distance_to(vc2Bay))
+	var fltTown: float = smoothstep(fltTownReach, fltTownReach * 0.6, vc2At.distance_to(vc2Bay))
 	# Beaches, or cliffs where the coast is steep (never round the bay).
 	var fltCliff: float = smoothstep(0.05, 0.3, _nseCliff.get_noise_2d(fltX, fltZ)) * (1.0 - fltTown)
 	var fltH: float = sea_level + minf(fltIn * 0.035, 5.0) + smoothstep(0.0, 90.0, fltIn) * fltCliff * fltCliffHeight
-	# The lowland, flatter where the town will be.
-	fltH += smoothstep(60.0, 2600.0, fltIn) * fltLowlandHeight * (1.0 - 0.45 * fltTown)
+	# The lowland, flatter where the town will be and on the northern plain.
+	var fltAlong: float = vc2At.rotated(-fltTilt).y
+	var fltFlat: float = maxf(fltTown * 0.85, smoothstep(fltPeakAlong - 5500.0, fltPeakAlong - 8500.0, fltAlong) * fltPlainFlat)
+	fltH += smoothstep(60.0, 3000.0, fltIn) * fltLowlandHeight * (1.0 - 0.6 * fltFlat)
 	var fltRoll: float = _nseRoll.get_noise_2d(fltX, fltZ) + 0.25
-	fltH += fltRoll * fltLowlandRoll * smoothstep(80.0, 900.0, fltIn) * (1.0 - 0.85 * fltTown)
+	fltH += fltRoll * fltLowlandRoll * smoothstep(80.0, 900.0, fltIn) * (1.0 - fltFlat)
 	# The mountain and the hills.
 	var fltRough: float = _nseHills.get_noise_2d(fltX, fltZ)
 	var fltRoom: float = smoothstep(150.0, 2200.0, fltIn)
 	var fltPeak: float = _mound(vc2At.distance_to(vc2Peak) * (1.0 + 0.35 * fltRough), fltPeakWidth)
 	var vc2Near: Vector2 = Geometry2D.get_closest_point_to_segment(vc2At, vc2HillsFrom, vc2HillsTo)
 	var fltHills: float = _mound(vc2At.distance_to(vc2Near), fltHillWidth) * fltRoom
-	var fltHillTop: float = fltHills * fltHillHeight * (0.85 + 1.1 * fltRough) * (1.0 - 0.85 * fltTown)
+	# (The valley winds a little, so it is not a straight trench.)
+	var fltOff: float = (fltAlong - fltValleyAlong + _nseCliff.get_noise_2d(fltX, fltZ) * 2200.0) / fltValleyWidth
+	fltHills *= 1.0 - fltValleyCut * exp(-fltOff * fltOff)
+	var fltHillTop: float = fltHills * fltHillHeight * (0.85 + 0.85 * fltRough) * (1.0 - 0.85 * fltTown)
 	var fltPeakTop: float = fltPeak * maxf(fltPeakHeight - fltLowlandHeight, 0.0) * (1.0 + 0.12 * fltRough) * smoothstep(0.0, 900.0, fltIn) * (1.0 - 0.75 * fltTown)
 	# (Rounded less where both are low, or the rounding would lift the flat land.)
 	var fltHigh: float = -_smooth_min(-fltHillTop, -fltPeakTop, clampf(fltHillTop + fltPeakTop, 1.0, 120.0))
@@ -242,6 +278,12 @@ static func _smooth_min(fltA: float, fltB: float, fltK: float) -> float:
 
 ## NoiseTerrainSettings.height() calls this, then adds any cell overrides.
 func _noise_height(fltX: float, fltZ: float) -> float:
+	var fltLand: float = natural_height(fltX, fltZ)
+	return _objGround.shape(fltX, fltZ, fltLand) if _objGround != null else fltLand
+
+
+## The land before the roads were cut into it.
+func natural_height(fltX: float, fltZ: float) -> float:
 	var fltH: float = 0.0
 	if _bolMapReady:
 		# Between the four nearest points of the map. Written out here, not in a function: this
@@ -272,6 +314,20 @@ func moisture(fltX: float, fltZ: float) -> float:
 	return clampf(_nseWood.get_noise_2d(fltX, fltZ) * 0.9 + 0.5 + (fltWoodCover - 0.5) * 0.5, 0.3, 1.0)
 
 
+## Trees keep off the roads and their verges. (Kept to a few metres so that the terrain's quick test
+## of a whole square of ground, at its middle, still finds the woods beside a road.)
+func tree_moisture(fltX: float, fltZ: float) -> float:
+	var fltWood: float = moisture(fltX, fltZ)
+	if fltWood > 0.43 and _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_TREES:
+		return 0.3
+	return fltWood
+
+
+## For the island shader (COLOR.b): 1 on a road and its verges, easing to 0.
+func ground_extra(fltX: float, fltZ: float) -> float:
+	return smoothstep(15.0, 7.0, _objGround.distance(fltX, fltZ)) if _objGround != null else 0.0
+
+
 ## A number that changes whenever the island would: the saved map is only used if it matches.
 func map_key() -> int:
 	var arrParts: Array = [INT_VERSION]
@@ -294,11 +350,32 @@ func map_key() -> int:
 func viewpoints() -> Array[Dictionary]:
 	var vc2ToBay: Vector2 = (vc2Bay - vc2Peak).normalized()
 	var vc2Across: Vector2 = vc2ToBay.orthogonal()
-	var vc2Middle: Vector2 = (vc2HillsFrom + vc2HillsTo) * 0.5
+	var fltSide: float = signf(vc2Bay.x)
+	var vc2South: Vector2 = Vector2(0.0, 1.0).rotated(fltTilt)
+	var vc2Hill: Vector2 = vc2HillsFrom.lerp(vc2HillsTo, 0.36)
+	var vc2Valley: Vector2 = Vector2(0.0, fltValleyAlong).rotated(fltTilt)
+	var vc2Plain: Vector2 = Vector2(0.0, fltPeakAlong - 9500.0).rotated(fltTilt)
+	# On the road where it comes over the shoulder of the mountain, and high above its way down.
+	var objDown: RoadLine = objRoads.arrRoads[1]
+	var fltOver: float = 0.0
+	var fltNearest: float = INF
+	for intPoint: int in objDown.vc3Points.size():
+		var fltAway: float = Vector2(objDown.vc3Points[intPoint].x, objDown.vc3Points[intPoint].z).distance_to(vc2View)
+		if fltAway < fltNearest:
+			fltNearest = fltAway
+			fltOver = float(intPoint) * objDown.fltStep
+	var vc3Over: Vector3 = objDown.at(fltOver)
+	var vc2Village: Vector2 = Vector2(objRoads.arrNodes[3].at.x, objRoads.arrNodes[3].at.z)
+	var vc3Closed: Vector3 = objRoads.arrRoads[8].at(RaceBarriers.FLT_OUT) # The coast road south.
+	var vc2Closed: Vector2 = Vector2(vc3Closed.x, vc3Closed.z)
 	return [
-		{"name": "The view from the mountain", "at": vc2View, "up": 6.0, "to": vc2Bay, "down": 7.0},
+		{"name": "The view from the mountain", "at": Vector2(vc3Over.x, vc3Over.z) - vc2ToBay * 70.0, "up": 14.0, "to": vc2Bay, "down": 9.0},
 		{"name": "Over the bay", "at": vc2Bay - vc2ToBay * 600.0 + vc2Across * 900.0, "up": 260.0, "to": vc2Peak, "down": 4.0},
 		{"name": "Town fields", "at": vc2Bay - vc2ToBay * (fltBayRadius + 1500.0), "up": 25.0, "to": vc2Bay - vc2Across * 900.0, "down": 4.0},
-		{"name": "Along the hills", "at": vc2Middle, "up": 60.0, "to": vc2Peak, "down": 6.0},
-		{"name": "The whole island", "at": Vector2(vc2Bay.x * 2.1, vc2Bay.y + 5000.0), "up": 5200.0, "to": Vector2.ZERO, "down": 24.0},
+		{"name": "Along the hills", "at": vc2Hill, "up": 60.0, "to": vc2Peak, "down": 6.0},
+		{"name": "Across the central valley", "at": vc2Valley - vc2South * 2400.0, "up": 260.0, "to": vc2Valley + vc2South * 4000.0, "down": 7.0},
+		{"name": "The northern plain and the mountain", "at": vc2Plain, "up": 60.0, "to": vc2Peak, "down": 3.0},
+		{"name": "The mountain road, down to the bay", "at": vc2View, "up": 260.0, "to": vc2Bay, "down": 26.0},
+		{"name": "A junction on race day", "at": vc2Closed.lerp(vc2Village, 0.75), "up": 4.0, "to": vc2Closed, "down": 7.0},
+		{"name": "The whole island", "at": Vector2(fltSide * 27000.0, 0.0), "up": 11000.0, "to": Vector2.ZERO, "down": 24.0},
 	]

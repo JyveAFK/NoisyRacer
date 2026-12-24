@@ -1,0 +1,144 @@
+class_name RoadGround
+extends RefCounted
+## How the roads change the land: level under the tarmac and the verges, cut into banks above and
+## built up on slopes below, and nothing at all more than FLT_REACH from a road.
+##
+## Drop it in: you don't; RoadNet makes it and IslandSettings.height() asks it. The terrain builds
+## its cells on several threads, and threads sharing one object queue up, so each gets its own
+## thread_view() (the big arrays stay shared).
+##
+## The land is kept as short pieces of road in whole numbers (1/256 m), listed by the FLT_BUCKET
+## square they could matter to.
+
+const FLT_BUCKET: float = 64.0
+const FLT_UNIT: float = 1.0 / 256.0
+## Level this far either side of the middle (m): the finest ground squares are 2.7 m, and must
+## never poke through the road's edge.
+const FLT_FLAT: float = 7.5
+## Level round the middle of a junction (m).
+const FLT_JUNCTION: float = 24.0
+## Beyond this far from the middle of a road the land is its own again (m).
+const FLT_REACH: float = 48.0
+## The ground stays this far under the tarmac (m).
+const FLT_UNDER: float = 0.12
+## Numbers kept for each piece: x, height, z of both ends, and how far it is level.
+const INT_EACH: int = 7
+
+var _intWide: int = ceili(IslandMap.FLT_HALF_X * 2.0 / FLT_BUCKET)
+var _intLong: int = ceili(IslandMap.FLT_HALF_Z * 2.0 / FLT_BUCKET)
+## For every square: where its list starts in _intLists (the first number there is how many), or 0.
+var _intSquares: PackedInt32Array = PackedInt32Array()
+var _intLists: PackedInt32Array = PackedInt32Array()
+var _intPieces: PackedInt32Array = PackedInt32Array()
+
+
+func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
+	_intSquares.resize(_intWide * _intLong)
+	_intLists.append(0)
+	var dicSquares: Dictionary = {}
+	for objRoad: RoadLine in arrRoads:
+		var intLast: int = objRoad.vc3Points.size() - 1
+		for intPoint: int in range(0, intLast, 2):
+			_add(objRoad.vc3Points[intPoint], objRoad.vc3Points[mini(intPoint + 2, intLast)], FLT_FLAT, dicSquares)
+	for dicNode: Dictionary in arrNodes:
+		_add(dicNode.at, dicNode.at, FLT_JUNCTION, dicSquares)
+	for intSquare: int in dicSquares:
+		var intList: PackedInt32Array = dicSquares[intSquare]
+		_intSquares[intSquare] = _intLists.size()
+		_intLists.append(intList.size())
+		_intLists.append_array(intList)
+
+
+func _add(vc3A: Vector3, vc3B: Vector3, fltFlat: float, dicSquares: Dictionary) -> void:
+	var intPiece: int = _intPieces.size()
+	for fltOne: float in [vc3A.x, vc3A.y, vc3A.z, vc3B.x, vc3B.y, vc3B.z, fltFlat]:
+		_intPieces.append(roundi(fltOne / FLT_UNIT))
+	var fltReach: float = FLT_REACH + fltFlat - FLT_FLAT
+	var intU0: int = floori((minf(vc3A.x, vc3B.x) - fltReach + IslandMap.FLT_HALF_X) / FLT_BUCKET)
+	var intU1: int = floori((maxf(vc3A.x, vc3B.x) + fltReach + IslandMap.FLT_HALF_X) / FLT_BUCKET)
+	var intV0: int = floori((minf(vc3A.z, vc3B.z) - fltReach + IslandMap.FLT_HALF_Z) / FLT_BUCKET)
+	var intV1: int = floori((maxf(vc3A.z, vc3B.z) + fltReach + IslandMap.FLT_HALF_Z) / FLT_BUCKET)
+	for intV: int in range(maxi(intV0, 0), mini(intV1, _intLong - 1) + 1):
+		for intU: int in range(maxi(intU0, 0), mini(intU1, _intWide - 1) + 1):
+			var intSquare: int = intV * _intWide + intU
+			if not dicSquares.has(intSquare):
+				dicSquares[intSquare] = PackedInt32Array()
+			var intList: PackedInt32Array = dicSquares[intSquare]
+			intList.append(intPiece)
+			dicSquares[intSquare] = intList
+
+
+## One for a single thread to use.
+func thread_view() -> RoadGround:
+	var objView: RoadGround = RoadGround.new()
+	objView._intSquares = _intSquares
+	objView._intLists = _intLists
+	objView._intPieces = _intPieces
+	return objView
+
+
+## Where the list for this spot starts, or 0 when no road is near.
+func _list_at(fltX: float, fltZ: float) -> int:
+	var intU: int = floori((fltX + IslandMap.FLT_HALF_X) / FLT_BUCKET)
+	var intV: int = floori((fltZ + IslandMap.FLT_HALF_Z) / FLT_BUCKET)
+	if intU < 0 or intV < 0 or intU >= _intWide or intV >= _intLong:
+		return 0
+	return _intSquares[intV * _intWide + intU]
+
+
+## The ground here once the roads are cut in: fltLand is what it would be without them. Each piece
+## of road says how far above and below itself the land may be at this distance.
+func shape(fltX: float, fltZ: float, fltLand: float) -> float:
+	var intList: int = _list_at(fltX, fltZ)
+	if intList == 0:
+		return fltLand
+	var fltLeast: float = -INF
+	var fltMost: float = INF
+	var fltNear: float = 0.0
+	var fltNearBed: float = 0.0
+	for intItem: int in range(intList + 1, intList + 1 + _intLists[intList]):
+		var intAt: int = _intLists[intItem]
+		var fltAx: float = float(_intPieces[intAt]) * FLT_UNIT
+		var fltAz: float = float(_intPieces[intAt + 2]) * FLT_UNIT
+		var fltBx: float = float(_intPieces[intAt + 3]) * FLT_UNIT - fltAx
+		var fltBz: float = float(_intPieces[intAt + 5]) * FLT_UNIT - fltAz
+		var fltT: float = clampf(((fltX - fltAx) * fltBx + (fltZ - fltAz) * fltBz) / maxf(fltBx * fltBx + fltBz * fltBz, 0.0001), 0.0, 1.0)
+		var fltOffX: float = fltAx + fltBx * fltT - fltX
+		var fltOffZ: float = fltAz + fltBz * fltT - fltZ
+		var fltOut: float = sqrt(fltOffX * fltOffX + fltOffZ * fltOffZ) - float(_intPieces[intAt + 6]) * FLT_UNIT
+		if fltOut > FLT_REACH - FLT_FLAT:
+			continue
+		var fltBed: float = lerpf(float(_intPieces[intAt + 1]), float(_intPieces[intAt + 4]), fltT) * FLT_UNIT - FLT_UNDER
+		if fltOut <= 0.0: # On the level part: the nearest piece alone decides.
+			if fltOut < fltNear:
+				fltNear = fltOut
+				fltNearBed = fltBed
+			continue
+		# A gentle foot, then a bank, then as steep as it needs to be.
+		var fltFree: float = 0.6 * fltOut * fltOut / (fltOut + 4.0) + fltOut * fltOut * fltOut * 0.0008
+		fltLeast = maxf(fltLeast, fltBed - fltFree)
+		fltMost = minf(fltMost, fltBed + fltFree)
+	if fltNear < 0.0:
+		return fltNearBed
+	if fltLeast > fltMost: # Two roads disagree: share the difference.
+		return (fltLeast + fltMost) * 0.5
+	return clampf(fltLand, fltLeast, fltMost)
+
+
+## Metres to the middle of the nearest road (or to a junction's edge), at most FLT_REACH.
+func distance(fltX: float, fltZ: float) -> float:
+	var intList: int = _list_at(fltX, fltZ)
+	if intList == 0:
+		return FLT_REACH
+	var fltNear: float = FLT_REACH
+	for intItem: int in range(intList + 1, intList + 1 + _intLists[intList]):
+		var intAt: int = _intLists[intItem]
+		var fltAx: float = float(_intPieces[intAt]) * FLT_UNIT
+		var fltAz: float = float(_intPieces[intAt + 2]) * FLT_UNIT
+		var fltBx: float = float(_intPieces[intAt + 3]) * FLT_UNIT - fltAx
+		var fltBz: float = float(_intPieces[intAt + 5]) * FLT_UNIT - fltAz
+		var fltT: float = clampf(((fltX - fltAx) * fltBx + (fltZ - fltAz) * fltBz) / maxf(fltBx * fltBx + fltBz * fltBz, 0.0001), 0.0, 1.0)
+		var fltOffX: float = fltAx + fltBx * fltT - fltX
+		var fltOffZ: float = fltAz + fltBz * fltT - fltZ
+		fltNear = minf(fltNear, sqrt(fltOffX * fltOffX + fltOffZ * fltOffZ) - float(_intPieces[intAt + 6]) * FLT_UNIT + FLT_FLAT)
+	return maxf(fltNear, 0.0)
