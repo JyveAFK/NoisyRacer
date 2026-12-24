@@ -1,6 +1,6 @@
 class_name RideCamera
 extends Camera3D
-## Rides along a route at racing speed, as a stand-in until there is a bike: it slows for corners,
+## Rides along a route at racing speed by itself, to see the road without a bike: it slows for corners,
 ## leans into them, and leaves the ground where a crest is taken fast enough.
 ##
 ## Drop it in: add it to the scene beside the other camera, point nodTerrain at the NoiseTerrain, and

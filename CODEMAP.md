@@ -12,11 +12,15 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - A place on a road is a distance along it and metres across. A `RoadRoute` is a list of whole roads joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
 
+- `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision; only the barriers are solid (layer 3).
+
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `game/main.gd` | Connects the scene once the island is known: first viewpoint, roads, the chosen route (N) and riding along it (R). |
+| `game/main.gd` | Connects the scene once the island is known: first viewpoint, roads, the chosen route (N), the bike (B) and riding along (R). |
+| `game/bike/road_bike.gd` (`RoadBike`) | The bike on the island: tarmac, grass and sea, place on the route, getting back on, corners coming up for the camera. |
+| `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/island.tres` | The island in use, and its seed (locked to 1 while testing). |
@@ -28,7 +32,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads; the scene is a placeholder to swap. |
 | `game/shaders/island_terrain.gdshader` | Ground colours: fields and hedges, moor, gorse, rock, beach, road verges. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
-| `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed, a stand-in until there is a bike. |
+| `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/loading_screen.gd`, `view_hud.gd` | Start-up progress, and the read-out. |
 | `addons/noise_terrain/` | Streamed terrain, trees and clouds, copied unchanged from JyveAFK/NoisyTerrain (its code map is there). |
 
@@ -37,6 +41,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `check_scripts.gd`: every script, shader and scene loads.
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
+- `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).
 
 ## Where to start for common jobs
@@ -45,5 +50,6 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Where the roads go:** `RoadPlanner.plan()` lists them and `_place_nodes()` the places. Changed what it gives? Raise `RoadNet.INT_VERSION`. Check with `road_check.gd`.
 - **A new route:** a line in `RoadNet.ARR_ROUTES`.
 - **Another seed:** `seed` in `island.tres`.
+- **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
 - **Woods:** `fltWoodCover` and `tree_line` in `island.tres`; the tree itself is on the NoiseTerrain node.

@@ -1,7 +1,7 @@
 class_name ViewHud
 extends Label
 ## The read-out while looking round the island: version, frame rate, place, height, the chosen route
-## and the keys. While riding along: speed, distance and time round the lap.
+## and the keys. While riding: speed, distance and time round the lap.
 ##
 ## Drop it in: a Label with nodMain set. H hides it.
 
@@ -40,12 +40,26 @@ func _process(_fltDelta: float) -> void:
 	var strBuilding: String = "   building %d" % nodTerrain.get_pending_count() if nodTerrain.is_loading() else ""
 	var strTop: String = "NoisyRacer, build %s   seed %d   %d fps%s\n%s" % [
 		ProjectSettings.get_setting("application/config/version"), nodTerrain.settings.seed, Engine.get_frames_per_second(), strBuilding, _strRoute]
+	var nodBike: RoadBike = nodMain.nodBike
+	if nodBike.objRoute != null:
+		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   H hide" % [
+			strTop, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodBike.fltAlong / FLT_MILE, nodBike.objRoute.length() / FLT_MILE, clock(nodBike.fltClock), nodBike.intJumps,
+			_state(nodBike)]
+		return
 	var nodRide: RideCamera = nodMain.nodRide
 	if nodRide.objRoute != null:
-		text = "%s\n%.0f mph   mile %.1f of %.1f   %s   jumps %d%s\nR stop riding   N next route   Wheel pace (%d%%)   H hide" % [
+		text = "%s\n%.0f mph   mile %.1f of %.1f   %s   jumps %d%s\nB take over on the bike   R stop riding   N next route   Wheel pace (%d%%)   H hide" % [
 			strTop, nodRide.fltSpeed * FLT_MPH, nodRide.fltAlong / FLT_MILE, nodRide.objRoute.length() / FLT_MILE, clock(nodRide.fltClock), nodRide.intJumps,
 			"   in the air" if nodRide.fltAir > 0.15 else "", roundi(nodRide.fltPace * 100.0)]
 		return
 	var vc3At: Vector3 = nodTerrain.to_world(nodMain.nodCamera.global_position)
-	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\nR ride along the route   N next route   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   H hide" % [
+	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\nB ride the bike   R ride along the route   N next route   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   H hide" % [
 		strTop, _strView, vc3At.x, vc3At.z, vc3At.y, nodMain.nodCamera.fltSpeed * FLT_MPH]
+
+
+func _state(nodBike: RoadBike) -> String:
+	if nodBike.bolCrashed:
+		return "   crashed"
+	if not nodBike.bolGrounded:
+		return "   in the air"
+	return "   on the grass" if nodBike.fltGrip < 0.7 else ""

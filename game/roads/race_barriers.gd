@@ -5,7 +5,7 @@ extends Node3D
 ##
 ## Drop it in: a Node3D with nodTerrain and scnClosed set, the scene to stand across a closed road
 ## (game/roads/road_closed.tscn is a placeholder: its middle on the ground, facing along +z, about 8 m
-## wide). Call close_for() with the route.
+## wide, with a solid body on layer 3 for the bike to hit). Call close_for() with the route.
 
 ## How far out of the junction they stand (m).
 const FLT_OUT: float = 36.0
