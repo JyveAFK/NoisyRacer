@@ -32,6 +32,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/title/title_camera.gd` (`TitleCamera`) | The slow view behind the title screen. |
 | `game/bike/road_bike.gd` (`RoadBike`) | The bike on the island: tarmac, grass and sea, place on the route, getting back on, corners coming up for the camera. |
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
+| `game/bike/bike_shadow.gd` (`BikeShadow`) | The soft dark patch under the bike and rider, in place of a real shadow. |
 | `game/bike/road_rider.gd` (`RoadRider`) | The automatic rider: steering, throttle and brakes that follow a route. Used by auto and easy mode (`RoadBike.intHelp`) and the checks. |
 | `game/bike/ghost_rider.gd` (`GhostRider`) | The ghost to race: records every lap the player rides, keeps the best ones in `user://ghosts`, shows the one to race, and says how far in front it is. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
@@ -57,7 +58,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
-| `game/ui/loading_screen.gd`, `view_hud.gd` | Covers the start and every jump to another place until the ground is ready; the read-out, with the name of the corner ahead. |
+| `game/ui/loading_screen.gd`, `view_hud.gd` | Covers the start and every jump to another place until the ground is ready; the debug read-out (F3), with the name of the corner ahead. |
 | `game/ui/route_map.gd` (`RouteMap`) | The small map of the route in the corner, with the bike and the ghost. |
 | `addons/noise_terrain/` | Streamed terrain, trees and clouds, copied unchanged from JyveAFK/NoisyTerrain (its code map is there). |
 
@@ -70,6 +71,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.
 - `place_check.gd`: houses, signs and named corners, for any seeds. `--list` prints the corners along every route.
 - `junction_check.gd`: junctions, barriers, the start area and the painted lines, for any seeds.
+- `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: easy mode and the auto ride round a route, the ghost and the map. `--part=` does one of them.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
 - `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).

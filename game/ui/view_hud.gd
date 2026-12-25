@@ -1,9 +1,9 @@
 class_name ViewHud
 extends Label
-## The read-out while looking round the island: version, frame rate, place, height, the chosen route
+## The debug read-out while looking round the island: version, frame rate, place, height, the chosen route
 ## and the keys. While riding: speed, distance and time round the lap, and the name of the corner ahead.
 ##
-## Drop it in: a Label with nodMain set. H hides it.
+## Drop it in: a Label with nodMain set. F3 shows and hides it; it is hidden at first.
 
 const FLT_MPH: float = 2.236936
 const FLT_MILE: float = 1609.344
@@ -37,8 +37,11 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 	var evKey: InputEventKey = evInput as InputEventKey
 	if nodMain.bolShowTitle and not nodMain.bolPlaying:
 		return
-	if evKey != null and evKey.pressed and not evKey.echo and evKey.physical_keycode == KEY_H:
+	if evKey != null and evKey.pressed and not evKey.echo and evKey.physical_keycode == KEY_F3:
 		visible = not visible
+		GameSettings.bolReadout = visible
+		if nodMain.bolShowTitle:
+			GameSettings.save_settings()
 
 
 func _process(_fltDelta: float) -> void:
@@ -50,18 +53,18 @@ func _process(_fltDelta: float) -> void:
 		ProjectSettings.get_setting("application/config/version"), nodTerrain.settings.seed, Engine.get_frames_per_second(), strBuilding, _strRoute]
 	var nodBike: RoadBike = nodMain.nodBike
 	if nodBike.objRoute != null:
-		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   F you, easy, auto   M map   H hide   Esc pause" % [
+		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   F you, easy, auto   M map   F3 hide   Esc pause" % [
 			strTop, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodBike.fltAlong / FLT_MILE, nodBike.objRoute.length() / FLT_MILE, clock(nodBike.fltClock), nodBike.intJumps,
 			_state(nodBike) + corner_at(nodBike.fltAlong, nodBike.objRoute.length()) + _gap()]
 		return
 	var nodRide: RideCamera = nodMain.nodRide
 	if nodRide.objRoute != null:
-		text = "%s\n%.0f mph   mile %.1f of %.1f   %s   jumps %d%s\nB take over on the bike   R stop riding   N next route   Wheel pace (%d%%)   H hide" % [
+		text = "%s\n%.0f mph   mile %.1f of %.1f   %s   jumps %d%s\nB take over on the bike   R stop riding   N next route   Wheel pace (%d%%)   F3 hide" % [
 			strTop, nodRide.fltSpeed * FLT_MPH, nodRide.fltAlong / FLT_MILE, nodRide.objRoute.length() / FLT_MILE, clock(nodRide.fltClock), nodRide.intJumps,
 			("   in the air" if nodRide.fltAir > 0.15 else "") + corner_at(nodRide.fltAlong, nodRide.objRoute.length()), roundi(nodRide.fltPace * 100.0)]
 		return
 	var vc3At: Vector3 = nodTerrain.to_world(nodMain.nodCamera.global_position)
-	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\nB ride the bike   R ride along the route   N next route   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   H hide" % [
+	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\nB ride the bike   R ride along the route   N next route   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   F3 hide" % [
 		strTop, _strView, vc3At.x, vc3At.z, vc3At.y, nodMain.nodCamera.fltSpeed * FLT_MPH]
 
 

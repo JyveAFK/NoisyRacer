@@ -12,7 +12,7 @@ Open the project and press Play. The first start works out the island and its ro
 - **Route and time of day:** picked before you ride. **Current machine time** lights the island for the hour on your computer's clock, and keeps it for the whole ride. The day is the same all year: sunrise about 5:15, sunset about 20:40. After dark there is a moon, and the bike has its headlight on. **Look round the island** goes to the fly camera instead.
 - **Riding:** you ride by yourself; **Easy** leans into the bends and brakes for them while you hold the throttle and steer on top; **Auto** rides the lap by itself. F changes it on the way.
 - **Ghost:** a see-through rider that rides your own best lap again. Off at first; switch it on in the options. Every lap is recorded either way, so after one clean lap there is a ghost to race. The best lap from the start and the best flying lap of each route are kept in `user://ghosts`, with easy mode's apart. A lap with a crash is not kept, nor one ridden by auto.
-- **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, tree distance, smooth edges, frame limit, the read-out, the route map, the ghost and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
+- **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, tree distance, smooth edges, frame limit, the debug read-out, the route map, the ghost and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
 - **Esc** (Start on a gamepad) pauses. Everything is saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
 
 ## Keys
@@ -30,7 +30,7 @@ Open the project and press Play. The first start works out the island and its ro
 | 1 to 9 | Viewpoints: from the mountain, over the bay, town fields, along the hills, the central valley, the northern plain, the mountain road from above, a closed junction, the whole island |
 | Right mouse or Tab | Look |
 | W A S D, E, Q, Shift | Fly, up, down, fast |
-| H | Hide the read-out |
+| F3 | Show the debug read-out (version, frame rate, speed, place, keys), and hide it again. Hidden at first |
 
 A gamepad works too: triggers, left stick, and Y for the view.
 
@@ -52,7 +52,7 @@ Twelve public roads, about 135 km, meeting at eight places. A route is a list of
 
 What stands beside the road changes along the way: town, village, tree tunnel, hedged lane, open farmland, grass banks, open moor and coast. The land decides, and any stretch can be set by hand in `ARR_BY_HAND` in `game/roads/road_sides.gd`. `tools/side_check.gd -- --list` prints where each one is.
 
-Towns have terraced houses along the road and more streets behind them, villages have cottages, and there are farms on the lowland and a few huts and cairns on the moor. Windows light up after dark. A name board and a 30 sign stand where each town and village begins, arrow boards on the tight corners, and a name board before each named corner; the read-out shows the name too. Names and places come from the seed. Houses, signs and poles are solid. All of it is placeholder: colours, sizes and words are at the top of `game/roads/road_places.gd`, and the start and finish is a scene of its own, `game/roads/start_line.tscn`.
+Towns have terraced houses along the road and more streets behind them, villages have cottages, and there are farms on the lowland and a few huts and cairns on the moor. Windows light up after dark. A name board and a 30 sign stand where each town and village begins, arrow boards on the tight corners, and a name board before each named corner; the debug read-out (F3) shows the name too. Names and places come from the seed. Houses, signs and poles are solid. All of it is placeholder: colours, sizes and words are at the top of `game/roads/road_places.gd`, and the start and finish is a scene of its own, `game/roads/start_line.tscn`.
 
 In the tree tunnels, tall and small trees lean over the road with shrubs beneath them. How many, how tall and how far they lean is in `game/roads/road_side_trees.gd`. The woods mix the same four kinds of tree: see `Tree Mix` on `NoiseTerrain` in `game/main.tscn`.
 

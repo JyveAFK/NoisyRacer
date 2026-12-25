@@ -106,6 +106,7 @@ func _check_menus(intOther: int) -> void:
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
 	_expect(ctlTitle != null and nodMain.nodTitle.current and not nodMain.nodHud.visible, "the title screen comes up over its own camera")
 	await _picture("title")
+	_expect(not GameSettings.bolReadout, "the debug read-out is hidden at first")
 	_press(KEY_B)
 	await _frames(2)
 	_expect(nodMain.nodBike.objRoute == null, "the riding keys do nothing there")
@@ -134,10 +135,10 @@ func _check_menus(intOther: int) -> void:
 	GameSettings.intDetail = 0
 	GameSettings.intSmooth = 2
 	GameSettings.intLimit = 2
-	GameSettings.bolReadout = false
+	GameSettings.bolReadout = true
 	ctlTitle._nodOptions._change()
 	_expect(is_equal_approx(nodMain.nodSun.directional_shadow_max_distance, fltNormal * 0.5) and nodMain.nodSun.shadow_enabled, "shorter shadows")
-	_expect(nodMain.nodBike.fltChaseFar > nodMain._fltFar and nodMain.nodTerrain.view_cells == 5 and root.msaa_3d == Viewport.MSAA_4X and Engine.max_fps == 60 and not (nodMain.nodHud.get_node("ViewHud") as Label).visible, "camera, detail, edges, frame limit and read-out")
+	_expect(nodMain.nodBike.fltChaseFar > nodMain._fltFar and nodMain.nodTerrain.view_cells == 5 and root.msaa_3d == Viewport.MSAA_4X and Engine.max_fps == 60 and (nodMain.nodHud.get_node("ViewHud") as Label).visible, "camera, detail, edges, frame limit and read-out")
 	GameSettings.intShadows = 0
 	ctlTitle._nodOptions._change()
 	_expect(not nodMain.nodSun.shadow_enabled, "shadows off")
@@ -154,7 +155,7 @@ func _check_menus(intOther: int) -> void:
 	GameSettings.intDetail = 1
 	GameSettings.intSmooth = 1
 	GameSettings.intLimit = 0
-	GameSettings.bolReadout = true
+	GameSettings.bolReadout = false
 	GameSettings.intTrees = 0
 	ctlTitle._nodOptions._change()
 	_press(KEY_ESCAPE)
@@ -171,6 +172,14 @@ func _check_menus(intOther: int) -> void:
 	await _frames(5)
 	_expect(nodMain.nodBike.is_processing() and nodMain.nodBike.nodCamera.current and nodMain.nodHud.visible and nodMain._ctlMenu == null, "then you are on the bike")
 	_expect(nodMain.nodMap.is_visible_in_tree() and not nodMain.nodGhost.bolOn and nodMain.nodGhost._bolGood, "with the map, no ghost, and the lap being recorded")
+	var lblReadout: Label = nodMain.nodHud.get_node("ViewHud") as Label
+	var bolHidden: bool = not lblReadout.is_visible_in_tree()
+	_press(KEY_F3)
+	await _frames(2)
+	_expect(bolHidden and lblReadout.is_visible_in_tree() and GameSettings.bolReadout, "F3 shows the read-out")
+	_press(KEY_F3)
+	await _frames(2)
+	_expect(not lblReadout.is_visible_in_tree() and not GameSettings.bolReadout, "and hides it")
 	_press(KEY_F)
 	await _frames(2)
 	_expect(nodMain.nodBike.intHelp == RoadBike.Help.EASY and GameSettings.intHelp == RoadBike.Help.EASY, "F asks for help")
