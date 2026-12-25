@@ -82,6 +82,8 @@ class Run:
 ## For every road, its stretches in order: {"kind": Kind, "from": metres, "to": metres}.
 var arrStretches: Array[Array] = []
 var arrRuns: Array[Run] = []
+## Houses and signs, which are solid too. RoadNet sets it.
+var objPlaces: RoadPlaces = null
 
 var _arrRoads: Array[RoadLine] = []
 ## For every road, for every FLT_LIST metres: the numbers of the runs there.
@@ -401,7 +403,7 @@ func hit(objSpot: Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vecto
 			return objSpot.vc2Right * -fltSide
 		if fltBefore > fltMiddle and fltNow < objRun.fltOut + objRun.fltWide + FLT_BIKE:
 			return objSpot.vc2Right * fltSide
-	return Vector2.ZERO
+	return objPlaces.blocked(objSpot, vc3From, vc3To, fltUp, FLT_BIKE) if objPlaces != null else Vector2.ZERO
 
 
 ## How far up a bank a bike fltUp metres above the road is at this place (world position): x and z point

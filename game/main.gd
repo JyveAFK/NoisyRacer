@@ -21,6 +21,8 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodGhost: GhostRider
 @export var nodRoads: RoadView
 @export var nodSides: RoadSideView
+@export var nodTowns: TownView
+@export var nodStart: StartArea
 @export var nodBarriers: RaceBarriers
 @export var nodSun: DirectionalLight3D
 @export var nodSky: WorldEnvironment
@@ -79,6 +81,7 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 		nodRoads.show_roads(get_net())
 		nodSides.show_sides(get_net())
 		nodSides.share_look(0.0)
+		nodTowns.show_towns(get_net())
 		if bolShowTitle:
 			choose_route(GameSettings.intRoute)
 			_to_title()
@@ -97,6 +100,7 @@ func choose_route(intWanted: int) -> void:
 	intRoute = posmod(intWanted, objNet.arrRoutes.size())
 	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
 	route_changed.emit(objRoute, nodBarriers.close_for(objNet, objRoute))
+	nodStart.stand_at(objRoute)
 	nodGhost.prepare(objRoute)
 	if nodRide.objRoute != null:
 		nodRide.start(objRoute)
@@ -283,3 +287,4 @@ func use_time() -> void:
 	if nodTerrain.terrain_material != null:
 		nodRoads.share_look()
 		nodSides.share_look(float(dicLook.lamp))
+		nodTowns.share_look()

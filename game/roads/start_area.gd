@@ -1,0 +1,29 @@
+class_name StartArea
+extends Node3D
+## The start and finish of the chosen route: a scene stood across the road at its first metre.
+##
+## Drop it in: a Node3D with nodTerrain and scnLine set. game/roads/start_line.tscn is a placeholder to
+## swap for your own: its origin is the middle of the road on the line, and riders set off along its -z.
+## The road there is straight and level for about 6 m ahead and 12 m behind. What the bike should hit
+## needs a body on layer 3. Call stand_at() with the route (Main does).
+
+@export var nodTerrain: NoiseTerrain
+@export var scnLine: PackedScene
+
+var _nodLine: Node3D = null
+
+
+func _ready() -> void:
+	nodTerrain.origin_shifted.connect(func(vc3Offset: Vector3) -> void:
+		if _nodLine != null:
+			_nodLine.position -= vc3Offset)
+
+
+func stand_at(objRoute: RoadRoute) -> void:
+	if _nodLine == null:
+		_nodLine = scnLine.instantiate() as Node3D
+		add_child(_nodLine)
+	var vc3At: Vector3 = objRoute.at(0.0)
+	var vc3Way: Vector3 = objRoute.at(3.0) - vc3At
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	_nodLine.transform = Transform3D(Basis.looking_at(Vector3(vc3Way.x, 0.0, vc3Way.z)), vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y))

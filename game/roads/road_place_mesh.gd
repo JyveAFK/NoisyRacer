@@ -1,0 +1,299 @@
+class_name RoadPlaceMesh
+extends RoadSideMesh
+## Builds the shapes of the RoadPlaces: whole houses for TownView (walls and a roof, with the windows
+## drawn by the shader), and for a piece of roadside everything small: chimneys, doors, bay windows,
+## porches, flowers, signs, arrow boards, telegraph poles with their wires, bunting and cairns.
+## Same material and mesh as the rest of the roadside, so none of it is a draw of its own.
+##
+## Drop it in: you don't; RoadSideView and TownView use it on worker threads. All of it is placeholder.
+
+const COL_FRAME: Color = Color(0.93, 0.93, 0.9)
+const COL_BLACK: Color = Color(0.05, 0.05, 0.055)
+const COL_BOARD: Color = Color(0.92, 0.92, 0.89)
+const COL_RED: Color = Color(0.72, 0.05, 0.04)
+const COL_POLE: Color = Color(0.55, 0.56, 0.57)
+const ARR_DOORS: Array[Color] = [Color(0.5, 0.09, 0.08), Color(0.1, 0.24, 0.4), Color(0.1, 0.3, 0.18), Color(0.12, 0.12, 0.13), Color(0.85, 0.65, 0.18), Color(0.35, 0.2, 0.12)]
+const ARR_FLOWERS: Array[Color] = [Color(0.85, 0.12, 0.2), Color(0.95, 0.5, 0.65), Color(0.95, 0.75, 0.12), Color(0.55, 0.3, 0.75), Color(0.95, 0.93, 0.88), Color(0.95, 0.4, 0.12)]
+const ARR_FLAGS: Array[Color] = [Color(0.8, 0.08, 0.07), Color(0.95, 0.93, 0.88), Color(0.1, 0.25, 0.6), Color(0.95, 0.75, 0.1)]
+
+## Words to show: {"text", "at": Transform3D in the mesh, "wide": most metres, "high": metres, "colour"}.
+var arrWords: Array[Dictionary] = []
+## What to build, set before build(): the places that touch this piece of road.
+var arrPlaces: Array[RoadPlaces.Place] = []
+
+
+func _extras(fltFrom: float, fltTo: float) -> void:
+	for objPlace: RoadPlaces.Place in arrPlaces:
+		if objPlace.fltAlong < fltFrom or objPlace.fltAlong >= fltTo: # The piece its middle is on has it.
+			continue
+		match objPlace.intSort:
+			RoadPlaces.Sort.HOUSE:
+				_trimmings(objPlace.objHouse)
+			RoadPlaces.Sort.CAIRN:
+				_cairn(objPlace)
+			RoadPlaces.Sort.POLE:
+				_pole(objPlace)
+			RoadPlaces.Sort.LIMIT, RoadPlaces.Sort.LIMIT_END:
+				_limit(objPlace)
+			RoadPlaces.Sort.NAME:
+				_name_board(objPlace)
+			RoadPlaces.Sort.ARROWS:
+				_arrows(objPlace)
+			RoadPlaces.Sort.BUNTING:
+				_bunting(objPlace)
+	_colTint = Color.BLACK
+
+
+# ---------------------------------------------------------------- houses
+
+## The mesh's arrays for the walls and roofs of these houses; vc3Middle is set to vc3At.
+func shells(arrHouses: Array[RoadPlaces.House], vc3At: Vector3) -> Array:
+	vc3Middle = vc3At
+	for objHouse: RoadPlaces.House in arrHouses:
+		_shell(objHouse)
+	return _arrays()
+
+
+func _in_mesh(trnWorld: Transform3D) -> Transform3D:
+	return Transform3D(trnWorld.basis, trnWorld.origin - vc3Middle)
+
+
+func _shell(objHouse: RoadPlaces.House) -> void:
+	var trnAt: Transform3D = _in_mesh(objHouse.trnAt)
+	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
+	var fltHigh: float = objHouse.vc3Size.y
+	var fltFoot: float = -RoadPlaces.FLT_FOOT
+	_colTint = objHouse.colWall
+	var intWalls: Stuff = Stuff.FACADE if objHouse.intStoreys > 0 else Stuff.RENDER
+	if objHouse.colWall == RoadPlaces.COL_STONE and objHouse.intStoreys == 0:
+		intWalls = Stuff.STONE
+	for fltFace: float in [1.0, -1.0]: # Front and back. Each house has its own numbers for its windows.
+		var fltFirst: float = float((objHouse.intDice & 0xff) * 16 + (0 if fltFace > 0.0 else 8))
+		var fltStorey: float = fltHigh / float(maxi(objHouse.intStoreys, 1))
+		var vc2From: Vector2 = Vector2(fltFirst, fltFoot / fltStorey)
+		var vc2To: Vector2 = Vector2(fltFirst + float(objHouse.intWindows), float(objHouse.intStoreys))
+		if intWalls != Stuff.FACADE:
+			vc2From = Vector2(0.0, fltFoot)
+			vc2To = Vector2(objHouse.vc3Size.x, fltHigh)
+		_quad(trnAt * Vector3(-vc3Half.x * fltFace, fltFoot, vc3Half.z * fltFace), trnAt * Vector3(vc3Half.x * fltFace, fltFoot, vc3Half.z * fltFace),
+				trnAt * Vector3(vc3Half.x * fltFace, fltHigh, vc3Half.z * fltFace), trnAt * Vector3(-vc3Half.x * fltFace, fltHigh, vc3Half.z * fltFace),
+				vc2From, vc2To, intWalls, false, Vector3.ZERO, trnAt.basis.z * fltFace)
+	var fltTop: float = fltHigh + objHouse.fltRoof
+	var intGable: Stuff = Stuff.STONE if objHouse.colWall == RoadPlaces.COL_STONE else Stuff.RENDER
+	for fltEnd: float in [1.0, -1.0]:
+		var vc3Out: Vector3 = trnAt.basis.x * fltEnd
+		_quad(trnAt * Vector3(vc3Half.x * fltEnd, fltFoot, -vc3Half.z), trnAt * Vector3(vc3Half.x * fltEnd, fltFoot, vc3Half.z),
+				trnAt * Vector3(vc3Half.x * fltEnd, fltHigh, vc3Half.z), trnAt * Vector3(vc3Half.x * fltEnd, fltHigh, -vc3Half.z),
+				Vector2(0.0, fltFoot), Vector2(objHouse.vc3Size.z, fltHigh), intGable, false, Vector3.ZERO, vc3Out)
+		var vc3A: Vector3 = trnAt * Vector3(vc3Half.x * fltEnd, fltHigh, -vc3Half.z)
+		var vc3B: Vector3 = trnAt * Vector3(vc3Half.x * fltEnd, fltHigh, vc3Half.z)
+		var vc3C: Vector3 = trnAt * Vector3(vc3Half.x * fltEnd, fltTop, 0.0)
+		# (Drawn as a quad with two corners on the ridge.)
+		_quad(vc3A, vc3B, vc3C, vc3C, Vector2(0.0, fltHigh), Vector2(objHouse.vc3Size.z, fltTop), intGable, false, Vector3.ZERO, vc3Out)
+	_colTint = objHouse.colRoof
+	var fltOver: float = 0.3
+	var fltDrop: float = fltOver * objHouse.fltRoof / vc3Half.z
+	var fltSlope: float = Vector2(vc3Half.z + fltOver, objHouse.fltRoof + fltDrop).length()
+	for fltFace: float in [1.0, -1.0]:
+		var fltEnd: float = vc3Half.x + 0.12
+		_quad(trnAt * Vector3(-fltEnd, fltHigh - fltDrop, (vc3Half.z + fltOver) * fltFace), trnAt * Vector3(fltEnd, fltHigh - fltDrop, (vc3Half.z + fltOver) * fltFace),
+				trnAt * Vector3(fltEnd, fltTop + 0.02, 0.0), trnAt * Vector3(-fltEnd, fltTop + 0.02, 0.0),
+				Vector2(0.0, 0.0), Vector2(objHouse.vc3Size.x, fltSlope), Stuff.ROOF, false, Vector3.ZERO, trnAt.basis.z * fltFace + Vector3.UP)
+
+
+## What is only worth drawing near by: chimneys, the door, a bay window or porch, and flowers.
+func _trimmings(objHouse: RoadPlaces.House) -> void:
+	var trnAt: Transform3D = _in_mesh(objHouse.trnAt)
+	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
+	var fltTop: float = objHouse.vc3Size.y + objHouse.fltRoof
+	var intDice: int = objHouse.intDice
+	if objHouse.intStoreys == 0: # A barn: just its doors.
+		_block(trnAt, Vector3(0.0, 1.45, vc3Half.z), Vector3(3.0, 2.9, 0.12), Stuff.WOOD, Color.BLACK)
+		return
+	_block(trnAt, Vector3((vc3Half.x - 0.45) * (1.0 if (intDice & 1) == 0 else -1.0), fltTop + 0.1, 0.0), Vector3(0.8, 1.7, 0.6), Stuff.RENDER, Color(0.5, 0.3, 0.23))
+	# The door stands between two windows, or at the end of a narrow house.
+	var fltCell: float = objHouse.vc3Size.x / float(objHouse.intWindows)
+	var fltDoor: float = 0.0
+	if (objHouse.intWindows & 1) == 1: # An odd number has a window in the middle: go beside it.
+		fltDoor = fltCell * 0.5
+	elif objHouse.intWindows == 2:
+		fltDoor = fltCell * 0.98 - 0.55
+	_block(trnAt, Vector3(fltDoor, 1.05, vc3Half.z), Vector3(1.15, 2.2, 0.1), Stuff.RENDER, COL_FRAME)
+	_block(trnAt, Vector3(fltDoor, 1.0, vc3Half.z + 0.02), Vector3(0.9, 2.0, 0.12), Stuff.RENDER, ARR_DOORS[intDice % ARR_DOORS.size()])
+	_block(trnAt, Vector3(fltDoor, -0.45, vc3Half.z + 0.5), Vector3(1.4, 1.0, 1.0), Stuff.KERB, Color.BLACK)
+	if objHouse.bolBay:
+		_bay(objHouse, trnAt, -fltCell * 0.5 if objHouse.intWindows == 2 else -fltCell)
+	if objHouse.bolPorch:
+		_block(trnAt, Vector3(fltDoor, 2.42, vc3Half.z + 0.55), Vector3(2.0, 0.14, 1.2), Stuff.ROOF, objHouse.colRoof)
+		for fltEnd: float in [-0.85, 0.85]:
+			_block(trnAt, Vector3(fltDoor + fltEnd, 1.15, vc3Half.z + 1.0), Vector3(0.1, 2.4, 0.1), Stuff.RENDER, COL_FRAME)
+	var colFlower: Color = ARR_FLOWERS[(intDice >> 4) % ARR_FLOWERS.size()]
+	if (intDice >> 8) % 3 != 0: # Window boxes upstairs.
+		for intWindow: int in objHouse.intWindows:
+			var fltUp: float = objHouse.vc3Size.y / float(objHouse.intStoreys) * (float(objHouse.intStoreys) - 1.0 + 0.3)
+			var fltAt: float = (float(intWindow) + 0.5) * fltCell - vc3Half.x
+			_block(trnAt, Vector3(fltAt, fltUp - 0.12, vc3Half.z + 0.12), Vector3(1.1, 0.16, 0.22), Stuff.WOOD, Color.BLACK)
+			_flowers(trnAt, Vector3(fltAt - 0.55, fltUp - 0.08, vc3Half.z + 0.14), Vector3(fltAt + 0.55, fltUp - 0.08, vc3Half.z + 0.14), 0.4, colFlower)
+	# A bed along the front, either side of the door.
+	for vc2Bed: Vector2 in [Vector2(-vc3Half.x + 0.3, fltDoor - 0.9), Vector2(fltDoor + 0.9, vc3Half.x - 0.3)]:
+		if vc2Bed.y - vc2Bed.x > 0.8:
+			for fltOut: float in [0.95, 1.4]:
+				_flowers(trnAt, Vector3(vc2Bed.x, -0.2, vc3Half.z + fltOut), Vector3(vc2Bed.y, -0.2, vc3Half.z + fltOut), 0.9, ARR_FLOWERS[((intDice >> 4) + int(fltOut)) % ARR_FLOWERS.size()])
+
+
+## Three sides of glass with a little roof, downstairs.
+func _bay(objHouse: RoadPlaces.House, trnAt: Transform3D, fltAt: float) -> void:
+	var fltFront: float = objHouse.vc3Size.z * 0.5
+	var vc2Out: PackedVector2Array = PackedVector2Array([Vector2(-1.25, 0.0), Vector2(-0.8, 0.75), Vector2(0.8, 0.75), Vector2(1.25, 0.0)])
+	var fltHigh: float = 2.6
+	for intFace: int in 3:
+		var vc2A: Vector2 = vc2Out[intFace]
+		var vc2B: Vector2 = vc2Out[intFace + 1]
+		var vc3Out: Vector3 = trnAt.basis * Vector3(float(intFace - 1), 0.0, 0.6)
+		var vc3A: Vector3 = trnAt * Vector3(fltAt + vc2A.x, -0.8, fltFront + vc2A.y)
+		var vc3B: Vector3 = trnAt * Vector3(fltAt + vc2B.x, -0.8, fltFront + vc2B.y)
+		var vc3Up: Vector3 = Vector3(0.0, fltHigh + 0.8, 0.0)
+		_colTint = objHouse.colWall
+		var fltFirst: float = float((objHouse.intDice & 0xff) * 16 + 4 + intFace)
+		_quad(vc3A, vc3B, vc3B + vc3Up, vc3A + vc3Up, Vector2(fltFirst, -0.8 / fltHigh), Vector2(fltFirst + 1.0, 1.0), Stuff.FACADE, false, Vector3.ZERO, vc3Out)
+		_colTint = objHouse.colRoof
+		var vc3Top: Vector3 = trnAt * Vector3(fltAt + clampf(vc2A.x, -0.8, 0.8), fltHigh + 0.55, fltFront)
+		var vc3Next: Vector3 = trnAt * Vector3(fltAt + clampf(vc2B.x, -0.8, 0.8), fltHigh + 0.55, fltFront)
+		_quad(vc3A + vc3Up, vc3B + vc3Up, vc3Next, vc3Top, Vector2.ZERO, Vector2(1.6, 0.9), Stuff.ROOF, false, Vector3.ZERO, vc3Out + Vector3.UP)
+
+
+## A ribbon of flowers standing on end, seen from both sides.
+func _flowers(trnAt: Transform3D, vc3From: Vector3, vc3To: Vector3, fltHigh: float, colFlower: Color) -> void:
+	_colTint = colFlower
+	var vc3Up: Vector3 = Vector3(0.0, fltHigh, 0.0)
+	var fltFirst: float = absf(roundf(trnAt.origin.x * 3.0))
+	for bolBack: bool in [false, true]:
+		_quad(trnAt * vc3From, trnAt * vc3To, trnAt * vc3To + vc3Up, trnAt * vc3From + vc3Up, Vector2(fltFirst, 0.0), Vector2(fltFirst + vc3From.distance_to(vc3To), 1.0), Stuff.FLOWERS, bolBack, Vector3.UP)
+
+
+## A box in a frame of its own: its middle and its size.
+func _block(trnAt: Transform3D, vc3At: Vector3, vc3Size: Vector3, intStuff: Stuff, colTint: Color) -> void:
+	_colTint = colTint
+	var vc3Half: Vector3 = vc3Size * 0.5
+	for intAxis: int in 3:
+		var vc3Along: Vector3 = Vector3.ZERO
+		var vc3Up: Vector3 = Vector3.ZERO
+		vc3Along[0 if intAxis == 2 else (intAxis + 2) % 3] = 1.0
+		vc3Up[1 if intAxis != 1 else 2] = 1.0
+		for fltFace: float in [1.0, -1.0]:
+			if intAxis == 1 and fltFace < 0.0 and vc3At.y < 1.5: # Nobody sees under it.
+				continue
+			var vc3Out: Vector3 = Vector3.ZERO
+			vc3Out[intAxis] = fltFace
+			var vc3Mid: Vector3 = vc3At + vc3Out * vc3Half
+			var vc3U: Vector3 = vc3Along * vc3Half
+			var vc3V: Vector3 = vc3Up * vc3Half
+			_quad(trnAt * (vc3Mid - vc3U - vc3V), trnAt * (vc3Mid + vc3U - vc3V), trnAt * (vc3Mid + vc3U + vc3V), trnAt * (vc3Mid - vc3U + vc3V),
+					Vector2.ZERO, Vector2(vc3U.length(), vc3V.length()) * 2.0, intStuff, false, Vector3.ZERO, trnAt.basis * vc3Out)
+
+
+# ---------------------------------------------------------------- beside the road
+
+## A frame on the ground beside the road, with +z towards the riders who read it and +x to their right.
+func _frame(objPlace: RoadPlaces.Place, fltTurnDeg: float = 0.0) -> Transform3D:
+	var vc3Way: Vector3 = RoadPlaces.way(_objRoad, objPlace.fltAlong) * float(objPlace.intFacing)
+	var bssAt: Basis = Basis(Vector3.UP.cross(-vc3Way), Vector3.UP, -vc3Way)
+	return Transform3D(bssAt * Basis(Vector3.UP, deg_to_rad(fltTurnDeg)), _place(objPlace.fltSide, objPlace.fltAlong, objPlace.fltOut + objPlace.vc3Size.z * 0.5, objPlace.fltUp))
+
+
+func _words(strText: String, trnAt: Transform3D, vc3At: Vector3, fltWide: float, fltHigh: float, colText: Color) -> void:
+	arrWords.append({"text": strText, "at": trnAt.translated_local(vc3At), "wide": fltWide, "high": fltHigh, "colour": colText})
+
+
+func _cairn(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	var fltUp: float = -0.6
+	for intLayer: int in 5:
+		var fltWide: float = 2.0 - 0.36 * float(intLayer)
+		_block(Transform3D(trnAt.basis * Basis(Vector3.UP, float(intLayer) * 0.7), trnAt.origin), Vector3(0.0, fltUp + 0.33, 0.0), Vector3(fltWide, 0.66, fltWide), Stuff.ROCK, Color.BLACK)
+		fltUp += 0.58
+
+
+func _pole(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	_block(trnAt, Vector3(0.0, 3.7, 0.0), Vector3(0.24, 8.6, 0.24), Stuff.WOOD, Color.BLACK)
+	_block(trnAt, Vector3(0.0, 7.6, 0.0), Vector3(1.5, 0.12, 0.12), Stuff.WOOD, Color.BLACK)
+	if objPlace.intPoints == 0:
+		return
+	# The wires hang to the next pole.
+	for fltAcross: float in [-0.65, 0.65]:
+		var vc3From: Vector3 = Vector3.ZERO
+		for intStep: int in 6:
+			var fltShare: float = float(intStep) / 5.0
+			var fltAt: float = objPlace.fltAlong + RoadPlaces.FLT_POLES * fltShare
+			var vc3To: Vector3 = _place(objPlace.fltSide, fltAt, objPlace.fltOut + 0.15 + fltAcross * objPlace.fltSide, 7.7 - 1.1 * 4.0 * fltShare * (1.0 - fltShare))
+			if intStep > 0:
+				_colTint = COL_BLACK
+				var vc3Thick: Vector3 = Vector3(0.0, 0.03, 0.0)
+				for bolBack: bool in [false, true]:
+					_quad(vc3From, vc3To, vc3To + vc3Thick, vc3From + vc3Thick, Vector2.ZERO, Vector2.ONE, Stuff.RENDER, bolBack, Vector3.UP)
+			vc3From = vc3To
+
+
+## A round board on a post: a red ring with the number, or white with a black bar where the limit ends.
+func _limit(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	_block(trnAt, Vector3(0.0, 1.3, -0.05), Vector3(0.08, 3.4, 0.08), Stuff.RENDER, COL_POLE)
+	var bolEnd: bool = objPlace.intSort == RoadPlaces.Sort.LIMIT_END
+	_disc(trnAt, Vector3(0.0, 2.6, 0.0), 0.46, COL_BOARD if bolEnd else COL_RED)
+	if bolEnd:
+		var trnBar: Transform3D = trnAt.translated_local(Vector3(0.0, 2.6, 0.015)) * Transform3D(Basis(Vector3.BACK, deg_to_rad(45.0)), Vector3.ZERO)
+		_block(trnBar, Vector3.ZERO, Vector3(0.88, 0.12, 0.01), Stuff.RENDER, COL_BLACK)
+	else:
+		_disc(trnAt, Vector3(0.0, 2.6, 0.012), 0.35, COL_BOARD)
+		_words(objPlace.strText, trnAt, Vector3(0.0, 2.6, 0.03), 0.56, 0.4, COL_BLACK)
+
+
+func _disc(trnAt: Transform3D, vc3At: Vector3, fltRadius: float, colTint: Color) -> void:
+	for bolBack: bool in [false, true]:
+		_colTint = COL_POLE if bolBack else colTint # Bare metal behind.
+		for intTurn: int in range(0, 14, 2):
+			var vc3Corners: Array[Vector3] = [trnAt * vc3At]
+			for intStep: int in 3:
+				var fltTurn: float = TAU * float(intTurn + intStep) / 14.0
+				vc3Corners.append(trnAt * (vc3At + Vector3(cos(fltTurn), sin(fltTurn), 0.0) * fltRadius))
+			_quad(vc3Corners[0], vc3Corners[1], vc3Corners[2], vc3Corners[3], Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, trnAt.basis.z * (-1.0 if bolBack else 1.0))
+
+
+## A low board on two legs with a name on it.
+func _name_board(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace, 0.0).translated_local(Vector3(-0.9, 0.0, 0.0))
+	for fltLeg: float in [-0.75, 0.75]:
+		_block(trnAt, Vector3(fltLeg, 0.95, -0.06), Vector3(0.08, 2.6, 0.08), Stuff.RENDER, COL_POLE)
+	_block(trnAt, Vector3(0.0, 2.3, 0.0), Vector3(2.2, 0.62, 0.05), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(0.0, 2.3, 0.01), Vector3(2.12, 0.54, 0.05), Stuff.RENDER, COL_BOARD)
+	_words(objPlace.strText, trnAt, Vector3(0.0, 2.3, 0.05), 1.95, 0.34, COL_BLACK)
+
+
+## Black and white arrows, turned towards the riders coming into the corner.
+func _arrows(objPlace: RoadPlaces.Place) -> void:
+	# (Riders come from the inside of the bend: their boards are turned that way.)
+	var trnAt: Transform3D = _frame(objPlace, 32.0 * float(objPlace.intPoints))
+	for fltLeg: float in [-0.6, 0.6]:
+		_block(trnAt, Vector3(fltLeg, -0.3 - objPlace.fltUp * 0.5, -0.05), Vector3(0.09, objPlace.fltUp + 1.2, 0.09), Stuff.RENDER, COL_POLE)
+	_block(trnAt, Vector3(0.0, 0.3, 0.0), Vector3(1.7, 0.66, 0.05), Stuff.RENDER, COL_BLACK)
+	var fltEnd: float = 1.5 * float(objPlace.intPoints)
+	_quad(trnAt * Vector3(-0.8, 0.02, 0.032), trnAt * Vector3(0.8, 0.02, 0.032), trnAt * Vector3(0.8, 0.58, 0.032), trnAt * Vector3(-0.8, 0.58, 0.032),
+			Vector2(-fltEnd, 0.0), Vector2(fltEnd, 1.0), Stuff.ARROWS, false, Vector3.ZERO, trnAt.basis.z)
+
+
+## Little flags on a line over the road.
+func _bunting(objPlace: RoadPlaces.Place) -> void:
+	var fltHalf: float = RoadNet.FLT_HALF_WIDTH + objPlace.fltOut
+	for fltSide: float in [-1.0, 1.0]:
+		_block(Transform3D(Basis.IDENTITY, _place(fltSide, objPlace.fltAlong, objPlace.fltOut, 0.0)), Vector3(0.0, 3.2, 0.0), Vector3(0.09, 7.0, 0.09), Stuff.RENDER, COL_POLE)
+	var intFlags: int = 14
+	for intFlag: int in intFlags:
+		var vc3Corners: Array[Vector3] = []
+		for intEnd: int in 2:
+			var fltShare: float = (float(intFlag) + 0.12 + 0.76 * float(intEnd)) / float(intFlags) * 2.0 - 1.0
+			vc3Corners.append(_place(1.0, objPlace.fltAlong, fltShare * fltHalf - RoadNet.FLT_HALF_WIDTH, 5.95 + 0.7 * fltShare * fltShare))
+		var vc3Tip: Vector3 = (vc3Corners[0] + vc3Corners[1]) * 0.5 - Vector3(0.0, 0.5, 0.0)
+		_colTint = ARR_FLAGS[intFlag % ARR_FLAGS.size()]
+		for bolBack: bool in [false, true]:
+			_quad(vc3Corners[0], vc3Corners[1], vc3Tip, vc3Tip, Vector2.ZERO, Vector2.ONE, Stuff.RENDER, bolBack, Vector3.ZERO)

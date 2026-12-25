@@ -2,7 +2,7 @@
 
 Motorbike road racing against the clock on an invented island, made from a seed. Made for Godot 4.8 (Forward+).
 
-**So far:** the island, its public roads and what stands beside them, a motorbike to ride on them (alone, with help, or watching it ride), a ghost to race, and the title and options screens. No races yet.
+**So far:** the island, its public roads and what stands beside them, towns, villages and farms, a motorbike to ride on them (alone, with help, or watching it ride), a ghost to race, and the title and options screens. No races yet.
 
 Open the project and press Play. The first start works out the island and its roads and saves them in `user://maps` (about 10 MB); later starts load them. It also saves pictures of the distant trees in `user://noise_terrain_cache` (about 6 MB), which are made again by themselves if a tree changes.
 
@@ -51,6 +51,8 @@ To make it all again, delete the files in `user://maps`, or change any setting t
 Twelve public roads, about 135 km, meeting at eight places. A route is a list of them; every other road it passes is closed with barriers. Lap times are estimates from the corners, braking and hills.
 
 What stands beside the road changes along the way: town, village, tree tunnel, hedged lane, open farmland, grass banks, open moor and coast. The land decides, and any stretch can be set by hand in `ARR_BY_HAND` in `game/roads/road_sides.gd`. `tools/side_check.gd -- --list` prints where each one is.
+
+Towns have terraced houses along the road and more streets behind them, villages have cottages, and there are farms on the lowland and a few huts and cairns on the moor. Windows light up after dark. A name board and a 30 sign stand where each town and village begins, arrow boards on the tight corners, and a name board before each named corner; the read-out shows the name too. Names and places come from the seed. Houses, signs and poles are solid. All of it is placeholder: colours, sizes and words are at the top of `game/roads/road_places.gd`, and the start and finish is a scene of its own, `game/roads/start_line.tscn`.
 
 In the tree tunnels, tall and small trees lean over the road with shrubs beneath them. How many, how tall and how far they lean is in `game/roads/road_side_trees.gd`. The woods mix the same four kinds of tree: see `Tree Mix` on `NoiseTerrain` in `game/main.tscn`.
 
