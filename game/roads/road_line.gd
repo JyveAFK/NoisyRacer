@@ -19,6 +19,10 @@ var fltStep: float = FLT_STEP
 var vc3Points: PackedVector3Array = PackedVector3Array()
 ## Set pieces: {"kind": Piece, "at": metres along, "size": metres long or radius}.
 var arrPieces: Array[Dictionary] = []
+## The whole road this is a length of: a road is cut wherever a side road meets it. Its number in
+## RoadPlanner.plan(), and how far along that whole road this length begins (m).
+var intWhole: int = 0
+var fltBefore: float = 0.0
 
 
 func length() -> float:

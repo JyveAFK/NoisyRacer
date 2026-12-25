@@ -65,10 +65,12 @@ func _check_shapes(objNet: RoadNet) -> void:
 			# The kerb between this road and the next is pavement just outside, tarmac just inside.
 			var vc3In: Vector3 = objJunction.edge(intEnd, objJunction.next(intEnd), -0.1)[12]
 			var vc3Out: Vector3 = objJunction.edge(intEnd, objJunction.next(intEnd), 0.1)[12]
+			if objJunction.surface(vc3In.x, vc3In.z) != RoadJunction.Surface.TARMAC or objJunction.surface(vc3Out.x, vc3Out.z) != RoadJunction.Surface.PATH:
+				print("[junction_check]     no kerb at %s, end %d of %d" % [objJunction.vc3At, intEnd, objJunction.arrEnds.size()])
 			bolWhole = bolWhole and objJunction.surface(vc3In.x, vc3In.z) == RoadJunction.Surface.TARMAC and objJunction.surface(vc3Out.x, vc3Out.z) == RoadJunction.Surface.PATH
 		for objRoute: RoadRoute in objNet.arrRoutes:
 			for vc3Point: Vector3 in objRoute.vc3Points:
-				if Vector2(vc3Point.x - objJunction.vc3At.x, vc3Point.z - objJunction.vc3At.z).length() < 25.0:
+				if Vector2(vc3Point.x - objJunction.vc3At.x, vc3Point.z - objJunction.vc3At.z).length() < objJunction.fltTurn - 1.0:
 					bolOnRoute = bolOnRoute and objJunction.surface(vc3Point.x, vc3Point.z) == RoadJunction.Surface.TARMAC
 	_expect(bolWhole, "%d junctions are whole, with a kerb at every corner" % objNet.arrJunctions.size())
 	_expect(bolOnRoute, "every route stays on their tarmac")

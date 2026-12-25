@@ -200,10 +200,10 @@ func _give_way(objJunction: RoadJunction, intEnd: int) -> void:
 	var vc3Way: Vector3 = Vector3(vc2Out.x, 0.0, vc2Out.y)
 	var vc3Mouth: Vector3 = objJunction.vc3At + vc3Way * fltMouth
 	var fltDash: float = 4.0 if objJunction.bolBuiltUp else 6.0
-	var vc3Straight: PackedVector3Array = PackedVector3Array([vc3Mouth, objJunction.vc3At + vc3Way * RoadRoute.FLT_TURN])
+	var vc3Straight: PackedVector3Array = PackedVector3Array([vc3Mouth, objJunction.vc3At + vc3Way * objJunction.fltTurn])
 	_line(vc3Straight, 0.0, fltDash, FLT_LINE)
 	var fltDashAt: float = fltDash * 1.5
-	while fltDashAt < RoadRoute.FLT_TURN - fltMouth - 1.0:
+	while fltDashAt < objJunction.fltTurn - fltMouth - 1.0:
 		_line(vc3Straight, fltDashAt, fltDashAt + fltDash, FLT_LINE)
 		fltDashAt += fltDash * 1.5
 	# The triangle: 3.75 m long and 1.25 m wide, its base towards the main road.

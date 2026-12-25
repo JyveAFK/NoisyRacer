@@ -2,7 +2,7 @@ class_name RoadJunction
 extends RefCounted
 ## The shape of one junction: where its tarmac ends, how each corner is rounded, which two roads are the
 ## main one and which give way. The tarmac, kerbs, painted lines, barriers and the bike all ask this, so
-## they agree. Every road's own strip stops RoadRoute.FLT_TURN metres out; inside that is all here.
+## they agree. Every road's own strip stops fltTurn metres out; inside that is all here.
 ##
 ## Drop it in: you don't; RoadNet makes one for each of its nodes (RoadNet.arrJunctions).
 
@@ -21,6 +21,8 @@ const FLT_PAINTED: float = 30.0
 
 var intNode: int = 0
 var vc3At: Vector3 = Vector3.ZERO
+## How far from its middle the corners begin (m).
+var fltTurn: float = RoadRoute.FLT_TURN
 ## The ends of roads here, in order round it: {"road", "start"} as RoadNet.roads_at() gives them.
 var arrEnds: Array[Dictionary] = []
 ## For each end, the middle of its road where the strip stops.
@@ -40,10 +42,11 @@ var _vc2Slope: PackedVector2Array = PackedVector2Array()
 func setup(objNet: RoadNet, intAt: int) -> void:
 	intNode = intAt
 	vc3At = objNet.arrNodes[intAt].at
+	fltTurn = RoadNet.turn_of(objNet.arrNodes[intAt])
 	arrEnds = objNet.roads_at(intAt)
-	arrEnds.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool: return _angle(objNet.out_of(dicA, RoadRoute.FLT_TURN)) < _angle(objNet.out_of(dicB, RoadRoute.FLT_TURN)))
+	arrEnds.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool: return _angle(objNet.out_of(dicA, fltTurn)) < _angle(objNet.out_of(dicB, fltTurn)))
 	for dicEnd: Dictionary in arrEnds:
-		vc3Ways.append(objNet.out_of(dicEnd, RoadRoute.FLT_TURN))
+		vc3Ways.append(objNet.out_of(dicEnd, fltTurn))
 	var fltBest: float = -1.0
 	for intA: int in vc3Ways.size():
 		for intB: int in range(intA + 1, vc3Ways.size()):
@@ -83,7 +86,7 @@ func between(intA: int, intB: int) -> float:
 func edge(intA: int, intB: int, fltOut: float, intSteps: int = 24) -> PackedVector3Array:
 	var fltFar: float = RoadNet.FLT_HALF_WIDTH + fltOut
 	var fltRound: float = between(intA, intB)
-	if absf(fltRound - PI) < deg_to_rad(3.0): # As good as straight on.
+	if goes_straight(intA, intB):
 		var vc3Line: PackedVector3Array = PackedVector3Array()
 		var vc2A: Vector2 = way_out(intA).orthogonal() * -fltFar
 		var vc2B: Vector2 = way_out(intB).orthogonal() * fltFar
@@ -113,6 +116,11 @@ func gives_way(intEnd: int) -> bool:
 	return arrEnds.size() > 2 and intEnd != intMainA and intEnd != intMainB
 
 
+## Is the way from one end to another as good as straight on?
+func goes_straight(intA: int, intB: int) -> bool:
+	return absf(between(intA, intB) - PI) < deg_to_rad(3.1) # (A little more than RoadNet.corner() needs.)
+
+
 ## A painted kerb between this end and the next?
 func is_painted(intEnd: int) -> bool:
 	return bolBuiltUp and absf(between(intEnd, next(intEnd)) - PI) > deg_to_rad(FLT_PAINTED)
@@ -120,20 +128,33 @@ func is_painted(intEnd: int) -> bool:
 
 func surface(fltX: float, fltZ: float) -> Surface:
 	var vc2At: Vector2 = Vector2(fltX, fltZ)
-	if Geometry2D.is_point_in_polygon(vc2At, _vc2Tarmac):
+	if is_in(vc2At, _vc2Tarmac):
 		return Surface.TARMAC
-	return Surface.PATH if Geometry2D.is_point_in_polygon(vc2At, _vc2Path) else Surface.NONE
+	return Surface.PATH if is_in(vc2At, _vc2Path) else Surface.NONE
+
+
+## Is this point inside that outline? (Not Geometry2D.is_point_in_polygon(): so far from the island's middle it is
+## wrong for a point now and then, and on the tarmac each of those would be a bump under the bike.)
+static func is_in(vc2At: Vector2, vc2Outline: PackedVector2Array) -> bool:
+	var bolIn: bool = false
+	var vc2A: Vector2 = vc2Outline[vc2Outline.size() - 1] - vc2At
+	for vc2Point: Vector2 in vc2Outline:
+		var vc2B: Vector2 = vc2Point - vc2At
+		if (vc2A.y > 0.0) != (vc2B.y > 0.0) and vc2A.x - vc2A.y * (vc2B.x - vc2A.x) / (vc2B.y - vc2A.y) > 0.0:
+			bolIn = not bolIn
+		vc2A = vc2B
+	return bolIn
 
 
 ## Is this on the junction, its pavement or the slope down from it?
 func is_over(fltX: float, fltZ: float) -> bool:
-	return Geometry2D.is_point_in_polygon(Vector2(fltX, fltZ), _vc2Slope)
+	return is_in(Vector2(fltX, fltZ), _vc2Slope)
 
 
 ## The height the bike rides at there, where fltLand is the ground's own.
 func height(fltX: float, fltZ: float, fltLand: float) -> float:
 	var vc2At: Vector2 = Vector2(fltX, fltZ)
-	if Geometry2D.is_point_in_polygon(vc2At, _vc2Tarmac):
+	if is_in(vc2At, _vc2Tarmac):
 		return vc3At.y
 	var fltOff: float = INF
 	for intPoint: int in _vc2Tarmac.size():

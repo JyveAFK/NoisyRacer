@@ -25,7 +25,7 @@ func _ready() -> void:
 
 func start() -> void:
 	var resIsland: IslandSettings = nodTerrain.settings as IslandSettings
-	_objRoad = resIsland.objRoads.arrRoads[1] # The road over the mountain.
+	_objRoad = RoadNet.whole(resIsland.objRoads.arrRoads, 1) # The road over the mountain.
 	_fltMiddle = resIsland.road_nearest_view(_objRoad)
 	var vc3Middle: Vector3 = _objRoad.at(_fltMiddle)
 	_vc2ToBay = (resIsland.vc2Bay - Vector2(vc3Middle.x, vc3Middle.z)).normalized()

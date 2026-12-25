@@ -9,10 +9,11 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR }
 
-## Nothing is built nearer than this to a junction (m).
+## Nothing is built nearer than this to a junction of whole roads (m), or to the corners of a turning.
 const FLT_JUNCTION: float = 54.0
+const FLT_TURNING: float = 4.0
 ## Where the places are listed by, as in RoadSides (m).
 const FLT_LIST: float = RoadSides.FLT_LIST
 ## A house may stand this far above or below the land at its corners (m).
@@ -34,6 +35,9 @@ const FLT_WARNING: float = 95.0
 
 const ARR_WALLS: Array[Color] = [Color(0.93, 0.92, 0.88), Color(0.9, 0.86, 0.76), Color(0.95, 0.94, 0.92), Color(0.83, 0.74, 0.6), Color(0.72, 0.8, 0.84), Color(0.9, 0.76, 0.7), Color(0.62, 0.36, 0.28), Color(0.66, 0.4, 0.3)]
 const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35), Color(0.55, 0.25, 0.17), Color(0.6, 0.31, 0.2), Color(0.38, 0.27, 0.22)]
+## The newer houses of the estate: white, blue and brick, under dark roofs. And the cars there.
+const ARR_NEW_WALLS: Array[Color] = [Color(0.93, 0.93, 0.91), Color(0.42, 0.58, 0.7), Color(0.6, 0.27, 0.2), Color(0.9, 0.89, 0.85), Color(0.64, 0.31, 0.23)]
+const ARR_CARS: Array[Color] = [Color(0.75, 0.76, 0.78), Color(0.08, 0.09, 0.11), Color(0.5, 0.06, 0.06), Color(0.1, 0.18, 0.38), Color(0.88, 0.88, 0.86), Color(0.25, 0.28, 0.3)]
 const COL_STONE: Color = Color(0.6, 0.58, 0.53)
 const COL_WHITE: Color = Color(0.95, 0.94, 0.91)
 const COL_SLATE: Color = Color(0.27, 0.28, 0.31)
@@ -41,6 +45,7 @@ const COL_SLATE: Color = Color(0.27, 0.28, 0.31)
 ## Words that corners are named from. All invented: no names from real races.
 const ARR_FIRST: Array[String] = ["Heron", "Thistle", "Larch", "Otter", "Cobbler's", "Miller's", "Fallow", "Bramble", "Lantern", "Tinker's", "Rowan", "Plover", "Saddler's", "Foxglove", "Kettle", "Harrier", "Copper", "Drover's", "Juniper", "Beacon", "Badger", "Cartwheel", "Ferryman's", "Magpie", "Hollow", "Starling", "Piper's", "Clover", "Salter's", "Curlew"]
 const ARR_MOOR: Array[String] = ["Raven", "Heather", "Cairn", "Buzzard", "Peat Cutter's", "Cold Stone", "Shepherd's", "Cloud", "Long Shadow", "Grouse"]
+const ARR_STREETS: Array[String] = ["Lane", "Road", "Street", "Close", "Terrace", "Hill"]
 const ARR_LAST: Array[String] = ["Bend", "Corner", "Turn", "Elbow", "Sweep"]
 
 
@@ -90,6 +95,7 @@ var arrCorners: Array[Dictionary] = []
 
 var _resIsland: IslandSettings
 var _arrRoads: Array[RoadLine] = []
+var _arrNodes: Array[Dictionary] = []
 var _objSides: RoadSides
 var _objGround: RoadGround
 ## For every road, for every FLT_LIST metres: the numbers of the places there.
@@ -101,6 +107,7 @@ var _dicTaken: Dictionary = {}
 func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], objSides: RoadSides, objGround: RoadGround) -> void:
 	_resIsland = resIsland
 	_arrRoads = arrRoads
+	_arrNodes = arrNodes
 	_objSides = objSides
 	_objGround = objGround
 	arrPlaces.clear()
@@ -119,6 +126,8 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 			_build(intRoad, arrStretches[intStretch])
 			if intStretch > 0:
 				_add_limits(intRoad, float(arrStretches[intStretch].from), arrStretches[intStretch - 1].kind, arrStretches[intStretch].kind, arrNodes)
+	_add_ends()
+	_name_streets()
 	for intRoad: int in arrRoads.size():
 		for dicStretch: Dictionary in objSides.arrStretches[intRoad]:
 			_add_streets(intRoad, dicStretch)
@@ -134,13 +143,17 @@ func places_in(intRoad: int, intList: int) -> PackedInt32Array:
 # ---------------------------------------------------------------- along the roads
 
 func _build(intRoad: int, dicStretch: Dictionary) -> void:
-	var fltFrom: float = maxf(float(dicStretch.from), FLT_JUNCTION)
-	var fltTo: float = minf(float(dicStretch.to), _arrRoads[intRoad].length() - FLT_JUNCTION)
-	if fltTo - fltFrom < 20.0:
-		return
+	var objRoad: RoadLine = _arrRoads[intRoad]
+	var fltFrom: float = 0.0
+	var fltTo: float = 0.0
 	for fltSide: float in [-1.0, 1.0]:
+		var vc2Reach: Vector2 = _reach(objRoad, dicStretch, fltSide)
+		fltFrom = vc2Reach.x
+		fltTo = vc2Reach.y
+		if fltTo - fltFrom < 20.0:
+			continue
 		var rngSide: RandomNumberGenerator = RandomNumberGenerator.new()
-		rngSide.seed = hash([_resIsland.seed, intRoad, roundi(fltFrom), int(fltSide), "places"])
+		rngSide.seed = hash([_resIsland.seed, objRoad.intWhole, roundi(maxf(objRoad.fltBefore + float(dicStretch.from), FLT_JUNCTION)), int(fltSide), "places"])
 		match dicStretch.kind as RoadSides.Kind:
 			RoadSides.Kind.TOWN:
 				_add_terraces(intRoad, fltSide, fltFrom, fltTo, rngSide)
@@ -154,15 +167,85 @@ func _build(intRoad: int, dicStretch: Dictionary) -> void:
 				_add_farms(intRoad, fltSide, fltFrom, fltTo, 1300.0, rngSide)
 			RoadSides.Kind.MOOR:
 				_add_moor(intRoad, fltSide, fltFrom, fltTo, rngSide)
-	if RoadSides.is_built_up(dicStretch.kind):
+			RoadSides.Kind.ESTATE:
+				if _objSides.estate_side(objRoad) != -fltSide:
+					_add_estate(intRoad, fltSide, fltFrom, fltTo, rngSide)
+	# Clear of the turnings on either side.
+	var vc2Left: Vector2 = _reach(objRoad, dicStretch, -1.0)
+	var vc2Right: Vector2 = _reach(objRoad, dicStretch, 1.0)
+	fltFrom = maxf(vc2Left.x, vc2Right.x)
+	fltTo = minf(vc2Left.y, vc2Right.y)
+	if fltTo - fltFrom < 20.0:
+		return
+	if RoadSides.is_built_up(dicStretch.kind) and not is_lane(intRoad):
 		for intLine: int in range(ceili(fltFrom / FLT_BUNTING), ceili(fltTo / FLT_BUNTING)):
 			_place(Sort.BUNTING, intRoad, float(intLine) * FLT_BUNTING, 1.0, 1.85, Vector3.ZERO)
 	if dicStretch.kind in [RoadSides.Kind.VILLAGE, RoadSides.Kind.HEDGES, RoadSides.Kind.FARMLAND]:
-		var fltPoleSide: float = 1.0 if (hash([_resIsland.seed, intRoad, "poles"]) & 1) == 0 else -1.0
+		var fltPoleSide: float = 1.0 if (hash([_resIsland.seed, objRoad.intWhole, "poles"]) & 1) == 0 else -1.0
 		for intPole: int in range(ceili(fltFrom / FLT_POLES), ceili(fltTo / FLT_POLES)):
 			var objPole: Place = _place(Sort.POLE, intRoad, float(intPole) * FLT_POLES, fltPoleSide, 2.45 if dicStretch.kind == RoadSides.Kind.VILLAGE else 3.0, Vector3(0.3, 8.0, 0.3))
 			# The wires go on to the next pole, if there is one.
 			objPole.intPoints = 1 if float(intPole + 1) * FLT_POLES < fltTo else 0
+
+
+## The first and last metre of a stretch where something may be built on one side.
+func _reach(objRoad: RoadLine, dicStretch: Dictionary, fltSide: float) -> Vector2:
+	var vc2Reach: Vector2 = RoadSides.reach(objRoad, _arrNodes, dicStretch, fltSide, FLT_JUNCTION - FLT_TURNING)
+	if float(dicStretch.from) < FLT_JUNCTION and vc2Reach.x > 0.0 and vc2Reach.x != float(dicStretch.from):
+		vc2Reach.x += FLT_TURNING
+	if float(dicStretch.to) > objRoad.length() - FLT_JUNCTION and vc2Reach.y < objRoad.length() and vc2Reach.y != float(dicStretch.to):
+		vc2Reach.y -= FLT_TURNING
+	return Vector2(maxf(vc2Reach.x, 0.0), minf(vc2Reach.y, objRoad.length()))
+
+
+## Does this road end by itself, so that no race ever takes it?
+func is_lane(intRoad: int) -> bool:
+	return _arrNodes[_arrRoads[intRoad].intTo].has("end")
+
+
+## Newer houses in small groups, in twos and threes, with a car beside some of them.
+func _add_estate(intRoad: int, fltSide: float, fltFrom: float, fltTo: float, rngSide: RandomNumberGenerator) -> void:
+	var bolFront: bool = _objSides.estate_side(_arrRoads[intRoad]) != 0.0 # Behind the fence at the main road.
+	var fltAt: float = fltFrom + rngSide.randf_range(1.0, 4.0)
+	while fltAt < fltTo:
+		var colWall: Color = ARR_NEW_WALLS[rngSide.randi() % ARR_NEW_WALLS.size()]
+		var fltWide: float = rngSide.randf_range(6.2, 7.4)
+		var fltOut: float = rngSide.randf_range(9.0, 11.0) if bolFront else rngSide.randf_range(6.4, 7.6)
+		for intHouse: int in rngSide.randi_range(2, 3):
+			if fltAt + fltWide > fltTo:
+				return
+			var objHouse: House = House.new()
+			objHouse.vc3Size = Vector3(fltWide, 5.1, 8.4)
+			objHouse.fltRoof = 2.7
+			objHouse.colWall = colWall if rngSide.randf() < 0.6 else ARR_NEW_WALLS[rngSide.randi() % ARR_NEW_WALLS.size()]
+			objHouse.colRoof = COL_SLATE
+			objHouse.bolPorch = true
+			objHouse.intDice = rngSide.randi() & 0xffff
+			_stand(objHouse, intRoad, fltSide, fltAt + fltWide * 0.5, fltOut + float(intHouse & 1) * 0.8, 0.0)
+			fltAt += fltWide
+		if not bolFront and fltAt + 4.0 < fltTo:
+			var objCar: Place = _place(Sort.CAR, intRoad, fltAt + 2.0, fltSide, 3.0, Vector3(1.8, 1.5, 4.3))
+			objCar.intPoints = rngSide.randi() % ARR_CARS.size()
+		fltAt += rngSide.randf_range(4.2, 6.5)
+
+
+## A house closes the view at the end of every lane.
+func _add_ends() -> void:
+	for intRoad: int in _arrRoads.size():
+		if not is_lane(intRoad):
+			continue
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		var rngEnd: RandomNumberGenerator = RandomNumberGenerator.new()
+		rngEnd.seed = hash([_resIsland.seed, objRoad.strName, "end"])
+		var objHouse: House = _cottage(rngEnd)
+		if not RoadSides.is_built_up(_objSides.kind_at(intRoad, objRoad.length())):
+			objHouse.colWall = COL_WHITE
+			objHouse.colRoof = COL_SLATE
+		var vc3Way: Vector3 = way(objRoad, objRoad.length() - 2.0)
+		var vc3At: Vector3 = objRoad.at(objRoad.length()) + vc3Way * (6.0 + objHouse.vc3Size.z * 0.5) + Vector3(0.0, 0.12, 0.0)
+		var trnAt: Transform3D = Transform3D(Basis(Vector3.UP.cross(-vc3Way), Vector3.UP, -vc3Way), vc3At)
+		if _fits(objHouse, trnAt, RoadNet.FLT_HALF_WIDTH + 1.5, -1 - arrHouses.size(), FLT_UNEVEN):
+			_keep(objHouse, trnAt, -1 - arrHouses.size())
 
 
 ## Rows of narrow houses with bay windows, right behind the garden walls.
@@ -373,16 +456,16 @@ func ground(fltX: float, fltZ: float) -> float:
 
 ## More rows of houses behind those at the road, so that a town looks like one from the mountain.
 func _add_streets(intRoad: int, dicStretch: Dictionary) -> void:
-	if not RoadSides.is_built_up(dicStretch.kind):
+	if not RoadSides.is_built_up(dicStretch.kind) or dicStretch.kind == RoadSides.Kind.ESTATE:
 		return
 	var bolTown: bool = dicStretch.kind == RoadSides.Kind.TOWN
 	var objRoad: RoadLine = _arrRoads[intRoad]
 	var rngStreet: RandomNumberGenerator = RandomNumberGenerator.new()
-	rngStreet.seed = hash([_resIsland.seed, intRoad, roundi(float(dicStretch.from)), "streets"])
+	rngStreet.seed = hash([_resIsland.seed, objRoad.intWhole, roundi(objRoad.fltBefore + float(dicStretch.from)), "streets"])
 	for fltSide: float in [-1.0, 1.0]:
-		for intRow: int in (7 if bolTown else 2):
+		for intRow: int in (7 if bolTown and not is_lane(intRoad) else 2):
 			var fltOut: float = 26.0 + float(intRow) * 21.0 + (float(intRow >> 1) * 8.0)
-			var fltAt: float = float(dicStretch.from) + 20.0
+			var fltAt: float = float(dicStretch.from) + (20.0 if objRoad.fltBefore == 0.0 or float(dicStretch.from) > 0.0 else 0.0)
 			while fltAt < float(dicStretch.to) - 10.0:
 				var objHouse: House = _cottage(rngStreet)
 				if bolTown and rngStreet.randf() < 0.6:
@@ -408,7 +491,7 @@ func _add_streets(intRoad: int, dicStretch: Dictionary) -> void:
 ## Where the houses begin: the place's name and a speed limit for those coming in, and the end of the
 ## limit for those going out. Everybody rides on the left, so that is where their signs stand.
 func _add_limits(intRoad: int, fltAt: float, intBefore: RoadSides.Kind, intAfter: RoadSides.Kind, arrNodes: Array[Dictionary]) -> void:
-	if RoadSides.is_built_up(intBefore) == RoadSides.is_built_up(intAfter) or fltAt < FLT_JUNCTION + 20.0 or fltAt > _arrRoads[intRoad].length() - FLT_JUNCTION - 20.0:
+	if RoadSides.is_built_up(intBefore) == RoadSides.is_built_up(intAfter) or fltAt < _no_signs(intRoad, true) or fltAt > _arrRoads[intRoad].length() - _no_signs(intRoad, false):
 		return
 	var intIn: int = 1 if RoadSides.is_built_up(intAfter) else -1
 	_sign(Sort.LIMIT, intRoad, fltAt, intIn).strText = "30"
@@ -417,10 +500,39 @@ func _add_limits(intRoad: int, fltAt: float, intBefore: RoadSides.Kind, intAfter
 	var strName: String = ""
 	var fltNear: float = INF
 	for dicNode: Dictionary in arrNodes:
+		if dicNode.has("trunk") or dicNode.has("end"):
+			continue
 		if vc3At.distance_to(dicNode.at as Vector3) < fltNear:
 			fltNear = vc3At.distance_to(dicNode.at as Vector3)
 			strName = str(dicNode.name)
 	_sign(Sort.NAME, intRoad, fltAt - 14.0 * float(intIn), intIn).strText = strName
+
+
+## No sign stands nearer than this to one end of a road (m).
+func _no_signs(intRoad: int, bolStart: bool) -> float:
+	var objRoad: RoadLine = _arrRoads[intRoad]
+	var dicNode: Dictionary = _arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
+	return RoadNet.turn_of(dicNode) + 20.0 if dicNode.has("trunk") else FLT_JUNCTION + 20.0
+
+
+## A low street name at the corner of every side road where people live.
+func _name_streets() -> void:
+	var rngStreet: RandomNumberGenerator = RandomNumberGenerator.new()
+	rngStreet.seed = hash([_resIsland.seed, "street names"])
+	var dicUsed: Dictionary = {}
+	for intRoad: int in _arrRoads.size():
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		if not _arrNodes[objRoad.intFrom].has("trunk") or not is_lane(intRoad) or not RoadSides.is_built_up(_objSides.kind_at(intRoad, 0.0)):
+			continue
+		var strName: String = ""
+		for intTry: int in 60:
+			strName = "%s %s" % [ARR_FIRST[rngStreet.randi() % ARR_FIRST.size()], ARR_STREETS[rngStreet.randi() % ARR_STREETS.size()]]
+			if not dicUsed.has(strName):
+				break
+		dicUsed[strName] = true
+		# On the left as one turns in, facing the main road.
+		var fltAt: float = RoadNet.turn_of(_arrNodes[objRoad.intFrom]) + 1.0
+		_place(Sort.STREET, intRoad, fltAt, -1.0, 2.3, Vector3(0.2, 1.0, 1.4)).strText = strName
 
 
 ## A sign on the left of those who read it, behind whatever stands along the road there.
@@ -461,8 +573,12 @@ func _name_corners() -> void:
 		var fltStart: float = -1.0
 		var fltSign: float = 0.0
 		var fltMost: float = 0.0
-		var fltAt: float = 90.0
-		while fltAt < objRoad.length() - 90.0:
+		if is_lane(intRoad):
+			continue
+		# Close to a turning too: the road is straight there.
+		var fltAt: float = 30.0 if _arrNodes[objRoad.intFrom].has("trunk") else 90.0
+		var fltStop: float = objRoad.length() - (30.0 if _arrNodes[objRoad.intTo].has("trunk") else 90.0)
+		while fltAt < fltStop:
 			var fltBend: float = RoadSides._bend(objRoad, fltAt)
 			var bolIn: bool = absf(fltBend) > 1.0 / FLT_NAMED and (fltStart < 0.0 or signf(fltBend) == fltSign)
 			if bolIn:
@@ -479,7 +595,11 @@ func _name_corners() -> void:
 	for dicOne: Dictionary in arrFound:
 		if float(dicOne.tight) > 1.0 / FLT_ARROWS:
 			_add_arrows(int(dicOne.road), float(dicOne.at), float(dicOne.long), float(dicOne.turn))
-	arrFound.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool: return float(dicA.tight) > float(dicB.tight))
+	# The roads between places first, then the links, so that the corners everyone knows keep their names.
+	arrFound.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool:
+		var bolLinkA: bool = _arrNodes[_arrRoads[_arrRoads[int(dicA.road)].intWhole].intFrom].has("trunk")
+		var bolLinkB: bool = _arrNodes[_arrRoads[_arrRoads[int(dicB.road)].intWhole].intFrom].has("trunk")
+		return float(dicA.tight) > float(dicB.tight) if bolLinkA == bolLinkB else bolLinkB)
 	var rngName: RandomNumberGenerator = RandomNumberGenerator.new()
 	rngName.seed = hash([_resIsland.seed, "corners"])
 	var dicUsed: Dictionary = {}
@@ -499,7 +619,7 @@ func _name_corners() -> void:
 		arrCorners.append({"name": strName, "road": intRoad, "at": fltAlong, "world": vc3At})
 		for intFacing: int in [1, -1]:
 			var fltBoard: float = fltAlong - float(intFacing) * (FLT_WARNING + float(dicOne.long) * 0.5)
-			if fltBoard > FLT_JUNCTION and fltBoard < _arrRoads[intRoad].length() - FLT_JUNCTION:
+			if fltBoard > _no_signs(intRoad, true) - 20.0 and fltBoard < _arrRoads[intRoad].length() - _no_signs(intRoad, false) + 20.0:
 				_sign(Sort.NAME, intRoad, fltBoard, intFacing).strText = strName
 
 

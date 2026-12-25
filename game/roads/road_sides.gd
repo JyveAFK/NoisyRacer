@@ -10,13 +10,13 @@ extends RefCounted
 ##
 ## A place is a road's number, metres along it, and metres across (right of the middle is positive).
 
-enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST }
+enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST, ESTATE }
 enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS }
 
-const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast"]
+const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast", "Housing estate"]
 
-## Stretches set by hand, which win over what the land says: the island's seed, the road's number in
-## RoadNet.arrRoads, from and to in metres along that road, and the Kind.
+## Stretches set by hand, which win over what the land says: the island's seed, the whole road's number
+## in RoadPlanner.plan(), from and to in metres along that road, and the Kind.
 const ARR_BY_HAND: Array[Array] = [
 	[1, 6, 2100.0, 4350.0, Kind.TUNNEL], # A long tree tunnel on the test lap, miles 1.3 to 2.7.
 ]
@@ -24,9 +24,13 @@ const ARR_BY_HAND: Array[Array] = [
 ## The land is looked at this often along a road, and no stretch is shorter than FLT_SHORTEST (m).
 const FLT_LOOK: float = 50.0
 const FLT_SHORTEST: float = 500.0
-## Nothing stands nearer than this to a junction (m), only paths go on: the turning and the barriers
-## are there.
+## Nothing stands nearer than this to a junction of whole roads (m), only paths go on: the turning and
+## the barriers are there. Where a side road meets one that goes straight on, see RoadNet.clear_of().
 const FLT_JUNCTION: float = 48.0
+## A path goes on at least this far from the corners of a turning (m).
+const FLT_PATH_ON: float = 16.0
+## The estate's fence and the hedge opposite reach this far either way from its turning (m).
+const FLT_ESTATE: float = 100.0
 const FLT_MOOR: float = 230.0
 const FLT_HILL: float = 130.0
 const FLT_SHORE: float = 450.0
@@ -87,13 +91,15 @@ class Run:
 	var vc2Painted: PackedVector2Array = PackedVector2Array()
 
 
-## For every road, its stretches in order: {"kind": Kind, "from": metres, "to": metres}.
+## For every road, its stretches in order: {"kind": Kind, "from": metres, "to": metres, "began": metres
+## along the whole road where the stretch begins, which may be before this length of it}.
 var arrStretches: Array[Array] = []
 var arrRuns: Array[Run] = []
 ## Houses and signs, which are solid too. RoadNet sets it.
 var objPlaces: RoadPlaces = null
 
 var _arrRoads: Array[RoadLine] = []
+var _arrNodes: Array[Dictionary] = []
 ## For every road, for every FLT_LIST metres: the numbers of the runs there.
 var _arrLists: Array[Array] = []
 ## Square -> [road, point, road, point...], every 4th point.
@@ -102,11 +108,15 @@ var _dicSquares: Dictionary = {}
 
 func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 	_arrRoads = arrRoads
+	_arrNodes = arrNodes
 	arrStretches.clear()
 	arrRuns.clear()
 	_arrLists.clear()
 	_dicSquares.clear()
-	for intRoad: int in arrRoads.size():
+	# Side roads last, so that find() gives the main road where they meet it.
+	var intOrder: Array = range(arrRoads.size())
+	intOrder.sort_custom(func(intA: int, intB: int) -> bool: return arrRoads[intA].intWhole < arrRoads[intB].intWhole if arrRoads[intA].intWhole != arrRoads[intB].intWhole else intA < intB)
+	for intRoad: int in intOrder:
 		var objRoad: RoadLine = arrRoads[intRoad]
 		for intPoint: int in range(0, objRoad.vc3Points.size(), 4):
 			var vc2iSquare: Vector2i = _square(objRoad.vc3Points[intPoint].x, objRoad.vc3Points[intPoint].z)
@@ -115,7 +125,13 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 			var intHere: PackedInt32Array = _dicSquares[vc2iSquare]
 			intHere.append_array([intRoad, intPoint])
 			_dicSquares[vc2iSquare] = intHere
-		arrStretches.append(_split(resIsland, objRoad, intRoad, arrNodes))
+	# The whole road is split, not each length of it, so a turning changes nothing beside the road.
+	var dicWhole: Dictionary = {}
+	for intRoad: int in arrRoads.size():
+		var objRoad: RoadLine = arrRoads[intRoad]
+		if not dicWhole.has(objRoad.intWhole):
+			dicWhole[objRoad.intWhole] = _split(resIsland, RoadNet.whole(arrRoads, objRoad.intWhole), objRoad.intWhole, arrNodes)
+		arrStretches.append(_part_of_whole(dicWhole[objRoad.intWhole] as Array[Dictionary], objRoad))
 		var arrLists: Array[PackedInt32Array] = []
 		arrLists.resize(floori(objRoad.length() / FLT_LIST) + 1)
 		_arrLists.append(arrLists)
@@ -124,7 +140,36 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 
 
 static func is_built_up(intKind: Kind) -> bool:
-	return intKind == Kind.TOWN or intKind == Kind.VILLAGE
+	return intKind == Kind.TOWN or intKind == Kind.VILLAGE or intKind == Kind.ESTATE
+
+
+## The stretches of a whole road that are on this length of it, measured from where it begins.
+static func _part_of_whole(arrWhole: Array[Dictionary], objRoad: RoadLine) -> Array[Dictionary]:
+	var arrOut: Array[Dictionary] = []
+	for dicStretch: Dictionary in arrWhole:
+		var fltFrom: float = maxf(float(dicStretch.from) - objRoad.fltBefore, 0.0)
+		var fltTo: float = minf(float(dicStretch.to) - objRoad.fltBefore, objRoad.length())
+		if fltTo > fltFrom + 0.01:
+			arrOut.append({"kind": dicStretch.kind, "from": fltFrom, "to": fltTo, "began": dicStretch.from})
+	arrOut[-1].to = objRoad.length()
+	return arrOut
+
+
+## The first and last metre along a road where something may stand on one side in this stretch; fltPlain
+## is how far it keeps from the junctions of whole roads. It may lie past the ends: see RoadNet.clear_of().
+static func reach(objRoad: RoadLine, arrNodes: Array[Dictionary], dicStretch: Dictionary, fltSide: float, fltPlain: float) -> Vector2:
+	var fltStart: float = RoadNet.clear_of(arrNodes[objRoad.intFrom], objRoad, fltSide, fltPlain)
+	var fltEnd: float = RoadNet.clear_of(arrNodes[objRoad.intTo], objRoad, fltSide, fltPlain)
+	return Vector2(fltStart if float(dicStretch.from) <= 0.0 else maxf(float(dicStretch.from), fltStart),
+			objRoad.length() - fltEnd if float(dicStretch.to) >= objRoad.length() else minf(float(dicStretch.to), objRoad.length() - fltEnd))
+
+
+## On which side of this length of road the estate is, or 0: both sides of its own road are in it.
+func estate_side(objRoad: RoadLine) -> float:
+	for intNode: int in [objRoad.intFrom, objRoad.intTo]:
+		if _arrNodes[intNode].has("estate") and int(_arrNodes[intNode].trunk) == objRoad.intWhole:
+			return float(_arrNodes[intNode].side)
+	return 0.0
 
 
 func kind_at(intRoad: int, fltAlong: float) -> Kind:
@@ -171,6 +216,12 @@ func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes
 		if int(arrOne[0]) == resIsland.seed and int(arrOne[1]) == intRoad:
 			for intLook: int in range(roundi(float(arrOne[2]) / FLT_LOOK), mini(roundi(float(arrOne[3]) / FLT_LOOK), intLooks)):
 				intKinds[intLook] = int(arrOne[4])
+	for dicNode: Dictionary in arrNodes:
+		if dicNode.has("estate") and (int(dicNode.trunk) == intRoad or str(dicNode.name) == objRoad.strName):
+			for intLook: int in intLooks:
+				var vc3Here: Vector3 = objRoad.at((float(intLook) + 0.5) * FLT_LOOK)
+				if int(dicNode.trunk) != intRoad or vc3Here.distance_to(dicNode.at as Vector3) < FLT_ESTATE:
+					intKinds[intLook] = Kind.ESTATE
 	var arrOut: Array[Dictionary] = []
 	for intStart: int in _starts(intKinds):
 		if not arrOut.is_empty():
@@ -190,6 +241,8 @@ static func _starts(intKinds: PackedInt32Array) -> PackedInt32Array:
 
 func _look(resIsland: IslandSettings, vc3At: Vector3, arrNodes: Array[Dictionary], nseFarms: FastNoiseLite) -> Kind:
 	for dicNode: Dictionary in arrNodes:
+		if dicNode.has("trunk") or dicNode.has("end"): # Only a turning.
+			continue
 		var strName: String = str(dicNode.name)
 		var fltFar: float = Vector2(vc3At.x - (dicNode.at as Vector3).x, vc3At.z - (dicNode.at as Vector3).z).length()
 		if (strName.contains("town") or strName.contains("port")) and fltFar < FLT_TOWN:
@@ -210,12 +263,10 @@ func _look(resIsland: IslandSettings, vc3At: Vector3, arrNodes: Array[Dictionary
 # ---------------------------------------------------------------- what each kind has beside the road
 
 func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStretch: Dictionary) -> void:
-	var fltFrom: float = maxf(float(dicStretch.from), FLT_JUNCTION)
-	var fltTo: float = minf(float(dicStretch.to), objRoad.length() - FLT_JUNCTION)
-	if fltTo - fltFrom < 20.0:
-		return
+	var fltFrom: float = maxf(float(dicStretch.from), 0.0)
+	var fltTo: float = minf(float(dicStretch.to), objRoad.length())
 	var intKind: Kind = dicStretch.kind
-	var intPick: int = hash([resIsland.seed, intRoad, roundi(fltFrom)])
+	var intPick: int = hash([resIsland.seed, objRoad.intWhole, roundi(maxf(float(dicStretch.began), FLT_JUNCTION))])
 	var vc3Middle: Vector3 = objRoad.at((fltFrom + fltTo) * 0.5)
 	var vc2Right: Vector2 = _right(objRoad, (fltFrom + fltTo) * 0.5)
 	var fltToRight: float = resIsland.inland(vc3Middle.x + vc2Right.x * 150.0, vc3Middle.z + vc2Right.y * 150.0)
@@ -223,8 +274,17 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 	var fltSeaSide: float = 1.0 if fltToRight < fltToLeft else -1.0
 	var bolSea: bool = minf(fltToRight, fltToLeft) < FLT_SHORE
 	var fltPathSide: float = 1.0 if (intPick & 1) == 0 else -1.0
-	var vc2Curves: PackedVector2Array = _curves(objRoad, fltFrom, fltTo) if is_built_up(intKind) else PackedVector2Array()
+	var fltEstate: float = estate_side(objRoad)
+	# Paths go on to the junctions, where their own begin.
+	var fltPathFrom: float = maxf(fltFrom, RoadNet.turn_of(_arrNodes[objRoad.intFrom]))
+	var fltPathTo: float = minf(fltTo, objRoad.length() - RoadNet.turn_of(_arrNodes[objRoad.intTo]))
 	for fltSide: float in [-1.0, 1.0]:
+		var vc2Reach: Vector2 = reach(objRoad, _arrNodes, dicStretch, fltSide, FLT_JUNCTION)
+		fltFrom = vc2Reach.x
+		fltTo = vc2Reach.y
+		if fltTo - fltFrom < 20.0:
+			continue
+		var vc2Curves: PackedVector2Array = _curves(objRoad, maxf(fltFrom, 0.0), minf(fltTo, objRoad.length())) if is_built_up(intKind) else PackedVector2Array()
 		var bolPath: bool = fltSide == fltPathSide
 		var bolOther: bool = ((intPick >> (2 if fltSide > 0.0 else 3)) & 1) == 0
 		var arrNew: Array[Run] = []
@@ -243,10 +303,10 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 				else: # A kerb alone round the long curves, and a path as far as the junctions' own.
 					for vc2Curve: Vector2 in vc2Curves:
 						_keep(_whole(_run(Part.PATH, 0.0, 0.4, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, vc2Curve.x, vc2Curve.y, vc2Curves))
-					if float(dicStretch.from) < FLT_JUNCTION:
-						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, RoadRoute.FLT_TURN, fltFrom, vc2Curves))
-					if float(dicStretch.to) > objRoad.length() - FLT_JUNCTION:
-						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, fltTo, objRoad.length() - RoadRoute.FLT_TURN, vc2Curves))
+					if float(dicStretch.from) <= 0.0 and not _arrNodes[objRoad.intFrom].has("end"):
+						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, fltPathFrom, maxf(fltFrom, fltPathFrom + FLT_PATH_ON), vc2Curves))
+					if float(dicStretch.to) >= objRoad.length() and not _arrNodes[objRoad.intTo].has("end"):
+						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, minf(fltTo, fltPathTo - FLT_PATH_ON), fltPathTo, vc2Curves))
 				arrNew.append(_run(Part.WALL, 1.7, 0.45, 1.15) if bolPath or bolOther else _run(Part.HEDGE, 1.0, 1.1, 1.5))
 			Kind.TUNNEL:
 				if bolPath:
@@ -265,13 +325,19 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 				arrNew.append(_run(Part.BANK, 1.5, 2.2, 0.28, false))
 			Kind.COAST:
 				arrNew.append(_run(Part.RAILING, 0.7, 0.3, 1.15) if fltSide == fltSeaSide else _run(Part.BANK, 0.2, 3.2, 0.9))
+			Kind.ESTATE:
+				arrNew.append(_run(Part.PATH, 0.0, 1.8, FLT_PATH_HIGH, false))
+				if fltEstate == fltSide: # The estate's wooden fence along the main road.
+					arrNew.append(_run(Part.FENCE, 2.4, 0.1, 1.1))
+				elif fltEstate != 0.0:
+					arrNew.append(_run(Part.HEDGE, 1.9, 1.5, 1.9))
+				elif bolPath:
+					arrNew.append(_run(Part.LAMPS, 1.5, 0.2, 6.0, false))
 		for objRun: Run in arrNew:
 			_whole(objRun, intKind, intRoad, fltSide, fltFrom, fltTo, vc2Curves)
 			if objRun.intPart == Part.PATH and is_built_up(intKind): # On to the junction, where its own begins.
-				if float(dicStretch.from) < FLT_JUNCTION:
-					objRun.fltFrom = RoadRoute.FLT_TURN
-				if float(dicStretch.to) > objRoad.length() - FLT_JUNCTION:
-					objRun.fltTo = objRoad.length() - RoadRoute.FLT_TURN
+				objRun.fltFrom = fltPathFrom
+				objRun.fltTo = fltPathTo
 			if intKind == Kind.TOWN or objRun.intPart == Part.PATH or (objRun.intPart == Part.RAILING):
 				_keep(objRun)
 			else:
@@ -364,7 +430,7 @@ func _keep(objRun: Run) -> void:
 	if objRun.fltTo - objRun.fltFrom < 12.0:
 		return
 	var arrLists: Array = _arrLists[objRun.intRoad]
-	for intList: int in range(floori(objRun.fltFrom / FLT_LIST), mini(floori(objRun.fltTo / FLT_LIST), arrLists.size() - 1) + 1):
+	for intList: int in range(maxi(floori(objRun.fltFrom / FLT_LIST), 0), mini(floori(objRun.fltTo / FLT_LIST), arrLists.size() - 1) + 1):
 		var intRuns: PackedInt32Array = arrLists[intList]
 		intRuns.append(arrRuns.size())
 		arrLists[intList] = intRuns
