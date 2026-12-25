@@ -46,7 +46,7 @@ static var intShadows: int = 2
 static var intTrees: int = 1
 static var intSmooth: int = 1
 static var intLimit: int = 0
-static var bolReadout: bool = true
+static var bolReadout: bool = false
 static var bolMap: bool = true
 static var bolGhost: bool = false
 static var bolFullscreen: bool = false
@@ -96,9 +96,9 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "trees", intTrees)
 	cfgFile.set_value("options", "smooth_edges", intSmooth)
 	cfgFile.set_value("options", "frame_limit", intLimit)
-	cfgFile.set_value("options", "readout", bolReadout)
 	cfgFile.set_value("options", "map", bolMap)
-	# Not "ghost": older versions saved that as on for everyone, chosen or not.
+	# Not "readout" and "ghost": older versions saved those as on for everyone, chosen or not.
+	cfgFile.set_value("options", "debug_readout", bolReadout)
 	cfgFile.set_value("options", "own_ghost", bolGhost)
 	cfgFile.set_value("options", "fullscreen", bolFullscreen)
 	for strBus: String in dicVolume:
@@ -123,7 +123,7 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intTrees = _whole(cfgFile, "options", "trees", intTrees, ARR_TREE_BOOST.size())
 	intSmooth = _whole(cfgFile, "options", "smooth_edges", intSmooth, ARR_SMOOTH.size())
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
-	bolReadout = cfgFile.get_value("options", "readout", bolReadout) == true
+	bolReadout = cfgFile.get_value("options", "debug_readout", bolReadout) == true
 	bolMap = cfgFile.get_value("options", "map", bolMap) == true
 	bolGhost = cfgFile.get_value("options", "own_ghost", bolGhost) == true
 	bolFullscreen = cfgFile.get_value("options", "fullscreen", bolFullscreen) == true

@@ -27,6 +27,7 @@
 [ext_resource type="Script" path="res://game/roads/town_view.gd" id="22_towns"]
 [ext_resource type="Script" path="res://game/roads/start_area.gd" id="23_start"]
 [ext_resource type="PackedScene" path="res://game/roads/start_line.tscn" id="24_line"]
+[ext_resource type="Script" path="res://game/bike/bike_shadow.gd" id="25_bike_shadow"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -159,6 +160,10 @@ nodSides = NodePath("../RoadSides")
 [node name="Model" type="Node3D" parent="Bike"]
 script = ExtResource("16_model")
 
+[node name="BikeShadow" type="Decal" parent="." node_paths=PackedStringArray("nodBike")]
+script = ExtResource("25_bike_shadow")
+nodBike = NodePath("../Bike")
+
 [node name="Ghost" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
 script = ExtResource("20_ghost")
 nodTerrain = NodePath("../NoiseTerrain")
@@ -193,6 +198,7 @@ scnClosed = ExtResource("13_closed")
 [node name="HUD" type="CanvasLayer" parent="."]
 
 [node name="ViewHud" type="Label" parent="HUD" node_paths=PackedStringArray("nodMain")]
+visible = false
 offset_left = 14.0
 offset_top = 10.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)

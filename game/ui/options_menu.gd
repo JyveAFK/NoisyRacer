@@ -30,7 +30,7 @@ func _ready() -> void:
 	_add_choice(boxCard, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
 	_add_choice(boxCard, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
 	_add_choice(boxCard, "Frame limit", GameSettings.ARR_LIMIT_NAMES, GameSettings.intLimit, func(intPick: int) -> void: GameSettings.intLimit = intPick)
-	var chkReadout: CheckButton = Ui.tick("Show the read-out", GameSettings.bolReadout, func(bolOn: bool) -> void:
+	var chkReadout: CheckButton = Ui.tick("Debug read-out (F3)", GameSettings.bolReadout, func(bolOn: bool) -> void:
 		GameSettings.bolReadout = bolOn
 		_change())
 	var chkFull: CheckButton = Ui.tick("Fullscreen", GameSettings.bolFullscreen, func(bolOn: bool) -> void:
