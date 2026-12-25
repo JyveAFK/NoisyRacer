@@ -23,6 +23,9 @@
 [ext_resource type="Script" path="res://game/roads/road_side_view.gd" id="19_sides"]
 [ext_resource type="Script" path="res://game/bike/ghost_rider.gd" id="20_ghost"]
 [ext_resource type="Script" path="res://game/ui/route_map.gd" id="21_map"]
+[ext_resource type="Script" path="res://game/roads/town_view.gd" id="22_towns"]
+[ext_resource type="Script" path="res://game/roads/start_area.gd" id="23_start"]
+[ext_resource type="PackedScene" path="res://game/roads/start_line.tscn" id="24_line"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -72,7 +75,7 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
@@ -81,6 +84,8 @@ nodBike = NodePath("Bike")
 nodGhost = NodePath("Ghost")
 nodRoads = NodePath("Roads")
 nodSides = NodePath("RoadSides")
+nodTowns = NodePath("Towns")
+nodStart = NodePath("StartArea")
 nodBarriers = NodePath("RaceBarriers")
 nodSun = NodePath("Sun")
 nodSky = NodePath("WorldEnvironment")
@@ -164,6 +169,16 @@ matRoad = SubResource("mat_road")
 script = ExtResource("19_sides")
 nodTerrain = NodePath("../NoiseTerrain")
 matSides = SubResource("mat_sides")
+
+[node name="Towns" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodSides")]
+script = ExtResource("22_towns")
+nodTerrain = NodePath("../NoiseTerrain")
+nodSides = NodePath("../RoadSides")
+
+[node name="StartArea" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
+script = ExtResource("23_start")
+nodTerrain = NodePath("../NoiseTerrain")
+scnLine = ExtResource("24_line")
 
 [node name="RaceBarriers" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("12_barriers")

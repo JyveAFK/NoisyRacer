@@ -1,17 +1,22 @@
 class_name ViewHud
 extends Label
 ## The read-out while looking round the island: version, frame rate, place, height, the chosen route
-## and the keys. While riding: speed, distance and time round the lap.
+## and the keys. While riding: speed, distance and time round the lap, and the name of the corner ahead.
 ##
 ## Drop it in: a Label with nodMain set. H hides it.
 
 const FLT_MPH: float = 2.236936
 const FLT_MILE: float = 1609.344
+## A corner's name shows from this far before its middle until this far after (m).
+const FLT_AHEAD: float = 320.0
+const FLT_PAST: float = 50.0
 
 @export var nodMain: Main
 
 var _strView: String = ""
 var _strRoute: String = ""
+## The named corners of the route: {"name", "at": metres round it}.
+var _arrCorners: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -21,6 +26,7 @@ func _ready() -> void:
 
 func _on_route_changed(objRoute: RoadRoute, intClosed: int) -> void:
 	_strRoute = "Route: %s, %.1f miles, about %s a lap, %d roads closed" % [objRoute.strName, objRoute.length() / FLT_MILE, clock(objRoute.fltLapTime), intClosed]
+	_arrCorners = nodMain.get_net().objPlaces.corners_on(objRoute)
 
 
 static func clock(fltSeconds: float) -> String:
@@ -46,17 +52,25 @@ func _process(_fltDelta: float) -> void:
 	if nodBike.objRoute != null:
 		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   F you, easy, auto   M map   H hide   Esc pause" % [
 			strTop, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodBike.fltAlong / FLT_MILE, nodBike.objRoute.length() / FLT_MILE, clock(nodBike.fltClock), nodBike.intJumps,
-			_state(nodBike) + _gap()]
+			_state(nodBike) + corner_at(nodBike.fltAlong, nodBike.objRoute.length()) + _gap()]
 		return
 	var nodRide: RideCamera = nodMain.nodRide
 	if nodRide.objRoute != null:
 		text = "%s\n%.0f mph   mile %.1f of %.1f   %s   jumps %d%s\nB take over on the bike   R stop riding   N next route   Wheel pace (%d%%)   H hide" % [
 			strTop, nodRide.fltSpeed * FLT_MPH, nodRide.fltAlong / FLT_MILE, nodRide.objRoute.length() / FLT_MILE, clock(nodRide.fltClock), nodRide.intJumps,
-			"   in the air" if nodRide.fltAir > 0.15 else "", roundi(nodRide.fltPace * 100.0)]
+			("   in the air" if nodRide.fltAir > 0.15 else "") + corner_at(nodRide.fltAlong, nodRide.objRoute.length()), roundi(nodRide.fltPace * 100.0)]
 		return
 	var vc3At: Vector3 = nodTerrain.to_world(nodMain.nodCamera.global_position)
 	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\nB ride the bike   R ride along the route   N next route   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   H hide" % [
 		strTop, _strView, vc3At.x, vc3At.z, vc3At.y, nodMain.nodCamera.fltSpeed * FLT_MPH]
+
+
+## The named corner that is coming up or being ridden, if there is one.
+func corner_at(fltAlong: float, fltLap: float) -> String:
+	for dicCorner: Dictionary in _arrCorners:
+		if wrapf(float(dicCorner.at) - fltAlong, -fltLap * 0.5, fltLap * 0.5) > -FLT_PAST and wrapf(float(dicCorner.at) - fltAlong, -fltLap * 0.5, fltLap * 0.5) < FLT_AHEAD:
+			return "   " + str(dicCorner.name)
+	return ""
 
 
 ## How far in front the ghost is, or who is riding.

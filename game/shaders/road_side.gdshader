@@ -33,9 +33,11 @@ uniform vec3 gorse_green_color : source_color = vec3(0.13, 0.21, 0.06);
 varying vec3 world_pos;
 varying float sun_shade;
 varying flat int stuff;
+varying flat vec3 tint_raw; // The colour of its own that this face has (from RENDER on).
 
 void vertex() {
 	stuff = int(COLOR.r * 16.0 + 0.5);
+	tint_raw = COLOR.gba;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	seen *= 1.0 - nearer * smoothstep(60.0, 700.0, length(seen));
@@ -60,7 +62,33 @@ vec2 stones(vec2 at, vec2 size) {
 	return vec2(mix(gap, 0.3, smoothstep(0.4, 1.5, pixel)), hash_at(vec2(floor(at.x), row)));
 }
 
+// A wall with a window in the middle of every whole square of UV: x counts windows, y storeys. Lit
+// windows (by the house's own numbers) are given back in lit_window.
+vec3 house_front(vec2 at, vec3 wall, inout float rough, inout float lit_window) {
+	if (at.y < 0.0) {
+		return wall * 0.75;
+	}
+	vec2 number = floor(at);
+	vec2 off = abs(fract(at) - vec2(0.5, 0.55));
+	vec2 pixel = fwidth(at) + 0.0001;
+	vec2 frame = smoothstep(vec2(0.23, 0.265) + pixel, vec2(0.23, 0.265) - pixel, off);
+	vec2 glass = smoothstep(vec2(0.195, 0.235) + pixel, vec2(0.195, 0.235) - pixel, off);
+	float is_frame = frame.x * frame.y;
+	// One bar across and one down, which melt away in the distance.
+	float bars = max(smoothstep(0.012 + pixel.x, 0.012, off.x), smoothstep(0.012 + pixel.y, 0.012, off.y));
+	float is_glass = glass.x * glass.y * (1.0 - bars * smoothstep(0.08, 0.02, max(pixel.x, pixel.y)));
+	float own = hash_at(number + vec2(3.0, 17.0));
+	vec3 pane = mix(vec3(0.03, 0.04, 0.05), vec3(0.2, 0.25, 0.3), fract(at.y) * (0.4 + 0.6 * own));
+	// Curtains at the sides of some.
+	pane = mix(pane, vec3(0.55, 0.5, 0.45), step(0.5, own) * smoothstep(0.12, 0.17, off.x) * 0.7);
+	lit_window = is_glass * step(0.42, hash_at(number + vec2(11.0, 5.0))) * (0.5 + 0.5 * own);
+	rough = mix(rough, 0.25, is_glass);
+	return mix(mix(wall, vec3(0.86, 0.86, 0.83), is_frame), pane, is_glass);
+}
+
 void fragment() {
+	vec3 tint = pow(tint_raw, vec3(2.2));
+	float lit_window = 0.0;
 	vec2 world_xz = world_pos.xz + world_origin;
 	float fine = texture(detail_noise, UV / 2.2).r;
 	float mid = texture(detail_noise, world_pos.xz / 9.0).r;
@@ -110,10 +138,45 @@ void fragment() {
 	} else if (stuff == 9) {
 		float bloom = texture(detail_noise, world_xz / 2.7 + world_pos.y * 0.31).r * 0.4 + texture(detail_noise, world_xz / 0.35 + world_pos.y * 2.3).r * 0.6;
 		colour = mix(gorse_green_color, gorse_color, smoothstep(0.34, 0.62, bloom)) * (0.7 + 0.5 * fine);
+	} else if (stuff == 12) { // Plaster and paint.
+		colour = tint * (0.88 + 0.2 * fine);
+		rough = 0.8;
+	} else if (stuff == 13) {
+		colour = house_front(UV, tint * (0.88 + 0.2 * fine), rough, lit_window);
+	} else if (stuff == 14) { // Rows of tiles or slates.
+		vec2 tile = vec2(UV.x / 0.3, UV.y / 0.26);
+		float row = floor(tile.y);
+		float pixel = max(fwidth(tile.y), fwidth(tile.x));
+		float each = mix(hash_at(vec2(floor(tile.x + 0.5 * mod(row, 2.0)), row)), 0.5, smoothstep(0.4, 1.2, pixel));
+		float edge = mix(smoothstep(0.25, 0.0, fract(tile.y)), 0.12, smoothstep(0.3, 1.0, pixel));
+		colour = tint * (0.8 + 0.35 * each) * (1.0 - 0.45 * edge) * (0.85 + 0.3 * mid);
+		rough = 0.75;
+	} else if (stuff == 15) { // Arrows that point along UV.x.
+		float across = UV.x + abs(UV.y - 0.5);
+		float pixel = fwidth(across);
+		float stripe = abs(fract(across) - 0.5) * 2.0;
+		colour = mix(vec3(0.03), vec3(0.88), smoothstep(0.5 - pixel, 0.5 + pixel, stripe));
+		rough = 0.5;
+	} else if (stuff == 16) { // Flowers: round heads on green, thicker towards the top.
+		vec2 cell = vec2(UV.x * 7.0, UV.y * 4.0);
+		cell.x += 0.5 * mod(floor(cell.y), 2.0);
+		vec2 number = floor(cell);
+		vec2 off = fract(cell) - 0.5 - (vec2(hash_at(number), hash_at(number + 31.0)) - 0.5) * 0.4;
+		float head = length(off) - 0.3 - 0.12 * hash_at(number + 7.0);
+		float top = 0.7 + 0.3 * hash_at(vec2(floor(UV.x * 7.0), 21.0));
+		if (UV.y > top) {
+			discard;
+		}
+		bool bloom = head < 0.0 && UV.y > 0.3 && hash_at(number + 3.0) > 0.3;
+		if (!bloom && fract(UV.x * 23.0) > 1.15 - UV.y * 0.8 && fwidth(UV.x) < 0.03) {
+			discard;
+		}
+		colour = bloom ? tint * (0.75 + 0.4 * hash_at(number + 5.0)) : mix(leaf_color, leaf_light_color, UV.y) * (0.6 + 0.8 * fine);
 	} else {
 		colour = vec3(0.8, 0.78, 0.7);
 		EMISSION = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;
 	}
+	EMISSION += vec3(1.0, 0.72, 0.38) * 0.9 * lit_window * lamps_lit;
 	// Thins out in a pattern of dots instead of vanishing at once.
 	float gone = smoothstep(fade.x, fade.y, length(VERTEX));
 	if (gone > 0.0 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) < gone) {

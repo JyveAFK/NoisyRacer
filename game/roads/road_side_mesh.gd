@@ -3,10 +3,11 @@ extends RefCounted
 ## Builds the shapes for a piece of roadside from its RoadSides parts: strips pulled along the road
 ## (paths, banks, hedges, walls), and posts, rails, gates, lamps, rocks and gorse. All in one mesh with
 ## one material: COLOR.r says what each face is made of (Stuff), read by game/shaders/road_side.gdshader.
+## From RENDER on, the rest of COLOR is a colour of its own. Houses and signs are added by RoadPlaceMesh.
 ##
 ## Drop it in: you don't; RoadSideView calls build() on worker threads. It only reads the roads.
 
-enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE, LAMP, TWIGS }
+enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE, LAMP, TWIGS, RENDER, FACADE, ROOF, ARROWS, FLOWERS }
 
 ## A field gate about this often in hedges, walls and fences, and how wide it is (m).
 const FLT_GATE_EVERY: float = 280.0
@@ -14,6 +15,8 @@ const FLT_GATE: float = 4.4
 
 var vc3Middle: Vector3 = Vector3.ZERO           # world position of the mesh
 var _objRoad: RoadLine
+## The colour of what is built next, for the kinds of Stuff that have one of their own.
+var _colTint: Color = Color.BLACK
 var _vc3Vertices: PackedVector3Array = PackedVector3Array()
 var _vc3Normals: PackedVector3Array = PackedVector3Array()
 var _vc2Uvs: PackedVector2Array = PackedVector2Array()
@@ -46,6 +49,16 @@ func build(objRoad: RoadLine, arrRuns: Array[RoadSides.Run], fltFrom: float, flt
 				_fence(objRun, fltA, fltB)
 			RoadSides.Part.LAMPS:
 				_lamps(objRun, fltA, fltB)
+	_extras(fltFrom, fltTo)
+	return _arrays()
+
+
+## For RoadPlaceMesh: more to build between these two distances.
+func _extras(_fltFrom: float, _fltTo: float) -> void:
+	pass
+
+
+func _arrays() -> Array:
 	if _vc3Vertices.is_empty():
 		return []
 	var arrMesh: Array = []
@@ -332,7 +345,7 @@ func _triangle(vc3A: Vector3, vc3B: Vector3, vc3C: Vector3, intStuff: Stuff, bol
 func _finish(intCount: int, vc3Normal: Vector3, intStuff: Stuff) -> void:
 	for intVertex: int in intCount:
 		_vc3Normals.append(vc3Normal)
-		_colStuff.append(Color(float(intStuff) / 16.0, 0.0, 0.0))
+		_colStuff.append(Color(float(intStuff) / 16.0, _colTint.r, _colTint.g, _colTint.b))
 
 
 ## 0 to 1, always the same for the same two numbers.

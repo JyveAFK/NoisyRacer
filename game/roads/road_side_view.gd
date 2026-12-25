@@ -16,6 +16,8 @@ const INT_A_FRAME: int = 2                      # finished pieces added in a fra
 const FLT_SQUARE: float = 500.0
 ## Things this near throw shadows. (The Sun's own distance limits it too.)
 const FLT_SHADOWS: float = 260.0
+## The writing on signs is shown up to here (m).
+const FLT_WORDS: float = 220.0
 
 @export var nodTerrain: NoiseTerrain
 @export var matSides: ShaderMaterial
@@ -27,7 +29,8 @@ var _dicSquares: Dictionary = {}
 var _dicShown: Dictionary = {}
 ## Vector2i(road, piece) -> the worker's task number.
 var _dicBuilding: Dictionary = {}
-## Finished by the workers: {"key", "mesh": Array, "middle": Vector3, "trees": RoadSideTrees}.
+## Finished by the workers: {"key", "mesh": Array, "middle": Vector3, "trees": RoadSideTrees, "words": what
+## the signs say, see RoadPlaceMesh.arrWords}.
 var _arrDone: Array[Dictionary] = []
 var _mtxDone: Mutex = Mutex.new()
 var _vc2iQueue: Array[Vector2i] = []
@@ -137,13 +140,15 @@ func _build(vc2iKey: Vector2i) -> void:
 	var arrRuns: Array[RoadSides.Run] = []
 	for intRun: int in objSides.runs_in(vc2iKey.x, vc2iKey.y):
 		arrRuns.append(objSides.arrRuns[intRun])
-	var objMesh: RoadSideMesh = RoadSideMesh.new()
+	var objMesh: RoadPlaceMesh = RoadPlaceMesh.new()
+	for intPlace: int in _objNet.objPlaces.places_in(vc2iKey.x, vc2iKey.y):
+		objMesh.arrPlaces.append(_objNet.objPlaces.arrPlaces[intPlace])
 	var fltFrom: float = float(vc2iKey.y) * FLT_PIECE
 	var arrMesh: Array = objMesh.build(_objNet.arrRoads[vc2iKey.x], arrRuns, fltFrom, fltFrom + FLT_PIECE)
 	var objTrees: RoadSideTrees = RoadSideTrees.new()
 	objTrees.plant(_objNet, nodTerrain.settings as IslandSettings, vc2iKey.x, fltFrom, minf(fltFrom + FLT_PIECE, _objNet.arrRoads[vc2iKey.x].length()))
 	_mtxDone.lock()
-	_arrDone.append({"key": vc2iKey, "mesh": arrMesh, "middle": objMesh.vc3Middle, "trees": objTrees})
+	_arrDone.append({"key": vc2iKey, "mesh": arrMesh, "middle": objMesh.vc3Middle, "trees": objTrees, "words": objMesh.arrWords})
 	_mtxDone.unlock()
 
 
@@ -157,10 +162,10 @@ func _add_finished() -> void:
 		var vc2iKey: Vector2i = dicDone.key
 		WorkerThreadPool.wait_for_task_completion(int(_dicBuilding[vc2iKey]))
 		_dicBuilding.erase(vc2iKey)
-		_dicShown[vc2iKey] = _add_piece(vc2iKey, dicDone.mesh as Array, dicDone.middle as Vector3, dicDone.trees as RoadSideTrees)
+		_dicShown[vc2iKey] = _add_piece(vc2iKey, dicDone.mesh as Array, dicDone.middle as Vector3, dicDone.trees as RoadSideTrees, dicDone.words as Array[Dictionary])
 
 
-func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3, objTrees: RoadSideTrees) -> Node3D:
+func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3, objTrees: RoadSideTrees, arrWords: Array[Dictionary]) -> Node3D:
 	var nodPosts: MultiMeshInstance3D = _add_posts(vc2iKey, vc3Middle)
 	var nodTrees: Node3D = _add_trees(objTrees, vc3Middle)
 	if arrMesh.is_empty() and nodPosts == null and nodTrees == null:
@@ -179,6 +184,8 @@ func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3, objTrees:
 		nodMesh.mesh = mshPiece
 		nodMesh.material_override = matSides
 		nodPiece.add_child(nodMesh)
+	for dicWords: Dictionary in arrWords:
+		nodPiece.add_child(_make_words(dicWords))
 	add_child(nodPiece)
 	_set_shadows(nodPiece, _middle(vc2iKey).distance_to(_vc2Looked))
 	return nodPiece
@@ -187,11 +194,33 @@ func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3, objTrees:
 func _set_shadows(nodPiece: Node3D, fltFar: float) -> void:
 	var intShadow: GeometryInstance3D.ShadowCastingSetting = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fltFar < FLT_SHADOWS else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for nodPart: Node in nodPiece.get_children():
+		if nodPart is Label3D:
+			(nodPart as Label3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
 		if nodPart is GeometryInstance3D:
 			(nodPart as GeometryInstance3D).cast_shadow = intShadow
 			continue
 		for nodModels: Node in nodPart.find_children("Shady*", "GeometryInstance3D", true, false):
 			(nodModels as GeometryInstance3D).cast_shadow = intShadow
+
+
+## The writing on a sign, made to fit its board.
+static func _make_words(dicWords: Dictionary) -> Label3D:
+	var lblWords: Label3D = Label3D.new()
+	lblWords.name = "Words"
+	lblWords.text = str(dicWords.text)
+	lblWords.font_size = 72
+	lblWords.outline_size = 0
+	lblWords.modulate = dicWords.colour
+	lblWords.shaded = true
+	lblWords.double_sided = false
+	lblWords.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
+	lblWords.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	lblWords.visibility_range_end = FLT_WORDS
+	lblWords.transform = dicWords.at
+	var vc2Size: Vector2 = ThemeDB.fallback_font.get_string_size(lblWords.text, HORIZONTAL_ALIGNMENT_CENTER, -1.0, lblWords.font_size)
+	lblWords.pixel_size = minf(float(dicWords.wide) / vc2Size.x, float(dicWords.high) / (vc2Size.y * 0.72))
+	return lblWords
 
 
 ## The trees along one piece of road, or null without any.

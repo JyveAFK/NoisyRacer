@@ -1,0 +1,583 @@
+class_name RoadPlaces
+extends RefCounted
+## Decides what is built along the roads and where: houses in the towns and villages with more streets
+## behind them, farms, huts and cairns on the moor, signs, arrow boards, telegraph poles, bunting, and
+## the named corners. All of it comes from the island's seed and from the kinds of stretch RoadSides
+## found, and is worked out at every start, not saved.
+##
+## Drop it in: you don't; RoadNet makes one with the roads. RoadPlaceMesh turns the places into shapes,
+## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
+## RoadSides.hit() asks blocked(), so houses and signs are solid.
+
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING }
+
+## Nothing is built nearer than this to a junction (m).
+const FLT_JUNCTION: float = 54.0
+## Where the places are listed by, as in RoadSides (m).
+const FLT_LIST: float = RoadSides.FLT_LIST
+## A house may stand this far above or below the land at its corners (m).
+const FLT_UNEVEN: float = 2.2
+## Its walls go down this far below its floor (m).
+const FLT_FOOT: float = 3.0
+## Squares to look for houses in (m).
+const FLT_SQUARE: float = 16.0
+## Telegraph poles stand this far apart, and bunting hangs this often (m).
+const FLT_POLES: float = 45.0
+const FLT_BUNTING: float = 72.0
+## A corner tighter than FLT_ARROWS (radius, m) gets arrow boards. One tighter than FLT_NAMED may get a
+## name, if no other with one is within FLT_BETWEEN metres.
+const FLT_ARROWS: float = 62.0
+const FLT_NAMED: float = 130.0
+const FLT_BETWEEN: float = 1100.0
+## Its board stands this far before it, either way (m).
+const FLT_WARNING: float = 95.0
+
+const ARR_WALLS: Array[Color] = [Color(0.93, 0.92, 0.88), Color(0.9, 0.86, 0.76), Color(0.95, 0.94, 0.92), Color(0.83, 0.74, 0.6), Color(0.72, 0.8, 0.84), Color(0.9, 0.76, 0.7), Color(0.62, 0.36, 0.28), Color(0.66, 0.4, 0.3)]
+const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35), Color(0.55, 0.25, 0.17), Color(0.6, 0.31, 0.2), Color(0.38, 0.27, 0.22)]
+const COL_STONE: Color = Color(0.6, 0.58, 0.53)
+const COL_WHITE: Color = Color(0.95, 0.94, 0.91)
+const COL_SLATE: Color = Color(0.27, 0.28, 0.31)
+
+## Words that corners are named from. All invented: no names from real races.
+const ARR_FIRST: Array[String] = ["Heron", "Thistle", "Larch", "Otter", "Cobbler's", "Miller's", "Fallow", "Bramble", "Lantern", "Tinker's", "Rowan", "Plover", "Saddler's", "Foxglove", "Kettle", "Harrier", "Copper", "Drover's", "Juniper", "Beacon", "Badger", "Cartwheel", "Ferryman's", "Magpie", "Hollow", "Starling", "Piper's", "Clover", "Salter's", "Curlew"]
+const ARR_MOOR: Array[String] = ["Raven", "Heather", "Cairn", "Buzzard", "Peat Cutter's", "Cold Stone", "Shepherd's", "Cloud", "Long Shadow", "Grouse"]
+const ARR_LAST: Array[String] = ["Bend", "Corner", "Turn", "Elbow", "Sweep"]
+
+
+## A building anywhere: its footprint's middle on its floor, with +z towards the road, in world positions.
+class House:
+	extends RefCounted
+	var trnAt: Transform3D = Transform3D.IDENTITY
+	## Along its front, up to the eaves, and front to back (m).
+	var vc3Size: Vector3 = Vector3(6.0, 5.4, 7.5)
+	var fltRoof: float = 2.4
+	var colWall: Color = Color.WHITE
+	var colRoof: Color = Color.GRAY
+	## Rows of windows, 0 for none (barns), and windows in a row.
+	var intStoreys: int = 2
+	var intWindows: int = 2
+	var intDice: int = 0
+	## With flowers, a bay window (town) or a porch (country) in front.
+	var bolBay: bool = false
+	var bolPorch: bool = false
+
+
+## Something at a place along a road. fltOut is from the tarmac's edge to its near side (m).
+class Place:
+	extends RefCounted
+	var intSort: Sort = Sort.HOUSE
+	var intRoad: int = 0
+	var fltAlong: float = 0.0
+	var fltSide: float = 1.0
+	var fltOut: float = 0.0
+	## Metres along the road, up, and across it: what the bike hits, and nothing if it is zero.
+	var vc3Size: Vector3 = Vector3.ZERO
+	## Above the road (m).
+	var fltUp: float = 0.0
+	## 1: read by riders going up the road's numbers, -1: by those coming down.
+	var intFacing: int = 1
+	## Arrow boards: 1 points right as seen by the rider, -1 left.
+	var intPoints: int = 1
+	var strText: String = ""
+	var objHouse: House = null
+
+
+var arrPlaces: Array[Place] = []
+## Every building, those along the roads included.
+var arrHouses: Array[House] = []
+## {"name", "road", "at": metres along it, "world": Vector3}
+var arrCorners: Array[Dictionary] = []
+
+var _resIsland: IslandSettings
+var _arrRoads: Array[RoadLine] = []
+var _objSides: RoadSides
+var _objGround: RoadGround
+## For every road, for every FLT_LIST metres: the numbers of the places there.
+var _arrLists: Array[Array] = []
+## Square -> [x, z, half its size, whose, ...] of the houses there.
+var _dicTaken: Dictionary = {}
+
+
+func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], objSides: RoadSides, objGround: RoadGround) -> void:
+	_resIsland = resIsland
+	_arrRoads = arrRoads
+	_objSides = objSides
+	_objGround = objGround
+	arrPlaces.clear()
+	arrHouses.clear()
+	arrCorners.clear()
+	_arrLists.clear()
+	_dicTaken.clear()
+	for objRoad: RoadLine in arrRoads:
+		var arrLists: Array[PackedInt32Array] = []
+		arrLists.resize(floori(objRoad.length() / FLT_LIST) + 1)
+		_arrLists.append(arrLists)
+	# What stands beside the roads first, everywhere, so the streets behind keep clear of it.
+	for intRoad: int in arrRoads.size():
+		var arrStretches: Array = objSides.arrStretches[intRoad]
+		for intStretch: int in arrStretches.size():
+			_build(intRoad, arrStretches[intStretch])
+			if intStretch > 0:
+				_add_limits(intRoad, float(arrStretches[intStretch].from), arrStretches[intStretch - 1].kind, arrStretches[intStretch].kind, arrNodes)
+	for intRoad: int in arrRoads.size():
+		for dicStretch: Dictionary in objSides.arrStretches[intRoad]:
+			_add_streets(intRoad, dicStretch)
+	_name_corners()
+
+
+## The places that touch the FLT_LIST metres of road starting at intList times that.
+func places_in(intRoad: int, intList: int) -> PackedInt32Array:
+	var arrLists: Array = _arrLists[intRoad]
+	return arrLists[intList] if intList >= 0 and intList < arrLists.size() else PackedInt32Array()
+
+
+static func _is_built_up(intKind: RoadSides.Kind) -> bool:
+	return intKind == RoadSides.Kind.TOWN or intKind == RoadSides.Kind.VILLAGE
+
+
+# ---------------------------------------------------------------- along the roads
+
+func _build(intRoad: int, dicStretch: Dictionary) -> void:
+	var fltFrom: float = maxf(float(dicStretch.from), FLT_JUNCTION)
+	var fltTo: float = minf(float(dicStretch.to), _arrRoads[intRoad].length() - FLT_JUNCTION)
+	if fltTo - fltFrom < 20.0:
+		return
+	for fltSide: float in [-1.0, 1.0]:
+		var rngSide: RandomNumberGenerator = RandomNumberGenerator.new()
+		rngSide.seed = hash([_resIsland.seed, intRoad, roundi(fltFrom), int(fltSide), "places"])
+		match dicStretch.kind as RoadSides.Kind:
+			RoadSides.Kind.TOWN:
+				_add_terraces(intRoad, fltSide, fltFrom, fltTo, rngSide)
+			RoadSides.Kind.VILLAGE:
+				_add_cottages(intRoad, fltSide, fltFrom, fltTo, rngSide)
+			RoadSides.Kind.HEDGES:
+				_add_farms(intRoad, fltSide, fltFrom, fltTo, 850.0, rngSide)
+			RoadSides.Kind.FARMLAND:
+				_add_farms(intRoad, fltSide, fltFrom, fltTo, 560.0, rngSide)
+			RoadSides.Kind.BANKS, RoadSides.Kind.COAST:
+				_add_farms(intRoad, fltSide, fltFrom, fltTo, 1300.0, rngSide)
+			RoadSides.Kind.MOOR:
+				_add_moor(intRoad, fltSide, fltFrom, fltTo, rngSide)
+	if _is_built_up(dicStretch.kind):
+		for intLine: int in range(ceili(fltFrom / FLT_BUNTING), ceili(fltTo / FLT_BUNTING)):
+			_place(Sort.BUNTING, intRoad, float(intLine) * FLT_BUNTING, 1.0, 1.85, Vector3.ZERO)
+	if dicStretch.kind in [RoadSides.Kind.VILLAGE, RoadSides.Kind.HEDGES, RoadSides.Kind.FARMLAND]:
+		var fltPoleSide: float = 1.0 if (hash([_resIsland.seed, intRoad, "poles"]) & 1) == 0 else -1.0
+		for intPole: int in range(ceili(fltFrom / FLT_POLES), ceili(fltTo / FLT_POLES)):
+			var objPole: Place = _place(Sort.POLE, intRoad, float(intPole) * FLT_POLES, fltPoleSide, 2.45 if dicStretch.kind == RoadSides.Kind.VILLAGE else 3.0, Vector3(0.3, 8.0, 0.3))
+			# The wires go on to the next pole, if there is one.
+			objPole.intPoints = 1 if float(intPole + 1) * FLT_POLES < fltTo else 0
+
+
+## Rows of narrow houses with bay windows, right behind the garden walls.
+func _add_terraces(intRoad: int, fltSide: float, fltFrom: float, fltTo: float, rngSide: RandomNumberGenerator) -> void:
+	var fltAt: float = fltFrom + rngSide.randf_range(0.0, 6.0)
+	while fltAt < fltTo:
+		var intRow: int = rngSide.randi_range(3, 8)
+		var bolBay: bool = rngSide.randf() < 0.7
+		var fltWide: float = rngSide.randf_range(5.0, 6.2) if intRow > 3 else rngSide.randf_range(7.5, 9.5)
+		var fltOut: float = rngSide.randf_range(4.6, 5.4)
+		var fltHigh: float = rngSide.randf_range(5.3, 5.9)
+		var intStoreys: int = 2
+		if rngSide.randf() < 0.22:
+			intStoreys = 3
+			fltHigh = rngSide.randf_range(8.0, 8.6)
+		var colRoof: Color = ARR_ROOFS[rngSide.randi() % ARR_ROOFS.size()]
+		var colRow: Color = ARR_WALLS[rngSide.randi() % ARR_WALLS.size()]
+		var bolMixed: bool = rngSide.randf() < 0.55
+		for intHouse: int in intRow:
+			var objHouse: House = House.new()
+			objHouse.vc3Size = Vector3(fltWide, fltHigh, 8.0)
+			objHouse.fltRoof = 2.5
+			objHouse.intStoreys = intStoreys
+			objHouse.intWindows = 2 if fltWide < 7.0 else 3
+			objHouse.colRoof = colRoof
+			objHouse.colWall = ARR_WALLS[rngSide.randi() % ARR_WALLS.size()] if bolMixed else colRow
+			objHouse.bolBay = bolBay
+			objHouse.intDice = rngSide.randi() & 0xffff
+			if fltAt + fltWide > fltTo:
+				return
+			_stand(objHouse, intRoad, fltSide, fltAt + fltWide * 0.5, fltOut, 0.0)
+			fltAt += fltWide
+		fltAt += rngSide.randf_range(2.5, 9.0)
+
+
+## Cottages of every size, each its own way back from the road.
+func _add_cottages(intRoad: int, fltSide: float, fltFrom: float, fltTo: float, rngSide: RandomNumberGenerator) -> void:
+	var fltAt: float = fltFrom + rngSide.randf_range(0.0, 12.0)
+	while true:
+		var objHouse: House = _cottage(rngSide)
+		if fltAt + objHouse.vc3Size.x > fltTo:
+			return
+		_stand(objHouse, intRoad, fltSide, fltAt + objHouse.vc3Size.x * 0.5, rngSide.randf_range(3.4, 6.5), rngSide.randf_range(-4.0, 4.0))
+		fltAt += objHouse.vc3Size.x + (rngSide.randf_range(1.0, 7.0) if rngSide.randf() < 0.75 else rngSide.randf_range(12.0, 26.0))
+
+
+func _cottage(rngSide: RandomNumberGenerator) -> House:
+	var objHouse: House = House.new()
+	var bolLow: bool = rngSide.randf() < 0.35
+	objHouse.vc3Size = Vector3(rngSide.randf_range(7.5, 12.0), rngSide.randf_range(2.9, 3.3) if bolLow else rngSide.randf_range(4.9, 5.5), rngSide.randf_range(6.0, 7.5))
+	objHouse.fltRoof = rngSide.randf_range(2.3, 3.0)
+	objHouse.intStoreys = 1 if bolLow else 2
+	objHouse.intWindows = 3 if objHouse.vc3Size.x < 10.0 else 4
+	objHouse.colWall = COL_STONE if rngSide.randf() < 0.3 else ARR_WALLS[rngSide.randi() % 6]
+	objHouse.colRoof = ARR_ROOFS[rngSide.randi() % ARR_ROOFS.size()]
+	objHouse.bolPorch = rngSide.randf() < 0.6
+	objHouse.intDice = rngSide.randi() & 0xffff
+	return objHouse
+
+
+## A white farmhouse with a barn beside it, about every fltEvery metres on each side.
+func _add_farms(intRoad: int, fltSide: float, fltFrom: float, fltTo: float, fltEvery: float, rngSide: RandomNumberGenerator) -> void:
+	var fltAt: float = fltFrom + fltEvery * rngSide.randf_range(0.1, 0.8)
+	while fltAt < fltTo - 45.0:
+		var objHouse: House = _cottage(rngSide)
+		objHouse.vc3Size = Vector3(rngSide.randf_range(10.0, 13.0), 5.3, 6.4)
+		objHouse.intStoreys = 2
+		objHouse.intWindows = 4
+		objHouse.colWall = COL_WHITE
+		objHouse.colRoof = COL_SLATE
+		objHouse.bolPorch = true
+		var fltOut: float = rngSide.randf_range(6.0, 7.0)
+		# Tried a little further along until there is level ground for it.
+		for intTry: int in 6:
+			if fltAt > fltTo - 45.0 or _stand(objHouse, intRoad, fltSide, fltAt, fltOut, 0.0) != null:
+				break
+			fltAt += 35.0
+		if objHouse.trnAt != Transform3D.IDENTITY and rngSide.randf() < 0.75:
+			var objBarn: House = House.new()
+			objBarn.vc3Size = Vector3(rngSide.randf_range(11.0, 16.0), rngSide.randf_range(3.6, 4.4), 7.0)
+			objBarn.fltRoof = 2.4
+			objBarn.intStoreys = 0
+			objBarn.colWall = COL_STONE
+			objBarn.colRoof = Color(0.42, 0.2, 0.15) if rngSide.randf() < 0.5 else COL_SLATE
+			objBarn.intDice = rngSide.randi() & 0xffff
+			_stand(objBarn, intRoad, fltSide, fltAt + objHouse.vc3Size.x * 0.5 + 6.0 + objBarn.vc3Size.x * 0.5, fltOut + 0.4, 0.0)
+		fltAt += fltEvery * rngSide.randf_range(0.6, 1.4)
+
+
+## Hardly anything: a low white hut or a cairn once in a long while.
+func _add_moor(intRoad: int, fltSide: float, fltFrom: float, fltTo: float, rngSide: RandomNumberGenerator) -> void:
+	var fltAt: float = fltFrom + rngSide.randf_range(250.0, 1100.0)
+	while fltAt < fltTo - 30.0:
+		var bolHut: bool = false
+		if rngSide.randf() < 0.65:
+			var objHut: House = House.new()
+			objHut.vc3Size = Vector3(5.0, 2.4, 3.6)
+			objHut.fltRoof = 1.3
+			objHut.intStoreys = 1
+			objHut.colWall = COL_WHITE
+			objHut.colRoof = COL_SLATE
+			objHut.intDice = rngSide.randi() & 0xffff
+			for intTry: int in 10: # Until there is level ground for it.
+				bolHut = fltAt < fltTo - 30.0 and _stand(objHut, intRoad, fltSide, fltAt, 4.6, 0.0) != null
+				if bolHut:
+					break
+				fltAt += 30.0
+		if not bolHut and fltAt < fltTo - 30.0:
+			_place(Sort.CAIRN, intRoad, fltAt, fltSide, 4.6, Vector3(2.0, 2.2, 2.0))
+		fltAt += rngSide.randf_range(1100.0, 2200.0)
+
+
+func _place(intSort: Sort, intRoad: int, fltAlong: float, fltSide: float, fltOut: float, vc3Size: Vector3) -> Place:
+	var objPlace: Place = Place.new()
+	objPlace.intSort = intSort
+	objPlace.intRoad = intRoad
+	objPlace.fltAlong = fltAlong
+	objPlace.fltSide = fltSide
+	objPlace.fltOut = fltOut
+	objPlace.vc3Size = vc3Size
+	var arrLists: Array = _arrLists[intRoad]
+	for intList: int in range(maxi(floori((fltAlong - vc3Size.x * 0.5) / FLT_LIST), 0), mini(floori((fltAlong + vc3Size.x * 0.5) / FLT_LIST), arrLists.size() - 1) + 1):
+		var intHere: PackedInt32Array = arrLists[intList]
+		intHere.append(arrPlaces.size())
+		arrLists[intList] = intHere
+	arrPlaces.append(objPlace)
+	return objPlace
+
+
+## Which way a road goes here (level), and to its right.
+static func way(objRoad: RoadLine, fltAlong: float) -> Vector3:
+	var vc3Way: Vector3 = objRoad.at(fltAlong + 2.0) - objRoad.at(fltAlong - 2.0)
+	return Vector3(vc3Way.x, 0.0, vc3Way.z).normalized()
+
+
+## Builds a house beside a road if the land allows it, or gives back null. fltTurnDeg turns it a little.
+func _stand(objHouse: House, intRoad: int, fltSide: float, fltAlong: float, fltOut: float, fltTurnDeg: float) -> Place:
+	var objRoad: RoadLine = _arrRoads[intRoad]
+	var vc3Way: Vector3 = way(objRoad, fltAlong)
+	var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
+	var vc3Road: Vector3 = objRoad.at(fltAlong)
+	var vc3At: Vector3 = vc3Road + vc3Out * (RoadNet.FLT_HALF_WIDTH + fltOut + objHouse.vc3Size.z * 0.5)
+	vc3At.y = vc3Road.y + 0.12
+	var trnAt: Transform3D = Transform3D(Basis(Vector3.UP.cross(-vc3Out), Vector3.UP, -vc3Out) * Basis(Vector3.UP, deg_to_rad(fltTurnDeg)), vc3At)
+	# On the inside of a bend, or by a junction, its corners may come too near a road.
+	if not _fits(objHouse, trnAt, RoadNet.FLT_HALF_WIDTH + fltOut - 0.9, intRoad * 2 + (1 if fltSide > 0.0 else 0), FLT_UNEVEN):
+		return null
+	_keep(objHouse, trnAt, intRoad * 2 + (1 if fltSide > 0.0 else 0))
+	var objPlace: Place = _place(Sort.HOUSE, intRoad, fltAlong, fltSide, fltOut, Vector3(objHouse.vc3Size.x, objHouse.vc3Size.y + objHouse.fltRoof, objHouse.vc3Size.z))
+	objPlace.objHouse = objHouse
+	return objPlace
+
+
+## Is there room: dry, fairly level, out of the woods, clear of all roads and of other people's houses?
+func _fits(objHouse: House, trnAt: Transform3D, fltFromRoads: float, intOwner: int, fltUneven: float) -> bool:
+	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
+	if _resIsland.moisture(trnAt.origin.x, trnAt.origin.z) > 0.42 or _resIsland.inland(trnAt.origin.x, trnAt.origin.z) < 40.0:
+		return false
+	for vc2Corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0), Vector2(0.0, 1.0)]:
+		var vc3At: Vector3 = trnAt * Vector3(vc3Half.x * vc2Corner.x, 0.0, vc3Half.z * vc2Corner.y)
+		if _objGround.distance(vc3At.x, vc3At.z) < fltFromRoads:
+			return false
+		var fltGround: float = ground(vc3At.x, vc3At.z)
+		if absf(fltGround - trnAt.origin.y) > fltUneven or fltGround < _resIsland.sea_level + 2.0:
+			return false
+	var fltReach: float = minf(vc3Half.x, vc3Half.z) + 1.0
+	var vc2iAt: Vector2i = _square(trnAt.origin.x, trnAt.origin.z)
+	for intSquare: int in 9:
+		@warning_ignore("integer_division") # A row of three: rounding down is meant.
+		var fltHere: PackedFloat32Array = _dicTaken.get(vc2iAt + Vector2i(intSquare % 3 - 1, intSquare / 3 - 1), PackedFloat32Array())
+		for intItem: int in range(0, fltHere.size(), 4):
+			if int(fltHere[intItem + 3]) != intOwner and Vector2(fltHere[intItem] - trnAt.origin.x, fltHere[intItem + 1] - trnAt.origin.z).length() < fltHere[intItem + 2] + fltReach:
+				return false
+	return true
+
+
+func _keep(objHouse: House, trnAt: Transform3D, intOwner: int) -> void:
+	objHouse.trnAt = trnAt
+	arrHouses.append(objHouse)
+	var vc2iAt: Vector2i = _square(trnAt.origin.x, trnAt.origin.z)
+	var fltHere: PackedFloat32Array = _dicTaken.get(vc2iAt, PackedFloat32Array())
+	fltHere.append_array([trnAt.origin.x, trnAt.origin.z, maxf(objHouse.vc3Size.x, objHouse.vc3Size.z) * 0.5, float(intOwner)])
+	_dicTaken[vc2iAt] = fltHere
+
+
+## Is there a house within this many metres, give or take its corners? Safe on any thread.
+func near_house(fltX: float, fltZ: float, fltMetres: float) -> bool:
+	var vc2iAt: Vector2i = _square(fltX, fltZ)
+	for intSquare: int in 9:
+		@warning_ignore("integer_division") # A row of three: rounding down is meant.
+		var fltHere: PackedFloat32Array = _dicTaken.get(vc2iAt + Vector2i(intSquare % 3 - 1, intSquare / 3 - 1), PackedFloat32Array())
+		for intItem: int in range(0, fltHere.size(), 4):
+			if Vector2(fltHere[intItem] - fltX, fltHere[intItem + 1] - fltZ).length() < fltHere[intItem + 2] + fltMetres:
+				return true
+	return false
+
+
+static func _square(fltX: float, fltZ: float) -> Vector2i:
+	return Vector2i(floori(fltX / FLT_SQUARE), floori(fltZ / FLT_SQUARE))
+
+
+## The land with the roads cut in, before the island itself can answer that.
+func ground(fltX: float, fltZ: float) -> float:
+	return _objGround.shape(fltX, fltZ, _resIsland.natural_height(fltX, fltZ))
+
+
+# ---------------------------------------------------------------- the streets behind
+
+## More rows of houses behind those at the road, so that a town looks like one from the mountain.
+func _add_streets(intRoad: int, dicStretch: Dictionary) -> void:
+	if not _is_built_up(dicStretch.kind):
+		return
+	var bolTown: bool = dicStretch.kind == RoadSides.Kind.TOWN
+	var objRoad: RoadLine = _arrRoads[intRoad]
+	var rngStreet: RandomNumberGenerator = RandomNumberGenerator.new()
+	rngStreet.seed = hash([_resIsland.seed, intRoad, roundi(float(dicStretch.from)), "streets"])
+	for fltSide: float in [-1.0, 1.0]:
+		for intRow: int in (7 if bolTown else 2):
+			var fltOut: float = 26.0 + float(intRow) * 21.0 + (float(intRow >> 1) * 8.0)
+			var fltAt: float = float(dicStretch.from) + 20.0
+			while fltAt < float(dicStretch.to) - 10.0:
+				var objHouse: House = _cottage(rngStreet)
+				if bolTown and rngStreet.randf() < 0.6:
+					objHouse.vc3Size = Vector3(rngStreet.randf_range(12.0, 24.0), 5.4, 7.5)
+					objHouse.intStoreys = 2
+					objHouse.intWindows = roundi(objHouse.vc3Size.x / 2.6)
+				fltAt += objHouse.vc3Size.x * 0.5
+				if rngStreet.randf() < 0.93 - 0.08 * float(intRow):
+					var vc3Way: Vector3 = way(objRoad, fltAt)
+					var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
+					var vc3At: Vector3 = objRoad.at(fltAt) + vc3Out * (RoadNet.FLT_HALF_WIDTH + fltOut)
+					# Two rows look at each other over a street.
+					var vc3Front: Vector3 = -vc3Out if (intRow & 1) == 0 else vc3Out
+					vc3At.y = ground(vc3At.x, vc3At.z) + 0.3
+					var trnAt: Transform3D = Transform3D(Basis(Vector3.UP.cross(vc3Front), Vector3.UP, vc3Front), vc3At)
+					if _fits(objHouse, trnAt, 15.0, -1 - arrHouses.size(), FLT_UNEVEN):
+						_keep(objHouse, trnAt, -1 - arrHouses.size())
+				fltAt += objHouse.vc3Size.x * 0.5 + rngStreet.randf_range(2.0, 9.0)
+
+
+# ---------------------------------------------------------------- signs
+
+## Where the houses begin: the place's name and a speed limit for those coming in, and the end of the
+## limit for those going out. Everybody rides on the left, so that is where their signs stand.
+func _add_limits(intRoad: int, fltAt: float, intBefore: RoadSides.Kind, intAfter: RoadSides.Kind, arrNodes: Array[Dictionary]) -> void:
+	if _is_built_up(intBefore) == _is_built_up(intAfter) or fltAt < FLT_JUNCTION + 20.0 or fltAt > _arrRoads[intRoad].length() - FLT_JUNCTION - 20.0:
+		return
+	var intIn: int = 1 if _is_built_up(intAfter) else -1
+	_sign(Sort.LIMIT, intRoad, fltAt, intIn).strText = "30"
+	_sign(Sort.LIMIT_END, intRoad, fltAt, -intIn)
+	var vc3At: Vector3 = _arrRoads[intRoad].at(fltAt)
+	var strName: String = ""
+	var fltNear: float = INF
+	for dicNode: Dictionary in arrNodes:
+		if vc3At.distance_to(dicNode.at as Vector3) < fltNear:
+			fltNear = vc3At.distance_to(dicNode.at as Vector3)
+			strName = str(dicNode.name)
+	_sign(Sort.NAME, intRoad, fltAt - 14.0 * float(intIn), intIn).strText = strName
+
+
+## A sign on the left of those who read it, behind whatever stands along the road there.
+func _sign(intSort: Sort, intRoad: int, fltAlong: float, intFacing: int) -> Place:
+	var fltSide: float = -float(intFacing)
+	var objSign: Place = _place(intSort, intRoad, fltAlong, fltSide, _behind(intRoad, fltAlong, fltSide), Vector3(0.25, 2.6, 0.4))
+	objSign.intFacing = intFacing
+	return objSign
+
+
+## Just outside the walls, hedges and banks here (m from the tarmac's edge).
+func _behind(intRoad: int, fltAlong: float, fltSide: float) -> float:
+	var fltOut: float = 1.2
+	for intRun: int in _objSides.runs_in(intRoad, floori(fltAlong / FLT_LIST)):
+		var objRun: RoadSides.Run = _objSides.arrRuns[intRun]
+		if objRun.fltSide == fltSide and fltAlong > objRun.fltFrom - 3.0 and fltAlong < objRun.fltTo + 3.0:
+			fltOut = maxf(fltOut, objRun.fltOut + objRun.fltWide * (0.6 if objRun.intPart == RoadSides.Part.BANK else 1.0) + 0.25)
+	return fltOut
+
+
+## How high what stands here reaches, so that a board can be read over it (m above the road).
+func _over(intRoad: int, fltAlong: float, fltSide: float) -> float:
+	var fltHigh: float = 0.4
+	for intRun: int in _objSides.runs_in(intRoad, floori(fltAlong / FLT_LIST)):
+		var objRun: RoadSides.Run = _objSides.arrRuns[intRun]
+		if objRun.fltSide == fltSide and objRun.intPart != RoadSides.Part.LAMPS and fltAlong > objRun.fltFrom - 3.0 and fltAlong < objRun.fltTo + 3.0:
+			fltHigh = maxf(fltHigh, objRun.fltHigh)
+	return fltHigh
+
+
+# ---------------------------------------------------------------- corners
+
+## Finds every corner, puts arrows round the tight ones and gives names to the tightest.
+func _name_corners() -> void:
+	var arrFound: Array[Dictionary] = []
+	for intRoad: int in _arrRoads.size():
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		var fltStart: float = -1.0
+		var fltSign: float = 0.0
+		var fltMost: float = 0.0
+		var fltAt: float = 90.0
+		while fltAt < objRoad.length() - 90.0:
+			var fltBend: float = RoadSides._bend(objRoad, fltAt)
+			var bolIn: bool = absf(fltBend) > 1.0 / FLT_NAMED and (fltStart < 0.0 or signf(fltBend) == fltSign)
+			if bolIn:
+				if fltStart < 0.0:
+					fltStart = fltAt
+					fltSign = signf(fltBend)
+					fltMost = 0.0
+				fltMost = maxf(fltMost, absf(fltBend))
+			elif fltStart >= 0.0:
+				if fltAt - fltStart > 18.0:
+					arrFound.append({"road": intRoad, "at": (fltStart + fltAt) * 0.5, "long": fltAt - fltStart, "turn": fltSign, "tight": fltMost})
+				fltStart = -1.0
+			fltAt += 6.0
+	for dicOne: Dictionary in arrFound:
+		if float(dicOne.tight) > 1.0 / FLT_ARROWS:
+			_add_arrows(int(dicOne.road), float(dicOne.at), float(dicOne.long), float(dicOne.turn))
+	arrFound.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool: return float(dicA.tight) > float(dicB.tight))
+	var rngName: RandomNumberGenerator = RandomNumberGenerator.new()
+	rngName.seed = hash([_resIsland.seed, "corners"])
+	var dicUsed: Dictionary = {}
+	for dicOne: Dictionary in arrFound:
+		var intRoad: int = int(dicOne.road)
+		var fltAlong: float = float(dicOne.at)
+		var vc3At: Vector3 = _arrRoads[intRoad].at(fltAlong)
+		if arrCorners.any(func(dicOther: Dictionary) -> bool: return vc3At.distance_to(dicOther.world as Vector3) < FLT_BETWEEN):
+			continue
+		var arrFirst: Array[String] = ARR_MOOR if _objSides.kind_at(intRoad, fltAlong) == RoadSides.Kind.MOOR else ARR_FIRST
+		var strName: String = ""
+		for intTry: int in 60:
+			strName = "%s %s" % [arrFirst[rngName.randi() % arrFirst.size()], ARR_LAST[rngName.randi() % ARR_LAST.size()]]
+			if not dicUsed.has(strName):
+				break
+		dicUsed[strName] = true
+		arrCorners.append({"name": strName, "road": intRoad, "at": fltAlong, "world": vc3At})
+		for intFacing: int in [1, -1]:
+			var fltBoard: float = fltAlong - float(intFacing) * (FLT_WARNING + float(dicOne.long) * 0.5)
+			if fltBoard > FLT_JUNCTION and fltBoard < _arrRoads[intRoad].length() - FLT_JUNCTION:
+				_sign(Sort.NAME, intRoad, fltBoard, intFacing).strText = strName
+
+
+## Two boards each way on the outside of the corner.
+func _add_arrows(intRoad: int, fltAlong: float, fltLong: float, fltTurn: float) -> void:
+	for intFacing: int in [1, -1]:
+		for fltShare: float in [0.02, 0.3]:
+			var fltAt: float = fltAlong + float(intFacing) * fltShare * fltLong
+			var objBoard: Place = _place(Sort.ARROWS, intRoad, fltAt, -fltTurn, _behind(intRoad, fltAt, -fltTurn) + 0.1, Vector3(1.6, 1.8, 0.3))
+			objBoard.fltUp = _over(intRoad, fltAt, -fltTurn) + 0.1
+			objBoard.intFacing = intFacing
+			objBoard.intPoints = int(fltTurn) * intFacing
+
+
+## The named corners along a route, in order: {"name", "at": metres round it}.
+func corners_on(objRoute: RoadRoute) -> Array[Dictionary]:
+	var arrOut: Array[Dictionary] = []
+	for dicCorner: Dictionary in arrCorners:
+		if not objRoute.uses(int(dicCorner.road)):
+			continue
+		var vc3At: Vector3 = dicCorner.world
+		var intBest: int = 0
+		var fltBest: float = INF
+		for intPoint: int in range(0, objRoute.vc3Points.size(), 5):
+			var fltFar: float = objRoute.vc3Points[intPoint].distance_squared_to(vc3At)
+			if fltFar < fltBest:
+				fltBest = fltFar
+				intBest = intPoint
+		arrOut.append({"name": dicCorner.name, "at": float(intBest) * RoadRoute.FLT_STEP})
+	arrOut.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool: return float(dicA.at) < float(dicB.at))
+	return arrOut
+
+
+# ---------------------------------------------------------------- what the bike asks
+
+## What a bike going from one place to another beside this spot runs into: which way is out of it, or
+## zero. As RoadSides.hit(); fltBike is half the bike's width.
+func blocked(objSpot: RoadSides.Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vector2:
+	var vc2Way: Vector2 = objSpot.vc2Right.orthogonal() # Forwards, as in RoadSides.find().
+	var vc2From: Vector2 = Vector2(vc3From.x, vc3From.z) - objSpot.vc2Middle
+	var vc2To: Vector2 = Vector2(vc3To.x, vc3To.z) - objSpot.vc2Middle
+	# Metres along the road, and across it.
+	var vc2A: Vector2 = Vector2(objSpot.fltAlong + vc2From.dot(vc2Way), vc2From.dot(objSpot.vc2Right))
+	var vc2B: Vector2 = Vector2(objSpot.fltAlong + vc2To.dot(vc2Way), vc2To.dot(objSpot.vc2Right))
+	if maxf(absf(vc2A.y), absf(vc2B.y)) < RoadNet.FLT_HALF_WIDTH:
+		return Vector2.ZERO
+	for intPlace: int in places_in(objSpot.intRoad, floori(objSpot.fltAlong / FLT_LIST)):
+		var objPlace: Place = arrPlaces[intPlace]
+		if objPlace.vc3Size == Vector3.ZERO or fltUp > objPlace.vc3Size.y:
+			continue
+		var fltNear: float = RoadNet.FLT_HALF_WIDTH + objPlace.fltOut
+		var recSolid: Rect2 = Rect2(objPlace.fltAlong - objPlace.vc3Size.x * 0.5, fltNear if objPlace.fltSide > 0.0 else -fltNear - objPlace.vc3Size.z, objPlace.vc3Size.x, objPlace.vc3Size.z).grow(fltBike)
+		if not recSolid.has_point(vc2B) and not _crosses(recSolid, vc2A, vc2B):
+			continue
+		# Out through the side it came in by.
+		if vc2A.x <= recSolid.position.x:
+			return -vc2Way
+		if vc2A.x >= recSolid.end.x:
+			return vc2Way
+		return objSpot.vc2Right * (1.0 if vc2A.y > recSolid.get_center().y else -1.0)
+	return Vector2.ZERO
+
+
+static func _crosses(recSolid: Rect2, vc2A: Vector2, vc2B: Vector2) -> bool:
+	var fltIn: float = 0.0
+	var fltOut: float = 1.0
+	for intAxis: int in 2:
+		var fltGo: float = vc2B[intAxis] - vc2A[intAxis]
+		if absf(fltGo) < 0.00001:
+			if vc2A[intAxis] < recSolid.position[intAxis] or vc2A[intAxis] > recSolid.end[intAxis]:
+				return false
+			continue
+		var fltT1: float = (recSolid.position[intAxis] - vc2A[intAxis]) / fltGo
+		var fltT2: float = (recSolid.end[intAxis] - vc2A[intAxis]) / fltGo
+		fltIn = maxf(fltIn, minf(fltT1, fltT2))
+		fltOut = minf(fltOut, maxf(fltT1, fltT2))
+	return fltIn <= fltOut
