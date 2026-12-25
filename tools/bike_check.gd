@@ -103,8 +103,8 @@ func _crashes(nodMain: Main) -> void:
 	nodBike.fltSteerOverride = 0.0
 	_pass(nodBike, 3.2)
 	_expect(arrSeen.has("back") and not nodBike.bolCrashed, "and it is back on after 3 seconds")
-	# Straight at a barrier, then along it.
-	var nodClosed: Node3D = nodMain.nodBarriers.get_child(nodMain.nodBarriers.get_child_count() - 1) as Node3D
+	# Straight at a row of barriers, not at its end.
+	var nodClosed: Node3D = nodMain.nodBarriers.get_child(nodMain.nodBarriers.get_child_count() - 6) as Node3D
 	var vc3Out: Vector3 = nodClosed.global_basis.z
 	arrSeen.clear()
 	nodBike.fltAlong = nodBike._search(nodBike.nodTerrain.to_world(nodClosed.global_position))

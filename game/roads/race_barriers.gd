@@ -3,12 +3,21 @@ extends Node3D
 ## Closes the public roads for race day: wherever the route passes a junction, every road it does
 ## not take gets a row of barriers across it.
 ##
-## Drop it in: a Node3D with nodTerrain and scnClosed set, the scene to stand across a closed road
-## (game/roads/road_closed.tscn is a placeholder: its middle on the ground, facing along +z, about 8 m
-## wide, with a solid body on layer 3 for the bike to hit). Call close_for() with the route.
+## Drop it in: a Node3D with nodTerrain and scnClosed set, one length of barrier to put side by side
+## (game/roads/road_closed.tscn is a placeholder: its middle on the ground, facing along +z, FLT_LENGTH
+## wide, with a solid body on layer 3 for the bike to hit. A child called Sign shows on every third one).
+## Call close_for() with the route.
+##
+## They stand along the edge of the route itself, across the whole mouth of every closed road.
 
-## How far out of the junction they stand (m).
-const FLT_OUT: float = 36.0
+## From the edge of the route's tarmac, so its line and the give way lines are clear of them (m).
+const FLT_OUT: float = 1.6
+## Past the kerb at both ends, onto the pavement (m).
+const FLT_MORE: float = 1.0
+## Each length of barrier (m).
+const FLT_LENGTH: float = 2.6
+## They are drawn up to here (m).
+const FLT_SEEN: float = 900.0
 
 @export var nodTerrain: NoiseTerrain
 @export var scnClosed: PackedScene
@@ -22,16 +31,48 @@ func _ready() -> void:
 func close_for(objNet: RoadNet, objRoute: RoadRoute) -> int:
 	for nodOld: Node in get_children():
 		nodOld.queue_free()
-	var arrClosed: Array[Dictionary] = closed_ends(objNet, objRoute)
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
-	for dicEnd: Dictionary in arrClosed:
-		var vc3At: Vector3 = objNet.out_of(dicEnd, FLT_OUT)
-		var vc3Towards: Vector3 = objNet.out_of(dicEnd, FLT_OUT - 4.0) - vc3At
-		var nodClosed: Node3D = scnClosed.instantiate() as Node3D
-		nodClosed.position = vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
-		nodClosed.rotation.y = atan2(vc3Towards.x, vc3Towards.z)
-		add_child(nodClosed)
-	return arrClosed.size()
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		for vc3Line: PackedVector3Array in lines(objJunction, objRoute):
+			var fltLong: float = RoadPaint.length(vc3Line)
+			var intCount: int = ceili(fltLong / FLT_LENGTH)
+			for intOne: int in intCount:
+				var fltAt: float = (float(intOne) + 0.5) * fltLong / float(intCount)
+				var vc3Along: Vector3 = RoadPaint.along(vc3Line, fltAt + 0.5) - RoadPaint.along(vc3Line, fltAt - 0.5)
+				var nodClosed: Node3D = scnClosed.instantiate() as Node3D
+				nodClosed.position = RoadPaint.along(vc3Line, fltAt) - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
+				nodClosed.rotation.y = atan2(-vc3Along.z, vc3Along.x) # Facing left of the line, to the route.
+				var nodSign: Node3D = nodClosed.get_node_or_null("Sign") as Node3D
+				if nodSign != null:
+					nodSign.visible = intOne % 3 == 1
+				for nodPart: Node in nodClosed.find_children("*", "GeometryInstance3D", true, false):
+					(nodPart as GeometryInstance3D).visibility_range_end = FLT_SEEN
+				add_child(nodClosed)
+	return closed_ends(objNet, objRoute).size()
+
+
+## Where barriers stand at a junction: lines from kerb to kerb, with the route on their left.
+static func lines(objJunction: RoadJunction, objRoute: RoadRoute) -> Array[PackedVector3Array]:
+	var arrLines: Array[PackedVector3Array] = []
+	var intUsed: PackedInt32Array = PackedInt32Array()
+	for intEnd: int in objJunction.arrEnds.size():
+		if objRoute.uses(int(objJunction.arrEnds[intEnd].road)):
+			intUsed.append(intEnd)
+	if intUsed.size() != 2:
+		return arrLines
+	var vc2Mouths: PackedVector2Array = objJunction.outline(FLT_MORE)
+	for intSide: int in 2:
+		var vc3Now: PackedVector3Array = PackedVector3Array()
+		for vc3At: Vector3 in objJunction.edge(intUsed[intSide], intUsed[1 - intSide], FLT_OUT, 120):
+			if Geometry2D.is_point_in_polygon(Vector2(vc3At.x, vc3At.z), vc2Mouths):
+				vc3Now.append(vc3At)
+			else:
+				if RoadPaint.length(vc3Now) > 3.0:
+					arrLines.append(vc3Now)
+				vc3Now = PackedVector3Array()
+		if RoadPaint.length(vc3Now) > 3.0:
+			arrLines.append(vc3Now)
+	return arrLines
 
 
 ## The ends of roads (as RoadNet.roads_at() gives them) that this route goes past but not along.

@@ -9,6 +9,13 @@ extends MotorbikeController
 ## off. How the bike rides is set on this node (see MotorbikeController, a copy of the one in
 ## JyveAFK/VehicleControllers: fix it there and copy it back).
 
+## On the bike, this far round the route (m).
+signal got_on(fltFrom: float)
+## After every step, whether riding or tumbling.
+signal moved
+## Over the line, this long after the last time or the start (s). The clock starts again after it.
+signal lapped(fltSeconds: float)
+
 ## Who follows the road: the player alone, the player with help, or the automatic rider.
 enum Help { NONE, EASY, AUTO }
 
@@ -54,6 +61,7 @@ var _fltCornerWait: float = 0.0
 var _fltLostWait: float = 0.0
 var _objSides: RoadSides = null
 var _objSpot: RoadSides.Spot = RoadSides.Spot.new()
+var _objNet: RoadNet = null
 var _fltSinceClip: float = INF
 
 
@@ -83,7 +91,8 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	intLap = 1 if fltFrom == 0.0 else 0
 	_fltCornerWait = 0.0
 	_fltSinceClip = INF
-	_objSides = (nodTerrain.settings as IslandSettings).objRoads.objSides
+	_objNet = (nodTerrain.settings as IslandSettings).objRoads
+	_objSides = _objNet.objSides
 	_objSpot = RoadSides.Spot.new()
 	if nodSides != null:
 		nodSides.stand_up()
@@ -93,6 +102,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	set_process_unhandled_input(true)
 	if nodCamera != null:
 		nodCamera.make_current()
+	got_on.emit(fltFrom)
 
 
 func stop() -> void:
@@ -151,6 +161,7 @@ func step(fltDelta: float) -> void:
 	if fltNow >= objRoute.length():
 		fltNow -= objRoute.length()
 		if intLap == 0 or fltClock > FLT_LEAST_LAP:
+			lapped.emit(fltClock)
 			fltClock = 0.0
 			intJumps = 0
 			intLap = maxi(intLap, 1) + 1
@@ -162,6 +173,7 @@ func step(fltDelta: float) -> void:
 	if _fltCornerWait <= 0.0:
 		_fltCornerWait = 0.1
 		_look_ahead()
+	moved.emit()
 
 
 ## How much the coming corners need the camera in close: how far a rider at racing speed leans in
@@ -182,6 +194,9 @@ func _look_ahead() -> void:
 func _height(fltX: float, fltZ: float) -> float:
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	var vc3At: Vector3 = Vector3(fltX + vc2Origin.x, 0.0, fltZ + vc2Origin.y)
+	var objJunction: RoadJunction = _objNet.junction_near(vc3At.x, vc3At.z) if _objNet != null else null
+	if objJunction != null and objJunction.is_over(vc3At.x, vc3At.z):
+		return objJunction.height(vc3At.x, vc3At.z, nodTerrain.settings.height(vc3At.x, vc3At.z))
 	if objRoute != null and absf(fltAcross) < FLT_LOST:
 		var fltHere: float = _nearest(vc3At, fltAlong)
 		var fltOff: float = absf(_across(vc3At, fltHere)) - RoadNet.FLT_HALF_WIDTH
@@ -250,7 +265,10 @@ func _grip_at(fltX: float, fltZ: float) -> float:
 		return 1.0
 	if fltOff > RoadNet.FLT_HALF_WIDTH: # Perhaps it is on another road.
 		var vc2Origin: Vector2 = nodTerrain.get_origin()
-		fltOff = minf(fltOff, (nodTerrain.settings as IslandSettings).objRoads.objGround.distance(fltX + vc2Origin.x, fltZ + vc2Origin.y))
+		var objJunction: RoadJunction = _objNet.junction_near(fltX + vc2Origin.x, fltZ + vc2Origin.y)
+		if objJunction != null and objJunction.surface(fltX + vc2Origin.x, fltZ + vc2Origin.y) != RoadJunction.Surface.NONE:
+			return 1.0
+		fltOff = minf(fltOff, _objNet.objGround.distance(fltX + vc2Origin.x, fltZ + vc2Origin.y))
 	return lerpf(1.0, FLT_GRASS, clampf(fltOff - RoadNet.FLT_HALF_WIDTH, 0.0, 1.0))
 
 

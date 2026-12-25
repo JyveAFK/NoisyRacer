@@ -41,7 +41,7 @@ func _ready() -> void:
 	var chkMap: CheckButton = Ui.tick("Show the route map", GameSettings.bolMap, func(bolOn: bool) -> void:
 		GameSettings.bolMap = bolOn
 		_change())
-	var chkGhost: CheckButton = Ui.tick("Ghost rider", GameSettings.bolGhost, func(bolOn: bool) -> void:
+	var chkGhost: CheckButton = Ui.tick("Ghost of your best lap", GameSettings.bolGhost, func(bolOn: bool) -> void:
 		GameSettings.bolGhost = bolOn
 		_change())
 	chkMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL

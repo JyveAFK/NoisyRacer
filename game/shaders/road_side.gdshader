@@ -101,6 +101,13 @@ void fragment() {
 		colour = grass * (0.65 + 0.6 * fine);
 	} else if (stuff == 1) {
 		colour = kerb_color * (0.8 + 0.35 * fine) * (1.0 - 0.45 * smoothstep(0.97, 1.0, abs(fract(UV.x / 0.9) - 0.5) * 2.0));
+		if (tint_raw.r > 0.5) { // Painted: one stone white, the next black. Far off the two run together.
+			float at = UV.x / 1.8;
+			float pixel = fwidth(at);
+			float block = clamp((0.25 - abs(fract(at) - 0.5)) / max(pixel, 0.0001) + 0.5, 0.0, 1.0);
+			colour = mix(vec3(0.035), vec3(0.82, 0.82, 0.79), mix(block, 0.5, smoothstep(0.35, 0.9, pixel))) * (0.85 + 0.25 * fine);
+			rough = 0.7;
+		}
 	} else if (stuff == 2) {
 		colour = path_color * (0.8 + 0.4 * fine) * (0.9 + 0.2 * broad);
 	} else if (stuff == 3) {

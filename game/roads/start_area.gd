@@ -4,8 +4,9 @@ extends Node3D
 ##
 ## Drop it in: a Node3D with nodTerrain and scnLine set. game/roads/start_line.tscn is a placeholder to
 ## swap for your own: its origin is the middle of the road on the line, and riders set off along its -z.
-## The road there is straight and level for about 6 m ahead and 12 m behind. What the bike should hit
-## needs a body on layer 3. Call stand_at() with the route (Main does).
+## The road there is straight and level for 20 m ahead, but behind the line it bends round a junction, so
+## anything tall belongs ahead of it (tools/junction_check.gd looks). What the bike should hit needs a
+## body on layer 3. Call stand_at() with the route (Main does).
 
 @export var nodTerrain: NoiseTerrain
 @export var scnLine: PackedScene

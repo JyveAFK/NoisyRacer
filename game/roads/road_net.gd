@@ -35,6 +35,8 @@ var arrRoutes: Array[RoadRoute] = []
 var objGround: RoadGround = RoadGround.new()
 var objSides: RoadSides = RoadSides.new()
 var objPlaces: RoadPlaces = RoadPlaces.new()
+## The shape of every junction, one for each of arrNodes.
+var arrJunctions: Array[RoadJunction] = []
 var bolWasSaved: bool = false
 
 
@@ -62,6 +64,11 @@ func fetch(resIsland: IslandSettings, bolSave: bool) -> void:
 	_make_routes()
 	objGround.setup(arrRoads, arrNodes)
 	objSides.setup(resIsland, arrRoads, arrNodes)
+	arrJunctions.clear()
+	for intNode: int in arrNodes.size():
+		var objJunction: RoadJunction = RoadJunction.new()
+		objJunction.setup(self, intNode)
+		arrJunctions.append(objJunction)
 	objPlaces.setup(resIsland, arrRoads, arrNodes, objSides, objGround)
 	objSides.objPlaces = objPlaces
 	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
@@ -84,9 +91,17 @@ func out_of(dicEnd: Dictionary, fltOut: float) -> Vector3:
 	return objRoad.at(fltOut if bool(dicEnd.start) else objRoad.length() - fltOut)
 
 
+## The junction whose tarmac or pavement could be here, or null.
+func junction_near(fltX: float, fltZ: float) -> RoadJunction:
+	for objJunction: RoadJunction in arrJunctions:
+		if Vector2(objJunction.vc3At.x - fltX, objJunction.vc3At.z - fltZ).length_squared() < 900.0:
+			return objJunction
+	return null
+
+
 ## The turn from one way out of a junction to another: an arc touching both, fltOut from the middle,
 ## moved fltInside metres towards its own centre. The ends are level and straight there.
-static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: float) -> PackedVector3Array:
+static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: float, intSteps: int = 12) -> PackedVector3Array:
 	var vc3Arc: PackedVector3Array = PackedVector3Array()
 	var vc2Node: Vector2 = Vector2(vc3Node.x, vc3Node.z)
 	var vc2A: Vector2 = Vector2(vc3A.x, vc3A.z) - vc2Node
@@ -98,8 +113,8 @@ static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: fl
 	var vc2Middle: Vector2 = vc2A + vc2A.normalized().rotated(signf(fltBetween) * PI * 0.5) * fltRadius
 	var vc2Start: Vector2 = (vc2A - vc2Middle) * ((fltRadius - fltInside) / fltRadius)
 	var fltSweep: float = -signf(fltBetween) * (PI - absf(fltBetween))
-	for intStep: int in 13:
-		var vc2At: Vector2 = vc2Node + vc2Middle + vc2Start.rotated(fltSweep * float(intStep) / 12.0)
+	for intStep: int in intSteps + 1:
+		var vc2At: Vector2 = vc2Node + vc2Middle + vc2Start.rotated(fltSweep * float(intStep) / float(intSteps))
 		vc3Arc.append(Vector3(vc2At.x, vc3Node.y, vc2At.y))
 	return vc3Arc
 

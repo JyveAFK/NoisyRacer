@@ -3,7 +3,7 @@ extends RefCounted
 ## Builds the shapes for a piece of roadside from its RoadSides parts: strips pulled along the road
 ## (paths, banks, hedges, walls), and posts, rails, gates, lamps, rocks and gorse. All in one mesh with
 ## one material: COLOR.r says what each face is made of (Stuff), read by game/shaders/road_side.gdshader.
-## From RENDER on, the rest of COLOR is a colour of its own. Houses and signs are added by RoadPlaceMesh.
+## From RENDER on, the rest of COLOR is a colour of its own; on a KERB, white means painted black and white. Houses and signs are added by RoadPlaceMesh.
 ##
 ## Drop it in: you don't; RoadSideView calls build() on worker threads. It only reads the roads.
 
@@ -73,9 +73,62 @@ func _arrays() -> Array:
 # ---------------------------------------------------------------- the parts
 
 func _path(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
+	var fltAt: float = fltA
+	for vc2Painted: Vector2 in objRun.vc2Painted:
+		var fltFrom: float = maxf(vc2Painted.x, fltAt)
+		var fltTo: float = minf(vc2Painted.y, fltB)
+		if fltTo - fltFrom < 0.5:
+			continue
+		if fltFrom - fltAt > 0.01:
+			_kerb_and_path(objRun, fltAt, fltFrom, false)
+		_kerb_and_path(objRun, fltFrom, fltTo, true)
+		fltAt = fltTo
+	if fltB - fltAt > 0.01:
+		_kerb_and_path(objRun, fltAt, fltB, false)
+
+
+## The colour of a kerb says whether it is painted black and white.
+func _kerb_and_path(objRun: RoadSides.Run, fltA: float, fltB: float, bolPainted: bool) -> void:
 	var fltHigh: float = objRun.fltHigh
-	_strip(objRun, fltA, fltB, [[0.0, -0.2], [0.02, fltHigh], [0.16, fltHigh]], Stuff.KERB, 0.0, 0.0)
-	_strip(objRun, fltA, fltB, [[0.16, fltHigh], [objRun.fltWide, fltHigh], [objRun.fltWide + 0.05, -0.3]], Stuff.PATH, 0.0, 0.0)
+	var fltTop: float = RoadJunction.FLT_KERB if bolPainted else 0.16
+	_colTint = Color.WHITE if bolPainted else Color.BLACK
+	_strip(objRun, fltA, fltB, [[0.0, -0.2], [0.02, fltHigh], [fltTop, fltHigh]], Stuff.KERB, 0.0, 0.0)
+	_colTint = Color.BLACK
+	_strip(objRun, fltA, fltB, [[fltTop, fltHigh], [objRun.fltWide, fltHigh], [objRun.fltWide + 0.05, -0.3]], Stuff.PATH, 0.0, 0.0)
+
+
+## The kerbs round every corner of a junction, with the pavement behind them where people live.
+func build_corners(objJunction: RoadJunction) -> Array:
+	vc3Middle = objJunction.vc3At
+	var fltHigh: float = RoadSides.FLT_PATH_HIGH
+	for intEnd: int in objJunction.arrEnds.size():
+		var bolPainted: bool = objJunction.is_painted(intEnd)
+		var fltTop: float = RoadJunction.FLT_KERB if bolPainted or not objJunction.bolBuiltUp else 0.16
+		var arrOutline: Array[Vector2] = [Vector2(0.0, -0.2), Vector2(0.02, fltHigh), Vector2(fltTop, fltHigh), Vector2(maxf(objJunction.fltPath, fltTop + 0.01), fltHigh), Vector2(objJunction.fltPath + 0.05, -0.3)]
+		var arrLines: Array[PackedVector3Array] = []
+		for vc2Point: Vector2 in arrOutline:
+			var vc3Line: PackedVector3Array = objJunction.edge(intEnd, objJunction.next(intEnd), vc2Point.x)
+			for intPoint: int in vc3Line.size():
+				vc3Line[intPoint] += Vector3(0.0, vc2Point.y, 0.0) - vc3Middle
+			arrLines.append(vc3Line)
+		var fltAlong: float = 0.0
+		for intStep: int in arrLines[0].size() - 1:
+			var fltLong: float = arrLines[0][intStep].distance_to(arrLines[0][intStep + 1])
+			var fltRound: float = 0.0
+			for intStrip: int in arrLines.size() - 1:
+				var vc3A: Vector3 = arrLines[intStrip][intStep]
+				var vc3D: Vector3 = arrLines[intStrip + 1][intStep]
+				var bolKerb: bool = intStrip < 2 or not objJunction.bolBuiltUp
+				_colTint = Color.WHITE if bolKerb and bolPainted else Color.BLACK
+				var vc3Out: Vector3 = Vector3.UP
+				if intStrip != 1 and intStrip != 2: # The front faces the road, the back faces away.
+					vc3Out = (vc3A - vc3D) * Vector3(1.0, 0.0, 1.0) * (1.0 if intStrip == 0 else -1.0)
+				_quad(vc3A, arrLines[intStrip][intStep + 1], arrLines[intStrip + 1][intStep + 1], vc3D, Vector2(fltAlong, fltRound), Vector2(fltAlong + fltLong, fltRound + arrOutline[intStrip].distance_to(arrOutline[intStrip + 1])),
+						Stuff.KERB if bolKerb else Stuff.PATH, false, Vector3.ZERO, vc3Out)
+				fltRound += arrOutline[intStrip].distance_to(arrOutline[intStrip + 1])
+			fltAlong += fltLong
+	_colTint = Color.BLACK
+	return _arrays()
 
 
 ## A ridge of earth with long grass: up from the road, and down behind until the land takes over.

@@ -36,6 +36,8 @@ var _mtxDone: Mutex = Mutex.new()
 var _vc2iQueue: Array[Vector2i] = []
 var _vc2Looked: Vector2 = Vector2(INF, INF)
 var _mshPost: ArrayMesh
+## The kerbs of every junction.
+var _arrCorners: Array[MeshInstance3D] = []
 ## Vector3i(road, side, post) of those knocked over -> which way they fell, and the pieces they are on.
 var _dicDown: Dictionary = {}
 
@@ -64,7 +66,25 @@ func show_sides(objNet: RoadNet) -> void:
 			var intHere: PackedInt32Array = _dicSquares[vc2iSquare]
 			intHere.append_array([intRoad, intPiece])
 			_dicSquares[vc2iSquare] = intHere
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		_add_corners(objJunction)
 	set_process(true)
+
+
+## The kerbs of a junction. They are few, so they stay, and are hidden far off.
+func _add_corners(objJunction: RoadJunction) -> void:
+	var mshCorners: ArrayMesh = ArrayMesh.new()
+	mshCorners.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RoadSideMesh.new().build_corners(objJunction))
+	var nodCorners: MeshInstance3D = MeshInstance3D.new()
+	nodCorners.name = "Corners%d" % objJunction.intNode
+	nodCorners.mesh = mshCorners
+	nodCorners.material_override = matSides
+	nodCorners.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	nodCorners.visibility_range_end = FLT_NEAR
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	nodCorners.position = objJunction.vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
+	add_child(nodCorners)
+	_arrCorners.append(nodCorners)
 
 
 ## Copies the clouds and the sun from the ground's material, and lights the street lamps.
@@ -85,6 +105,8 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 	for vc2iKey: Vector2i in _dicShown:
 		if _dicShown[vc2iKey] != null:
 			(_dicShown[vc2iKey] as Node3D).position -= vc3Offset
+	for nodCorners: MeshInstance3D in _arrCorners:
+		nodCorners.position -= vc3Offset
 	matSides.set_shader_parameter("world_origin", nodTerrain.get_origin())
 
 

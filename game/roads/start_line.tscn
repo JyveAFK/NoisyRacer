@@ -505,89 +505,89 @@ position = Vector3(11.3, 1.7, -2.49)
 mesh = SubResource("box_41")
 
 [node name="Pole1" type="MeshInstance3D" parent="."]
-position = Vector3(-6.0, 3.2, -4.6)
+position = Vector3(-6.2, 3.2, -4.6)
 mesh = SubResource("box_42")
 
 [node name="Flag1" type="MeshInstance3D" parent="."]
-position = Vector3(-6.62, 5.8, -4.6)
+position = Vector3(-6.82, 5.8, -4.6)
 mesh = SubResource("box_43")
 
 [node name="Pole1" type="CollisionShape3D" parent="Solid"]
-position = Vector3(-6.0, 1.5, -4.6)
+position = Vector3(-6.2, 1.5, -4.6)
 shape = SubResource("shape_44")
 
 [node name="Pole2" type="MeshInstance3D" parent="."]
-position = Vector3(-6.0, 3.2, 8.2)
+position = Vector3(-6.2, 3.2, -8.6)
 mesh = SubResource("box_45")
 
 [node name="Flag2" type="MeshInstance3D" parent="."]
-position = Vector3(-6.62, 5.8, 8.2)
+position = Vector3(-6.82, 5.8, -8.6)
 mesh = SubResource("box_46")
 
 [node name="Pole2" type="CollisionShape3D" parent="Solid"]
-position = Vector3(-6.0, 1.5, 8.2)
+position = Vector3(-6.2, 1.5, -8.6)
 shape = SubResource("shape_47")
 
 [node name="Pole3" type="MeshInstance3D" parent="."]
-position = Vector3(-6.0, 3.2, 11.6)
+position = Vector3(-6.2, 3.2, -12.6)
 mesh = SubResource("box_48")
 
 [node name="Flag3" type="MeshInstance3D" parent="."]
-position = Vector3(-6.62, 5.8, 11.6)
+position = Vector3(-6.82, 5.8, -12.6)
 mesh = SubResource("box_49")
 
 [node name="Pole3" type="CollisionShape3D" parent="Solid"]
-position = Vector3(-6.0, 1.5, 11.6)
+position = Vector3(-6.2, 1.5, -12.6)
 shape = SubResource("shape_50")
 
 [node name="Pole4" type="MeshInstance3D" parent="."]
-position = Vector3(6.0, 3.2, -4.6)
+position = Vector3(6.2, 3.2, -4.6)
 mesh = SubResource("box_51")
 
 [node name="Flag4" type="MeshInstance3D" parent="."]
-position = Vector3(6.62, 5.8, -4.6)
+position = Vector3(6.82, 5.8, -4.6)
 mesh = SubResource("box_52")
 
 [node name="Pole4" type="CollisionShape3D" parent="Solid"]
-position = Vector3(6.0, 1.5, -4.6)
+position = Vector3(6.2, 1.5, -4.6)
 shape = SubResource("shape_53")
 
 [node name="Pole5" type="MeshInstance3D" parent="."]
-position = Vector3(6.0, 3.2, 8.2)
+position = Vector3(6.2, 3.2, -8.6)
 mesh = SubResource("box_54")
 
 [node name="Flag5" type="MeshInstance3D" parent="."]
-position = Vector3(6.62, 5.8, 8.2)
+position = Vector3(6.82, 5.8, -8.6)
 mesh = SubResource("box_55")
 
 [node name="Pole5" type="CollisionShape3D" parent="Solid"]
-position = Vector3(6.0, 1.5, 8.2)
+position = Vector3(6.2, 1.5, -8.6)
 shape = SubResource("shape_56")
 
 [node name="Pole6" type="MeshInstance3D" parent="."]
-position = Vector3(6.0, 3.2, 11.6)
+position = Vector3(6.2, 3.2, -12.6)
 mesh = SubResource("box_57")
 
 [node name="Flag6" type="MeshInstance3D" parent="."]
-position = Vector3(6.62, 5.8, 11.6)
+position = Vector3(6.82, 5.8, -12.6)
 mesh = SubResource("box_58")
 
 [node name="Pole6" type="CollisionShape3D" parent="Solid"]
-position = Vector3(6.0, 1.5, 11.6)
+position = Vector3(6.2, 1.5, -12.6)
 shape = SubResource("shape_59")
 
 [node name="BaleRight1" type="MeshInstance3D" parent="."]
-position = Vector3(5.6, 0.45, 5.9)
+position = Vector3(5.6, 0.45, 1.5)
 mesh = SubResource("box_60")
 
 [node name="BaleRight1" type="CollisionShape3D" parent="Solid"]
-position = Vector3(5.6, 0.45, 5.9)
+position = Vector3(5.6, 0.45, 1.5)
 shape = SubResource("shape_61")
 
 [node name="BaleRight2" type="MeshInstance3D" parent="."]
-position = Vector3(5.6, 0.45, 7.1)
+position = Vector3(5.6, 0.45, 2.7)
 mesh = SubResource("box_62")
 
 [node name="BaleRight2" type="CollisionShape3D" parent="Solid"]
-position = Vector3(5.6, 0.45, 7.1)
+position = Vector3(5.6, 0.45, 2.7)
 shape = SubResource("shape_63")

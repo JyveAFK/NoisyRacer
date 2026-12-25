@@ -1,7 +1,7 @@
 class_name RoadRider
 extends RefCounted
 ## The automatic rider: aims at the road a moment ahead and keeps to the route's racing speed. It
-## rides the bike for the auto ride, the first ghost and the checks, and lends a hand in easy mode.
+## rides the bike for the auto ride and the checks, and lends a hand in easy mode.
 ##
 ## Drop it in: nothing to add. Call ride() before each step of a RoadBike with bolUseOverride on, or
 ## ask for the parts: steer(), throttle() and brake().
