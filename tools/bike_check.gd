@@ -134,18 +134,7 @@ func _crashes(nodMain: Main) -> void:
 		fltTook += 1.0 / 60.0
 	var fltStopped: float = nodBike.global_position.distance_to(vc3Start)
 	_expect(fltStopped < 65.0, "100 mph to a stop in %.1f s and %.0f m" % [fltTook, fltStopped])
-	nodBike.start(objRoute, 3000.0) # In the middle of the road, with room on both sides.
-	nodBike.fltBrakeOverride = 0.0
-	nodBike.fltSteerOverride = 1.0
-	var fltLeft: float = -INF
-	var fltRight: float = INF
-	for intFrame: int in 600: # Kept at 4 mph, right round.
-		nodBike.fltThrottleOverride = 0.6 if nodBike.fltSpeed < 1.8 else 0.0
-		nodBike._process(1.0 / 60.0)
-		if intFrame > 120:
-			fltLeft = maxf(fltLeft, nodBike.global_position.x)
-			fltRight = minf(fltRight, nodBike.global_position.x)
-	_expect(not nodBike.bolCrashed and fltLeft - fltRight > 3.0 and fltLeft - fltRight < 5.0 and nodBike.nodModel._fltUpright > 0.9, "at 4 mph, stood up, it turns round in %.1f m" % (fltLeft - fltRight))
+	_slow_turns(nodBike, objRoute)
 	# A moving origin must not be felt.
 	nodBike.start(objRoute, objRoute.length() * 0.5, 40.0)
 	nodBike.fltSteerOverride = 0.0
@@ -158,6 +147,48 @@ func _crashes(nodMain: Main) -> void:
 	_expect(nodBike.bolGrounded and absf(nodBike.fltAcross - fltBefore) < 0.5 and nodBike.nodCamera.global_position.distance_to(nodBike.global_position) < 12.0, "and rides on, with its camera")
 	nodMain.ride_bike(false)
 	_expect(nodMain.nodCamera.current and not nodBike.visible, "getting off goes back to the fly camera")
+
+
+## Slowing down into a tight turn, stopping, and pulling away again.
+func _slow_turns(nodBike: RoadBike, objRoute: RoadRoute) -> void:
+	for fltBrake: float in [0.0, 1.0]:
+		nodBike.start(objRoute, 3000.0, 4.0) # In the middle of the road, with room on both sides.
+		nodBike.fltThrottleOverride = 0.0
+		nodBike.fltBrakeOverride = fltBrake
+		nodBike.fltSteerOverride = 1.0
+		_pass(nodBike, 3.0)
+		var fltFrom: float = nodBike.fltHeading
+		var fltLeast: float = INF
+		var fltTurned: float = 0.0
+		var recRound: Rect2 = Rect2(nodBike.global_position.x, nodBike.global_position.z, 0.0, 0.0)
+		for intFrame: int in 480:
+			nodBike._process(1.0 / 60.0)
+			fltLeast = minf(fltLeast, nodBike.fltSpeed)
+			fltTurned += absf(wrapf(nodBike.fltHeading - fltFrom, -PI, PI))
+			fltFrom = nodBike.fltHeading
+			recRound = recRound.expand(Vector2(nodBike.global_position.x, nodBike.global_position.z))
+		_expect(fltLeast > 1.5 and fltTurned > TAU and recRound.size.x < 5.0 and nodBike.bolStanding and nodBike.nodModel._fltUpright > 0.9, "slowing into a turn%s: stood up, never under %.1f mph, right round in %.1f m" % [" on the brakes" if fltBrake > 0.0 else "", fltLeast * ViewHud.FLT_MPH, recRound.size.x])
+	nodBike.fltSteerOverride = 0.0
+	nodBike.fltBrakeOverride = 0.0
+	_pass(nodBike, 4.0)
+	_expect(nodBike.fltSpeed < 0.05 and not nodBike.bolStanding, "straightening up lets it stop, and the rider sits down")
+	nodBike.fltSteerOverride = 1.0
+	nodBike.fltThrottleOverride = 0.3
+	var bolStood: bool = false
+	for intFrame: int in 240:
+		nodBike._process(1.0 / 60.0)
+		bolStood = bolStood or nodBike.bolStanding
+	_expect(not bolStood and nodBike.fltSpeed > nodBike.fltStandSpeed, "pulling away in a turn, the rider stays seated (%.0f mph)" % (nodBike.fltSpeed * ViewHud.FLT_MPH))
+	nodBike.start(objRoute, 3000.0, 4.0)
+	nodBike.fltSteerOverride = 0.0
+	nodBike.fltThrottleOverride = 0.0
+	nodBike.fltBrakeOverride = 1.0
+	bolStood = false
+	for intFrame: int in 60:
+		nodBike._process(1.0 / 60.0)
+		bolStood = bolStood or nodBike.bolStanding
+	_expect(not bolStood and nodBike.fltSpeed < 0.1, "braking in a straight line stops it, seated")
+	nodBike.fltBrakeOverride = 0.0
 
 
 ## Somewhere on the route with level ground, and neither a path nor posts beside the road, for the
