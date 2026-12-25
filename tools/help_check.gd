@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks what rides, or helps to: easy mode and the auto ride round a route, the ghost of the best lap, and the
-## route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|auto|ghost]
+## route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|line|auto|ghost]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time.
 
 var _intBad: int = 0
@@ -29,6 +29,8 @@ func _run() -> void:
 		await physics_frame
 	if strPart in ["", "easy"]:
 		_check_easy(nodMain)
+	if strPart in ["", "line"]:
+		_check_lines(nodMain)
 	if strPart in ["", "auto"]:
 		_check_auto(nodMain)
 	if strPart in ["", "ghost"]:
@@ -103,6 +105,47 @@ func _check_easy(nodMain: Main) -> void:
 func _check_auto(nodMain: Main) -> void:
 	var dicSeen: Dictionary = _go(nodMain, RoadBike.Help.AUTO, Callable())
 	_expect(dicSeen.done and dicSeen.crashes == 0, "auto: gets round by itself in %s, %d crashes %s" % [ViewHud.clock(dicSeen.time), dicSeen.crashes, dicSeen.why.slice(0, 4)])
+
+
+## Leans for a moment, lets go, and sees that the bike keeps the line it was left on, through whatever
+## comes next, without swinging back.
+func _check_lines(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	for intHelp: RoadBike.Help in [RoadBike.Help.EASY, RoadBike.Help.AUTO]:
+		var fltOff: float = 0.0
+		var fltBack: float = 0.0
+		var fltLeast: float = INF
+		var intCrashes: int = 0
+		for fltFrom: float in [1000.0, 3000.0, 6000.0, 9000.0, 12000.0, 15000.0]:
+			for strKey: String in ["bike_left", "bike_right"]:
+				nodMain.ride_bike(true)
+				nodBike.start(objRoute, fltFrom, objRoute.speed_at(fltFrom) * 0.7)
+				nodBike.set_process(false)
+				nodBike.intHelp = intHelp
+				Input.action_press("bike_throttle")
+				var fltSide: float = -1.0 if strKey == "bike_left" else 1.0
+				var fltLeftAt: float = 0.0
+				for intFrame: int in 1260:
+					if intFrame == 60:
+						Input.action_press(strKey, 0.5)
+					elif intFrame == 100:
+						Input.action_release(strKey)
+						fltLeast = minf(fltLeast, nodBike.fltLine * fltSide)
+						fltLeftAt = nodBike.fltAcross
+					nodBike._process(1.0 / 60.0)
+					if intFrame > 100 and intFrame < 280: # Straightening up: it should not head back to the middle.
+						fltBack = maxf(fltBack, (fltLeftAt - nodBike.fltAcross) * fltSide)
+					elif intFrame >= 280:
+						fltOff = maxf(fltOff, absf(nodBike.fltAcross - nodBike.fltLine))
+					if nodBike.bolCrashed:
+						intCrashes += 1
+						break
+				Input.action_release("bike_throttle")
+		_expect(intCrashes == 0 and fltLeast > 0.4 and fltOff < 1.0 and fltBack < 0.5, "%s: left alone it keeps its line for 20 s: moved over %.1f m or more, then never more than %.1f m off it, %d crashes %.1f m back at first" % ["easy" if intHelp == RoadBike.Help.EASY else "auto", fltLeast, fltOff, intCrashes, fltBack])
+	for strKey: String in ["bike_left", "bike_right"]:
+		var dicSeen: Dictionary = _go(nodMain, RoadBike.Help.AUTO, func(_fltTime: float) -> void: Input.action_press(strKey), 60.0, 3000.0, 20.0)
+		_expect(dicSeen.crashes == 0 and dicSeen.wide < RoadNet.FLT_HALF_WIDTH and dicSeen.wide > 2.0, "auto: %s held for a minute stays on the road (%.1f m), %d crashes" % [strKey.trim_prefix("bike_"), dicSeen.wide, dicSeen.crashes])
 
 
 ## The automatic rider holds the controls as a player would, for this many laps.

@@ -27,6 +27,7 @@ func _run() -> void:
 	for intFrame: int in 3: # The barriers need to be in the physics world.
 		await physics_frame
 	_lap(nodMain, dicSet)
+	_beam(nodMain)
 	_crashes(nodMain)
 	print("[bike_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
@@ -82,6 +83,24 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 	_expect(fltDone >= fltGoal, "gets there")
 	_expect(dicSeen.crashes == 0, "without crashing (%d)" % dicSeen.crashes)
 	_expect(dicSeen.grass < 1.0, "on the tarmac (%.1f s on grass, widest %.1f m)" % [dicSeen.grass, dicSeen.wide])
+
+
+## The headlight points to the side the bike leans to, and stays level with the road.
+func _beam(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	nodBike.start(nodMain.get_net().arrRoutes[nodMain.intRoute], 1000.0, 30.0)
+	nodBike.set_process(false)
+	nodBike.nodModel.bolHeadlight = true
+	var nodBeam: SpotLight3D = nodBike.nodModel.find_child("MainBeam", true, false) as SpotLight3D
+	var arrRight: Array[float] = []
+	var arrUp: Array[float] = []
+	for fltLean: float in [-0.8, 0.0, 0.8]:
+		nodBike.nodModel.pose({"lean": fltLean, "slope": 0.0, "wheelie": 0.0, "dip": 0.0, "dive": 0.0, "tuck": 0.0, "air": false, "standing": false, "speed": 30.0, "steer": 0.0}, 2.0) # Long enough for the bars to straighten.
+		var vc3Aim: Vector3 = nodBike.nodModel.global_basis.inverse() * -nodBeam.global_basis.z
+		arrRight.append(rad_to_deg(asin(vc3Aim.x)))
+		arrUp.append(rad_to_deg(asin(vc3Aim.y)))
+	nodBike.nodModel.bolHeadlight = false
+	_expect(arrRight[0] < -5.0 and absf(arrRight[1]) < 0.5 and arrRight[2] > 5.0 and arrUp.max() - arrUp.min() < 0.5, "the headlight swings into the bend: %.0f°, %.0f°, %.0f°" % [arrRight[0], arrRight[1], arrRight[2]])
 
 
 func _crashes(nodMain: Main) -> void:

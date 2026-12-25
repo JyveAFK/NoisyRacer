@@ -24,7 +24,7 @@ const VC3_PEG: Vector3 = Vector3(0.21, 0.42, 0.27)
 @export var colHelmet: Color = Color(0.95, 0.75, 0.1)
 
 @export_group("Headlight")
-## For riding in the dark. The tail light glows with it.
+## For riding in the dark. The beam follows the lean, and the tail light glows with it.
 @export var bolHeadlight: bool = false:
 	set(bolOn):
 		bolHeadlight = bolOn
@@ -32,6 +32,8 @@ const VC3_PEG: Vector3 = Vector3(0.21, 0.42, 0.27)
 @export var vc3Lamp: Vector3 = Vector3(0.0, 0.8, -0.76)  # where it is on the bike
 @export var fltLampReach: float = 220.0         # how far the main beam goes (m)
 @export var fltLampStrength: float = 70.0
+## How far the beams swing towards the side it leans to, as a share of the lean.
+@export_range(0.0, 1.0) var fltLampSwing: float = 0.22
 
 var nodBike: Node3D
 var nodRider: Node3D
@@ -41,6 +43,8 @@ var _nodBackWheel: Node3D
 var _nodBars: Node3D
 var _bscBars: Basis = Basis.IDENTITY
 var _nodLamps: Node3D
+var _arrBeams: Array[SpotLight3D] = []
+var _arrBeamDown: Array[float] = []             # how far down each points (radians)
 var _fltTurned: float = 0.0
 var _fltHang: float = 0.0                       # -1 left .. 1 right
 var _fltTuck: float = 0.0
@@ -84,6 +88,8 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	if _nodBars != null: # A bike's bars barely move at speed.
 		_fltBarTurn = lerpf(_fltBarTurn, -float(dicNow.steer) * lerpf(0.5, 0.03, clampf(absf(float(dicNow.speed)) / 18.0, 0.0, 1.0)), fltEase)
 		_nodBars.basis = _bscBars * Basis(Vector3.UP, _fltBarTurn)
+	if bolHeadlight:
+		_aim_beams(float(dicNow.lean), float(dicNow.slope) + fltTip)
 	if scnRider != null:
 		nodRider.transform = nodRider.transform * Transform3D(Basis(Vector3.FORWARD, _fltHang * 0.2), Vector3(_fltHang * 0.16, _fltStand * 0.1 + _fltUpright * 0.25, 0.0))
 	else:
@@ -228,6 +234,14 @@ func _make_lamps() -> void:
 		_add(_nodLamps, "TailGlow", _box(Vector3(0.11, 0.045, 0.02)), Vector3(0.0, 0.93, 0.875), matTail)
 
 
+## Into the corner: rolling with the bike would not show, as the beams are round. They swing level with
+## the road, not down into it, and a little with the bars at walking pace.
+func _aim_beams(fltLean: float, fltUp: float) -> void:
+	var bscAim: Basis = nodBike.basis.inverse() * Basis(Vector3.RIGHT, fltUp) * Basis(Vector3.UP, _fltBarTurn * 0.5 - fltLean * fltLampSwing)
+	for intBeam: int in _arrBeams.size():
+		_arrBeams[intBeam].basis = bscAim * Basis(Vector3.RIGHT, -_arrBeamDown[intBeam])
+
+
 func _add_beam(strName: String, fltWide: float, fltReach: float, fltStrength: float, fltDownDeg: float) -> void:
 	var nodBeam: SpotLight3D = SpotLight3D.new()
 	nodBeam.name = strName
@@ -241,6 +255,8 @@ func _add_beam(strName: String, fltWide: float, fltReach: float, fltStrength: fl
 	nodBeam.spot_angle_attenuation = 0.8
 	nodBeam.shadow_enabled = false
 	_nodLamps.add_child(nodBeam)
+	_arrBeams.append(nodBeam)
+	_arrBeamDown.append(deg_to_rad(fltDownDeg))
 
 
 # ---------------------------------------------------------------- the placeholder bike

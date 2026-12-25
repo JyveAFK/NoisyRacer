@@ -72,7 +72,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `place_check.gd`: houses, signs and named corners, for any seeds. `--list` prints the corners along every route.
 - `junction_check.gd`: junctions, barriers, the start area and the painted lines, for any seeds.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
-- `help_check.gd`: easy mode and the auto ride round a route, the ghost and the map. `--part=` does one of them.
+- `help_check.gd`: easy mode and the auto ride round a route, the line they are left on, the ghost and the map. `--part=` does one of them.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
 - `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).
 
@@ -88,6 +88,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
+- **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.
 - **How much easy mode helps:** `Easy mode` on the `Bike` node. Check with `help_check.gd`.
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
 - **Field borders, hedgerows, stone walls:** `fields` on the NoiseTerrain node in `main.tscn` (widths, colours, how many). Where they may stand: `field_cover()` in `island_settings.gd`.
