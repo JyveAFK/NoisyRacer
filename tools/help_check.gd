@@ -31,6 +31,7 @@ func _run() -> void:
 		_check_easy(nodMain)
 	if strPart in ["", "line"]:
 		_check_lines(nodMain)
+		_check_nudge(nodMain)
 	if strPart in ["", "auto"]:
 		_check_auto(nodMain)
 	if strPart in ["", "ghost"]:
@@ -146,6 +147,41 @@ func _check_lines(nodMain: Main) -> void:
 	for strKey: String in ["bike_left", "bike_right"]:
 		var dicSeen: Dictionary = _go(nodMain, RoadBike.Help.AUTO, func(_fltTime: float) -> void: Input.action_press(strKey), 60.0, 3000.0, 20.0)
 		_expect(dicSeen.crashes == 0 and dicSeen.wide < RoadNet.FLT_HALF_WIDTH and dicSeen.wide > 2.0, "auto: %s held for a minute stays on the road (%.1f m), %d crashes" % [strKey.trim_prefix("bike_"), dicSeen.wide, dicSeen.crashes])
+
+
+## A short nudge on a straight, in easy and auto: the bike eases straight again, with no hard lean the other
+## way and no drift back.
+func _check_nudge(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var fltFrom: float = 1000.0
+	while fltFrom < objRoute.length() and range(0, 300, 10).any(func(intOn: int) -> bool: return absf(objRoute.bend_at(fltFrom + intOn)) > 0.0012):
+		fltFrom += 20.0
+	for intHelp: RoadBike.Help in [RoadBike.Help.EASY, RoadBike.Help.AUTO]:
+		for fltAtSpeed: float in [15.0, 30.0, 45.0]:
+			for strKey: String in ["bike_left", "bike_right"]:
+				var fltSide: float = -1.0 if strKey == "bike_left" else 1.0
+				var fltMost: float = 0.0
+				var fltOther: float = 0.0
+				var fltFurthest: float = 0.0
+				nodMain.ride_bike(true)
+				nodBike.start(objRoute, fltFrom, fltAtSpeed)
+				nodBike.set_process(false)
+				nodBike.intHelp = intHelp
+				Input.action_press("bike_throttle", 0.3)
+				for intFrame: int in 270:
+					if intFrame == 30:
+						Input.action_press(strKey)
+					elif intFrame == 54:
+						Input.action_release(strKey)
+					nodBike._process(1.0 / 60.0)
+					if intFrame >= 30:
+						fltMost = maxf(fltMost, rad_to_deg(nodBike.fltLean) * fltSide)
+						fltOther = maxf(fltOther, rad_to_deg(nodBike.fltLean) * -fltSide)
+						fltFurthest = maxf(fltFurthest, nodBike.fltAcross * fltSide)
+				Input.action_release("bike_throttle")
+				var fltBack: float = fltFurthest - nodBike.fltAcross * fltSide
+				_expect(fltOther < fltMost * 0.6 and fltBack < 0.3 and fltFurthest < RoadNet.FLT_HALF_WIDTH, "%s: nudged %s at %.0f mph leans %.0f°, then %.0f° the other way; %.1f m across, %.1f m back" % ["easy" if intHelp == RoadBike.Help.EASY else "auto", strKey.trim_prefix("bike_"), fltAtSpeed * ViewHud.FLT_MPH, fltMost, fltOther, fltFurthest, fltBack])
 
 
 ## The automatic rider holds the controls as a player would, for this many laps.
