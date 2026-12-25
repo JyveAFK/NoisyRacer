@@ -158,8 +158,8 @@ func _longest(nodMain: Main, intPart: RoadSides.Part) -> RoadSides.Run:
 
 
 ## Sets the bike off from fltOut metres outside the tarmac's edge, turned fltTurnDeg towards the run's
-## side, with nobody touching anything, for some seconds. Gives back what it noticed.
-func _send(nodMain: Main, objRun: RoadSides.Run, fltAlong: float, fltOut: float, fltTurnDeg: float, fltSpeed: float, fltSeconds: float) -> Dictionary:
+## side, with nobody touching anything (or steering this much), for some seconds. Gives back what it noticed.
+func _send(nodMain: Main, objRun: RoadSides.Run, fltAlong: float, fltOut: float, fltTurnDeg: float, fltSpeed: float, fltSeconds: float, fltSteer: float = 0.0) -> Dictionary:
 	var nodBike: RoadBike = nodMain.nodBike
 	var objNet: RoadNet = nodMain.get_net()
 	var objRoad: RoadLine = objNet.arrRoads[objRun.intRoad]
@@ -170,7 +170,7 @@ func _send(nodMain: Main, objRun: RoadSides.Run, fltAlong: float, fltOut: float,
 	nodMain.ride_bike(true)
 	nodBike.set_process(false)
 	nodBike.bolUseOverride = true
-	nodBike.fltSteerOverride = 0.0
+	nodBike.fltSteerOverride = fltSteer
 	nodBike.fltThrottleOverride = 0.15
 	nodBike.fltBrakeOverride = 0.0
 	nodBike.start(objNet.arrRoutes[0], 0.0, fltSpeed)
@@ -199,7 +199,7 @@ func _send(nodMain: Main, objRun: RoadSides.Run, fltAlong: float, fltOut: float,
 
 
 func _check_bike(nodMain: Main) -> void:
-	for intPart: RoadSides.Part in [RoadSides.Part.HEDGE, RoadSides.Part.WALL, RoadSides.Part.BANK, RoadSides.Part.RAILING, RoadSides.Part.FENCE]:
+	for intPart: RoadSides.Part in [RoadSides.Part.HEDGE, RoadSides.Part.WALL, RoadSides.Part.RAILING, RoadSides.Part.FENCE]:
 		var objRun: RoadSides.Run = _longest_solid(nodMain, intPart)
 		var strName: String = str(RoadSides.Part.keys()[intPart]).to_lower()
 		var fltAt: float = _straight(nodMain, objRun)
@@ -207,6 +207,7 @@ func _check_bike(nodMain: Main) -> void:
 		_expect(int(dicSeen.brushed) > 0 and str(dicSeen.crashed) == "" and float(dicSeen.out) < objRun.fltOut, "brushing the %s: slowed to %.0f mph, never through it (%.1f of %.1f m)" % [strName, float(dicSeen.speed) * ViewHud.FLT_MPH, float(dicSeen.out), objRun.fltOut])
 		dicSeen = _send(nodMain, objRun, fltAt, -2.0, 35.0, 40.0, 1.5)
 		_expect(str(dicSeen.crashed) == "hit a wall", "straight at the %s is a crash (%s)" % [strName, dicSeen.crashed])
+	_check_banks(nodMain)
 	var objPath: RoadSides.Run = _longest(nodMain, RoadSides.Part.PATH)
 	var dicPath: Dictionary = _send(nodMain, objPath, _straight(nodMain, objPath), -1.0, 3.0, 30.0, 0.9)
 	_expect(str(dicPath.crashed) == "" and float(dicPath.out) > 0.2 and int(dicPath.jumps) == 0, "up a kerb onto the path (%.1f m) without a crash or a jump counted" % float(dicPath.out))
@@ -221,6 +222,24 @@ func _check_bike(nodMain: Main) -> void:
 	_expect(str(dicPost.crashed) == "hit a post", "one square on is a crash (%s)" % dicPost.crashed)
 	dicPost = _send(nodMain, objPosts, fltBefore, -0.6, 0.0, 30.0, 0.8)
 	_expect(str(dicPost.crashed) == "" and nodMain.nodSides._dicDown.is_empty(), "riding past them does nothing, and they stand again after a new start")
+
+
+## Banks are ridden: steered into, leaned into and on the way round corners, and only a hard hit throws
+## the rider off.
+func _check_banks(nodMain: Main) -> void:
+	var objRun: RoadSides.Run = _longest_solid(nodMain, RoadSides.Part.BANK)
+	var fltAt: float = _straight(nodMain, objRun)
+	var fltTop: float = objRun.fltOut + objRun.fltWide * RoadSides.FLT_CLIMB + 0.1
+	for arrTry: Array in [[5.0, 40.0], [20.0, 40.0], [30.0, 27.0], [60.0, 10.0], [90.0, 6.0]]:
+		var dicSeen: Dictionary = _send(nodMain, objRun, fltAt, -1.5, float(arrTry[0]), float(arrTry[1]), 1.5)
+		_expect(str(dicSeen.crashed) == "" and float(dicSeen.out) > objRun.fltOut and float(dicSeen.out) < fltTop and int(dicSeen.jumps) == 0, "up the bank at %.0f degrees and %.0f mph: ridden, %.1f of %.1f m, %.0f mph after" % [
+			float(arrTry[0]), float(arrTry[1]) * ViewHud.FLT_MPH, float(dicSeen.out), fltTop, float(dicSeen.speed) * ViewHud.FLT_MPH])
+	var dicHard: Dictionary = _send(nodMain, objRun, fltAt, -2.0, 35.0, 40.0, 1.5)
+	_expect(str(dicHard.crashed) == "hit a bank", "35 degrees at 89 mph is a crash (%s)" % dicHard.crashed)
+	for fltSteer: float in [1.0, 0.5]: # Held over into it, at any speed.
+		for fltSpeed: float in [15.0, 30.0, 45.0, 60.0]:
+			var dicSeen: Dictionary = _send(nodMain, objRun, fltAt, -1.0, 1.0, fltSpeed, 2.0, objRun.fltSide * fltSteer)
+			_expect(str(dicSeen.crashed) == "" and float(dicSeen.out) < fltTop and float(dicSeen.speed) < fltSpeed, "leaning into the bank (%.0f%%) for 2 s: %.0f to %.0f mph" % [fltSteer * 100.0, fltSpeed * ViewHud.FLT_MPH, float(dicSeen.speed) * ViewHud.FLT_MPH])
 
 
 func _longest_solid(nodMain: Main, intPart: RoadSides.Part) -> RoadSides.Run:

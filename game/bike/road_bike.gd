@@ -48,6 +48,7 @@ func _ready() -> void:
 	cbGroundHeight = _height
 	cbGrip = _grip_at
 	cbWall = _wall_at
+	cbBank = _bank_at
 	cbRespawn = _back_on
 	cbCorner = func() -> float: return _fltCorner
 	landed.connect(func(_fltFall: float) -> void:
@@ -103,6 +104,7 @@ func step(fltDelta: float) -> void:
 	if fltNow >= objRoute.length():
 		fltNow -= objRoute.length()
 		fltClock = 0.0
+		intJumps = 0
 	fltAlong = fposmod(fltNow, objRoute.length())
 	fltAcross = _across(vc3At, fltAlong)
 	if vc3At.y < nodTerrain.settings.sea_level - 0.4:
@@ -151,10 +153,15 @@ func _path_beside(vc3At: Vector3) -> float:
 	return objPath.fltWide if objPath != null else 0.0
 
 
-## The hedges, walls and banks are not in the physics world; the roads know where they are.
+## The hedges and walls are not in the physics world; the roads know where they are.
 func _wall_at(vc3From: Vector3, vc3To: Vector3) -> Vector3:
 	var vc2Out: Vector2 = _objSides.hit(_objSpot, nodTerrain.to_world(vc3From), nodTerrain.to_world(vc3To), vc3From.y - _objSpot.fltRoadHeight)
 	return Vector3(vc2Out.x, 0.0, vc2Out.y)
+
+
+## Grass banks are ridden, not hit.
+func _bank_at(vc3From: Vector3, vc3To: Vector3) -> Vector3:
+	return _objSides.climb(_objSpot, nodTerrain.to_world(vc3To), vc3From.y - _objSpot.fltRoadHeight)
 
 
 ## Marker posts: a slight clip of one costs a little speed; hitting it squarely, or a second one

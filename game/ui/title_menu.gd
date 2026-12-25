@@ -73,9 +73,9 @@ func _ready() -> void:
 	boxCard.add_child(_btnLook)
 	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), Ui.button("Quit", func() -> void: get_tree().quit())]))
 	boxCard.add_child(Ui.text("On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause\nGamepad: triggers, left stick, Y, Start", 16))
-	var lblVersion: Label = Ui.text("Version %s" % ProjectSettings.get_setting("application/config/version"), 16)
-	lblVersion.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	boxCard.add_child(lblVersion)
+	var lblVersion: Label = Ui.text("Version %s" % ProjectSettings.get_setting("application/config/version"), 13)
+	add_child(lblVersion)
+	lblVersion.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 
 	_nodOptions = OptionsMenu.new()
 	_nodOptions.visible = false

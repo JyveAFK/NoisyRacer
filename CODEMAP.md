@@ -12,7 +12,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - A place on a road is a distance along it and metres across. A `RoadRoute` is a list of whole roads joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
 
-- `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision, and only the barriers are in the physics world (layer 3). Hedges, walls, banks, railings and posts are solid because `RoadSides` says where they are (`cbWall`).
+- `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision, and only the barriers are in the physics world (layer 3). Hedges, walls, railings and posts are solid because `RoadSides` says where they are (`cbWall`); grass banks are ridden up and along (`cbBank`, `RoadSides.climb()`).
 - What stands beside a road comes from `RoadSides`: every road is split into stretches of one `Kind`, picked from the land or set in `ARR_BY_HAND`, and `_furnish()` gives each kind its parts. It is worked out at every start, not saved.
 
 - `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.

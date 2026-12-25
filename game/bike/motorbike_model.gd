@@ -2,7 +2,7 @@ class_name MotorbikeModel
 extends Node3D
 ## The bike and rider you see for a MotorbikeController: wheels that turn, bars that steer, and a
 ## rider who tucks in on the straights, sits up to brake, hangs off into corners, stands over jumps
-## and tumbles in a crash. Placeholder shapes built in code, or your own models.
+## and right up on the pegs at walking pace, and tumbles in a crash. Placeholder shapes built in code, or your own models.
 ##
 ## Drop it in: nothing to do. The controller makes one, or uses one you put under it to set these:
 ##   scnBike    your bike: facing -Z, origin on the ground half way between the wheels. Nodes with
@@ -45,6 +45,7 @@ var _fltTurned: float = 0.0
 var _fltHang: float = 0.0                       # -1 left .. 1 right
 var _fltTuck: float = 0.0
 var _fltStand: float = 0.0
+var _fltUpright: float = 0.0                    # 1: stood right up on the pegs
 var _fltBarTurn: float = 0.0
 ## The placeholder rider's parts: name -> MeshInstance3D.
 var _dicParts: Dictionary = {}
@@ -65,12 +66,13 @@ func _ready() -> void:
 
 
 ## Called every frame by the controller. dicNow: lean, slope, wheelie (radians), dip (m), dive, tuck
-## (0 to 1), steer (-1 to 1), speed (m/s), air (true while jumping).
+## (0 to 1), steer (-1 to 1), speed (m/s), air (true while jumping), standing (true to stand up).
 func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	var fltEase: float = 1.0 - exp(-7.0 * fltDelta)
 	_fltHang = lerpf(_fltHang, clampf(float(dicNow.lean) / 0.8, -1.0, 1.0), fltEase)
 	_fltTuck = lerpf(_fltTuck, float(dicNow.tuck), fltEase)
 	_fltStand = lerpf(_fltStand, 1.0 if bool(dicNow.air) else 0.0, fltEase)
+	_fltUpright = lerpf(_fltUpright, 1.0 if bool(dicNow.standing) else 0.0, 1.0 - exp(-4.0 * fltDelta))
 	# Lean about the line the tyres touch, and lift the front about the back wheel.
 	var bscLean: Basis = Basis(Vector3.RIGHT, float(dicNow.slope)) * Basis(Vector3.FORWARD, float(dicNow.lean))
 	var fltTip: float = float(dicNow.wheelie)
@@ -83,7 +85,7 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 		_fltBarTurn = lerpf(_fltBarTurn, -float(dicNow.steer) * lerpf(0.5, 0.03, clampf(absf(float(dicNow.speed)) / 18.0, 0.0, 1.0)), fltEase)
 		_nodBars.basis = _bscBars * Basis(Vector3.UP, _fltBarTurn)
 	if scnRider != null:
-		nodRider.transform = nodRider.transform * Transform3D(Basis(Vector3.FORWARD, _fltHang * 0.2), Vector3(_fltHang * 0.16, _fltStand * 0.1, 0.0))
+		nodRider.transform = nodRider.transform * Transform3D(Basis(Vector3.FORWARD, _fltHang * 0.2), Vector3(_fltHang * 0.16, _fltStand * 0.1 + _fltUpright * 0.25, 0.0))
 	else:
 		_bend_rider(float(dicNow.dive))
 
@@ -131,9 +133,12 @@ func _bend_rider(fltDive: float) -> void:
 	var vc3Hips: Vector3 = Vector3(fltSide * 0.2, 0.9 - absf(fltSide) * 0.05 + _fltStand * 0.16, 0.34 - _fltStand * 0.06)
 	var vc3Chest: Vector3 = Vector3(fltSide * 0.27, 1.3, -0.02).lerp(Vector3(fltSide * 0.2, 1.1, -0.16), _fltTuck)
 	vc3Chest += Vector3(0.0, 0.05 * fltDive - absf(fltSide) * 0.12 + _fltStand * 0.08, 0.03 * fltDive)
+	vc3Hips += Vector3(0.0, 0.3, 0.02) * _fltUpright
+	vc3Chest += Vector3(0.0, 0.32, -0.04) * _fltUpright
 	var vc3Head: Vector3 = vc3Chest + Vector3(fltSide * 0.06, 0.21, -0.13).lerp(Vector3(0.0, 0.13, -0.21), _fltTuck)
 	# (A little lower and further back than the real eyes, so the bars and screen show.)
 	_vc3Eyes = Vector3(fltSide * 0.26, 1.33 - absf(fltSide) * 0.1, 0.04).lerp(Vector3(fltSide * 0.2, 1.2, 0.0), _fltTuck)
+	_vc3Eyes.y += 0.3 * _fltUpright
 	(_dicParts["Hips"] as Node3D).position = vc3Hips
 	_stretch("Body", vc3Hips + Vector3(0.0, 0.05, 0.0), vc3Chest)
 	(_dicParts["Hump"] as Node3D).position = vc3Chest.lerp(vc3Hips, 0.12) + Vector3(0.0, 0.1, 0.06)
@@ -153,6 +158,7 @@ func _bend_rider(fltDive: float) -> void:
 		var fltKneeOut: float = maxf(fltSide * fltOut, 0.0)
 		var vc3Foot: Vector3 = VC3_PEG * vc3Mirror
 		var vc3Knee: Vector3 = Vector3(fltOut * (0.24 + fltKneeOut * 0.3), 0.72 - fltKneeOut * 0.12 + _fltStand * 0.05, -0.08 + fltKneeOut * 0.1)
+		vc3Knee += Vector3(0.0, 0.1, 0.16) * _fltUpright
 		_stretch("Thigh" + strSide, vc3Hips + Vector3(fltOut * 0.1, -0.02, 0.0), vc3Knee)
 		_stretch("Shin" + strSide, vc3Knee, vc3Foot)
 		_stretch("Boot" + strSide, vc3Foot + Vector3(0.0, 0.0, 0.06), vc3Foot + Vector3(0.0, -0.03, -0.18))

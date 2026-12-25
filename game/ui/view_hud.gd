@@ -64,4 +64,6 @@ func _state(nodBike: RoadBike) -> String:
 		return "   crashed"
 	if not nodBike.bolGrounded:
 		return "   in the air"
+	if nodBike.fltBank > 0.0:
+		return "   on the bank"
 	return "   on the grass" if nodBike.fltGrip < 0.7 else ""

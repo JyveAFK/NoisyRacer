@@ -136,6 +136,30 @@ func _crashes(nodMain: Main) -> void:
 	_expect(arrSeen == (["in the sea"] as Array[String]), "the sea is a crash: %s" % [arrSeen])
 	_pass(nodBike, 3.2)
 	_expect(not nodBike.bolCrashed and absf(nodBike.fltAcross) < 3.0, "and it is back on the route")
+	# The brakes, and a turn at walking pace.
+	nodBike.start(objRoute, _bare(nodMain, objRoute), 44.7)
+	nodBike.fltThrottleOverride = 0.0
+	nodBike.fltBrakeOverride = 1.0
+	nodBike.fltSteerOverride = 0.0
+	var vc3Start: Vector3 = nodBike.global_position
+	var fltTook: float = 0.0
+	while nodBike.fltSpeed > 0.5 and fltTook < 6.0:
+		nodBike._process(1.0 / 60.0)
+		fltTook += 1.0 / 60.0
+	var fltStopped: float = nodBike.global_position.distance_to(vc3Start)
+	_expect(fltStopped < 65.0, "100 mph to a stop in %.1f s and %.0f m" % [fltTook, fltStopped])
+	nodBike.start(objRoute, 3000.0) # In the middle of the road, with room on both sides.
+	nodBike.fltBrakeOverride = 0.0
+	nodBike.fltSteerOverride = 1.0
+	var fltLeft: float = -INF
+	var fltRight: float = INF
+	for intFrame: int in 600: # Kept at 4 mph, right round.
+		nodBike.fltThrottleOverride = 0.6 if nodBike.fltSpeed < 1.8 else 0.0
+		nodBike._process(1.0 / 60.0)
+		if intFrame > 120:
+			fltLeft = maxf(fltLeft, nodBike.global_position.x)
+			fltRight = minf(fltRight, nodBike.global_position.x)
+	_expect(not nodBike.bolCrashed and fltLeft - fltRight > 3.0 and fltLeft - fltRight < 5.0 and nodBike.nodModel._fltUpright > 0.9, "at 4 mph, stood up, it turns round in %.1f m" % (fltLeft - fltRight))
 	# A moving origin must not be felt.
 	nodBike.start(objRoute, objRoute.length() * 0.5, 40.0)
 	nodBike.fltSteerOverride = 0.0

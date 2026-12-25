@@ -42,6 +42,10 @@ const FLT_SQUARE: float = 64.0
 const FLT_LIST: float = 100.0
 ## Half the width of a bike and rider against a wall (m).
 const FLT_BIKE: float = 0.35
+## The bike can ride up a bank as far as this share of its width: nearly the top.
+const FLT_CLIMB: float = 0.45
+## Across a bank from the road (share of its width), how high it is (share of its height).
+const ARR_BANK: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(0.18, 0.55), Vector2(0.4, 0.95), Vector2(0.65, 1.0), Vector2(1.0, 0.35), Vector2(1.2, 0.0)]
 
 
 ## Where something is beside the roads. Keep one and hand it to find() again: it starts from there.
@@ -71,7 +75,7 @@ class Run:
 	var fltOut: float = 0.0
 	var fltWide: float = 0.5
 	var fltHigh: float = 1.0
-	## Does the bike hit it?
+	## Does the bike hit it, or for a bank, have to ride up it?
 	var bolSolid: bool = true
 
 
@@ -390,7 +394,7 @@ func hit(objSpot: Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vecto
 	var fltBefore: float = objSpot.across(vc3From.x, vc3From.z) * fltSide - RoadNet.FLT_HALF_WIDTH
 	for intRun: int in runs_in(objSpot.intRoad, floori(objSpot.fltAlong / FLT_LIST)):
 		var objRun: Run = arrRuns[intRun]
-		if not objRun.bolSolid or objRun.fltSide != fltSide or objSpot.fltAlong < objRun.fltFrom + 2.0 or objSpot.fltAlong > objRun.fltTo - 2.0 or fltUp > objRun.fltHigh:
+		if not objRun.bolSolid or objRun.intPart == Part.BANK or objRun.fltSide != fltSide or objSpot.fltAlong < objRun.fltFrom + 2.0 or objSpot.fltAlong > objRun.fltTo - 2.0 or fltUp > objRun.fltHigh:
 			continue
 		var fltMiddle: float = objRun.fltOut + objRun.fltWide * 0.5
 		if fltBefore <= fltMiddle and fltNow > objRun.fltOut - FLT_BIKE:
@@ -398,6 +402,34 @@ func hit(objSpot: Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vecto
 		if fltBefore > fltMiddle and fltNow < objRun.fltOut + objRun.fltWide + FLT_BIKE:
 			return objSpot.vc2Right * fltSide
 	return Vector2.ZERO
+
+
+## How far up a bank a bike fltUp metres above the road is at this place (world position): x and z point
+## back to the road, as long as the share of what can be climbed; y is the height of the bank there.
+## Past the top, from the field, only the height is given. Call find() first.
+func climb(objSpot: Spot, vc3At: Vector3, fltUp: float) -> Vector3:
+	if objSpot.intRoad < 0:
+		return Vector3.ZERO
+	var fltAcross: float = objSpot.across(vc3At.x, vc3At.z)
+	var fltSide: float = 1.0 if fltAcross >= 0.0 else -1.0
+	var fltNow: float = absf(fltAcross) - RoadNet.FLT_HALF_WIDTH
+	if fltNow < -FLT_BIKE:
+		return Vector3.ZERO
+	var objBank: Run = part_at(objSpot, fltSide, Part.BANK)
+	if objBank == null or not objBank.bolSolid or fltUp > objBank.fltHigh:
+		return Vector3.ZERO
+	# It starts and stops with a slope, not a step.
+	var fltWhole: float = clampf(minf(objSpot.fltAlong - objBank.fltFrom, objBank.fltTo - objSpot.fltAlong) / 6.0, 0.0, 1.0)
+	var fltShare: float = clampf((fltNow - objBank.fltOut + FLT_BIKE) / (FLT_BIKE + objBank.fltWide * FLT_CLIMB), 0.0, 1.0) * fltWhole
+	if fltNow > objBank.fltOut + objBank.fltWide * 0.6:
+		fltShare = 0.0
+	var fltHigh: float = 0.0
+	var fltOver: float = (fltNow - objBank.fltOut) / objBank.fltWide
+	for intCorner: int in ARR_BANK.size() - 1:
+		if fltOver >= ARR_BANK[intCorner].x and fltOver < ARR_BANK[intCorner + 1].x:
+			fltHigh = remap(fltOver, ARR_BANK[intCorner].x, ARR_BANK[intCorner + 1].x, ARR_BANK[intCorner].y, ARR_BANK[intCorner + 1].y)
+	var vc2Down: Vector2 = objSpot.vc2Right * -fltSide * fltShare
+	return Vector3(vc2Down.x, fltHigh * objBank.fltHigh * fltWhole, vc2Down.y)
 
 
 ## The marker posts along one side near here: numbers that count along the road, FLT_POST_EVERY apart.
