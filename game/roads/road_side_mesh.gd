@@ -27,6 +27,8 @@ var _colStuff: PackedColorArray = PackedColorArray()
 func build(objRoad: RoadLine, arrRuns: Array[RoadSides.Run], fltFrom: float, fltTo: float) -> Array:
 	_objRoad = objRoad
 	vc3Middle = objRoad.at((fltFrom + fltTo) * 0.5).round()
+	fltFrom = maxf(fltFrom, 0.0)
+	fltTo = minf(fltTo, objRoad.length()) # (A part may go on past the end, into the next length of road.)
 	for objRun: RoadSides.Run in arrRuns:
 		var fltA: float = maxf(fltFrom, objRun.fltFrom)
 		var fltB: float = minf(fltTo, objRun.fltTo)
@@ -103,6 +105,8 @@ func build_corners(objJunction: RoadJunction) -> Array:
 	var fltHigh: float = RoadSides.FLT_PATH_HIGH
 	for intEnd: int in objJunction.arrEnds.size():
 		var bolPainted: bool = objJunction.is_painted(intEnd)
+		if not objJunction.bolBuiltUp and objJunction.goes_straight(intEnd, objJunction.next(intEnd)):
+			continue # Only a road's edge.
 		var fltTop: float = RoadJunction.FLT_KERB if bolPainted or not objJunction.bolBuiltUp else 0.16
 		var arrOutline: Array[Vector2] = [Vector2(0.0, -0.2), Vector2(0.02, fltHigh), Vector2(fltTop, fltHigh), Vector2(maxf(objJunction.fltPath, fltTop + 0.01), fltHigh), Vector2(objJunction.fltPath + 0.05, -0.3)]
 		var arrLines: Array[PackedVector3Array] = []

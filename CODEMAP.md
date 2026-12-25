@@ -9,15 +9,17 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `NoiseTerrain` (the addon) draws the ground, sea and trees round the camera. It asks `IslandSettings` for every height.
 - `IslandSettings` makes the island from `seed`: `prepare()` places the bay, mountain and hills, then gets the map of heights from `IslandMap`, which loads it from `user://maps` or makes and saves it. `natural_height()` reads that map.
 - `RoadNet` then plans the public roads on that land (`RoadPlanner`) or loads them, also in `user://maps`. `height()` is the land with the roads cut in (`RoadGround`), so everything standing on the ground follows them.
-- A place on a road is a distance along it and metres across. A `RoadRoute` is a list of whole roads joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
+- A place on a road is a distance along it and metres across. A `RoadRoute` is a list of them joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
 
 - `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision, and only the barriers are in the physics world (layer 3). Hedges, walls, railings and posts are solid because `RoadSides` says where they are (`cbWall`); grass banks are ridden up and along (`cbBank`, `RoadSides.climb()`).
 - What stands beside a road comes from `RoadSides`: every road is split into stretches of one `Kind`, picked from the land or set in `ARR_BY_HAND`, and `_furnish()` gives each kind its parts. It is worked out at every start, not saved.
 
+- A road is cut into lengths wherever a side road or link leaves it, and each length is a `RoadLine` of its own. The first keeps the road's number (0 to 11 for the twelve main roads); `intWhole` and `fltBefore` say which road any length belongs to and how far along it begins. Use `RoadNet.whole()`, `lengths_of()` and `clear_of()` rather than counting from a `RoadLine`'s own ends, which may be the middle of a road. Side roads end at a node with `end`, which has no `RoadJunction`.
+
 - What is built comes from `RoadPlaces`, after the roadsides: houses, farms, signs, poles, bunting, and which corners have names. Also worked out at every start. Walls and roofs of all houses are always drawn (`TownView`), and the small things only near the camera, in the roadside's own meshes (`RoadPlaceMesh`). Houses and signs are solid through `RoadSides.hit()`. There are no people beside the roads, on purpose.
 
-- Where roads meet, everything comes from one `RoadJunction` for each node: tarmac, kerbs, pavement, painted lines, barriers and what the bike rides on. Each road's own strip stops `RoadRoute.FLT_TURN` metres out. It is worked out at every start, not saved.
+- Where roads meet, everything comes from one `RoadJunction` for each node: tarmac, kerbs, pavement, painted lines, barriers and what the bike rides on. Each road's own strip stops `RoadJunction.fltTurn` metres out (less for a side road than for a real crossing: `RoadNet.turn_of()`). It is worked out at every start, not saved.
 
 - `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
 - `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there.
@@ -39,8 +41,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/island.tres` | The island in use. The title screen sets its seed; the one saved here is for the tools. |
 | `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
-| `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps. |
-| `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one road, and one route with its racing speeds. |
+| `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps; then the links (`ARR_LINKS`), the housing estate and the side roads, and cutting the roads where they join. |
+| `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one length of road, and one route with its racing speeds. |
 | `game/roads/road_ground.gd` (`RoadGround`) | Levels the land under the roads, with cuttings and banks. Asked by every terrain thread. |
 | `game/roads/road_view.gd` (`RoadView`) | Draws the tarmac with its lines (`shaders/road.gdshader`), and the junctions with theirs (`shaders/road_marks.gdshader`). |
 | `game/roads/road_junction.gd` (`RoadJunction`) | The shape of a junction: rounded corners, main road and side roads, pavement, and how high the bike rides there. |
@@ -49,7 +51,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/road_side_trees.gd` (`RoadSideTrees`) | Where the trees along the road stand and how they lean: tree tunnels, single trees by hedged lanes and farmland. `RoadSideView` draws them with `NoiseTerrain.plant_trees()`. `Sort` follows the order of `tree_mix` in `main.tscn`. |
 | `game/roads/road_side_mesh.gd` (`RoadSideMesh`) | Builds the shapes of the roadside on worker threads: paths, junction corners, banks, hedges, walls, rocks and gorse, railings, fences, gates, lamps. `Stuff` lists the materials in `road_side.gdshader`. |
 | `game/roads/road_side_view.gd` (`RoadSideView`) | Shows the roadside near the camera (`shaders/road_side.gdshader`), and the marker posts with those knocked over. |
-| `game/roads/road_places.gd` (`RoadPlaces`) | What is built and where: houses beside the roads and in the streets behind, farms, moor huts, cairns, signs, arrow boards, poles, bunting, named corners; and what of it the bike hits. |
+| `game/roads/road_places.gd` (`RoadPlaces`) | What is built and where: houses beside the roads, in the streets behind, on the estate (with parked cars) and at the end of lanes, farms, moor huts, cairns, signs, arrow boards, poles, bunting, named corners; and what of it the bike hits. |
 | `game/roads/road_place_mesh.gd` (`RoadPlaceMesh`) | Builds their shapes: whole houses for `TownView`, and doors, chimneys, bays, flowers, signs and wires for `RoadSideView`. Extends `RoadSideMesh`. |
 | `game/roads/town_view.gd` (`TownView`) | Shows every house on the island at any distance. |
 | `game/roads/start_area.gd` (`StartArea`), `start_line.tscn` | Stands the start and finish across the first metre of the route; the scene is a placeholder to swap. |
@@ -84,7 +86,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Houses, farms, signs, corner names:** `_build()` in `road_places.gd` for what each kind of stretch gets, the colours and words at its top, `road_place_mesh.gd` for how it looks. Check with `place_check.gd`.
 - **The start and finish:** `start_line.tscn`, or your own scene in `scnLine` on `StartArea`.
 - **Painted lines and kerbs:** the numbers at the top of `road_paint.gd` (how far one must see for which middle line); which bends have black and white kerbs is `FLT_CURVE` in `road_sides.gd`. Check with `junction_check.gd`.
-- **A new route:** a line in `RoadNet.ARR_ROUTES`.
+- **Link roads, side roads, the estate:** `ARR_LINKS` in `road_planner.gd` for a road between two others; `_add_lanes()` and `_add_estate()` with the numbers at the top of the file for how many side roads, how long and how steep. Raise `RoadNet.INT_VERSION`. Check with `road_check.gd` on several seeds: not every island has room for every link.
+- **A new route:** a line in `RoadNet.ARR_ROUTES`: road numbers, link names, or part of a road as `[road, from, to]`.
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.

@@ -18,6 +18,8 @@ const FLT_MORE: float = 1.0
 const FLT_LENGTH: float = 2.6
 ## They are drawn up to here (m).
 const FLT_SEEN: float = 900.0
+## And the words on their signs up to here (m).
+const FLT_READ: float = 250.0
 
 @export var nodTerrain: NoiseTerrain
 @export var scnClosed: PackedScene
@@ -46,7 +48,7 @@ func close_for(objNet: RoadNet, objRoute: RoadRoute) -> int:
 				if nodSign != null:
 					nodSign.visible = intOne % 3 == 1
 				for nodPart: Node in nodClosed.find_children("*", "GeometryInstance3D", true, false):
-					(nodPart as GeometryInstance3D).visibility_range_end = FLT_SEEN
+					(nodPart as GeometryInstance3D).visibility_range_end = FLT_READ if nodPart is Label3D else FLT_SEEN
 				add_child(nodClosed)
 	return closed_ends(objNet, objRoute).size()
 
@@ -64,7 +66,7 @@ static func lines(objJunction: RoadJunction, objRoute: RoadRoute) -> Array[Packe
 	for intSide: int in 2:
 		var vc3Now: PackedVector3Array = PackedVector3Array()
 		for vc3At: Vector3 in objJunction.edge(intUsed[intSide], intUsed[1 - intSide], FLT_OUT, 120):
-			if Geometry2D.is_point_in_polygon(Vector2(vc3At.x, vc3At.z), vc2Mouths):
+			if RoadJunction.is_in(Vector2(vc3At.x, vc3At.z), vc2Mouths):
 				vc3Now.append(vc3At)
 			else:
 				if RoadPaint.length(vc3Now) > 3.0:

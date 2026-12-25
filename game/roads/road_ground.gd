@@ -17,6 +17,8 @@ const FLT_UNIT: float = 1.0 / 256.0
 const FLT_FLAT: float = 7.5
 ## Level round the middle of a junction (m).
 const FLT_JUNCTION: float = 24.0
+## And round a turning off a road that goes straight on: this share of how far out its corners begin.
+const FLT_TURNING: float = 0.62
 ## Beyond this far from the middle of a road the land is its own again (m).
 const FLT_REACH: float = 48.0
 ## The ground stays this far under the tarmac (m).
@@ -41,7 +43,8 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 		for intPoint: int in range(0, intLast, 2):
 			_add(objRoad.vc3Points[intPoint], objRoad.vc3Points[mini(intPoint + 2, intLast)], FLT_FLAT, dicSquares)
 	for dicNode: Dictionary in arrNodes:
-		_add(dicNode.at, dicNode.at, FLT_JUNCTION, dicSquares)
+		if not dicNode.has("end"):
+			_add(dicNode.at, dicNode.at, float(dicNode.turn) * FLT_TURNING if dicNode.has("turn") else FLT_JUNCTION, dicSquares)
 	for intSquare: int in dicSquares:
 		var intList: PackedInt32Array = dicSquares[intSquare]
 		_intSquares[intSquare] = _intLists.size()

@@ -56,15 +56,20 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 				_add(Sort.SMALL, fltSide, fltAt, fltOut + 1.2 + fltDice, 4.5 + fltDice * 3.0, 4.0, 0.15))
 		_row(fltSide, fltFrom, fltTo, 7, 110.0, RoadSides.Kind.FARMLAND, func(fltAt: float, fltOut: float, fltDice: float) -> void:
 			_add(Sort.BROAD if fltDice < 0.5 else Sort.SMALL, fltSide, fltAt, fltOut + 2.0 + fltDice * 4.0, 6.0 + fltDice * 4.0, 0.0, 0.05))
+		if _objNet.objSides.estate_side(_objRoad) == -fltSide: # Over the hedge opposite the estate.
+			_row(fltSide, fltFrom, fltTo, 8, 9.0, RoadSides.Kind.ESTATE, func(fltAt: float, fltOut: float, fltDice: float) -> void:
+				_add(Sort.BROAD if fltDice < 0.6 else Sort.SMALL, fltSide, fltAt, fltOut + 0.8 + fltDice * 1.5, 7.0 + fltDice * 5.0, 7.0, 0.05))
 
 
 ## Calls cbTree(along, outer edge of what already stands there, dice) for the places of one row that fall
 ## in stretches of this kind.
 func _row(fltSide: float, fltFrom: float, fltTo: float, intRow: int, fltEvery: float, intKind: RoadSides.Kind, cbTree: Callable) -> void:
 	var intSalt: int = intRow * 2 + (1 if fltSide > 0.0 else 0)
+	var fltFirst: float = maxf(RoadNet.clear_of(_objNet.arrNodes[_objRoad.intFrom], _objRoad, fltSide, RoadSides.FLT_JUNCTION), 0.0)
+	var fltLast: float = _objRoad.length() - maxf(RoadNet.clear_of(_objNet.arrNodes[_objRoad.intTo], _objRoad, fltSide, RoadSides.FLT_JUNCTION), 0.0)
 	for intTree: int in range(floori(fltFrom / fltEvery) - 1, ceili(fltTo / fltEvery) + 1):
 		var fltAt: float = (float(intTree) + 0.15 + 0.7 * _dice(intTree, intSalt)) * fltEvery
-		if fltAt < fltFrom or fltAt >= fltTo or fltAt < RoadSides.FLT_JUNCTION or fltAt > _objRoad.length() - RoadSides.FLT_JUNCTION:
+		if fltAt < fltFrom or fltAt >= fltTo or fltAt < fltFirst or fltAt > fltLast:
 			continue
 		if _objNet.objSides.kind_at(_intRoad, fltAt) == intKind:
 			cbTree.call(fltAt, _outer_edge(fltSide, fltAt), _dice(intTree, intSalt + 100))

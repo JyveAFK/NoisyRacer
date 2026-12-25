@@ -291,7 +291,7 @@ func _posts_in(vc2iKey: Vector2i) -> Array[Array]:
 		if objRun.intPart != RoadSides.Part.POSTS:
 			continue
 		for intPost: int in range(ceili(float(vc2iKey.y) * FLT_PIECE / RoadSides.FLT_POST_EVERY - 0.5), ceili(float(vc2iKey.y + 1) * FLT_PIECE / RoadSides.FLT_POST_EVERY - 0.5)):
-			if RoadSides.post_place(intPost) > objRun.fltFrom and RoadSides.post_place(intPost) < objRun.fltTo:
+			if RoadSides.post_place(intPost) > maxf(objRun.fltFrom, 0.0) and RoadSides.post_place(intPost) < _objNet.arrRoads[vc2iKey.x].length() and RoadSides.post_place(intPost) < objRun.fltTo:
 				arrPosts.append([objRun, intPost])
 	return arrPosts
 

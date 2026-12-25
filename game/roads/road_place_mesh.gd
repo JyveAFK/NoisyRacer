@@ -41,6 +41,10 @@ func _extras(fltFrom: float, fltTo: float) -> void:
 				_arrows(objPlace)
 			RoadPlaces.Sort.BUNTING:
 				_bunting(objPlace)
+			RoadPlaces.Sort.STREET:
+				_street_name(objPlace)
+			RoadPlaces.Sort.CAR:
+				_car(objPlace)
 	_colTint = Color.BLACK
 
 
@@ -268,6 +272,28 @@ func _name_board(objPlace: RoadPlaces.Place) -> void:
 	_block(trnAt, Vector3(0.0, 2.3, 0.0), Vector3(2.2, 0.62, 0.05), Stuff.RENDER, COL_BLACK)
 	_block(trnAt, Vector3(0.0, 2.3, 0.01), Vector3(2.12, 0.54, 0.05), Stuff.RENDER, COL_BOARD)
 	_words(objPlace.strText, trnAt, Vector3(0.0, 2.3, 0.05), 1.95, 0.34, COL_BLACK)
+
+
+## A low white board on two short legs, turned to the main road.
+func _street_name(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	for fltLeg: float in [-0.5, 0.5]:
+		_block(trnAt, Vector3(fltLeg, 0.3, -0.04), Vector3(0.07, 1.0, 0.07), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(0.0, 0.72, 0.0), Vector3(1.4, 0.34, 0.04), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(0.0, 0.72, 0.01), Vector3(1.34, 0.28, 0.04), Stuff.RENDER, COL_BOARD)
+	_words(objPlace.strText, trnAt, Vector3(0.0, 0.72, 0.04), 1.22, 0.2, COL_BLACK)
+
+
+## A parked car, facing the road it stands beside.
+func _car(objPlace: RoadPlaces.Place) -> void:
+	var trnRoad: Transform3D = _frame(objPlace)
+	var trnAt: Transform3D = Transform3D(trnRoad.basis * Basis(Vector3.UP, PI * 0.5), trnRoad.origin)
+	var colCar: Color = RoadPlaces.ARR_CARS[objPlace.intPoints]
+	_block(trnAt, Vector3(0.0, 0.62, 0.0), Vector3(1.75, 0.62, 4.2), Stuff.RENDER, colCar)
+	_block(trnAt, Vector3(0.0, 1.13, -0.15), Vector3(1.5, 0.44, 2.2), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(0.0, 1.38, -0.15), Vector3(1.42, 0.08, 1.9), Stuff.RENDER, colCar)
+	for fltEnd: float in [-1.3, 1.3]:
+		_block(trnAt, Vector3(0.0, 0.3, fltEnd), Vector3(1.8, 0.62, 0.64), Stuff.RENDER, COL_BLACK)
 
 
 ## Black and white arrows, turned towards the riders coming into the corner.

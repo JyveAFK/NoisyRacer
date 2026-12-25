@@ -25,7 +25,7 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 
 
 func _run() -> void:
-	var intRoutes: PackedInt32Array = PackedInt32Array([0, 1, 2, 3])
+	var intRoutes: PackedInt32Array = PackedInt32Array(range(RoadNet.ARR_ROUTES.size()))
 	var fltSpeed: float = 150.0
 	var intCells: int = GameSettings.ARR_DETAIL_CELLS.max()
 	for strArg: String in OS.get_cmdline_user_args():

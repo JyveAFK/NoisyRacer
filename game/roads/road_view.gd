@@ -41,7 +41,7 @@ func show_roads(objNet: RoadNet) -> void:
 		var bytMiddles: PackedByteArray = RoadPaint.middles(objRoad, bytBuiltUp, objNet.roads_at(objRoad.intFrom).size() > 2, objNet.roads_at(objRoad.intTo).size() > 2)
 		var intEach: int = roundi(FLT_PIECE / objRoad.fltStep)
 		for intFrom: int in range(0, intLast, intEach):
-			_add_strip(objRoad, intFrom, mini(intFrom + intEach, intLast), bytBuiltUp, bytMiddles)
+			_add_strip(objRoad, intFrom, mini(intFrom + intEach, intLast), bytBuiltUp, bytMiddles, objNet.turn_at(objRoad, true), objRoad.length() - objNet.turn_at(objRoad, false))
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		_add_junction(objJunction)
 	share_look()
@@ -75,7 +75,7 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 	share_look()
 
 
-func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedByteArray, bytMiddles: PackedByteArray) -> void:
+func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedByteArray, bytMiddles: PackedByteArray, fltStart: float, fltEnd: float) -> void:
 	var vc3Points: PackedVector3Array = objRoad.vc3Points
 	var vc3Middle: Vector3 = vc3Points[(intFrom + intTo) >> 1].round()
 	var vc3Vertices: PackedVector3Array = PackedVector3Array()
@@ -85,8 +85,6 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 	var intIndices: PackedInt32Array = PackedInt32Array()
 	var fltHalf: float = RoadNet.FLT_HALF_WIDTH
 	# Where it is cut: at every point, and where the junctions begin.
-	var fltStart: float = RoadRoute.FLT_TURN
-	var fltEnd: float = objRoad.length() - RoadRoute.FLT_TURN
 	var fltCuts: PackedFloat32Array = PackedFloat32Array()
 	for intPoint: int in range(intFrom, intTo + 1):
 		var fltAt: float = float(intPoint) * objRoad.fltStep

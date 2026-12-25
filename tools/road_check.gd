@@ -230,8 +230,11 @@ func _draw(resIsland: IslandSettings, strPath: String) -> void:
 		_draw_line(imgMap, objRoad.vc3Points, Color(0.95, 0.95, 0.95), 3)
 	_draw_line(imgMap, objNet.arrRoutes[1].vc3Points, Color(1.0, 0.8, 0.1), 5)
 	_draw_line(imgMap, objNet.arrRoutes[0].vc3Points, Color(1.0, 0.25, 0.15), 3)
+	for intRoute: int in range(4, objNet.arrRoutes.size()):
+		_draw_line(imgMap, objNet.arrRoutes[intRoute].vc3Points, Color.from_hsv(0.42 + 0.12 * float(intRoute), 0.7, 1.0), 2)
 	for dicNode: Dictionary in objNet.arrNodes:
-		_draw_line(imgMap, PackedVector3Array([dicNode.at]), Color.BLACK, 15)
+		if not dicNode.has("trunk") and not dicNode.has("end"):
+			_draw_line(imgMap, PackedVector3Array([dicNode.at]), Color.BLACK, 15)
 	print("[road_check]   picture %s: %s" % [strPath, error_string(imgMap.save_png(strPath))])
 
 

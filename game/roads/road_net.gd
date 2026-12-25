@@ -8,7 +8,7 @@ extends RefCounted
 ## compressed. With any other key, or if it is damaged, it is ignored and written again.
 
 ## Raise this when RoadPlanner gives different roads for the same island.
-const INT_VERSION: int = 1
+const INT_VERSION: int = 2
 const INT_MARK: int = 0x4E525231 # "NRR1"
 ## Tarmac: metres from the middle to the edge.
 const FLT_HALF_WIDTH: float = 3.75
@@ -20,12 +20,19 @@ const FLT_BRAKING: float = 9.5
 const FLT_ACCELERATION: float = 7.5     # from rest, fading towards the top speed
 
 ## The routes: name, then road numbers in the order ridden (as listed in RoadPlanner.plan()),
-## with a minus sign and one more (-1 is road 0) for a road ridden backwards.
+## with a minus sign and one more (-1 is road 0) for a road ridden backwards. A road of
+## RoadPlanner.ARR_LINKS goes by its name. Part of a road is [road, from, to], with the names of two
+## places on it: towns and villages, or the ends of links ("Hollow lane A"). New routes go last: the
+## player's choice is kept as a number. On an island without room for a link, its route is the first one.
 const ARR_ROUTES: Array[Array] = [
 	["Test lap", 6, 7, 1],
 	["Full course", 0, 1, 2, 3, 4, 5],
 	["Full course and southern hills", 0, 1, 2, 3, 4, -11, -10],
 	["Northern plain lap", 2, 3, 11],
+	["Warm-up lap", 7, [0, "Mountain junction", "Hollow lane A"], "Hollow lane", [8, "Hollow lane B", "Coast village"]],
+	["Barley lane lap", 2, [3, "Plain village", "Barley lane A"], "Barley lane", [11, "Barley lane B", "Bay town"]],
+	["South valley lap", [9, "South town", "Cross valley road A"], "Cross valley road", [5, "Cross valley road B", "South town"]],
+	["West hills lap", [4, "West town", "West hills road A"], "West hills road", [5, "West hills road B", "West town"]],
 ]
 
 ## {"name": String, "at": Vector3}, world positions.
@@ -38,6 +45,9 @@ var objPlaces: RoadPlaces = RoadPlaces.new()
 ## The shape of every junction, one for each of arrNodes.
 var arrJunctions: Array[RoadJunction] = []
 var bolWasSaved: bool = false
+## Square of FLT_NEAR metres -> the junctions that could be near a place there.
+var _dicNear: Dictionary = {}
+const FLT_NEAR: float = 30.0
 
 
 static func path_for(intSeed: int) -> String:
@@ -65,10 +75,20 @@ func fetch(resIsland: IslandSettings, bolSave: bool) -> void:
 	objGround.setup(arrRoads, arrNodes)
 	objSides.setup(resIsland, arrRoads, arrNodes)
 	arrJunctions.clear()
+	_dicNear.clear()
 	for intNode: int in arrNodes.size():
+		if arrNodes[intNode].has("end"): # A lane that ends by itself.
+			continue
 		var objJunction: RoadJunction = RoadJunction.new()
 		objJunction.setup(self, intNode)
 		arrJunctions.append(objJunction)
+		var vc2iSquare: Vector2i = _near_square(objJunction.vc3At.x, objJunction.vc3At.z)
+		for intSquare: int in 9:
+			@warning_ignore("integer_division") # A row of three: rounding down is meant.
+			var vc2iHere: Vector2i = vc2iSquare + Vector2i(intSquare % 3 - 1, intSquare / 3 - 1)
+			if not _dicNear.has(vc2iHere):
+				_dicNear[vc2iHere] = []
+			(_dicNear[vc2iHere] as Array).append(objJunction)
 	objPlaces.setup(resIsland, arrRoads, arrNodes, objSides, objGround)
 	objSides.objPlaces = objPlaces
 	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
@@ -93,10 +113,61 @@ func out_of(dicEnd: Dictionary, fltOut: float) -> Vector3:
 
 ## The junction whose tarmac or pavement could be here, or null.
 func junction_near(fltX: float, fltZ: float) -> RoadJunction:
-	for objJunction: RoadJunction in arrJunctions:
-		if Vector2(objJunction.vc3At.x - fltX, objJunction.vc3At.z - fltZ).length_squared() < 900.0:
+	for objJunction: RoadJunction in _dicNear.get(_near_square(fltX, fltZ), []):
+		if Vector2(objJunction.vc3At.x - fltX, objJunction.vc3At.z - fltZ).length_squared() < FLT_NEAR * FLT_NEAR:
 			return objJunction
 	return null
+
+
+static func _near_square(fltX: float, fltZ: float) -> Vector2i:
+	return Vector2i(floori(fltX / FLT_NEAR), floori(fltZ / FLT_NEAR))
+
+
+## How far from a junction the corners begin and its roads' own strips stop (m); 0 where a lane just ends.
+static func turn_of(dicNode: Dictionary) -> float:
+	return 0.0 if dicNode.has("end") else float(dicNode.get("turn", RoadRoute.FLT_TURN))
+
+
+## The same for one end of a road.
+func turn_at(objRoad: RoadLine, bolStart: bool) -> float:
+	return turn_of(arrNodes[objRoad.intFrom if bolStart else objRoad.intTo])
+
+
+## How far from one end of a road things may stand on one side of it (m): FLT_GOES_ON where the road runs
+## straight past a turning on its other side, a little past the corners at a turning, and fltPlain at the
+## junctions of whole roads.
+const FLT_GOES_ON: float = -20.0
+static func clear_of(dicNode: Dictionary, objRoad: RoadLine, fltSide: float, fltPlain: float) -> float:
+	if dicNode.has("end"):
+		return 0.0
+	if not dicNode.has("trunk"):
+		return fltPlain
+	if int(dicNode.trunk) == objRoad.intWhole and float(dicNode.side) != fltSide:
+		return FLT_GOES_ON
+	return float(dicNode.turn) + 4.0
+
+
+## The lengths a whole road was cut into, in order: numbers in arrRoads.
+static func lengths_of(arrAll: Array[RoadLine], intWhole: int) -> PackedInt32Array:
+	var intOut: PackedInt32Array = PackedInt32Array()
+	for intRoad: int in arrAll.size(): # (They are listed in order.)
+		if arrAll[intRoad].intWhole == intWhole:
+			intOut.append(intRoad)
+	return intOut
+
+
+## A whole road again, as if nothing met it on its way.
+static func whole(arrAll: Array[RoadLine], intWhole: int) -> RoadLine:
+	var intLengths: PackedInt32Array = lengths_of(arrAll, intWhole)
+	var objOut: RoadLine = RoadLine.new()
+	objOut.strName = arrAll[intWhole].strName
+	objOut.intWhole = intWhole
+	objOut.fltStep = arrAll[intWhole].fltStep
+	objOut.intFrom = arrAll[intWhole].intFrom
+	objOut.intTo = arrAll[intLengths[-1]].intTo
+	for intRoad: int in intLengths:
+		objOut.vc3Points.append_array(arrAll[intRoad].vc3Points.slice(0 if intRoad == intWhole else 1))
+	return objOut
 
 
 ## The turn from one way out of a junction to another: an arc touching both, fltOut from the middle,
@@ -126,13 +197,58 @@ func _make_routes() -> void:
 	for arrPlan: Array in ARR_ROUTES:
 		var objRoute: RoadRoute = RoadRoute.new()
 		objRoute.strName = str(arrPlan[0])
-		for intItem: int in range(1, arrPlan.size()):
-			var intRoad: int = int(arrPlan[intItem])
-			objRoute.intRoads.append(intRoad if intRoad >= 0 else -intRoad - 1)
-			objRoute.bolForward.append(intRoad >= 0)
+		var arrWay: Array = arrPlan.slice(1)
+		if not arrWay.all(func(varEntry: Variant) -> bool: return not varEntry is String or _link(str(varEntry)) >= 0):
+			push_warning("[RoadNet] this island has no %s" % objRoute.strName)
+			arrWay = ARR_ROUTES[0].slice(1)
+		for varEntry: Variant in arrWay:
+			_ride_along(objRoute, varEntry)
 		_join(objRoute)
 		_time(objRoute)
 		arrRoutes.append(objRoute)
+
+
+## Adds one entry of ARR_ROUTES to a route, as the lengths that road was cut into.
+func _ride_along(objRoute: RoadRoute, varEntry: Variant) -> void:
+	var intWhole: int = 0
+	var intFrom: int = 0
+	var intTo: int = 0
+	var intLengths: PackedInt32Array = PackedInt32Array()
+	if varEntry is Array:
+		var arrPart: Array = varEntry
+		intWhole = int(arrPart[0])
+		intLengths = lengths_of(arrRoads, intWhole)
+		intFrom = _place_on(intLengths, str(arrPart[1]))
+		intTo = _place_on(intLengths, str(arrPart[2]))
+	else:
+		var intEntry: int = _link(str(varEntry)) if varEntry is String else int(varEntry)
+		intWhole = intEntry if intEntry >= 0 else -intEntry - 1
+		intLengths = lengths_of(arrRoads, intWhole)
+		intFrom = 0 if intEntry >= 0 else intLengths.size()
+		intTo = intLengths.size() if intEntry >= 0 else 0
+	var bolForward: bool = intTo > intFrom
+	for intStep: int in absi(intTo - intFrom):
+		objRoute.intRoads.append(intLengths[intFrom + intStep if bolForward else intFrom - 1 - intStep])
+		objRoute.bolForward.append(bolForward)
+
+
+## The number of the whole road with this name, or -1.
+func _link(strName: String) -> int:
+	for objRoad: RoadLine in arrRoads:
+		if objRoad.strName == strName:
+			return objRoad.intWhole
+	return -1
+
+
+## Which junction along these lengths has this name: 0 is where the first begins.
+func _place_on(intLengths: PackedInt32Array, strName: String) -> int:
+	if str(arrNodes[arrRoads[intLengths[0]].intFrom].name) == strName:
+		return 0
+	for intLength: int in intLengths.size():
+		if str(arrNodes[arrRoads[intLengths[intLength]].intTo].name) == strName:
+			return intLength + 1
+	push_error("[RoadNet] %s is not on %s" % [strName, arrRoads[intLengths[0]].strName])
+	return 0
 
 
 func _join(objRoute: RoadRoute) -> void:
@@ -141,15 +257,22 @@ func _join(objRoute: RoadRoute) -> void:
 	for intItem: int in intCount:
 		var objRoad: RoadLine = arrRoads[objRoute.intRoads[intItem]]
 		var bolForward: bool = objRoute.bolForward[intItem]
-		var intSkip: int = ceili(RoadRoute.FLT_TURN / objRoad.fltStep)
 		var intSize: int = objRoad.vc3Points.size()
-		vc3Line.append(objRoad.at(RoadRoute.FLT_TURN if bolForward else objRoad.length() - RoadRoute.FLT_TURN))
-		for intPoint: int in range(intSkip + 1, intSize - intSkip - 1):
-			vc3Line.append(objRoad.vc3Points[intPoint if bolForward else intSize - 1 - intPoint])
-		var vc3End: Vector3 = objRoad.at(objRoad.length() - RoadRoute.FLT_TURN if bolForward else RoadRoute.FLT_TURN)
 		var intNext: int = (intItem + 1) % intCount
 		var objNext: RoadLine = arrRoads[objRoute.intRoads[intNext]]
-		var vc3Start: Vector3 = objNext.at(RoadRoute.FLT_TURN if objRoute.bolForward[intNext] else objNext.length() - RoadRoute.FLT_TURN)
+		# Past a turning the line stays as the whole road has it.
+		var bolOnFrom: bool = arrRoads[objRoute.intRoads[(intItem - 1 + intCount) % intCount]].intWhole == objRoad.intWhole
+		var bolOnTo: bool = objNext.intWhole == objRoad.intWhole
+		var fltTurn: float = 0.0 if bolOnFrom else turn_at(objRoad, bolForward)
+		var intSkip: int = 0 if bolOnFrom else ceili(fltTurn / objRoad.fltStep) + 1
+		vc3Line.append(objRoad.at(fltTurn if bolForward else objRoad.length() - fltTurn))
+		fltTurn = 0.0 if bolOnTo else turn_at(objRoad, not bolForward)
+		for intPoint: int in range(maxi(intSkip, 1), intSize - (1 if bolOnTo else ceili(fltTurn / objRoad.fltStep) + 1)):
+			vc3Line.append(objRoad.vc3Points[intPoint if bolForward else intSize - 1 - intPoint])
+		if bolOnTo:
+			continue
+		var vc3End: Vector3 = objRoad.at(objRoad.length() - fltTurn if bolForward else fltTurn)
+		var vc3Start: Vector3 = objNext.at(fltTurn if objRoute.bolForward[intNext] else objNext.length() - fltTurn)
 		var vc3Node: Vector3 = arrNodes[objRoad.intTo if bolForward else objRoad.intFrom].at
 		vc3Line.append_array(corner(vc3Node, vc3End, vc3Start, 0.0).slice(0, -1))
 	# The same line, evenly spaced.
@@ -224,6 +347,8 @@ func _load(strPath: String, intKey: int) -> bool:
 		objRoad.fltStep = float(dicRoad.step)
 		objRoad.vc3Points = dicRoad.points
 		objRoad.arrPieces.assign(dicRoad.pieces as Array)
+		objRoad.intWhole = int(dicRoad.whole)
+		objRoad.fltBefore = float(dicRoad.before)
 		arrRoads.append(objRoad)
 	return true
 
@@ -231,7 +356,7 @@ func _load(strPath: String, intKey: int) -> bool:
 func _save(strPath: String, intKey: int) -> void:
 	var arrOut: Array[Dictionary] = []
 	for objRoad: RoadLine in arrRoads:
-		arrOut.append({"name": objRoad.strName, "from": objRoad.intFrom, "to": objRoad.intTo, "step": objRoad.fltStep, "points": objRoad.vc3Points, "pieces": objRoad.arrPieces})
+		arrOut.append({"name": objRoad.strName, "from": objRoad.intFrom, "to": objRoad.intTo, "step": objRoad.fltStep, "points": objRoad.vc3Points, "pieces": objRoad.arrPieces, "whole": objRoad.intWhole, "before": objRoad.fltBefore})
 	var bytPlain: PackedByteArray = var_to_bytes({"nodes": arrNodes, "roads": arrOut})
 	var bytPacked: PackedByteArray = bytPlain.compress(FileAccess.COMPRESSION_ZSTD)
 	DirAccess.make_dir_recursive_absolute(IslandMap.STR_FOLDER)
