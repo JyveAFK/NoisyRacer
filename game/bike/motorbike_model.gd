@@ -2,7 +2,7 @@ class_name MotorbikeModel
 extends Node3D
 ## The bike and rider you see for a MotorbikeController: wheels that turn, bars that steer, and a
 ## rider who tucks in on the straights, sits up to brake, hangs off into corners, stands over jumps
-## and right up on the pegs at walking pace, and tumbles in a crash. Placeholder shapes built in code, or your own models.
+## and right up on the pegs in slow turns, and tumbles in a crash. Placeholder shapes built in code, or your own models.
 ##
 ## Drop it in: nothing to do. The controller makes one, or uses one you put under it to set these:
 ##   scnBike    your bike: facing -Z, origin on the ground half way between the wheels. Nodes with

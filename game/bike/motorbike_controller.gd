@@ -33,8 +33,9 @@ extends Node3D
 ## How it rides: leaning is what turns it, and it turns less the faster it goes, so a corner taken
 ## too fast runs wide. Slowly, the handlebars do most of that: the lean you see grows with speed.
 ## A tap of a key leans it a little, holding it leans it all the way. Tyres share their grip
-## between turning and braking, so brake before leaning. Slower than fltStandSpeed the rider stands on
-## the pegs and turns very tightly. A grass bank slows it and steers it back, unless hit hard.
+## between turning and braking, so brake before leaning. Slower than fltStandSpeed it turns
+## very tightly, and keeps rolling while it is steered hard, even on the brakes: straighten up to stop.
+## Slowing down into such a turn the rider stands on the pegs; pulling away, the rider stays seated. A grass bank slows it and steers it back, unless hit hard.
 ## It leaves the ground wherever the road drops away faster than gravity pulls it down.
 
 signal took_off
@@ -90,9 +91,10 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export_range(0.0, 1.0) var fltSlowLean: float = 0.2
 @export var fltSlowSpeed: float = 7.0           # m/s (7 is about 16 mph)
 @export var fltFullLeanSpeed: float = 42.0      # m/s (42 is about 94 mph)
-@export var fltTightestTurn: float = 5.0        # radius sitting down (m)
-@export var fltStandSpeed: float = 2.24         # slower than this, stood on the pegs (2.24 is 5 mph)
+@export var fltTightestTurn: float = 5.0        # radius at low speed (m)
+@export var fltStandSpeed: float = 2.24         # slower than this it turns tighter, stood on the pegs (2.24 is 5 mph)
 @export var fltStandingTurn: float = 2.0        # radius then (m)
+@export var fltCrawl: float = 1.8               # it does not slow below this in a hard turn (m/s; 1.8 is 4 mph)
 ## Sideways pull the tyres can hold on tarmac (m/s²).
 @export var fltTyreGrip: float = 16.0
 @export var fltWheelbase: float = 1.42
@@ -161,6 +163,7 @@ var fltSlope: float = 0.0                       # radians the road climbs
 var fltRevs: float = 0.0                        # 0 .. 1, for a rev counter or the engine's sound
 var intGear: int = 1
 var bolGrounded: bool = true
+var bolStanding: bool = false                   # stood on the pegs, in a slow turn
 var bolCrashed: bool = false
 var fltCrashClock: float = 0.0
 # overrides (AI and tests)
@@ -170,6 +173,7 @@ var fltBrakeOverride: float = 0.0
 var fltSteerOverride: float = 0.0
 
 var _vc3Bank: Vector3 = Vector3.ZERO            # what cbBank gave last
+var _bolRolledIn: bool = false                  # has been faster than fltStandSpeed since it last stopped
 var _fltContact: float = 0.0
 var _fltSliding: float = 0.0
 var _fltDip: float = 0.0
@@ -236,6 +240,8 @@ func place(trnTo: Transform3D, fltAtSpeed: float = 0.0) -> void:
 	fltWheelie = 0.0
 	bolGrounded = true
 	bolCrashed = false
+	bolStanding = false
+	_bolRolledIn = false
 	fltBank = 0.0
 	_vc3Bank = Vector3.ZERO
 	_fltSliding = 0.0
@@ -319,6 +325,7 @@ func _ride(fltDelta: float) -> void:
 	_lean(fltDelta)
 	if bolGrounded:
 		_drive(fltDelta)
+	_stand()
 	fltHeading = wrapf(fltHeading - _turn_rate() * fltDelta, -PI, PI)
 	if bolCrashed or _move(fltDelta):
 		return
@@ -348,7 +355,19 @@ func _lean(fltDelta: float) -> void:
 		crash("lost grip")
 
 
-## The tightest turn at this speed (radius, m): much tighter stood on the pegs.
+## Up on the pegs when slowing down into a turn; not when pulling away from a stop.
+func _stand() -> void:
+	if fltSpeed > fltStandSpeed:
+		_bolRolledIn = true
+	elif fltSpeed < 0.4:
+		_bolRolledIn = false
+	if bolStanding:
+		bolStanding = bolGrounded and _bolRolledIn and fltSpeed < fltStandSpeed * 1.15 and absf(fltSteer) > 0.15
+	else:
+		bolStanding = bolGrounded and _bolRolledIn and fltSpeed < fltStandSpeed and absf(fltSteer) > 0.3 and fltThrottle < 0.1
+
+
+## The tightest turn at this speed (radius, m): much tighter at walking pace.
 func _tightest() -> float:
 	return lerpf(fltStandingTurn, fltTightestTurn, smoothstep(fltStandSpeed, fltStandSpeed * 2.0, absf(fltSpeed)))
 
@@ -376,6 +395,8 @@ func _drive(fltDelta: float) -> void:
 	fltHold += fltBrake * minf(fltBraking, fltTyreGrip * fltGrip) * sqrt(1.0 - fltTurning * fltTurning)
 	fltSpeed += fltPush * fltDelta
 	fltSpeed = move_toward(fltSpeed, 0.0, fltHold * fltDelta)
+	if fltBefore > 0.0 and absf(fltSteer) > 0.4: # Kept rolling round a slow turn.
+		fltSpeed = maxf(fltSpeed, minf(fltBefore, fltCrawl))
 	_fltPull = lerpf(_fltPull, (fltSpeed - fltBefore) / fltDelta, _ease(8.0, fltDelta))
 
 
@@ -576,7 +597,7 @@ func _pose(fltDelta: float) -> void:
 		"dive": clampf(-_fltPull / fltBraking, 0.0, 1.0), "steer": fltSteer,
 		"tuck": smoothstep(0.35, 0.75, fltShare) * (1.0 - absf(fltLean) / deg_to_rad(fltMaxLeanDeg)) * (1.0 - fltBrake),
 		"speed": fltSpeed, "air": not bolGrounded,
-		"standing": bolGrounded and absf(fltSpeed) < fltStandSpeed and fltSpeed > 0.4,
+		"standing": bolStanding,
 	}, fltDelta)
 
 
