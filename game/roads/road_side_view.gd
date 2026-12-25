@@ -74,12 +74,13 @@ func show_sides(objNet: RoadNet) -> void:
 ## The kerbs of a junction. They are few, so they stay, and are hidden far off.
 func _add_corners(objJunction: RoadJunction) -> void:
 	var mshCorners: ArrayMesh = ArrayMesh.new()
-	mshCorners.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RoadSideMesh.new().build_corners(objJunction))
+	mshCorners.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RoadIslandMesh.new().build_corners(objJunction))
 	var nodCorners: MeshInstance3D = MeshInstance3D.new()
 	nodCorners.name = "Corners%d" % objJunction.intNode
 	nodCorners.mesh = mshCorners
 	nodCorners.material_override = matSides
-	nodCorners.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if objJunction.arrIslands.is_empty(): # (Kerbs are too low for shadows.)
+		nodCorners.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	nodCorners.visibility_range_end = FLT_NEAR
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	nodCorners.position = objJunction.vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
@@ -276,7 +277,7 @@ func _post(objRun: RoadSides.Run, intPost: int) -> Transform3D:
 	var vc3At: Vector3 = objRoad.at(fltAlong)
 	var vc3Way: Vector3 = objRoad.at(fltAlong + 2.0) - objRoad.at(fltAlong - 2.0)
 	vc3Way = Vector3(vc3Way.x, 0.0, vc3Way.z).normalized()
-	var trnPost: Transform3D = Transform3D(Basis.looking_at(vc3Way), vc3At + Vector3(-vc3Way.z, 0.0, vc3Way.x) * objRun.fltSide * (RoadNet.FLT_HALF_WIDTH + objRun.fltOut + objRun.fltWide * 0.5) - Vector3(0.0, 0.12, 0.0))
+	var trnPost: Transform3D = Transform3D(Basis.looking_at(vc3Way), vc3At + Vector3(-vc3Way.z, 0.0, vc3Way.x) * objRun.fltSide * (objRoad.edge(objRun.fltSide, fltAlong) + objRun.fltOut + objRun.fltWide * 0.5) - Vector3(0.0, 0.12, 0.0))
 	var vc3iKey: Vector3i = Vector3i(objRun.intRoad, int(objRun.fltSide), intPost)
 	if _dicDown.has(vc3iKey):
 		var vc3Fall: Vector3 = _dicDown[vc3iKey]

@@ -41,10 +41,20 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 	for objRoad: RoadLine in arrRoads:
 		var intLast: int = objRoad.vc3Points.size() - 1
 		for intPoint: int in range(0, intLast, 2):
-			_add(objRoad.vc3Points[intPoint], objRoad.vc3Points[mini(intPoint + 2, intLast)], FLT_FLAT, dicSquares)
+			var fltFlat: float = FLT_FLAT
+			for intHere: int in range(intPoint, mini(intPoint + 2, intLast) + 1): # Room for wider tarmac and gravel.
+				var fltAt: float = float(intHere) * objRoad.fltStep
+				fltFlat = maxf(fltFlat, FLT_FLAT - RoadNet.FLT_HALF_WIDTH + maxf(objRoad.edge(-1.0, fltAt), objRoad.edge(1.0, fltAt)))
+			_add(objRoad.vc3Points[intPoint], objRoad.vc3Points[mini(intPoint + 2, intLast)], fltFlat, dicSquares)
 	for dicNode: Dictionary in arrNodes:
 		if not dicNode.has("end"):
-			_add(dicNode.at, dicNode.at, float(dicNode.turn) * FLT_TURNING if dicNode.has("turn") else FLT_JUNCTION, dicSquares)
+			var fltDisc: float = float(dicNode.turn) * FLT_TURNING if dicNode.has("turn") else FLT_JUNCTION
+			_add(dicNode.at, dicNode.at, RoadJunction.size_of(dicNode) + 6.5 if RoadJunction.is_large(dicNode) else fltDisc, dicSquares)
+	for objRoad: RoadLine in arrRoads: # The wide ways into a large roundabout.
+		for bolStart: bool in [true, false]:
+			var dicNode: Dictionary = arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
+			if RoadJunction.is_large(dicNode):
+				_add(dicNode.at, objRoad.at(RoadNet.turn_of(dicNode) if bolStart else objRoad.length() - RoadNet.turn_of(dicNode)), RoadJunction.FLT_FLARE + 4.0, dicSquares)
 	for intSquare: int in dicSquares:
 		var intList: PackedInt32Array = dicSquares[intSquare]
 		_intSquares[intSquare] = _intLists.size()
@@ -97,7 +107,7 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 		return fltLand
 	var fltLeast: float = -INF
 	var fltMost: float = INF
-	var fltNear: float = 0.0
+	var fltNear: float = INF
 	var fltNearBed: float = 0.0
 	for intItem: int in range(intList + 1, intList + 1 + _intLists[intList]):
 		var intAt: int = _intLists[intItem]
@@ -108,20 +118,21 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 		var fltT: float = clampf(((fltX - fltAx) * fltBx + (fltZ - fltAz) * fltBz) / maxf(fltBx * fltBx + fltBz * fltBz, 0.0001), 0.0, 1.0)
 		var fltOffX: float = fltAx + fltBx * fltT - fltX
 		var fltOffZ: float = fltAz + fltBz * fltT - fltZ
-		var fltOut: float = sqrt(fltOffX * fltOffX + fltOffZ * fltOffZ) - float(_intPieces[intAt + 6]) * FLT_UNIT
+		var fltFar: float = sqrt(fltOffX * fltOffX + fltOffZ * fltOffZ)
+		var fltOut: float = fltFar - float(_intPieces[intAt + 6]) * FLT_UNIT
 		if fltOut > FLT_REACH - FLT_FLAT:
 			continue
 		var fltBed: float = lerpf(float(_intPieces[intAt + 1]), float(_intPieces[intAt + 4]), fltT) * FLT_UNIT - FLT_UNDER
 		if fltOut <= 0.0: # On the level part: the nearest piece alone decides.
-			if fltOut < fltNear:
-				fltNear = fltOut
+			if fltFar < fltNear:
+				fltNear = fltFar
 				fltNearBed = fltBed
 			continue
 		# A gentle foot, then a bank, then as steep as it needs to be.
 		var fltFree: float = 0.6 * fltOut * fltOut / (fltOut + 4.0) + fltOut * fltOut * fltOut * 0.0008
 		fltLeast = maxf(fltLeast, fltBed - fltFree)
 		fltMost = minf(fltMost, fltBed + fltFree)
-	if fltNear < 0.0:
+	if fltNear < INF:
 		return fltNearBed
 	if fltLeast > fltMost: # Two roads disagree: share the difference.
 		return (fltLeast + fltMost) * 0.5

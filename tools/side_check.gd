@@ -79,8 +79,10 @@ func _check_stretches(objNet: RoadNet) -> void:
 		if objRun.intPart == RoadSides.Part.PATH and RoadSides.is_built_up(objRun.intKind):
 			fltFirst = objNet.turn_at(objRoad, true)
 			fltLast = objNet.turn_at(objRoad, false)
+		if objRun.fltFrom < fltFirst - 0.01 or objRun.fltTo > objRoad.length() - fltLast + 0.01:
+			print("[side_check]     %s from %.0f to %.0f on %s, side %.0f" % [RoadSides.Part.keys()[objRun.intPart], objRun.fltFrom, objRun.fltTo, objRoad.strName, objRun.fltSide])
 		bolClear = bolClear and objRun.fltFrom >= fltFirst - 0.01 and objRun.fltTo <= objRoad.length() - fltLast + 0.01
-		bolRoom = bolRoom and objRun.fltOut >= (0.1 if objRun.intPart != RoadSides.Part.PATH else 0.0)
+		bolRoom = bolRoom and objRun.fltOut >= (0.0 if objRun.intPart in [RoadSides.Part.PATH, RoadSides.Part.GRAVEL] else 0.1)
 	_expect(bolClear and bolRoom, "junctions and tarmac are clear")
 
 
@@ -139,6 +141,8 @@ func _check_trees(nodMain: Main) -> void:
 			for intTree: int in arrShapes.size():
 				bolSame = bolSame and objTrees.arrPlaces[intTree].size() == objTrees.arrRanks[intTree].size()
 				for trnTree: Transform3D in objTrees.arrPlaces[intTree]:
+					if objNet.arrNodes.any(func(dicNode: Dictionary) -> bool: return RoadJunction.is_large(dicNode) and trnTree.origin.distance_to(dicNode.at) < RoadJunction.size_of(dicNode) - RoadJunction.FLT_IN_TO_WALL):
+						continue # In the middle of a roundabout.
 					intTrees += 1
 					fltNearest = minf(fltNearest, objNet.objGround.distance(trnTree.origin.x, trnTree.origin.z))
 					var bolOver: bool = false

@@ -43,7 +43,7 @@ func show_roads(objNet: RoadNet) -> void:
 		for intFrom: int in range(0, intLast, intEach):
 			_add_strip(objRoad, intFrom, mini(intFrom + intEach, intLast), bytBuiltUp, bytMiddles, objNet.turn_at(objRoad, true), objRoad.length() - objNet.turn_at(objRoad, false))
 	for objJunction: RoadJunction in objNet.arrJunctions:
-		_add_junction(objJunction)
+		_add_junction(objNet, objJunction)
 	share_look()
 
 
@@ -83,7 +83,7 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 	var vc2Uvs: PackedVector2Array = PackedVector2Array()
 	var colPaint: PackedColorArray = PackedColorArray()
 	var intIndices: PackedInt32Array = PackedInt32Array()
-	var fltHalf: float = RoadNet.FLT_HALF_WIDTH
+	var vc2Wider: PackedVector2Array = PackedVector2Array()
 	# Where it is cut: at every point, and where the junctions begin.
 	var fltCuts: PackedFloat32Array = PackedFloat32Array()
 	for intPoint: int in range(intFrom, intTo + 1):
@@ -97,6 +97,7 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 	var colLast: Color = Color.TRANSPARENT
 	for intCut: int in fltCuts.size():
 		var fltAt: float = fltCuts[intCut]
+		var fltHalf: float = objRoad.half(fltAt)
 		var vc3Along: Vector3 = (objRoad.at(fltAt + objRoad.fltStep) - objRoad.at(fltAt - objRoad.fltStep)).normalized()
 		var vc3Right: Vector3 = Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized()
 		var vc3Up: Vector3 = vc3Right.cross(vc3Along)
@@ -119,6 +120,7 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 				vc3Normals.append(vc3Up)
 				vc2Uvs.append(Vector2(fltAcross, fltAt))
 				colPaint.append(colHere)
+				vc2Wider.append(Vector2(fltHalf - RoadNet.FLT_HALF_WIDTH, 0.0))
 		colLast = colNext
 		if intCut < fltCuts.size() - 1:
 			var intBase: int = vc3Vertices.size() - 4
@@ -127,11 +129,11 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 				var intA: int = intBase + intSide
 				intIndices.append_array([intA, intA + 4, intA + 1, intA + 1, intA + 4, intA + 5])
 	if not intIndices.is_empty():
-		_add_piece(vc3Middle, vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices)
+		_add_piece(vc3Middle, vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices, vc2Wider)
 
 
 ## The tarmac where roads meet, with rounded corners, and the lines painted on it.
-func _add_junction(objJunction: RoadJunction) -> void:
+func _add_junction(objNet: RoadNet, objJunction: RoadJunction) -> void:
 	var vc3Node: Vector3 = objJunction.vc3At
 	var vc2Edge: PackedVector2Array = objJunction.outline(0.0)
 	var vc3Vertices: PackedVector3Array = PackedVector3Array()
@@ -155,7 +157,7 @@ func _add_junction(objJunction: RoadJunction) -> void:
 		vc3Vertices.append(Vector3(vc2At.x - vc3Node.x, -FLT_SKIRT, vc2At.y - vc3Node.z))
 	for intPoint: int in intEdge:
 		var intNext: int = (intPoint + 1) % intEdge
-		if vc2Edge[intPoint].distance_to(vc2Edge[intNext]) < RoadNet.FLT_HALF_WIDTH * 1.9: # Not across a road.
+		if not objJunction.is_mouth(vc2Edge[intPoint], vc2Edge[intNext]): # Not across a road.
 			intIndices.append_array([intPoint, intEdge + intPoint, intNext, intNext, intEdge + intPoint, intEdge + intNext])
 	for vc3At: Vector3 in vc3Vertices:
 		vc3Normals.append(Vector3.UP)
@@ -163,13 +165,13 @@ func _add_junction(objJunction: RoadJunction) -> void:
 		colPaint.append(Color(0.0, 0.0, 0.0, 0.0))
 	_add_piece(vc3Node, vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices)
 	var mshMarks: ArrayMesh = ArrayMesh.new()
-	mshMarks.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RoadPaint.new().build(objJunction))
+	mshMarks.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RoadPaint.new().build(objJunction, objNet))
 	var nodMarks: MeshInstance3D = _add_mesh(vc3Node, mshMarks, matMarks)
 	nodMarks.name = "Marks%d" % objJunction.intNode
 	nodMarks.visibility_range_end = FLT_MARKS
 
 
-func _add_piece(vc3World: Vector3, vc3Vertices: PackedVector3Array, vc3Normals: PackedVector3Array, vc2Uvs: PackedVector2Array, colPaint: PackedColorArray, intIndices: PackedInt32Array) -> void:
+func _add_piece(vc3World: Vector3, vc3Vertices: PackedVector3Array, vc3Normals: PackedVector3Array, vc2Uvs: PackedVector2Array, colPaint: PackedColorArray, intIndices: PackedInt32Array, vc2Wider: PackedVector2Array = PackedVector2Array()) -> void:
 	var arrMesh: Array = []
 	arrMesh.resize(Mesh.ARRAY_MAX)
 	arrMesh[Mesh.ARRAY_VERTEX] = vc3Vertices
@@ -177,6 +179,8 @@ func _add_piece(vc3World: Vector3, vc3Vertices: PackedVector3Array, vc3Normals: 
 	arrMesh[Mesh.ARRAY_TEX_UV] = vc2Uvs
 	arrMesh[Mesh.ARRAY_COLOR] = colPaint
 	arrMesh[Mesh.ARRAY_INDEX] = intIndices
+	if not vc2Wider.is_empty():
+		arrMesh[Mesh.ARRAY_TEX_UV2] = vc2Wider
 	var mshPiece: ArrayMesh = ArrayMesh.new()
 	mshPiece.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrMesh)
 	_add_mesh(vc3World, mshPiece, matRoad)

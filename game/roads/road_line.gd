@@ -23,6 +23,11 @@ var arrPieces: Array[Dictionary] = []
 ## RoadPlanner.plan(), and how far along that whole road this length begins (m).
 var intWhole: int = 0
 var fltBefore: float = 0.0
+## At every point, how much further out the tarmac's edges are than RoadNet.FLT_HALF_WIDTH, and how wide the
+## gravel beside it is on the left and on the right (m). RoadWidths fills them in; empty is none.
+var fltExtra: PackedFloat32Array = PackedFloat32Array()
+var fltGravelLeft: PackedFloat32Array = PackedFloat32Array()
+var fltGravelRight: PackedFloat32Array = PackedFloat32Array()
 
 
 func length() -> float:
@@ -34,3 +39,26 @@ func at(fltAlong: float) -> Vector3:
 	var fltPoint: float = clampf(fltAlong / fltStep, 0.0, float(vc3Points.size() - 1))
 	var intPoint: int = mini(floori(fltPoint), vc3Points.size() - 2)
 	return vc3Points[intPoint].lerp(vc3Points[intPoint + 1], fltPoint - float(intPoint))
+
+
+## From the middle to the edge of the tarmac here (m).
+func half(fltAlong: float) -> float:
+	return RoadNet.FLT_HALF_WIDTH + _between(fltExtra, fltAlong)
+
+
+## How wide the gravel beside the tarmac is here, on the left (-1) or the right (1) (m).
+func gravel(fltSide: float, fltAlong: float) -> float:
+	return _between(fltGravelRight if fltSide > 0.0 else fltGravelLeft, fltAlong)
+
+
+## From the middle to where what stands beside the road is measured from: past the tarmac and the gravel (m).
+func edge(fltSide: float, fltAlong: float) -> float:
+	return half(fltAlong) + gravel(fltSide, fltAlong)
+
+
+func _between(fltEach: PackedFloat32Array, fltAlong: float) -> float:
+	if fltEach.is_empty():
+		return 0.0
+	var fltPoint: float = clampf(fltAlong / fltStep, 0.0, float(fltEach.size() - 1))
+	var intPoint: int = mini(floori(fltPoint), fltEach.size() - 2)
+	return lerpf(fltEach[intPoint], fltEach[intPoint + 1], fltPoint - float(intPoint))

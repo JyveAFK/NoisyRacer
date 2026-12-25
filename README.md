@@ -48,7 +48,11 @@ To make it all again, delete the files in `user://maps`, or change any setting t
 
 ## The roads
 
-Twelve public roads meeting at eight places, four link roads between them, and about 65 side roads: country lanes that end at a house, streets in the towns and villages, and one short housing estate by the bay. About 180 km in all. The high moor has no side roads. A route is a list of roads; every other one it passes is closed with barriers. Lap times are estimates from the corners, braking and hills.
+Twelve public roads meeting at eight places, four link roads between them, and about 65 side roads: country lanes that end at a house, streets in the towns and villages, and one short housing estate by the bay. About 180 km in all. The high moor has no side roads.
+
+Two of the eight places have a large roundabout with a solid middle, two villages a small painted one, and there is a pair of small ones side by side on the way out of the bay town. Go round to the left; the bollards on the islands are solid. Some turnings in towns and villages, and the one into the estate, have a lane in the middle of the road for turning right, with stripes before and after it. Here and there is gravel beside the road: outside bends, at field gates, by the mouths of lanes, and a place to stop at the view over the bay. It slows the bike and has less grip, but is no crash by itself.
+
+A route is a list of roads; every other one it passes is closed with barriers. Lap times are estimates from the corners, braking and hills.
 
 What stands beside the road changes along the way: town, village, tree tunnel, hedged lane, open farmland, grass banks, open moor and coast. The land decides, and any stretch can be set by hand in `ARR_BY_HAND` in `game/roads/road_sides.gd`. `tools/side_check.gd -- --list` prints where each one is.
 
@@ -59,10 +63,10 @@ In the tree tunnels, tall and small trees lean over the road with shrubs beneath
 | Route | Miles | About |
 | --- | --- | --- |
 | Test lap: bay, coast, up the link road and down the mountain | 11.9 | 6 min |
-| Full course: over the mountain, the plain, the west coast and the valley | 42.2 | 20 min |
+| Full course: over the mountain, the plain, the west coast and the valley | 42.3 | 20 min |
 | Full course and southern hills | 55.9 | 27 min |
 | Northern plain lap | 20.3 | 10 min |
-| Warm-up lap: down the south side, Hollow lane and the bay | 8.2 | 4 min |
+| Warm-up lap: down the south side, Hollow lane and the bay | 8.3 | 4 min |
 | Barley lane lap: the northern plain and back along the coast | 16.9 | 8 min |
 | South valley lap: from the south town over to the valley road | 14.4 | 7 min |
 | West hills lap: from the west town over the hills | 12.1 | 6 min |

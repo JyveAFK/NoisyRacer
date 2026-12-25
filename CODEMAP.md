@@ -21,6 +21,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - Where roads meet, everything comes from one `RoadJunction` for each node: tarmac, kerbs, pavement, painted lines, barriers and what the bike rides on. Each road's own strip stops `RoadJunction.fltTurn` metres out (less for a side road than for a real crossing: `RoadNet.turn_of()`). It is worked out at every start, not saved.
 
+- A road can be wider than usual and have gravel beside it: `RoadWidths` fills both in for every point of a `RoadLine` at every start. Measure from the tarmac's edge with `RoadLine.half()` and from what stands beside it with `RoadLine.edge()`, never with `RoadNet.FLT_HALF_WIDTH` alone.
+- A junction becomes a roundabout or gets a turning lane by what its node in `RoadNet.arrNodes` has: `"round": "large"` or `"small"`, `"lane": true`. A large one takes any number of roads at any angle, and its own `"size"` (16 m or more to the outer edge) with `"turn"` set to `RoadJunction.turn_for(size)`. What it needs: the roads straight and level for that `turn` (60 m for the usual size, 26 for a small one), all of the usual width there, and next to each other at no less than `RoadJunction.closest_ways(size)` (57 degrees for 21 m, 41 for 32 m); a small one about 42 degrees. A turning lane needs about 100 m of road before the turning and 66 after it.
+- Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which easy and auto mode and the cameras use.
+
 - `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
 - `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there.
 
@@ -41,12 +45,14 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/island.tres` | The island in use. The title screen sets its seed; the one saved here is for the tools. |
 | `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
-| `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps; then the links (`ARR_LINKS`), the housing estate and the side roads, and cutting the roads where they join. |
+| `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps; then the links (`ARR_LINKS`), which junctions are roundabouts, the pair of small ones, the housing estate and the side roads, and cutting the roads where they join. |
 | `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one length of road, and one route with its racing speeds. |
 | `game/roads/road_ground.gd` (`RoadGround`) | Levels the land under the roads, with cuttings and banks. Asked by every terrain thread. |
 | `game/roads/road_view.gd` (`RoadView`) | Draws the tarmac with its lines (`shaders/road.gdshader`), and the junctions with theirs (`shaders/road_marks.gdshader`). |
-| `game/roads/road_junction.gd` (`RoadJunction`) | The shape of a junction: rounded corners, main road and side roads, pavement, and how high the bike rides there. |
-| `game/roads/road_paint.gd` (`RoadPaint`) | Which lines are painted, after the UK's rules: the middle line by how far a rider can see, give way lines at junctions. |
+| `game/roads/road_junction.gd` (`RoadJunction`) | The shape of a junction: rounded corners, main road and side roads, pavement, roundabouts and their islands, how high the bike rides there and what it hits. |
+| `game/roads/road_widths.gd` (`RoadWidths`) | Where a road is wider (turning lanes, small roundabouts), and where there is gravel beside it: outside bends, gateways, mouths of lanes, the view over the bay. |
+| `game/roads/road_paint.gd` (`RoadPaint`) | Which lines are painted, after the UK's rules: the middle line by how far a rider can see, give way lines at junctions, stripes and arrows of turning lanes, roundabouts. |
+| `game/roads/road_island_mesh.gd` (`RoadIslandMesh`) | Builds what stands in the middle of a junction: kerbed islands with bollards, and a large roundabout's middle, walls, lamps and arrow boards. Extends `RoadPlaceMesh`. |
 | `game/roads/road_sides.gd` (`RoadSides`) | What stands beside each road and where: the kinds of stretch, their parts, and what the bike hits. |
 | `game/roads/road_side_trees.gd` (`RoadSideTrees`) | Where the trees along the road stand and how they lean: tree tunnels, single trees by hedged lanes and farmland. `RoadSideView` draws them with `NoiseTerrain.plant_trees()`. `Sort` follows the order of `tree_mix` in `main.tscn`. |
 | `game/roads/road_side_mesh.gd` (`RoadSideMesh`) | Builds the shapes of the roadside on worker threads: paths, junction corners, banks, hedges, walls, rocks and gorse, railings, fences, gates, lamps. `Stuff` lists the materials in `road_side.gdshader`. |
@@ -72,7 +78,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.
 - `place_check.gd`: houses, signs and named corners, for any seeds. `--list` prints the corners along every route.
-- `junction_check.gd`: junctions, barriers, the start area and the painted lines, for any seeds.
+- `junction_check.gd`: junctions, barriers, the start area, the painted lines, roundabouts, turning lanes and gravel, for any seeds; and roundabouts of many other shapes and sizes.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: easy mode and the auto ride round a route, the line they are left on, the ghost and the map. `--part=` does one of them.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
@@ -87,6 +93,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **The start and finish:** `start_line.tscn`, or your own scene in `scnLine` on `StartArea`.
 - **Painted lines and kerbs:** the numbers at the top of `road_paint.gd` (how far one must see for which middle line); which bends have black and white kerbs is `FLT_CURVE` in `road_sides.gd`. Check with `junction_check.gd`.
 - **Link roads, side roads, the estate:** `ARR_LINKS` in `road_planner.gd` for a road between two others; `_add_lanes()` and `_add_estate()` with the numbers at the top of the file for how many side roads, how long and how steep. Raise `RoadNet.INT_VERSION`. Check with `road_check.gd` on several seeds: not every island has room for every link.
+- **Roundabouts:** `ARR_ROUND_AT` and `VC2_PAIR_AT` in `road_planner.gd` for where they are (then raise `RoadNet.INT_VERSION`), the sizes at the top of `road_junction.gd`. Check with `junction_check.gd`.
+- **Turning lanes and gravel:** the numbers at the top of `road_widths.gd`; how much gravel slows the bike is `FLT_GRAVEL` and `FLT_GRAVEL_DRAG` in `road_bike.gd`.
 - **A new route:** a line in `RoadNet.ARR_ROUTES`: road numbers, link names, or part of a road as `[road, from, to]`.
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.

@@ -127,8 +127,14 @@ var _colPaints: PackedColorArray = PackedColorArray()
 
 
 ## The mesh arrays of all lines on one junction, round its middle, for road_marks.gdshader.
-func build(objJunction: RoadJunction) -> Array:
+func build(objJunction: RoadJunction, objNet: RoadNet) -> Array:
 	_vc3Middle = objJunction.vc3At
+	if objJunction.intRound != RoadJunction.Round.NONE:
+		_roundabout(objJunction, objNet)
+	elif objJunction.dicNode.has("lane"):
+		_turning_lane(objJunction, objNet)
+	else:
+		_main_road(objJunction)
 	for intEnd: int in objJunction.arrEnds.size():
 		var intNext: int = objJunction.next(intEnd)
 		if objJunction.bolBuiltUp:
@@ -140,7 +146,6 @@ func build(objJunction: RoadJunction) -> Array:
 			_line(objJunction.edge(intEnd, intNext, -FLT_EDGE), 0.0, INF, 0.12)
 		if objJunction.gives_way(intEnd):
 			_give_way(objJunction, intEnd)
-	_main_road(objJunction)
 	var arrMesh: Array = []
 	arrMesh.resize(Mesh.ARRAY_MAX)
 	var vc3Normals: PackedVector3Array = PackedVector3Array()
@@ -156,7 +161,7 @@ func build(objJunction: RoadJunction) -> Array:
 
 ## The middle line of the main road, going past the side roads or round the bend.
 func _main_road(objJunction: RoadJunction) -> void:
-	var vc3Line: PackedVector3Array = objJunction.edge(objJunction.intMainA, objJunction.intMainB, -RoadNet.FLT_HALF_WIDTH, 48)
+	var vc3Line: PackedVector3Array = objJunction.line_between(objJunction.intMainA, objJunction.intMainB, 0.0, 0.0, 48)
 	if objJunction.arrEnds.size() < 3: # No junction, only a sharp bend.
 		for fltSide: float in [-0.1475, 0.1475]:
 			_line(objJunction.edge(objJunction.intMainA, objJunction.intMainB, fltSide - RoadNet.FLT_HALF_WIDTH, 48), 0.0, INF, 0.12)
@@ -167,6 +172,193 @@ func _main_road(objJunction: RoadJunction) -> void:
 	var fltEach: float = fltLong / float(intDashes)
 	for intDash: int in intDashes:
 		_line(vc3Line, (float(intDash) + 1.0 / 6.0) * fltEach, (float(intDash) + 5.0 / 6.0) * fltEach, FLT_LINE)
+
+
+# ---------------------------------------------------------------- turning lanes and roundabouts
+
+## The strip down the middle of a road that turns wider here: dashed lines along both its edges, and
+## slanting stripes between them wherever nobody should ride.
+func _turning_lane(objJunction: RoadJunction, objNet: RoadNet) -> void:
+	var fltEnd: float = _strip_end(objJunction, objNet, 1.0, RoadWidths.FLT_ENDS)
+	var fltStart: float = -_strip_end(objJunction, objNet, -1.0, -RoadWidths.FLT_BEGINS)
+	_dashes_beside(objJunction, objNet, fltStart, RoadWidths.FLT_LANE, 1.0)
+	_dashes_beside(objJunction, objNet, 13.0, fltEnd, 1.0)
+	_dashes_beside(objJunction, objNet, fltStart, RoadWidths.FLT_LANE, -1.0)
+	_dashes_beside(objJunction, objNet, 13.0, fltEnd, -1.0)
+	_stripes(objJunction, objNet, fltStart, RoadWidths.FLT_LANE)
+	_stripes(objJunction, objNet, 14.0, RoadWidths.VC2_ISLAND.x - 1.0)
+	_stripes(objJunction, objNet, RoadWidths.VC2_ISLAND.y + 1.0, fltEnd)
+	# The lane itself: a whole line towards those who come the other way, short dashes towards one's own side.
+	var vc3Right: PackedVector3Array = _beside(objJunction, objNet, RoadWidths.FLT_LANE, RoadWidths.FLT_LANE_END, 1.0)
+	_line(vc3Right, 0.0, INF, FLT_LINE)
+	var vc3Left: PackedVector3Array = _beside(objJunction, objNet, RoadWidths.FLT_LANE, 13.0, -1.0)
+	var fltAt: float = 0.5
+	while fltAt < length(vc3Left):
+		_line(vc3Left, fltAt, fltAt + 1.0, FLT_LINE)
+		fltAt += 2.0
+	for fltArrow: float in [-40.0, -26.0]:
+		_arrow(objJunction, objNet, fltArrow, 0.0, 1.0)
+		_arrow(objJunction, objNet, fltArrow, -RoadWidths.FLT_STRIP - RoadNet.FLT_HALF_WIDTH * 0.5, 0.0)
+
+
+## Where the strip stops being this turning's, on one side of it: where the next one's begins (m).
+func _strip_end(objJunction: RoadJunction, objNet: RoadNet, fltWay: float, fltMost: float) -> float:
+	for dicEnd: Dictionary in objJunction.arrEnds:
+		var objRoad: RoadLine = objNet.arrRoads[int(dicEnd.road)]
+		if objRoad.intWhole == int(objJunction.dicNode.trunk) and bool(dicEnd.start) == (float(objJunction.dicNode.side) * fltWay > 0.0):
+			var dicOther: Dictionary = objNet.arrNodes[objRoad.intTo if bool(dicEnd.start) else objRoad.intFrom]
+			if dicOther.has("lane") or dicOther.has("round"):
+				return minf(fltMost, objRoad.length() * 0.5)
+			return minf(fltMost, objRoad.length() - RoadNet.turn_of(dicOther))
+	return 0.0
+
+
+## A place on the main road, fltPast metres past the turning as RoadWidths counts them, and fltRight metres
+## to the right as ridden that way.
+func _on_strip(objJunction: RoadJunction, objNet: RoadNet, fltPast: float, fltRight: float) -> Vector3:
+	var bolStart: bool = fltPast * float(objJunction.dicNode.side) >= 0.0
+	for dicEnd: Dictionary in objJunction.arrEnds:
+		var objRoad: RoadLine = objNet.arrRoads[int(dicEnd.road)]
+		if objRoad.intWhole == int(objJunction.dicNode.trunk) and bool(dicEnd.start) == bolStart:
+			var fltAt: float = absf(fltPast) if bolStart else objRoad.length() - absf(fltPast)
+			var vc3Way: Vector3 = (objRoad.at(fltAt + 2.0) - objRoad.at(fltAt - 2.0)) * float(objJunction.dicNode.side)
+			return objRoad.at(fltAt) + Vector3(-vc3Way.z, 0.0, vc3Way.x).normalized() * fltRight
+	return objJunction.vc3At
+
+
+## The strip's edge from one place to another, on the right (1) or left (-1).
+func _beside(objJunction: RoadJunction, objNet: RoadNet, fltFrom: float, fltTo: float, fltSide: float) -> PackedVector3Array:
+	var vc3Line: PackedVector3Array = PackedVector3Array()
+	var intSteps: int = maxi(ceili((fltTo - fltFrom) / 4.0), 1)
+	for intStep: int in intSteps + 1:
+		var fltPast: float = lerpf(fltFrom, fltTo, float(intStep) / float(intSteps))
+		vc3Line.append(_on_strip(objJunction, objNet, fltPast, RoadWidths.strip(objJunction.dicNode, fltPast) * fltSide))
+	return vc3Line
+
+
+func _dashes_beside(objJunction: RoadJunction, objNet: RoadNet, fltFrom: float, fltTo: float, fltSide: float) -> void:
+	var vc3Line: PackedVector3Array = _beside(objJunction, objNet, fltFrom, fltTo, fltSide)
+	var fltAt: float = 0.0
+	while fltAt < length(vc3Line) - 1.0:
+		_line(vc3Line, fltAt, fltAt + 4.0, FLT_LINE)
+		fltAt += 6.0
+
+
+## Slanting stripes that lead a rider back to their own side.
+func _stripes(objJunction: RoadJunction, objNet: RoadNet, fltFrom: float, fltTo: float) -> void:
+	var fltPast: float = ceilf(fltFrom / 4.0) * 4.0
+	while fltPast < fltTo:
+		var fltHalf: float = RoadWidths.strip(objJunction.dicNode, fltPast) - 0.2
+		if fltHalf > 0.15 and fltPast + fltHalf < fltTo and fltPast - fltHalf > fltFrom:
+			_line(PackedVector3Array([_on_strip(objJunction, objNet, fltPast - fltHalf, fltHalf), _on_strip(objJunction, objNet, fltPast + fltHalf, -fltHalf)]), 0.0, INF, 0.2)
+		fltPast += 4.0
+
+
+## An arrow in a lane, 4 m long: straight on (0) or to the right (1).
+func _arrow(objJunction: RoadJunction, objNet: RoadNet, fltPast: float, fltAcross: float, fltTurns: float) -> void:
+	var vc3From: Vector3 = _on_strip(objJunction, objNet, fltPast, fltAcross)
+	var vc3Way: Vector3 = (_on_strip(objJunction, objNet, fltPast + 2.0, fltAcross) - vc3From).normalized()
+	var vc3Side: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x)
+	if fltTurns == 0.0:
+		_line(PackedVector3Array([vc3From, vc3From + vc3Way * 2.8]), 0.0, INF, 0.16)
+		_head(vc3From + vc3Way * 2.7, vc3Way, 0.42, 1.3)
+		return
+	vc3From -= vc3Side * 0.35
+	_line(PackedVector3Array([vc3From, vc3From + vc3Way * 2.6, vc3From + vc3Way * 3.0 + vc3Side * 0.35]), 0.0, INF, 0.16)
+	_head(vc3From + vc3Way * 2.95 + vc3Side * 0.25, vc3Side, 0.75, 0.75)
+
+
+## An arrow's head: a triangle on this place that points this way.
+func _head(vc3At: Vector3, vc3Way: Vector3, fltHalf: float, fltLong: float) -> void:
+	var vc3Side: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltHalf
+	_solid(vc3At - vc3Side, vc3At + vc3Way * fltLong, vc3At + vc3Side)
+
+
+## A triangle painted all over, its corners clockwise seen from above.
+func _solid(vc3A: Vector3, vc3B: Vector3, vc3C: Vector3) -> void:
+	for vc3Corner: Vector3 in [vc3A, vc3B, vc3C]:
+		_vc3Vertices.append(vc3Corner - _vc3Middle)
+		_vc2Uvs.append(Vector2.ZERO)
+		_vc2Halves.append(Vector2.ONE)
+		_colPaints.append(_colPaint)
+
+
+## Give way lines round the circle, stripes and lines that lead past the islands, and on a small one the
+## white circle in the middle with its three arrows.
+func _roundabout(objJunction: RoadJunction, objNet: RoadNet) -> void:
+	var bolLarge: bool = objJunction.intRound == RoadJunction.Round.LARGE
+	var bolStrip: bool = objJunction.dicNode.has("trunk")
+	for intEnd: int in objJunction.arrEnds.size():
+		_give_way_round(objJunction, intEnd)
+		var vc2Way: Vector2 = objJunction.way_out(intEnd)
+		var vc3Way: Vector3 = Vector3(vc2Way.x, 0.0, vc2Way.y)
+		var vc3Left: Vector3 = Vector3(-vc2Way.y, 0.0, vc2Way.x)
+		if bolLarge:
+			# Two lines that part before the island, with stripes between them.
+			var fltIsland: float = objJunction.fltSize + 19.0
+			for fltSide: float in [-1.0, 1.0]:
+				_line(PackedVector3Array([objJunction.vc3At + vc3Way * objJunction.fltTurn, objJunction.vc3At + vc3Way * fltIsland + vc3Left * 0.95 * fltSide,
+						objJunction.vc3At + vc3Way * (objJunction.fltSize + 3.5) + vc3Left * 0.95 * fltSide]), 0.0, INF, FLT_LINE)
+			for intStripe: int in 4:
+				var fltAt: float = fltIsland + 2.0 + float(intStripe) * 3.2
+				var fltHalf: float = 0.95 * (objJunction.fltTurn - fltAt) / (objJunction.fltTurn - fltIsland) - 0.12
+				_line(PackedVector3Array([objJunction.vc3At + vc3Way * (fltAt + fltHalf) - vc3Left * fltHalf, objJunction.vc3At + vc3Way * (fltAt - fltHalf) + vc3Left * fltHalf]), 0.0, INF, 0.2)
+			# Two lanes by the time one gives way.
+			var vc3Lane: PackedVector3Array = PackedVector3Array([objJunction.vc3At + vc3Way * (objJunction.fltSize + 13.0) + vc3Left * 3.5, objJunction.vc3At + vc3Way * (objJunction.fltSize + 1.5) + vc3Left * 4.1])
+			for intDash: int in 4:
+				_line(vc3Lane, float(intDash) * 3.0, float(intDash) * 3.0 + 2.0, FLT_LINE)
+		elif not bolStrip or objJunction.fltHalves[intEnd] < RoadNet.FLT_HALF_WIDTH + 0.5:
+			var fltFrom: float = objJunction.fltGiveWay + 0.9
+			if not bolStrip: # A painted island: two lines that part, with stripes between them.
+				for fltSide: float in [-1.0, 1.0]:
+					_line(PackedVector3Array([objJunction.vc3At + vc3Way * objJunction.fltTurn, objJunction.vc3At + vc3Way * fltFrom + vc3Left * 0.8 * fltSide]), 0.0, INF, FLT_LINE)
+				_line(PackedVector3Array([objJunction.vc3At + vc3Way * fltFrom - vc3Left * 0.8, objJunction.vc3At + vc3Way * fltFrom + vc3Left * 0.8]), 0.0, INF, FLT_LINE)
+				for intStripe: int in 3:
+					var fltAt: float = fltFrom + 1.6 + float(intStripe) * 2.0
+					var fltHalf: float = 0.8 * (objJunction.fltTurn - fltAt) / (objJunction.fltTurn - fltFrom) - 0.1
+					_line(PackedVector3Array([objJunction.vc3At + vc3Way * (fltAt + fltHalf) - vc3Left * fltHalf, objJunction.vc3At + vc3Way * (fltAt - fltHalf) + vc3Left * fltHalf]), 0.0, INF, 0.2)
+			elif objJunction.fltTurn - fltFrom > 0.8:
+				_line(PackedVector3Array([objJunction.vc3At + vc3Way * fltFrom, objJunction.vc3At + vc3Way * objJunction.fltTurn]), 0.0, INF, FLT_LINE)
+	if bolStrip:
+		for fltWay: float in [-1.0, 1.0]:
+			var fltEnd: float = _strip_end(objJunction, objNet, fltWay, RoadWidths.FLT_ROUND_ENDS)
+			var fltNear: float = objJunction.fltGiveWay + 1.2
+			for fltSide: float in [-1.0, 1.0]:
+				_dashes_beside(objJunction, objNet, minf(fltNear * fltWay, fltEnd * fltWay), maxf(fltNear * fltWay, fltEnd * fltWay), fltSide)
+			var fltPast: float = RoadWidths.VC2_ROUND_ISLAND.y + 1.0
+			_stripes(objJunction, objNet, minf(fltPast * fltWay, fltEnd * fltWay), maxf(fltPast * fltWay, fltEnd * fltWay))
+	if bolLarge:
+		return
+	for intTurn: int in 20:
+		_solid(objJunction.vc3At, objJunction.vc3At + _out(float(intTurn) * TAU / 20.0) * RoadJunction.FLT_PAINTED_MIDDLE, objJunction.vc3At + _out(float(intTurn + 1) * TAU / 20.0) * RoadJunction.FLT_PAINTED_MIDDLE)
+	for intArrow: int in 3:
+		var vc3Arc: PackedVector3Array = PackedVector3Array()
+		var fltFirst: float = objJunction.way_out(0).angle() + float(intArrow) * TAU / 3.0
+		for intStep: int in 7:
+			vc3Arc.append(objJunction.vc3At + _out(fltFirst + float(intStep) * 0.13) * (RoadJunction.FLT_PAINTED_MIDDLE + 1.5))
+		_line(vc3Arc, 0.0, INF, 0.16)
+		_head(vc3Arc[-1] - (vc3Arc[-1] - vc3Arc[-2]) * 0.2, (vc3Arc[-1] - vc3Arc[-2]).normalized(), 0.45, 1.1)
+
+
+static func _out(fltAngle: float) -> Vector3:
+	return Vector3(cos(fltAngle), 0.0, sin(fltAngle))
+
+
+## Two rows of marks across the half that comes up to a roundabout.
+func _give_way_round(objJunction: RoadJunction, intEnd: int) -> void:
+	var fltFirst: float = objJunction.way_out(intEnd).angle()
+	for intRow: int in 2:
+		var fltFar: float = objJunction.fltGiveWay + (FLT_ROW_ONE if intRow == 0 else FLT_ROW_TWO) + 0.1
+		var vc3Arc: PackedVector3Array = PackedVector3Array()
+		for intStep: int in 25: # On to the left, as one comes up to it.
+			var vc3At: Vector3 = objJunction.vc3At + _out(fltFirst + float(intStep) * 0.75 / fltFar) * fltFar
+			if intStep > 0 and (objJunction.surface(vc3At.x, vc3At.z) != RoadJunction.Surface.TARMAC or absf(float(intStep) * 0.75) > (11.0 if objJunction.intRound == RoadJunction.Round.LARGE else 6.5)):
+				break
+			vc3Arc.append(vc3At)
+		var fltAt: float = 0.3
+		while fltAt < length(vc3Arc) - 0.2:
+			_line(vc3Arc, fltAt, fltAt + FLT_MARK, FLT_GIVE_WAY)
+			fltAt += FLT_MARK + FLT_MARK_GAP
 
 
 ## A side road's end: two rows of marks across the half that comes up to the main road, a thin one across

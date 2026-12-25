@@ -155,7 +155,7 @@ func _crashes(nodMain: Main) -> void:
 	_expect(fltStopped < 65.0, "100 mph to a stop in %.1f s and %.0f m" % [fltTook, fltStopped])
 	_slow_turns(nodBike, objRoute)
 	# A moving origin must not be felt.
-	nodBike.start(objRoute, objRoute.length() * 0.5, 40.0)
+	nodBike.start(objRoute, objRoute.length() * 0.3, 40.0)
 	nodBike.fltSteerOverride = 0.0
 	_pass(nodBike, 0.5)
 	var vc3Before: Vector3 = nodBike.nodTerrain.to_world(nodBike.global_position)
@@ -163,7 +163,7 @@ func _crashes(nodMain: Main) -> void:
 	nodBike.nodTerrain._shift_origin(nodBike.nodCamera)
 	_expect(nodBike.nodTerrain.to_world(nodBike.global_position).distance_to(vc3Before) < 0.01, "the origin moves and the bike stays put")
 	nodBike._process(1.0 / 60.0)
-	_expect(nodBike.bolGrounded and absf(nodBike.fltAcross - fltBefore) < 0.5 and nodBike.nodCamera.global_position.distance_to(nodBike.global_position) < 12.0, "and rides on, with its camera")
+	_expect(nodBike.bolGrounded and absf(nodBike.fltAcross - fltBefore) < 0.5 and nodBike.nodCamera.global_position.distance_to(nodBike.global_position) < 12.0, "and rides on, with its camera (%.2f m over, %.1f m behind)" % [absf(nodBike.fltAcross - fltBefore), nodBike.nodCamera.global_position.distance_to(nodBike.global_position)])
 	nodMain.ride_bike(false)
 	_expect(nodMain.nodCamera.current and not nodBike.visible, "getting off goes back to the fly camera")
 

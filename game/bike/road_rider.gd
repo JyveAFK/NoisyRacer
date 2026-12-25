@@ -18,14 +18,12 @@ static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PA
 	nodBike.fltBrakeOverride = brake(nodBike, fltWanted)
 
 
-## How far to lean (-1 to 1) to be fltLine metres right of the middle a moment from now. fltFirm is how
+## How far to lean (-1 to 1) to be fltLine metres right of the middle a moment from now, or as near as
+## islands leave room for. fltFirm is how
 ## firmly the lean there already is gets corrected.
 static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, fltFirm: float = 0.8) -> float:
 	var fltAim: float = nodBike.fltAlong + 7.0 + nodBike.fltSpeed * 0.45
-	var vc3Aim: Vector3 = objRoute.at(fltAim)
-	if fltLine != 0.0:
-		var vc3Road: Vector3 = objRoute.at(fltAim + 1.0) - vc3Aim
-		vc3Aim += Vector3(-vc3Road.z, 0.0, vc3Road.x).normalized() * fltLine
+	var vc3Aim: Vector3 = objRoute.beside(fltAim, fltLine)
 	var vc3To: Vector3 = vc3Aim - nodBike.nodTerrain.to_world(nodBike.global_position)
 	var vc3Way: Vector3 = nodBike.forward()
 	var fltRight: float = vc3To.z * vc3Way.x - vc3To.x * vc3Way.z
@@ -37,7 +35,7 @@ static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, 
 ## Racing speed a moment from now on that line: the inside of a bend is tighter than its middle.
 static func speed(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0) -> float:
 	var fltPlace: float = nodBike.fltAlong + nodBike.fltSpeed * 0.25
-	return objRoute.speed_at(fltPlace) * sqrt(clampf(1.0 - fltLine * objRoute.bend_at(fltPlace), 0.6, 1.0))
+	return objRoute.speed_at(fltPlace) * sqrt(clampf(1.0 - objRoute.aside(fltPlace, fltLine) * objRoute.bend_at(fltPlace), 0.6, 1.0))
 
 
 static func throttle(nodBike: RoadBike, fltWanted: float) -> float:

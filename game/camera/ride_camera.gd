@@ -73,7 +73,7 @@ func step(fltDelta: float) -> void:
 	if fltAlong >= objRoute.length():
 		fltAlong -= objRoute.length()
 		fltClock = 0.0
-	var vc3Road: Vector3 = objRoute.at(fltAlong)
+	var vc3Road: Vector3 = objRoute.beside(fltAlong)
 	# Up and down: the road pushes the wheels up, and only gravity brings them down.
 	var fltRoadRise: float = (objRoute.at(fltAlong + 1.0).y - objRoute.at(fltAlong - 1.0).y) * 0.5 * fltSpeed
 	_fltRise -= FLT_GRAVITY * fltDelta
@@ -90,7 +90,7 @@ func step(fltDelta: float) -> void:
 	var fltLean: float = atan(fltSpeed * fltSpeed * objRoute.bend_at(fltAlong) / FLT_GRAVITY)
 	_fltLean = lerpf(_fltLean, fltLean, 1.0 - exp(-6.0 * fltDelta)) if fltDelta > 0.0 else fltLean
 	# Look where the road goes a moment from now.
-	var vc3Ahead: Vector3 = objRoute.at(fltAlong + 8.0 + fltSpeed * 0.35)
+	var vc3Ahead: Vector3 = objRoute.beside(fltAlong + 8.0 + fltSpeed * 0.35)
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	var vc3Way: Vector3 = vc3Ahead - vc3Road
 	vc3Way.y = vc3Way.y * 0.8 - 0.02 * vc3Way.length()

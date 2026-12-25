@@ -63,6 +63,18 @@ static func lines(objJunction: RoadJunction, objRoute: RoadRoute) -> Array[Packe
 	if intUsed.size() != 2:
 		return arrLines
 	var vc2Mouths: PackedVector2Array = objJunction.outline(FLT_MORE)
+	if objJunction.intRound == RoadJunction.Round.LARGE: # Along the circle, across each way out.
+		for intEnd: int in objJunction.arrEnds.size():
+			if intUsed.has(intEnd):
+				continue
+			var vc3Across: PackedVector3Array = PackedVector3Array()
+			for intStep: int in range(-60, 61):
+				var vc2Way: Vector2 = objJunction.way_out(intEnd).rotated(deg_to_rad(float(intStep) * 0.75)) * (objJunction.fltSize + FLT_OUT)
+				var vc3Here: Vector3 = objJunction.vc3At + Vector3(vc2Way.x, 0.0, vc2Way.y)
+				if RoadJunction.is_in(Vector2(vc3Here.x, vc3Here.z), vc2Mouths):
+					vc3Across.append(vc3Here)
+			arrLines.append(vc3Across)
+		return arrLines
 	for intSide: int in 2:
 		var vc3Now: PackedVector3Array = PackedVector3Array()
 		for vc3At: Vector3 in objJunction.edge(intUsed[intSide], intUsed[1 - intSide], FLT_OUT, 120):

@@ -76,7 +76,7 @@ func _check_shapes(objNet: RoadNet) -> void:
 			for intPoint: int in range(0, vc3Points.size(), 7):
 				var vc3At: Vector3 = vc3Points[intPoint] + objMesh.vc3Middle
 				bolGood = bolGood and vc3At.is_finite()
-				if objNet.objSides.find(vc3At, objSpot) and absf(objSpot.fltAcross) < RoadNet.FLT_HALF_WIDTH + 0.3:
+				if objNet.objSides.find(vc3At, objSpot) and absf(objSpot.fltAcross) < objNet.arrRoads[objSpot.intRoad].half(objSpot.fltAlong) + 0.3:
 					fltHead = minf(fltHead, vc3At.y - objSpot.fltRoadHeight)
 	_expect(bolGood and intMost < 6000, "at most %d triangles for 100 m of road" % intMost)
 	_expect(fltHead > 4.5, "nothing lower than %.1f m over the tarmac" % fltHead)
@@ -97,7 +97,7 @@ func _check_solid(objNet: RoadNet) -> void:
 		var vc3Way: Vector3 = RoadPlaces.way(objRoad, objPlace.fltAlong)
 		var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * objPlace.fltSide
 		var vc3Road: Vector3 = objRoad.at(objPlace.fltAlong)
-		var fltNear: float = RoadNet.FLT_HALF_WIDTH + objPlace.fltOut
+		var fltNear: float = objRoad.edge(objPlace.fltSide, objPlace.fltAlong) + objPlace.fltOut
 		var vc3Middle: Vector3 = vc3Road + vc3Out * (fltNear + objPlace.vc3Size.z * 0.5)
 		objSpot.intRoad = -1
 		if not objNet.objSides.find(vc3Road, objSpot) or objSpot.intRoad != objPlace.intRoad:

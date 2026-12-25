@@ -8,7 +8,7 @@ extends RefCounted
 ## compressed. With any other key, or if it is damaged, it is ignored and written again.
 
 ## Raise this when RoadPlanner gives different roads for the same island.
-const INT_VERSION: int = 2
+const INT_VERSION: int = 3
 const INT_MARK: int = 0x4E525231 # "NRR1"
 ## Tarmac: metres from the middle to the edge.
 const FLT_HALF_WIDTH: float = 3.75
@@ -32,7 +32,7 @@ const ARR_ROUTES: Array[Array] = [
 	["Warm-up lap", 7, [0, "Mountain junction", "Hollow lane A"], "Hollow lane", [8, "Hollow lane B", "Coast village"]],
 	["Barley lane lap", 2, [3, "Plain village", "Barley lane A"], "Barley lane", [11, "Barley lane B", "Bay town"]],
 	["South valley lap", [9, "South town", "Cross valley road A"], "Cross valley road", [5, "Cross valley road B", "South town"]],
-	["West hills lap", [4, "West town", "West hills road A"], "West hills road", [5, "West hills road B", "West town"]],
+	["West hills lap", "West hills road", [5, "West hills road B", "West town"], [4, "West town", "West hills road A"]],
 ]
 
 ## {"name": String, "at": Vector3}, world positions.
@@ -45,9 +45,9 @@ var objPlaces: RoadPlaces = RoadPlaces.new()
 ## The shape of every junction, one for each of arrNodes.
 var arrJunctions: Array[RoadJunction] = []
 var bolWasSaved: bool = false
-## Square of FLT_NEAR metres -> the junctions that could be near a place there.
+## Square of FLT_NEAR metres (no junction reaches further) -> the junctions that could be near a place there.
 var _dicNear: Dictionary = {}
-const FLT_NEAR: float = 30.0
+const FLT_NEAR: float = 64.0
 
 
 static func path_for(intSeed: int) -> String:
@@ -72,8 +72,9 @@ func fetch(resIsland: IslandSettings, bolSave: bool) -> void:
 		if bolSave:
 			_save(strPath, intKey)
 	_make_routes()
-	objGround.setup(arrRoads, arrNodes)
+	RoadWidths.widen(arrRoads, arrNodes)
 	objSides.setup(resIsland, arrRoads, arrNodes)
+	objGround.setup(arrRoads, arrNodes)
 	arrJunctions.clear()
 	_dicNear.clear()
 	for intNode: int in arrNodes.size():
@@ -91,6 +92,8 @@ func fetch(resIsland: IslandSettings, bolSave: bool) -> void:
 			(_dicNear[vc2iHere] as Array).append(objJunction)
 	objPlaces.setup(resIsland, arrRoads, arrNodes, objSides, objGround)
 	objSides.objPlaces = objPlaces
+	for objRoute: RoadRoute in arrRoutes:
+		_make_room(objRoute)
 	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
 
 
@@ -113,10 +116,14 @@ func out_of(dicEnd: Dictionary, fltOut: float) -> Vector3:
 
 ## The junction whose tarmac or pavement could be here, or null.
 func junction_near(fltX: float, fltZ: float) -> RoadJunction:
+	var objNearest: RoadJunction = null
+	var fltNearest: float = INF
 	for objJunction: RoadJunction in _dicNear.get(_near_square(fltX, fltZ), []):
-		if Vector2(objJunction.vc3At.x - fltX, objJunction.vc3At.z - fltZ).length_squared() < FLT_NEAR * FLT_NEAR:
-			return objJunction
-	return null
+		var fltFar: float = Vector2(objJunction.vc3At.x - fltX, objJunction.vc3At.z - fltZ).length()
+		if fltFar < maxf(objJunction.fltTurn + 4.0, 30.0) and fltFar < fltNearest:
+			fltNearest = fltFar
+			objNearest = objJunction
+	return objNearest
 
 
 static func _near_square(fltX: float, fltZ: float) -> Vector2i:
@@ -141,6 +148,8 @@ static func clear_of(dicNode: Dictionary, objRoad: RoadLine, fltSide: float, flt
 	if dicNode.has("end"):
 		return 0.0
 	if not dicNode.has("trunk"):
+		return maxf(fltPlain, turn_of(dicNode) + 8.0)
+	if int(dicNode.trunk) != objRoad.intWhole and float(dicNode.turn) >= RoadRoute.FLT_TURN: # A race may start there.
 		return fltPlain
 	if int(dicNode.trunk) == objRoad.intWhole and float(dicNode.side) != fltSide:
 		return FLT_GOES_ON
@@ -265,15 +274,22 @@ func _join(objRoute: RoadRoute) -> void:
 		var bolOnTo: bool = objNext.intWhole == objRoad.intWhole
 		var fltTurn: float = 0.0 if bolOnFrom else turn_at(objRoad, bolForward)
 		var intSkip: int = 0 if bolOnFrom else ceili(fltTurn / objRoad.fltStep) + 1
+		var intFirst: int = vc3Line.size()
 		vc3Line.append(objRoad.at(fltTurn if bolForward else objRoad.length() - fltTurn))
 		fltTurn = 0.0 if bolOnTo else turn_at(objRoad, not bolForward)
 		for intPoint: int in range(maxi(intSkip, 1), intSize - (1 if bolOnTo else ceili(fltTurn / objRoad.fltStep) + 1)):
 			vc3Line.append(objRoad.vc3Points[intPoint if bolForward else intSize - 1 - intPoint])
+		_keep_left(vc3Line, intFirst, arrNodes[objRoad.intFrom if bolForward else objRoad.intTo], arrNodes[objRoad.intTo if bolForward else objRoad.intFrom])
 		if bolOnTo:
 			continue
 		var vc3End: Vector3 = objRoad.at(objRoad.length() - fltTurn if bolForward else fltTurn)
 		var vc3Start: Vector3 = objNext.at(fltTurn if objRoute.bolForward[intNext] else objNext.length() - fltTurn)
 		var vc3Node: Vector3 = arrNodes[objRoad.intTo if bolForward else objRoad.intFrom].at
+		if RoadJunction.is_large(arrNodes[objRoad.intTo if bolForward else objRoad.intFrom]):
+			vc3End -= vc3Node
+			vc3Start -= vc3Node
+			vc3Line.append_array(RoadJunction.way_round(vc3Node, Vector2(vc3End.x, vc3End.z).normalized(), Vector2(vc3Start.x, vc3Start.z).normalized(), RoadJunction.size_of(arrNodes[objRoad.intTo if bolForward else objRoad.intFrom])))
+			continue
 		vc3Line.append_array(corner(vc3Node, vc3End, vc3Start, 0.0).slice(0, -1))
 	# The same line, evenly spaced.
 	vc3Line.append(vc3Line[0])
@@ -288,6 +304,81 @@ func _join(objRoute: RoadRoute) -> void:
 		while objRoute.vc3Points.size() < intSteps and fltDone + fltPart >= fltEach * float(objRoute.vc3Points.size()):
 			objRoute.vc3Points.append(vc3Line[intPoint - 1].lerp(vc3Line[intPoint], (fltEach * float(objRoute.vc3Points.size()) - fltDone) / maxf(fltPart, 0.0001)))
 		fltDone += fltPart
+
+
+## Moves the part of a route's line from point intFirst on over to the left near large roundabouts at its
+## two ends, where one rides between the kerb and the island.
+func _keep_left(vc3Line: PackedVector3Array, intFirst: int, dicFrom: Dictionary, dicTo: Dictionary) -> void:
+	for dicNode: Dictionary in [dicFrom, dicTo]:
+		if not RoadJunction.is_large(dicNode):
+			continue
+		var vc3Before: PackedVector3Array = vc3Line.duplicate()
+		for intPoint: int in range(intFirst, vc3Line.size()):
+			var fltAway: float = Vector2(vc3Before[intPoint].x - dicNode.at.x, vc3Before[intPoint].z - dicNode.at.z).length()
+			if fltAway > RoadJunction.size_of(dicNode) + 69.0:
+				continue
+			var vc3Way: Vector3 = vc3Before[mini(intPoint + 1, vc3Line.size() - 1)] - vc3Before[maxi(intPoint - 1, intFirst)]
+			vc3Line[intPoint] += Vector3(vc3Way.z, 0.0, -vc3Way.x).normalized() * RoadJunction.keeps_left(fltAway, RoadJunction.size_of(dicNode))
+
+
+## Works out how far left and right of its line there is room to ride, all the way round: less where the
+## line itself keeps to one side, and none in the middle of the road where an island stands.
+func _make_room(objRoute: RoadRoute) -> void:
+	var intCount: int = objRoute.vc3Points.size()
+	var fltMost: float = RoadRoute.FLT_MOST
+	objRoute.fltLeft.resize(intCount)
+	objRoute.fltLeft.fill(-fltMost)
+	objRoute.fltRight.resize(intCount)
+	objRoute.fltRight.fill(fltMost)
+	var arrTight: Array[RoadJunction] = []
+	for objJunction: RoadJunction in arrJunctions:
+		if not objJunction.arrIslands.is_empty() and objJunction.arrEnds.any(func(dicEnd: Dictionary) -> bool: return objRoute.uses(int(dicEnd.road))):
+			arrTight.append(objJunction)
+	var intTight: PackedInt32Array = PackedInt32Array()
+	for objJunction: RoadJunction in arrTight:
+		var fltReach: float = objJunction.fltSize + 71.0 if objJunction.intRound == RoadJunction.Round.LARGE else 32.0
+		for intPoint: int in intCount:
+			var vc3At: Vector3 = objRoute.vc3Points[intPoint]
+			if absf(vc3At.x - objJunction.vc3At.x) > fltReach or absf(vc3At.z - objJunction.vc3At.z) > fltReach:
+				continue
+			var vc3Way: Vector3 = objRoute.vc3Points[(intPoint + 1) % intCount] - objRoute.vc3Points[(intPoint - 1 + intCount) % intCount]
+			var vc3Right: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x).normalized()
+			var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+			objSides.find(vc3At, objSpot)
+			# Free to ride, every 0.3 m from left to right. (Further left, for an island on a tight corner.)
+			var bolFree: Array[bool] = []
+			for intOff: int in range(-12, 9):
+				var vc3Here: Vector3 = vc3At + vc3Right * float(intOff) * fltMost / 8.0
+				var bolRoad: bool = objSpot.intRoad >= 0 and absf(objSpot.across(vc3Here.x, vc3Here.z)) < arrRoads[objSpot.intRoad].half(objSpot.fltAlong) - RoadRoute.FLT_FROM_EDGE
+				if not bolRoad: # In a corner of the junction, then?
+					bolRoad = objJunction.surface(vc3Here.x, vc3Here.z) == RoadJunction.Surface.TARMAC
+					for fltSide: float in [-1.0, 1.0]:
+						var vc3Beside: Vector3 = vc3Here + vc3Right * fltSide * RoadRoute.FLT_FROM_EDGE
+						bolRoad = bolRoad and objJunction.surface(vc3Beside.x, vc3Beside.z) != RoadJunction.Surface.NONE
+				bolFree.append(bolRoad and not objJunction.is_wrong_side(vc3Here.x, vc3Here.z, vc3Way) and objJunction.room_at(vc3Here.x, vc3Here.z) > RoadRoute.FLT_FROM_ISLAND)
+			var intFree: int = 12
+			while intFree > 0 and not bolFree[intFree]: # Past an island on the left.
+				intFree -= 1
+			if not bolFree[intFree]:
+				continue
+			var intLow: int = intFree
+			while intLow > 0 and bolFree[intLow - 1]:
+				intLow -= 1
+			var intHigh: int = intFree
+			while intHigh < 20 and bolFree[intHigh + 1]:
+				intHigh += 1
+			objRoute.fltLeft[intPoint] = maxf(objRoute.fltLeft[intPoint], float(intLow - 12) * fltMost / 8.0)
+			objRoute.fltRight[intPoint] = minf(objRoute.fltRight[intPoint], float(intHigh - 12) * fltMost / 8.0)
+			intTight.append(intPoint)
+	# It narrows and widens gently, a little early.
+	var fltHardLeft: PackedFloat32Array = objRoute.fltLeft.duplicate()
+	var fltHardRight: PackedFloat32Array = objRoute.fltRight.duplicate()
+	for intPoint: int in intTight:
+		for intOff: int in range(-22, 23):
+			var intHere: int = posmod(intPoint + intOff, intCount)
+			var fltShare: float = smoothstep(2.0, 22.0, absf(float(intOff)))
+			objRoute.fltLeft[intHere] = maxf(objRoute.fltLeft[intHere], lerpf(fltHardLeft[intPoint], -fltMost, fltShare))
+			objRoute.fltRight[intHere] = minf(objRoute.fltRight[intHere], lerpf(fltHardRight[intPoint], fltMost, fltShare))
 
 
 ## As fast as each corner allows, then held back so there is room to brake and speed up. Twice

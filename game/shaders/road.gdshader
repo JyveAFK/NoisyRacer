@@ -5,6 +5,8 @@ shader_type spatial;
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 
+// UV2.x is how much wider than usual it is on each side (m): the middle is then painted on top as well.
+
 uniform vec3 tarmac_color : source_color = vec3(0.20, 0.20, 0.21);
 uniform vec3 worn_color : source_color = vec3(0.29, 0.285, 0.28);
 uniform vec3 paint_color : source_color = vec3(0.86, 0.86, 0.83);
@@ -38,10 +40,10 @@ void fragment() {
 	float grain = texture(detail_noise, world_pos.xz / 3.0).r;
 	float patches = texture(detail_noise, vec2(UV.x / 40.0, UV.y / 260.0)).r;
 	// Two worn wheel tracks in each lane.
-	float track = smoothstep(0.55, 0.15, abs(abs(abs(across) - half_width * 0.5) - 0.75));
+	float track = smoothstep(0.55, 0.15, abs(abs(abs(across) - UV2.x - half_width * 0.5) - 0.75));
 	vec3 colour = mix(tarmac_color, worn_color, clamp(0.15 + (track * 0.45 + (patches - 0.5) * 1.3) * COLOR.r, 0.0, 1.0));
 	colour *= 0.82 + 0.36 * grain;
-	float from_edge = half_width - abs(across);
+	float from_edge = half_width + UV2.x - abs(across);
 	float built_up = step(0.5, COLOR.b);
 	// White along the edges, or two yellow lines where people live. The sizes are RoadPaint's.
 	float white = line(abs(from_edge - 0.28), 0.06, pixel) * (1.0 - built_up);
@@ -57,6 +59,7 @@ void fragment() {
 		dash = mix(dash, share, smoothstep(2.0, 6.0, fwidth(UV.y)));
 		middle = line(abs(across), 0.055, pixel) * dash;
 	}
+	middle *= step(UV2.x, 0.02);
 	float shown = COLOR.a * (0.75 + 0.25 * grain);
 	colour = mix(colour, paint_color, max(white, middle) * shown);
 	colour = mix(colour, yellow_color, yellow * shown);
