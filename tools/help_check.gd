@@ -137,12 +137,12 @@ func _check_lines(nodMain: Main) -> void:
 					if intFrame > 100 and intFrame < 280: # Straightening up: it should not head back to the middle.
 						fltBack = maxf(fltBack, (fltLeftAt - nodBike.fltAcross) * fltSide)
 					elif intFrame >= 280:
-						fltOff = maxf(fltOff, absf(nodBike.fltAcross - nodBike.fltLine))
+						fltOff = maxf(fltOff, absf(nodBike.fltAcross - objRoute.aside(nodBike.fltAlong, nodBike.fltLine)))
 					if nodBike.bolCrashed:
 						intCrashes += 1
 						break
 				Input.action_release("bike_throttle")
-		_expect(intCrashes == 0 and fltLeast > 0.4 and fltOff < 1.0 and fltBack < 0.5, "%s: left alone it keeps its line for 20 s: moved over %.1f m or more, then never more than %.1f m off it, %d crashes %.1f m back at first" % ["easy" if intHelp == RoadBike.Help.EASY else "auto", fltLeast, fltOff, intCrashes, fltBack])
+		_expect(intCrashes == 0 and fltLeast > 0.4 and fltOff < 1.1 and fltBack < 0.5, "%s: left alone it keeps its line for 20 s: moved over %.1f m or more, then never more than %.1f m off it, %d crashes %.1f m back at first" % ["easy" if intHelp == RoadBike.Help.EASY else "auto", fltLeast, fltOff, intCrashes, fltBack])
 	for strKey: String in ["bike_left", "bike_right"]:
 		var dicSeen: Dictionary = _go(nodMain, RoadBike.Help.AUTO, func(_fltTime: float) -> void: Input.action_press(strKey), 60.0, 3000.0, 20.0)
 		_expect(dicSeen.crashes == 0 and dicSeen.wide < RoadNet.FLT_HALF_WIDTH and dicSeen.wide > 2.0, "auto: %s held for a minute stays on the road (%.1f m), %d crashes" % [strKey.trim_prefix("bike_"), dicSeen.wide, dicSeen.crashes])

@@ -27,12 +27,14 @@ func _run() -> void:
 			intSeeds.clear()
 			for strSeed: String in strArg.trim_prefix("--seeds=").split(",", false):
 				intSeeds.append(int(strSeed))
+	_check_any_shape()
 	for intSeed: int in intSeeds:
 		print("[junction_check] seed %d" % intSeed)
 		var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
 		resIsland.seed = intSeed
 		await resIsland.prepare()
 		_check_shapes(resIsland.objRoads)
+		_check_rounds(resIsland.objRoads)
 		for objRoute: RoadRoute in resIsland.objRoads.arrRoutes:
 			_check_barriers(resIsland.objRoads, objRoute)
 			_check_start(resIsland.objRoads, objRoute)
@@ -58,13 +60,16 @@ func _check_shapes(objNet: RoadNet) -> void:
 	var fltSlope: float = 0.0
 	var intPainted: int = 0
 	for objJunction: RoadJunction in objNet.arrJunctions:
-		bolWhole = bolWhole and not Geometry2D.triangulate_polygon(objJunction.outline(0.0)).is_empty()
+		if Geometry2D.triangulate_polygon(objJunction.outline(0.0)).is_empty():
+			print("[junction_check]     no tarmac at %s" % objJunction.vc3At)
+			bolWhole = false
 		for intEnd: int in objJunction.arrEnds.size():
 			intPainted += 1 if objJunction.is_painted(intEnd) else 0
 			fltSlope = maxf(fltSlope, absf(objJunction.vc3Ways[intEnd].y - objJunction.vc3At.y))
 			# The kerb between this road and the next is pavement just outside, tarmac just inside.
-			var vc3In: Vector3 = objJunction.edge(intEnd, objJunction.next(intEnd), -0.1)[12]
-			var vc3Out: Vector3 = objJunction.edge(intEnd, objJunction.next(intEnd), 0.1)[12]
+			var vc3Inside: PackedVector3Array = objJunction.edge(intEnd, objJunction.next(intEnd), -0.1)
+			var vc3In: Vector3 = vc3Inside[vc3Inside.size() >> 1]
+			var vc3Out: Vector3 = objJunction.edge(intEnd, objJunction.next(intEnd), 0.1)[vc3Inside.size() >> 1]
 			if objJunction.surface(vc3In.x, vc3In.z) != RoadJunction.Surface.TARMAC or objJunction.surface(vc3Out.x, vc3Out.z) != RoadJunction.Surface.PATH:
 				print("[junction_check]     no kerb at %s, end %d of %d" % [objJunction.vc3At, intEnd, objJunction.arrEnds.size()])
 			bolWhole = bolWhole and objJunction.surface(vc3In.x, vc3In.z) == RoadJunction.Surface.TARMAC and objJunction.surface(vc3Out.x, vc3Out.z) == RoadJunction.Surface.PATH
@@ -76,6 +81,139 @@ func _check_shapes(objNet: RoadNet) -> void:
 	_expect(bolOnRoute, "every route stays on their tarmac")
 	_expect(fltSlope < 0.02, "all level (%.3f m)" % fltSlope)
 	_expect(intPainted > 8, "%d corners with black and white kerbs" % intPainted)
+
+
+## Roundabouts that no island here has: three to eight roads, unevenly spread, and other sizes.
+func _check_any_shape() -> void:
+	var rngWays: RandomNumberGenerator = RandomNumberGenerator.new()
+	rngWays.seed = 5
+	var intMade: int = 0
+	var strBad: PackedStringArray = PackedStringArray()
+	for fltSize: float in [0.0, 17.0, 21.0, 26.0, 34.0, 45.0]: # 0 is a small one.
+		for intWays: int in range(3, 9):
+			var fltLeast: float = RoadJunction.closest_ways(fltSize) if fltSize > 0.0 else deg_to_rad(42.0)
+			if fltLeast * float(intWays) > TAU - 0.05:
+				continue
+			for intTry: int in 6:
+				intMade += 1
+				var objNet: RoadNet = RoadNet.new()
+				objNet.objSides = RoadSides.new()
+				objNet.arrNodes.append({"at": Vector3.ZERO, "round": "large" if fltSize > 0.0 else "small", "turn": RoadJunction.turn_for(fltSize) if fltSize > 0.0 else 26.0, "size": fltSize})
+				var fltSpare: PackedFloat32Array = PackedFloat32Array()
+				var fltAll: float = 0.0
+				for intWay: int in intWays:
+					fltSpare.append(rngWays.randf() + 0.01)
+					fltAll += fltSpare[intWay]
+				var fltAngle: float = rngWays.randf() * TAU
+				for intWay: int in intWays:
+					var objRoad: RoadLine = RoadLine.new()
+					objRoad.intTo = intWay + 1
+					objRoad.intWhole = intWay
+					for intPoint: int in 60:
+						objRoad.vc3Points.append(Vector3(cos(fltAngle), 0.0, sin(fltAngle)) * float(intPoint) * objRoad.fltStep)
+					objNet.arrNodes.append({"at": objRoad.vc3Points[-1], "end": true})
+					objNet.arrRoads.append(objRoad)
+					objNet.objSides.arrStretches.append([{"from": 0.0, "to": 240.0, "kind": RoadSides.Kind.FARMLAND}] as Array[Dictionary])
+					fltAngle += fltLeast + fltSpare[intWay] / fltAll * (TAU - fltLeast * float(intWays))
+				var strWhy: String = _look_at(objNet, fltSize)
+				if strWhy != "":
+					strBad.append("%.0f m with %d roads: %s" % [fltSize, intWays, strWhy])
+	_expect(strBad.is_empty(), "%d roundabouts of other shapes: 3 to 8 roads, up to 45 m, small and large %s" % [intMade, strBad.slice(0, 5)])
+
+
+## What is wrong with the one junction of this network, if anything.
+func _look_at(objNet: RoadNet, fltSize: float) -> String:
+	var objJunction: RoadJunction = RoadJunction.new()
+	objJunction.setup(objNet, 0)
+	if Geometry2D.triangulate_polygon(objJunction.outline(0.0)).is_empty():
+		return "no tarmac"
+	if RoadPaint.new().build(objJunction, objNet).is_empty() or RoadIslandMesh.new().build_corners(objJunction).is_empty():
+		return "nothing to show"
+	for intEnd: int in objJunction.arrEnds.size():
+		var vc3Inside: PackedVector3Array = objJunction.edge(intEnd, objJunction.next(intEnd), -0.1)
+		var vc3In: Vector3 = vc3Inside[vc3Inside.size() >> 1]
+		var vc3Out: Vector3 = objJunction.edge(intEnd, objJunction.next(intEnd), 0.1)[vc3Inside.size() >> 1]
+		if objJunction.surface(vc3In.x, vc3In.z) != RoadJunction.Surface.TARMAC or objJunction.surface(vc3Out.x, vc3Out.z) != RoadJunction.Surface.PATH:
+			return "no kerb"
+		if fltSize == 0.0:
+			continue
+		for intOther: int in objJunction.arrEnds.size():
+			if intOther == intEnd:
+				continue
+			for vc3Ride: Vector3 in RoadJunction.way_round(Vector3.ZERO, objJunction.way_out(intEnd), objJunction.way_out(intOther), fltSize):
+				if objJunction.surface(vc3Ride.x, vc3Ride.z) != RoadJunction.Surface.TARMAC or objJunction.room_at(vc3Ride.x, vc3Ride.z) < 0.8:
+					return "the way round leaves the tarmac or meets an island at %s" % vc3Ride
+	return ""
+
+
+## Roundabouts and turning lanes: how many, that the helpers' line keeps clear of every island and wall and
+## goes round clockwise, and that they are solid. Then the gravel.
+func _check_rounds(objNet: RoadNet) -> void:
+	var intRounds: PackedInt32Array = PackedInt32Array([0, 0, 0])
+	var intLanes: int = 0
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		intRounds[objJunction.intRound] += 1
+		intLanes += 1 if objJunction.dicNode.has("lane") else 0
+	_expect(intRounds[RoadJunction.Round.LARGE] == 2 and intRounds[RoadJunction.Round.SMALL] in [2, 4] and intLanes >= 3, "%d large roundabouts, %d small ones (4 where there is room for the pair), %d turning lanes" % [intRounds[RoadJunction.Round.LARGE], intRounds[RoadJunction.Round.SMALL], intLanes])
+	for objRoute: RoadRoute in objNet.arrRoutes:
+		var fltNear: float = INF
+		var fltOff: float = 0.0
+		var fltStep: float = 0.0
+		var intHits: int = 0
+		var intPast: int = 0
+		for objJunction: RoadJunction in objNet.arrJunctions:
+			if objJunction.arrIslands.is_empty():
+				continue
+			var vc3Before: Vector3 = Vector3.INF
+			var fltRound: float = 0.0
+			for intPoint: int in objRoute.vc3Points.size():
+				var vc3Point: Vector3 = objRoute.vc3Points[intPoint]
+				if absf(vc3Point.x - objJunction.vc3At.x) > 62.0 or absf(vc3Point.z - objJunction.vc3At.z) > 62.0:
+					vc3Before = Vector3.INF
+					continue
+				var vc3Ride: Vector3 = objRoute.beside(float(intPoint) * RoadRoute.FLT_STEP)
+				fltNear = minf(fltNear, objJunction.room_at(vc3Ride.x, vc3Ride.z))
+				if objJunction.surface(vc3Ride.x, vc3Ride.z) == RoadJunction.Surface.PATH:
+					fltOff += 1.0
+				if vc3Before != Vector3.INF:
+					intPast += 1
+					fltStep = maxf(fltStep, absf(objRoute.aside(float(intPoint) * RoadRoute.FLT_STEP, 0.0) - objRoute.aside(float(intPoint - 1) * RoadRoute.FLT_STEP, 0.0)))
+					intHits += 1 if objJunction.hit(vc3Before, vc3Ride, 0.0) != Vector2.ZERO else 0
+					fltRound += (Vector2(vc3Before.x - objJunction.vc3At.x, vc3Before.z - objJunction.vc3At.z)).angle_to(Vector2(vc3Ride.x - objJunction.vc3At.x, vc3Ride.z - objJunction.vc3At.z))
+				vc3Before = vc3Ride
+			if objJunction.intRound == RoadJunction.Round.LARGE and fltRound < 0.0:
+				_expect(false, "%s goes the wrong way round at %s" % [objRoute.strName, objJunction.vc3At])
+		if intPast > 0:
+			_expect(fltNear > 0.75 and fltOff == 0.0 and intHits == 0 and fltStep < 0.8, "%s: helpers pass islands and walls with %.2f m to spare, moving over at most %.2f m in %.0f" % [objRoute.strName, fltNear, fltStep, RoadRoute.FLT_STEP])
+	var intSolid: int = 0
+	var intTried: int = 0
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		for dicIsland: Dictionary in objJunction.arrIslands:
+			var vc3Post: Vector3 = dicIsland.a
+			intTried += 1
+			intSolid += 1 if objJunction.hit(vc3Post + Vector3(0.9, 0.0, 0.9), vc3Post + Vector3(-0.9, 0.0, -0.9), 0.0) != Vector2.ZERO else 0
+		if objJunction.intRound == RoadJunction.Round.LARGE:
+			for intEnd: int in objJunction.arrEnds.size():
+				var vc2Way: Vector2 = objJunction.way_out(intEnd).rotated(objJunction.between(intEnd, objJunction.next(intEnd)) * 0.5)
+				var vc3Way: Vector3 = Vector3(vc2Way.x, 0.0, vc2Way.y)
+				intTried += 2
+				intSolid += 1 if objJunction.hit(objJunction.vc3At + vc3Way * 9.0, objJunction.vc3At + vc3Way * 7.6, 0.4) != Vector2.ZERO else 0
+				var bolWall: bool = false
+				for intStep: int in 40:
+					bolWall = bolWall or objJunction.hit(objJunction.vc3At + vc3Way * (20.0 + float(intStep)), objJunction.vc3At + vc3Way * (21.0 + float(intStep)), 0.1) != Vector2.ZERO
+				intSolid += 1 if bolWall else 0
+	_expect(intSolid == intTried, "%d of %d bollards and walls are solid" % [intSolid, intTried])
+	var fltGravel: float = 0.0
+	var intParts: int = 0
+	var bolWhere: bool = true
+	for intRoad: int in objNet.arrRoads.size():
+		for fltSide: float in [-1.0, 1.0]:
+			for vc2Part: Vector2 in RoadWidths.gravel_parts(objNet.arrRoads[intRoad], fltSide):
+				intParts += 1
+				fltGravel += vc2Part.y - vc2Part.x
+				var intKind: RoadSides.Kind = objNet.objSides.kind_at(intRoad, (vc2Part.x + vc2Part.y) * 0.5)
+				bolWhere = bolWhere and not intKind in [RoadSides.Kind.TOWN, RoadSides.Kind.VILLAGE, RoadSides.Kind.ESTATE, RoadSides.Kind.TUNNEL]
+	_expect(intParts > 60 and bolWhere, "gravel in %d places, %.1f km in all, none of it in towns or woods" % [intParts, fltGravel / 1000.0])
 
 
 func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
@@ -152,9 +290,9 @@ func _check_paint(objNet: RoadNet) -> void:
 	var intMost: int = 0
 	var bolGood: bool = true
 	for objJunction: RoadJunction in objNet.arrJunctions:
-		var arrMesh: Array = RoadPaint.new().build(objJunction)
+		var arrMesh: Array = RoadPaint.new().build(objJunction, objNet)
 		var vc3Points: PackedVector3Array = arrMesh[Mesh.ARRAY_VERTEX]
 		intMost = maxi(intMost, vc3Points.size())
 		for vc3Point: Vector3 in vc3Points:
-			bolGood = bolGood and vc3Point.is_finite() and absf(vc3Point.y) < 0.1
+			bolGood = bolGood and vc3Point.is_finite() and absf(vc3Point.y) < (0.1 if objJunction.dicNode.get("lane") == null and objJunction.intRound == RoadJunction.Round.NONE else 8.0) # (A strip goes on up the road.)
 	_expect(bolGood and intMost < 9000, "junction lines lie flat, at most %d corners" % intMost)

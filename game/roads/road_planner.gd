@@ -40,11 +40,22 @@ const FLT_LINK_SHIFT: float = 0.08
 const FLT_WORST_LINK: float = 40.0
 ## The estate: how far along the bay coast road its turning may be, and how long its road is (m).
 const INT_ESTATE_ROAD: int = 6
+## The roads listed in plan(), before links and side roads.
+const INT_WHOLE_ROADS: int = 12
 const VC2_ESTATE_AT: Vector2 = Vector2(700.0, 1700.0)
 const FLT_ESTATE_LONG: float = 112.0
 ## How far from the middle of the junction the corners into lanes and into the estate begin (m).
 const FLT_LANE_TURN: float = 14.0
 const FLT_ESTATE_TURN: float = 15.0
+## The two small roundabouts side by side: how far along the bay coast road, how far apart (points of it),
+## and how far out their corners begin (m).
+const VC2_PAIR_AT: Vector2 = Vector2(210.0, 1100.0)
+const INT_PAIR_APART: int = 11
+const FLT_PAIR_TURN: float = 16.0
+## Where whole roads meet at a roundabout: the place's number and which (RoadJunction.ARR_ROUNDS).
+const ARR_ROUND_AT: Array[Array] = [[2, "large"], [6, "large"], [3, "small"], [5, "small"]]
+## A turning lane needs this much of the road before and after it (m).
+const FLT_LANE_ROOM: float = 135.0
 ## Metres between side roads in the open, in towns and in villages. None on the high moor.
 const VC2_LANES_OPEN: Vector2 = Vector2(850.0, 1700.0)
 const VC2_LANES_TOWN: Vector2 = Vector2(230.0, 330.0)
@@ -95,6 +106,10 @@ func plan(resFrom: IslandSettings) -> void:
 	_nseWander.frequency = 1.0 / 900.0
 	_make_grid()
 	_place_nodes()
+	for arrRound: Array in ARR_ROUND_AT:
+		arrNodes[int(arrRound[0])]["round"] = arrRound[1]
+		if str(arrRound[1]) == "large":
+			arrNodes[int(arrRound[0])]["turn"] = RoadJunction.turn_for(RoadJunction.FLT_LARGE)
 	# From, to, name, how twisty (metres a corner may cut off the way found: less is twistier).
 	var arrPlan: Array[Array] = [
 		[0, 2, "Mountain road, south side", 26.0],
@@ -119,6 +134,7 @@ func plan(resFrom: IslandSettings) -> void:
 		_remember(objRoad)
 	for arrLink: Array in ARR_LINKS:
 		_add_link(arrLink)
+	_add_pair()
 	_add_estate()
 	for intRoad: int in arrPlan.size() + ARR_LINKS.size():
 		_add_lanes(intRoad)
@@ -532,23 +548,31 @@ func _set_heights(objRoad: RoadLine) -> void:
 	var fltFirst: float = (arrNodes[objRoad.intFrom].at as Vector3).y
 	var fltLast: float = (arrNodes[objRoad.intTo].at as Vector3).y
 	fltHeights = _smooth(fltHeights, 12)
-	var intLevel: int = ceili(FLT_LEVEL / objRoad.fltStep)
+	var fltLevelA: float = _level_at(objRoad.intFrom)
+	var fltLevelB: float = _level_at(objRoad.intTo)
 	for intRound: int in 3:
-		_hold_ends(fltHeights, intLevel, fltFirst, fltLast)
+		_hold_ends(fltHeights, ceili(fltLevelA / objRoad.fltStep), ceili(fltLevelB / objRoad.fltStep), fltFirst, fltLast)
 		_limit_climb(fltHeights, FLT_STEEPEST * 0.93 * objRoad.fltStep)
 		fltHeights = _smooth(fltHeights, 6)
 	for intPoint: int in intPoints: # Meets the junctions exactly, level.
 		var fltIn: float = float(mini(intPoint, intPoints - 1 - intPoint)) * objRoad.fltStep
-		var fltEnd: float = fltFirst if intPoint * 2 < intPoints else fltLast
-		fltHeights[intPoint] = lerpf(fltEnd, fltHeights[intPoint], smoothstep(FLT_LEVEL, FLT_LEVEL + 50.0, fltIn))
+		var bolFirst: bool = intPoint * 2 < intPoints
+		var fltLevel: float = fltLevelA if bolFirst else fltLevelB
+		fltHeights[intPoint] = lerpf(fltFirst if bolFirst else fltLast, fltHeights[intPoint], smoothstep(fltLevel, fltLevel + 50.0, fltIn))
 	for intPoint: int in intPoints:
 		objRoad.vc3Points[intPoint].y = fltHeights[intPoint]
 	_add_jumps(objRoad)
 
 
-static func _hold_ends(fltHeights: PackedFloat32Array, intLevel: int, fltFirst: float, fltLast: float) -> void:
-	for intPoint: int in mini(intLevel, fltHeights.size() >> 1):
+## How far from a place its roads are level (m).
+func _level_at(intNode: int) -> float:
+	return RoadNet.turn_of(arrNodes[intNode]) + 6.0 if RoadJunction.is_large(arrNodes[intNode]) else FLT_LEVEL
+
+
+static func _hold_ends(fltHeights: PackedFloat32Array, intLevelA: int, intLevelB: int, fltFirst: float, fltLast: float) -> void:
+	for intPoint: int in mini(intLevelA, fltHeights.size() >> 1):
 		fltHeights[intPoint] = fltFirst
+	for intPoint: int in mini(intLevelB, fltHeights.size() >> 1):
 		fltHeights[fltHeights.size() - 1 - intPoint] = fltLast
 
 
@@ -791,6 +815,45 @@ func _faults(objRoad: RoadLine) -> float:
 	return fltBad
 
 
+## Two small roundabouts side by side on the way out of Bay town, each with a road off to its own side.
+func _add_pair() -> void:
+	var objRoad: RoadLine = arrRoads[INT_ESTATE_ROAD]
+	var fltHalf: float = float(INT_PAIR_APART) * 0.5 * objRoad.fltStep
+	var fltAt: float = VC2_PAIR_AT.x
+	while fltAt < VC2_PAIR_AT.y:
+		var intPoint: int = _best_spot(INT_ESTATE_ROAD, fltAt, fltAt + 30.0, fltAt, fltHalf + FLT_PAIR_TURN)
+		fltAt += 30.0
+		if intPoint < 0:
+			continue
+		var intA: int = intPoint - (INT_PAIR_APART >> 1)
+		var arrTurnings: Array[Array] = [[intA, 1.0], [intA + INT_PAIR_APART, -1.0]]
+		for intTry: int in 16:
+			var intNodes: int = arrNodes.size()
+			var intRoads: int = arrRoads.size()
+			var fltSide: float = 1.0 if intTry & 1 == 0 else -1.0
+			var bolBoth: bool = true
+			var vc2Long: Vector2 = VC2_STREET_LONG if intTry < 8 else Vector2(86.0, 100.0) # Short, by the sea.
+			for intOne: int in 2:
+				bolBoth = bolBoth and _try_lane(INT_ESTATE_ROAD, int(arrTurnings[intOne][0]), float(arrTurnings[intOne][1]) * fltSide, vc2Long.x, vc2Long.y, FLT_PAIR_TURN, "The pair %d" % (intOne + 1), false)
+			if bolBoth:
+				# Level from one to the other.
+				var fltHeights: PackedFloat32Array = _levelled(objRoad, intPoint, fltHalf + FLT_PAIR_TURN)
+				var intReach: int = fltHeights.size() >> 1
+				for intHere: int in fltHeights.size():
+					objRoad.vc3Points[intPoint - intReach + intHere].y = fltHeights[intHere]
+				for intOne: int in 2:
+					var intNode: int = arrRoads[intRoads + intOne].intFrom
+					arrNodes[intNode]["round"] = "small"
+					arrNodes[intNode]["at"] = objRoad.vc3Points[int(arrTurnings[intOne][0])]
+					_even_start(arrRoads[intRoads + intOne], arrNodes[intNode].at as Vector3)
+					_settle(intNode, int(arrTurnings[intOne][0]))
+					_remember(arrRoads[intRoads + intOne])
+				return
+			arrNodes.resize(intNodes)
+			arrRoads.resize(intRoads)
+	push_warning("[RoadPlanner] no place for the two small roundabouts")
+
+
 ## The turning into a few new houses, not far out of Bay town.
 func _add_estate() -> void:
 	var objRoad: RoadLine = arrRoads[INT_ESTATE_ROAD]
@@ -803,6 +866,7 @@ func _add_estate() -> void:
 		for fltSide: float in [1.0, -1.0, 1.0, -1.0, 1.0, -1.0]:
 			if _try_lane(INT_ESTATE_ROAD, intPoint, fltSide, FLT_ESTATE_LONG, FLT_ESTATE_LONG, FLT_ESTATE_TURN, "The estate"):
 				arrNodes[arrRoads[-1].intFrom]["estate"] = true
+				arrNodes[arrRoads[-1].intFrom]["lane"] = true
 				return
 	push_warning("[RoadPlanner] no place for the estate")
 
@@ -810,6 +874,7 @@ func _add_estate() -> void:
 ## Short roads off this one that the race never takes.
 func _add_lanes(intRoad: int) -> void:
 	var fltLong: float = arrRoads[intRoad].length()
+	var bolTurningLane: bool = intRoad == INT_ESTATE_ROAD or intRoad >= INT_WHOLE_ROADS # One on each main road at most.
 	var fltAt: float = 150.0
 	while fltAt < fltLong - 150.0:
 		var vc3At: Vector3 = arrRoads[intRoad].at(fltAt)
@@ -834,6 +899,10 @@ func _add_lanes(intRoad: int) -> void:
 					bolThere = true
 					break
 			if bolThere:
+				var fltHere: float = float(intPoint) * arrRoads[intRoad].fltStep
+				if not bolTurningLane and vc2Long == VC2_STREET_LONG and minf(fltHere - _level_at(arrRoads[intRoad].intFrom), fltLong - fltHere - _level_at(arrRoads[intRoad].intTo)) > FLT_LANE_ROOM:
+					arrNodes[arrRoads[-1].intFrom]["lane"] = true
+					bolTurningLane = true
 				fltAt = float(intPoint) * arrRoads[intRoad].fltStep + _rngLane.randf_range(vc2Apart.x, vc2Apart.y)
 				continue
 		fltAt += 60.0
@@ -841,7 +910,7 @@ func _add_lanes(intRoad: int) -> void:
 
 ## Adds a road that ends by itself, if the land and the roads near by leave room for it. It bends out of
 ## sight of the main road.
-func _try_lane(intRoad: int, intPoint: int, fltSide: float, fltShort: float, fltLongest: float, fltTurn: float, strName: String) -> bool:
+func _try_lane(intRoad: int, intPoint: int, fltSide: float, fltShort: float, fltLongest: float, fltTurn: float, strName: String, bolSettle: bool = true) -> bool:
 	var vc3From: Vector3 = arrRoads[intRoad].vc3Points[intPoint]
 	var vc2At: Vector2 = Vector2(vc3From.x, vc3From.z)
 	var vc2Way: Vector2 = _right_of(intRoad, intPoint) * fltSide
@@ -878,9 +947,17 @@ func _try_lane(intRoad: int, intPoint: int, fltSide: float, fltShort: float, flt
 		arrNodes.resize(intNode)
 		return false
 	arrRoads.append(objLane)
-	_settle(intNode, intPoint)
-	_remember(objLane)
+	if bolSettle:
+		_settle(intNode, intPoint)
+		_remember(objLane)
 	return true
+
+
+## Has a side road begin at another height, and come back to its own over its first metres.
+static func _even_start(objLane: RoadLine, vc3From: Vector3) -> void:
+	var fltUp: float = vc3From.y - objLane.vc3Points[0].y
+	for intPoint: int in objLane.vc3Points.size():
+		objLane.vc3Points[intPoint].y += fltUp * (1.0 - smoothstep(FLT_LEVEL, FLT_LEVEL + 50.0, float(intPoint) * objLane.fltStep))
 
 
 ## Lists a road's points for _is_near().

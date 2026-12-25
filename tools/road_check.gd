@@ -79,7 +79,7 @@ func _check(resIsland: IslandSettings) -> void:
 			fltDeepest = maxf(fltDeepest, absf(resIsland.natural_height(vc3At.x, vc3At.z) - vc3At.y))
 			var vc3Along: Vector3 = objRoad.vc3Points[intPoint + 1] - objRoad.vc3Points[intPoint - 1]
 			var vc3Right: Vector3 = Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized()
-			for fltSide: float in [-RoadNet.FLT_HALF_WIDTH, 0.0, RoadNet.FLT_HALF_WIDTH]:
+			for fltSide: float in [-objRoad.half(float(intPoint) * objRoad.fltStep), 0.0, objRoad.half(float(intPoint) * objRoad.fltStep)]:
 				var vc3Edge: Vector3 = vc3At + vc3Right * fltSide
 				var fltOff: float = resIsland.height(vc3Edge.x, vc3Edge.z) - vc3At.y
 				if fltOff > fltOverTarmac:

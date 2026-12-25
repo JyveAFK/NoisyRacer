@@ -21,6 +21,10 @@ enum Help { NONE, EASY, AUTO }
 
 ## Tyres hold this much on grass, against 1 on tarmac.
 const FLT_GRASS: float = 0.45
+## And on gravel, or the paving in the middle of a roundabout, which both slow it as well (m/s2): running
+## wide there costs time, and is no crash by itself.
+const FLT_GRAVEL: float = 0.86
+const FLT_GRAVEL_DRAG: float = 5.0
 ## Further from the route than this it is looked for again all round the lap (m).
 const FLT_LOST: float = 60.0
 ## Points of the route skipped over in that search.
@@ -29,7 +33,7 @@ const INT_SKIP: int = 8
 const FLT_JUMP_TIME: float = 0.25
 ## Easy and auto keep at most this far from the middle (m), and take the bike to be this long in
 ## straightening up when the player lets go (s).
-const FLT_MOST_LINE: float = RoadNet.FLT_HALF_WIDTH - 1.35
+const FLT_MOST_LINE: float = RoadRoute.FLT_MOST
 const FLT_STRAIGHTEN: float = 0.5
 ## How fast full lean shifts auto's line across the road (m/s).
 const FLT_SHIFT: float = 3.5
@@ -62,6 +66,8 @@ var intJumps: int = 0
 ## 1 on a lap from a standing start, more on flying ones, 0 after getting on somewhere along the way.
 var intLap: int = 0
 
+## On the gravel beside the road.
+var bolOnGravel: bool = false
 ## The line easy and auto keep to: metres right of the middle, where the player left it.
 var fltLine: float = 0.0
 
@@ -95,7 +101,7 @@ func _ready() -> void:
 func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> void:
 	objRoute = objOn
 	fltAlong = fltFrom
-	fltAcross = 0.0
+	fltAcross = objRoute.aside(fltFrom, 0.0)
 	fltLine = 0.0
 	fltClock = 0.0
 	intJumps = 0
@@ -175,6 +181,7 @@ func step(fltDelta: float) -> void:
 	var vc3Before: Vector3 = nodTerrain.to_world(global_position)
 	_objSides.find(vc3Before, _objSpot)
 	super(fltDelta)
+	_feel_gravel(fltDelta)
 	fltClock += fltDelta
 	var vc3At: Vector3 = nodTerrain.to_world(global_position)
 	_fltSinceClip += fltDelta
@@ -222,11 +229,13 @@ func _height(fltX: float, fltZ: float) -> float:
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	var vc3At: Vector3 = Vector3(fltX + vc2Origin.x, 0.0, fltZ + vc2Origin.y)
 	var objJunction: RoadJunction = _objNet.junction_near(vc3At.x, vc3At.z) if _objNet != null else null
+	if objJunction != null and objJunction.on_island(vc3At.x, vc3At.z):
+		return objJunction.vc3At.y + RoadSides.FLT_PATH_HIGH
 	if objJunction != null and objJunction.is_over(vc3At.x, vc3At.z):
 		return objJunction.height(vc3At.x, vc3At.z, nodTerrain.settings.height(vc3At.x, vc3At.z))
 	if objRoute != null and absf(fltAcross) < FLT_LOST:
 		var fltHere: float = _nearest(vc3At, fltAlong)
-		var fltOff: float = absf(_across(vc3At, fltHere)) - RoadNet.FLT_HALF_WIDTH
+		var fltOff: float = _off_tarmac(vc3At, fltHere)
 		if fltOff < maxf(1.0, _path_beside(vc3At)):
 			var fltRoad: float = objRoute.at(fltHere).y
 			var fltPath: float = _path_beside(vc3At)
@@ -234,6 +243,33 @@ func _height(fltX: float, fltZ: float) -> float:
 				return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOff / 0.15, 0.0, 1.0)
 			return fltRoad if fltOff <= 0.0 else lerpf(fltRoad, nodTerrain.settings.height(vc3At.x, vc3At.z), fltOff)
 	return nodTerrain.settings.height(vc3At.x, vc3At.z)
+
+
+## How far beyond the edge of the tarmac a place near this one on the route is; below 0 it is on it (m).
+func _off_tarmac(vc3At: Vector3, fltHere: float) -> float:
+	# (The road knows best: it may be wider than usual, or the route keep to one side of it.)
+	if _objSpot.intRoad >= 0 and objRoute.uses(_objSpot.intRoad):
+		return absf(_objSpot.across(vc3At.x, vc3At.z)) - _objNet.arrRoads[_objSpot.intRoad].half(_objSpot.fltAlong)
+	return absf(_across(vc3At, fltHere)) - RoadNet.FLT_HALF_WIDTH
+
+
+## Gravel beside the road, and the paving round the middle of a roundabout.
+func _feel_gravel(fltDelta: float) -> void:
+	bolOnGravel = false
+	if bolCrashed or not bolGrounded or _objSpot.intRoad < 0:
+		return
+	var vc3At: Vector3 = nodTerrain.to_world(global_position)
+	var objJunction: RoadJunction = _objNet.junction_near(vc3At.x, vc3At.z)
+	if objJunction != null and objJunction.surface(vc3At.x, vc3At.z) != RoadJunction.Surface.NONE:
+		if objJunction.surface(vc3At.x, vc3At.z) == RoadJunction.Surface.PAVING:
+			fltSpeed = move_toward(fltSpeed, minf(fltSpeed, 4.0), FLT_GRAVEL_DRAG * fltDelta)
+		return
+	var fltAcrossNow: float = _objSpot.across(vc3At.x, vc3At.z)
+	var objRoad: RoadLine = _objNet.arrRoads[_objSpot.intRoad]
+	var fltOff: float = absf(fltAcrossNow) - objRoad.half(_objSpot.fltAlong)
+	if fltOff > 0.0 and fltOff < objRoad.gravel(signf(fltAcrossNow), _objSpot.fltAlong):
+		bolOnGravel = true
+		fltSpeed = move_toward(fltSpeed, minf(fltSpeed, 4.0), FLT_GRAVEL_DRAG * fltDelta)
 
 
 ## How wide the path is on the side of the road this place is on, or 0 without one.
@@ -246,6 +282,12 @@ func _path_beside(vc3At: Vector3) -> float:
 
 ## The hedges and walls are not in the physics world; the roads know where they are.
 func _wall_at(vc3From: Vector3, vc3To: Vector3) -> Vector3:
+	var vc3World: Vector3 = nodTerrain.to_world(vc3To)
+	var objJunction: RoadJunction = _objNet.junction_near(vc3World.x, vc3World.z)
+	if objJunction != null:
+		var vc2Back: Vector2 = objJunction.hit(nodTerrain.to_world(vc3From), vc3World, vc3From.y - objJunction.vc3At.y)
+		if vc2Back != Vector2.ZERO:
+			return Vector3(vc2Back.x, 0.0, vc2Back.y)
 	var vc2Out: Vector2 = _objSides.hit(_objSpot, nodTerrain.to_world(vc3From), nodTerrain.to_world(vc3To), vc3From.y - _objSpot.fltRoadHeight)
 	return Vector3(vc2Out.x, 0.0, vc2Out.y)
 
@@ -261,9 +303,10 @@ func _feel_posts(vc3Before: Vector3, vc3Now: Vector3) -> void:
 	if _objSpot.intRoad < 0 or vc3Now.y - _objSpot.fltRoadHeight > 0.95:
 		return
 	var fltAcrossNow: float = _objSpot.across(vc3Now.x, vc3Now.z)
-	if absf(fltAcrossNow) < RoadNet.FLT_HALF_WIDTH:
-		return
 	var fltSide: float = signf(fltAcrossNow)
+	var fltEdge: float = _objNet.arrRoads[_objSpot.intRoad].edge(fltSide, _objSpot.fltAlong)
+	if absf(fltAcrossNow) < fltEdge:
+		return
 	var objPosts: RoadSides.Run = _objSides.part_at(_objSpot, fltSide, RoadSides.Part.POSTS)
 	if objPosts == null:
 		return
@@ -274,7 +317,7 @@ func _feel_posts(vc3Before: Vector3, vc3Now: Vector3) -> void:
 	var fltPost: float = RoadSides.post_place(intPost)
 	if fltPost >= maxf(_objSpot.fltAlong, _objSpot.fltAlong + fltWent) or fltPost < objPosts.fltFrom or fltPost > objPosts.fltTo:
 		return
-	var fltMiss: float = absf(absf(fltAcrossNow) - RoadNet.FLT_HALF_WIDTH - objPosts.fltOut - objPosts.fltWide * 0.5)
+	var fltMiss: float = absf(absf(fltAcrossNow) - fltEdge - objPosts.fltOut - objPosts.fltWide * 0.5)
 	if fltMiss > FLT_CLIP or (nodSides != null and nodSides.is_down(_objSpot.intRoad, fltSide, intPost)):
 		return
 	if nodSides != null:
@@ -287,15 +330,18 @@ func _feel_posts(vc3Before: Vector3, vc3Now: Vector3) -> void:
 
 
 func _grip_at(fltX: float, fltZ: float) -> float:
-	var fltOff: float = absf(fltAcross)
+	var vc2World: Vector2 = Vector2(fltX, fltZ) + nodTerrain.get_origin()
+	if bolOnGravel:
+		return FLT_GRAVEL
+	var fltOff: float = RoadNet.FLT_HALF_WIDTH + _off_tarmac(Vector3(vc2World.x, 0.0, vc2World.y), fltAlong)
 	if fltOff > RoadNet.FLT_HALF_WIDTH and fltOff < RoadNet.FLT_HALF_WIDTH + _path_beside(nodTerrain.to_world(global_position)):
 		return 1.0
 	if fltOff > RoadNet.FLT_HALF_WIDTH: # Perhaps it is on another road.
-		var vc2Origin: Vector2 = nodTerrain.get_origin()
-		var objJunction: RoadJunction = _objNet.junction_near(fltX + vc2Origin.x, fltZ + vc2Origin.y)
-		if objJunction != null and objJunction.surface(fltX + vc2Origin.x, fltZ + vc2Origin.y) != RoadJunction.Surface.NONE:
-			return 1.0
-		fltOff = minf(fltOff, _objNet.objGround.distance(fltX + vc2Origin.x, fltZ + vc2Origin.y))
+		var objJunction: RoadJunction = _objNet.junction_near(vc2World.x, vc2World.y)
+		if objJunction != null and objJunction.surface(vc2World.x, vc2World.y) != RoadJunction.Surface.NONE:
+			return FLT_GRAVEL if objJunction.surface(vc2World.x, vc2World.y) == RoadJunction.Surface.PAVING else 1.0
+		if _objSpot.intRoad < 0 or not objRoute.uses(_objSpot.intRoad):
+			fltOff = minf(fltOff, _objNet.objGround.distance(vc2World.x, vc2World.y))
 	return lerpf(1.0, FLT_GRASS, clampf(fltOff - RoadNet.FLT_HALF_WIDTH, 0.0, 1.0))
 
 
@@ -304,15 +350,15 @@ func _back_on(vc3Crashed: Vector3) -> Transform3D:
 	if absf(_across(vc3At, _nearest(vc3At, fltAlong))) > FLT_LOST:
 		fltAlong = _search(vc3At)
 	fltAlong = _nearest(vc3At, fltAlong)
-	fltAcross = 0.0
+	fltAcross = objRoute.aside(fltAlong, 0.0)
 	return _on_route(fltAlong)
 
 
 # ---------------------------------------------------------------- where it is on the route
 
 func _on_route(fltPlace: float) -> Transform3D:
-	var vc3At: Vector3 = objRoute.at(fltPlace)
-	var vc3Way: Vector3 = objRoute.at(fltPlace + 2.0) - vc3At
+	var vc3At: Vector3 = objRoute.beside(fltPlace)
+	var vc3Way: Vector3 = objRoute.at(fltPlace + 2.0) - objRoute.at(fltPlace)
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	return Transform3D(Basis.looking_at(Vector3(vc3Way.x, 0.0, vc3Way.z)), vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y))
 

@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## Drop it in: you don't; RoadSideView calls build() on worker threads. It only reads the roads.
 
-enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE, LAMP, TWIGS, RENDER, FACADE, ROOF, ARROWS, FLOWERS }
+enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE, LAMP, TWIGS, RENDER, FACADE, ROOF, ARROWS, FLOWERS, GRAVEL, PAVING }
 
 ## A field gate about this often in hedges, walls and fences, and how wide it is (m).
 const FLT_GATE_EVERY: float = 280.0
@@ -51,6 +51,8 @@ func build(objRoad: RoadLine, arrRuns: Array[RoadSides.Run], fltFrom: float, flt
 				_fence(objRun, fltA, fltB)
 			RoadSides.Part.LAMPS:
 				_lamps(objRun, fltA, fltB)
+			RoadSides.Part.GRAVEL:
+				_gravel(objRun, fltA, fltB)
 	_extras(fltFrom, fltTo)
 	return _arrays()
 
@@ -105,9 +107,9 @@ func build_corners(objJunction: RoadJunction) -> Array:
 	var fltHigh: float = RoadSides.FLT_PATH_HIGH
 	for intEnd: int in objJunction.arrEnds.size():
 		var bolPainted: bool = objJunction.is_painted(intEnd)
-		if not objJunction.bolBuiltUp and objJunction.goes_straight(intEnd, objJunction.next(intEnd)):
+		if not objJunction.bolPaved and objJunction.goes_straight(intEnd, objJunction.next(intEnd)):
 			continue # Only a road's edge.
-		var fltTop: float = RoadJunction.FLT_KERB if bolPainted or not objJunction.bolBuiltUp else 0.16
+		var fltTop: float = RoadJunction.FLT_KERB if bolPainted or not objJunction.bolPaved else 0.16
 		var arrOutline: Array[Vector2] = [Vector2(0.0, -0.2), Vector2(0.02, fltHigh), Vector2(fltTop, fltHigh), Vector2(maxf(objJunction.fltPath, fltTop + 0.01), fltHigh), Vector2(objJunction.fltPath + 0.05, -0.3)]
 		var arrLines: Array[PackedVector3Array] = []
 		for vc2Point: Vector2 in arrOutline:
@@ -122,7 +124,7 @@ func build_corners(objJunction: RoadJunction) -> Array:
 			for intStrip: int in arrLines.size() - 1:
 				var vc3A: Vector3 = arrLines[intStrip][intStep]
 				var vc3D: Vector3 = arrLines[intStrip + 1][intStep]
-				var bolKerb: bool = intStrip < 2 or not objJunction.bolBuiltUp
+				var bolKerb: bool = intStrip < 2 or not objJunction.bolPaved
 				_colTint = Color.WHITE if bolKerb and bolPainted else Color.BLACK
 				var vc3Out: Vector3 = Vector3.UP
 				if intStrip != 1 and intStrip != 2: # The front faces the road, the back faces away.
@@ -132,7 +134,13 @@ func build_corners(objJunction: RoadJunction) -> Array:
 				fltRound += arrOutline[intStrip].distance_to(arrOutline[intStrip + 1])
 			fltAlong += fltLong
 	_colTint = Color.BLACK
+	_islands(objJunction)
 	return _arrays()
+
+
+## For RoadIslandMesh: what stands in the middle of a junction.
+func _islands(_objJunction: RoadJunction) -> void:
+	pass
 
 
 ## A ridge of earth with long grass: up from the road, and down behind until the land takes over.
@@ -211,7 +219,33 @@ func _lamps(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
 		_box(objRun, fltAt, objRun.fltOut - 0.9, objRun.fltHigh - 0.16, Vector3(0.5, 0.1, 0.2), Stuff.LAMP)
 
 
+## Gravel from the tarmac's edge out. The shader breaks up its edges: UV.y is 0 there and 1 where it is whole.
+func _gravel(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
+	var fltCuts: PackedFloat32Array = _cuts(fltA, fltB, _objRoad.fltStep)
+	for intCut: int in fltCuts.size() - 1:
+		var arrRows: Array[PackedVector3Array] = []
+		for fltAt: float in [fltCuts[intCut], fltCuts[intCut + 1]]:
+			var fltWide: float = _objRoad.gravel(objRun.fltSide, fltAt)
+			var vc3Row: PackedVector3Array = PackedVector3Array()
+			# (Places are measured from its outer edge.) A few loose stones lie on the tarmac, up to the white line.
+			var fltLoose: float = minf(fltWide * 0.4, 0.16)
+			vc3Row.append(_place(objRun.fltSide, fltAt, -fltWide - fltLoose, 0.015))
+			vc3Row.append(_place(objRun.fltSide, fltAt, -fltWide + 0.12, 0.015))
+			vc3Row.append(_place(objRun.fltSide, fltAt, minf(-0.7, -fltWide * 0.4), -0.03))
+			vc3Row.append(_place(objRun.fltSide, fltAt, 0.5, -0.1))
+			arrRows.append(vc3Row)
+		for intStrip: int in 3:
+			var fltFrom: float = [0.0, 1.0, 1.0][intStrip]
+			var fltTo: float = [1.0, 1.0, 0.0][intStrip]
+			_quad(arrRows[0][intStrip], arrRows[1][intStrip], arrRows[1][intStrip + 1], arrRows[0][intStrip + 1], Vector2(fltCuts[intCut], fltFrom), Vector2(fltCuts[intCut + 1], fltTo), Stuff.GRAVEL, false, Vector3.UP, Vector3.UP)
+
+
 # ---------------------------------------------------------------- gates
+
+## Where a gate on one side of a road is, if there is a hedge, wall or fence for it (metres along).
+static func gate_place(intGate: int, fltSide: float) -> float:
+	return (float(intGate) + 0.2 + 0.6 * _chance(intGate, 31 + int(fltSide))) * FLT_GATE_EVERY
+
 
 ## The stretch between two distances with the gateways left out, and a gate put in each.
 func _round_gates(objRun: RoadSides.Run, fltA: float, fltB: float) -> Array[Vector2]:
@@ -219,7 +253,7 @@ func _round_gates(objRun: RoadSides.Run, fltA: float, fltB: float) -> Array[Vect
 	var fltStart: float = fltA
 	if objRun.intKind == RoadSides.Kind.HEDGES or objRun.intKind == RoadSides.Kind.FARMLAND:
 		for intGate: int in range(floori(fltA / FLT_GATE_EVERY) - 1, ceili(fltB / FLT_GATE_EVERY) + 1):
-			var fltGate: float = (float(intGate) + 0.2 + 0.6 * _chance(intGate, 31 + int(objRun.fltSide))) * FLT_GATE_EVERY
+			var fltGate: float = gate_place(intGate, objRun.fltSide)
 			if fltGate < objRun.fltFrom + 12.0 or fltGate > objRun.fltTo - 12.0 or fltGate + FLT_GATE * 0.5 < fltA or fltGate - FLT_GATE * 0.5 > fltB:
 				continue
 			if fltGate - FLT_GATE * 0.5 > fltStart:
@@ -242,7 +276,7 @@ func _place(fltSide: float, fltAlong: float, fltOut: float, fltUp: float) -> Vec
 	var fltPoint: float = clampf(fltAlong / _objRoad.fltStep, 0.0, float(_objRoad.vc3Points.size() - 1))
 	var intPoint: int = mini(floori(fltPoint), _objRoad.vc3Points.size() - 2)
 	var vc3Right: Vector3 = _right_at(intPoint).lerp(_right_at(intPoint + 1), fltPoint - float(intPoint))
-	return _objRoad.at(fltAlong) + vc3Right * (fltSide * (RoadNet.FLT_HALF_WIDTH + fltOut)) + Vector3(0.0, fltUp, 0.0) - vc3Middle
+	return _objRoad.at(fltAlong) + vc3Right * (fltSide * (_objRoad.edge(fltSide, fltAlong) + fltOut)) + Vector3(0.0, fltUp, 0.0) - vc3Middle
 
 
 ## The same sideways as RoadView gives the tarmac, so that the edges meet.
@@ -358,20 +392,25 @@ func _bushes(objRun: RoadSides.Run, fltA: float, fltB: float, fltEach: float, fl
 		var fltHere: float = fltSize * (0.6 + 0.8 * _chance(intAt, 51))
 		var fltShown: float = _shown(objRun, fltAt, 6.0)
 		var vc3At: Vector3 = _place(objRun.fltSide, fltAt + (_chance(intAt, 52) - 0.5) * fltEach * 0.6, fltOut + (_chance(intAt, 53) - 0.3) * 0.7, fltUp * fltShown)
-		var vc3Balls: Array[PackedVector3Array] = []
-		for intRing: int in 4: # From underneath to the top.
-			var vc3Ring: PackedVector3Array = PackedVector3Array()
-			var fltTilt: float = lerpf(-0.6, PI * 0.5, float(intRing) / 3.0)
-			for intTurn: int in 7:
-				var fltTurn: float = TAU * float(intTurn % 7) / 7.0 + float(intRing) * 0.4
-				var fltBig: float = fltHere * (0.8 + 0.4 * _chance(intAt + intRing * 13, 60 + intTurn))
-				vc3Ring.append(vc3At + Vector3(cos(fltTurn) * cos(fltTilt), sin(fltTilt) * 0.85, sin(fltTurn) * cos(fltTilt)) * (fltBig if intRing < 3 else fltHere))
-			vc3Balls.append(vc3Ring)
-		for intRing: int in 3:
-			for intTurn: int in 7:
-				var intNext: int = (intTurn + 1) % 7
-				var vc3Out: Vector3 = vc3Balls[intRing][intTurn] + vc3Balls[intRing + 1][intNext] - vc3At * 2.0
-				_quad(vc3Balls[intRing][intTurn], vc3Balls[intRing][intNext], vc3Balls[intRing + 1][intNext], vc3Balls[intRing + 1][intTurn], Vector2(fltAt, 0.0), Vector2(fltAt + 0.6, 0.6), Stuff.GORSE, false, Vector3.ZERO, vc3Out)
+		_bush(vc3At, fltHere, intAt)
+
+
+## One rough ball of leaves, always the same for the same number.
+func _bush(vc3At: Vector3, fltHere: float, intAt: int, intStuff: Stuff = Stuff.GORSE) -> void:
+	var vc3Balls: Array[PackedVector3Array] = []
+	for intRing: int in 4: # From underneath to the top.
+		var vc3Ring: PackedVector3Array = PackedVector3Array()
+		var fltTilt: float = lerpf(-0.6, PI * 0.5, float(intRing) / 3.0)
+		for intTurn: int in 7:
+			var fltTurn: float = TAU * float(intTurn % 7) / 7.0 + float(intRing) * 0.4
+			var fltBig: float = fltHere * (0.8 + 0.4 * _chance(intAt + intRing * 13, 60 + intTurn))
+			vc3Ring.append(vc3At + Vector3(cos(fltTurn) * cos(fltTilt), sin(fltTilt) * 0.85, sin(fltTurn) * cos(fltTilt)) * (fltBig if intRing < 3 else fltHere))
+		vc3Balls.append(vc3Ring)
+	for intRing: int in 3:
+		for intTurn: int in 7:
+			var intNext: int = (intTurn + 1) % 7
+			var vc3Out: Vector3 = vc3Balls[intRing][intTurn] + vc3Balls[intRing + 1][intNext] - vc3At * 2.0
+			_quad(vc3Balls[intRing][intTurn], vc3Balls[intRing][intNext], vc3Balls[intRing + 1][intNext], vc3Balls[intRing + 1][intTurn], Vector2(float(intAt) * 0.25, 0.0), Vector2(float(intAt) * 0.25 + 0.6, 0.6), intStuff, false, Vector3.ZERO, vc3Out)
 
 
 ## Two triangles. They face the way bolTurn says, or towards vc3Out when that is given. vc3Light
@@ -402,7 +441,7 @@ func _triangle(vc3A: Vector3, vc3B: Vector3, vc3C: Vector3, intStuff: Stuff, bol
 func _finish(intCount: int, vc3Normal: Vector3, intStuff: Stuff) -> void:
 	for intVertex: int in intCount:
 		_vc3Normals.append(vc3Normal)
-		_colStuff.append(Color(float(intStuff) / 16.0, _colTint.r, _colTint.g, _colTint.b))
+		_colStuff.append(Color(float(intStuff) / 32.0, _colTint.r, _colTint.g, _colTint.b))
 
 
 ## 0 to 1, always the same for the same two numbers.

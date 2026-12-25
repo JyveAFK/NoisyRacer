@@ -33,6 +33,10 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 	_resIsland = resIsland
 	_intRoad = intRoad
 	_objRoad = objNet.arrRoads[intRoad]
+	if fltFrom <= 0.0:
+		_in_roundabout(_objRoad.intFrom, true)
+	if fltTo >= _objRoad.length() - 0.01:
+		_in_roundabout(_objRoad.intTo, false)
 	for fltSide: float in [-1.0, 1.0]:
 		# Every row keeps its own places along the whole road, so pieces join without gaps.
 		_row(fltSide, fltFrom, fltTo, 1, 8.5, RoadSides.Kind.TUNNEL, func(fltAt: float, fltOut: float, fltDice: float) -> void:
@@ -59,6 +63,20 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 		if _objNet.objSides.estate_side(_objRoad) == -fltSide: # Over the hedge opposite the estate.
 			_row(fltSide, fltFrom, fltTo, 8, 9.0, RoadSides.Kind.ESTATE, func(fltAt: float, fltOut: float, fltDice: float) -> void:
 				_add(Sort.BROAD if fltDice < 0.6 else Sort.SMALL, fltSide, fltAt, fltOut + 0.8 + fltDice * 1.5, 7.0 + fltDice * 5.0, 7.0, 0.05))
+
+
+## A few small trees in the middle of a large roundabout. The first of its roads plants them.
+func _in_roundabout(intNode: int, bolStart: bool) -> void:
+	if not RoadJunction.is_large(_objNet.arrNodes[intNode]):
+		return
+	for objJunction: RoadJunction in _objNet.arrJunctions:
+		if objJunction.intNode != intNode or int(objJunction.arrEnds[0].road) != _intRoad or bool(objJunction.arrEnds[0].start) != bolStart:
+			continue
+		for intTree: int in 4:
+			var fltTurn: float = (float(intTree) + _dice(intNode, intTree)) * TAU / 4.0
+			var fltFar: float = objJunction.fltWall * (0.15 + 0.33 * _dice(intNode, intTree + 10))
+			arrPlaces[Sort.SMALL].append(Transform3D(Basis(Vector3.UP, fltTurn).scaled(Vector3.ONE * (4.0 + 2.2 * _dice(intNode, intTree + 20))), objJunction.vc3At + Vector3(cos(fltTurn) * fltFar, 1.0, sin(fltTurn) * fltFar)))
+			arrRanks[Sort.SMALL].append(0.05)
 
 
 ## Calls cbTree(along, outer edge of what already stands there, dice) for the places of one row that fall
@@ -91,7 +109,7 @@ func _add(intTree: Sort, fltSide: float, fltAt: float, fltOut: float, fltHigh: f
 	var vc3Way: Vector3 = _objRoad.at(fltAt + 2.0) - _objRoad.at(fltAt - 2.0)
 	vc3Way = Vector3(vc3Way.x, 0.0, vc3Way.z).normalized()
 	var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
-	var vc3At: Vector3 = vc3Road + vc3Out * (RoadNet.FLT_HALF_WIDTH + fltOut)
+	var vc3At: Vector3 = vc3Road + vc3Out * (_objRoad.edge(fltSide, fltAt) + fltOut)
 	if _objNet.objGround.distance(vc3At.x, vc3At.z) < FLT_CLEAR:
 		return
 	if _objNet.objPlaces.near_house(vc3At.x, vc3At.z, FLT_FROM_HOUSES):

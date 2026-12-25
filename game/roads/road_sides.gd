@@ -11,7 +11,7 @@ extends RefCounted
 ## A place is a road's number, metres along it, and metres across (right of the middle is positive).
 
 enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST, ESTATE }
-enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS }
+enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL }
 
 const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast", "Housing estate"]
 
@@ -132,11 +132,17 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		if not dicWhole.has(objRoad.intWhole):
 			dicWhole[objRoad.intWhole] = _split(resIsland, RoadNet.whole(arrRoads, objRoad.intWhole), objRoad.intWhole, arrNodes)
 		arrStretches.append(_part_of_whole(dicWhole[objRoad.intWhole] as Array[Dictionary], objRoad))
+	RoadWidths.lay_gravel(resIsland, arrRoads, arrNodes, self)
+	for intRoad: int in arrRoads.size():
+		var objRoad: RoadLine = arrRoads[intRoad]
 		var arrLists: Array[PackedInt32Array] = []
 		arrLists.resize(floori(objRoad.length() / FLT_LIST) + 1)
 		_arrLists.append(arrLists)
 		for dicStretch: Dictionary in arrStretches[intRoad]:
 			_furnish(resIsland, objRoad, intRoad, dicStretch)
+		for fltSide: float in [-1.0, 1.0]:
+			for vc2Part: Vector2 in RoadWidths.gravel_parts(objRoad, fltSide):
+				_keep(_whole(_run(Part.GRAVEL, 0.0, 1.0, 0.0, false), kind_at(intRoad, vc2Part.x), intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
 
 
 static func is_built_up(intKind: Kind) -> bool:
@@ -513,10 +519,11 @@ func hit(objSpot: Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vecto
 		return Vector2.ZERO
 	var fltTo: float = objSpot.across(vc3To.x, vc3To.z)
 	var fltSide: float = 1.0 if fltTo >= 0.0 else -1.0
-	var fltNow: float = absf(fltTo) - RoadNet.FLT_HALF_WIDTH
+	var fltEdge: float = _arrRoads[objSpot.intRoad].edge(fltSide, objSpot.fltAlong)
+	var fltNow: float = absf(fltTo) - fltEdge
 	if fltNow < 0.0: # On the tarmac nothing is in the way.
 		return Vector2.ZERO
-	var fltBefore: float = objSpot.across(vc3From.x, vc3From.z) * fltSide - RoadNet.FLT_HALF_WIDTH
+	var fltBefore: float = objSpot.across(vc3From.x, vc3From.z) * fltSide - fltEdge
 	for intRun: int in runs_in(objSpot.intRoad, floori(objSpot.fltAlong / FLT_LIST)):
 		var objRun: Run = arrRuns[intRun]
 		if not objRun.bolSolid or objRun.intPart == Part.BANK or objRun.fltSide != fltSide or objSpot.fltAlong < objRun.fltFrom + 2.0 or objSpot.fltAlong > objRun.fltTo - 2.0 or fltUp > objRun.fltHigh:
@@ -537,7 +544,7 @@ func climb(objSpot: Spot, vc3At: Vector3, fltUp: float) -> Vector3:
 		return Vector3.ZERO
 	var fltAcross: float = objSpot.across(vc3At.x, vc3At.z)
 	var fltSide: float = 1.0 if fltAcross >= 0.0 else -1.0
-	var fltNow: float = absf(fltAcross) - RoadNet.FLT_HALF_WIDTH
+	var fltNow: float = absf(fltAcross) - _arrRoads[objSpot.intRoad].edge(fltSide, objSpot.fltAlong)
 	if fltNow < -FLT_BIKE:
 		return Vector3.ZERO
 	var objBank: Run = part_at(objSpot, fltSide, Part.BANK)

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 // Everything beside the road (RoadSideMesh). COLOR.r is what a face is made of: the number in
-// RoadSideMesh.Stuff over 16. UV is metres along the road and metres round the shape, except on
+// RoadSideMesh.Stuff over 32. UV is metres along the road and metres round the shape, except on
 // grass blades, where UV.y runs from 0 at the ground to 1 at the tips.
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
@@ -20,6 +20,7 @@ uniform vec3 grass_color : source_color = vec3(0.27, 0.37, 0.12);
 uniform vec3 long_grass_color : source_color = vec3(0.46, 0.46, 0.21);
 uniform vec3 moor_grass_color : source_color = vec3(0.55, 0.47, 0.25);
 uniform vec3 kerb_color : source_color = vec3(0.47, 0.46, 0.44);
+uniform vec3 gravel_color : source_color = vec3(0.47, 0.43, 0.37);
 uniform vec3 path_color : source_color = vec3(0.27, 0.265, 0.26);
 uniform vec3 leaf_color : source_color = vec3(0.11, 0.23, 0.06);
 uniform vec3 leaf_light_color : source_color = vec3(0.24, 0.37, 0.10);
@@ -36,7 +37,7 @@ varying flat int stuff;
 varying flat vec3 tint_raw; // The colour of its own that this face has (from RENDER on).
 
 void vertex() {
-	stuff = int(COLOR.r * 16.0 + 0.5);
+	stuff = int(COLOR.r * 32.0 + 0.5);
 	tint_raw = COLOR.gba;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -179,6 +180,33 @@ void fragment() {
 			discard;
 		}
 		colour = bloom ? tint * (0.75 + 0.4 * hash_at(number + 5.0)) : mix(leaf_color, leaf_light_color, UV.y) * (0.6 + 0.8 * fine);
+	} else if (stuff == 17) { // Gravel: small stones, scattered where UV.y nears 0.
+		vec2 at = world_xz / 0.075;
+		float pixel = max(length(dFdx(at)), length(dFdy(at)));
+		float clumps = texture(detail_noise, world_xz / 1.7).r;
+		float stone = 0.5;
+		float gap = 0.0;
+		if (pixel < 1.0) { // Round stones: the nearest of those in the squares about.
+			float nearest = 9.0;
+			for (int one = 0; one < 9; one++) {
+				vec2 square = floor(at) + vec2(float(one % 3 - 1), float(one / 3 - 1));
+				float number = hash_at(square);
+				float far = length(at - square - 0.2 - 0.6 * vec2(number, hash_at(square + 17.0)));
+				if (far < nearest) {
+					nearest = far;
+					stone = hash_at(square + 5.0);
+				}
+			}
+			gap = smoothstep(0.35, 0.75, nearest);
+		}
+		float distant = smoothstep(0.3, 0.95, pixel);
+		if (UV.y < 0.995 && UV.y < 0.15 + 0.85 * mix(mix(stone, clumps, 0.55), clumps, distant)) {
+			discard;
+		}
+		colour = gravel_color * mix((0.72 + 0.6 * stone) * (1.0 - 0.45 * gap), 0.92, distant) * (0.7 + 0.35 * mid + 0.3 * clumps);
+	} else if (stuff == 18) { // Blocks of paving, laid in a ring.
+		vec2 stone = stones(UV, vec2(0.62, 0.42));
+		colour = mix(vec3(0.42, 0.25, 0.19), vec3(0.45, 0.40, 0.34), stone.y) * (0.75 + 0.45 * fine) * (1.0 - 0.45 * stone.x);
 	} else {
 		colour = vec3(0.8, 0.78, 0.7);
 		EMISSION = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;

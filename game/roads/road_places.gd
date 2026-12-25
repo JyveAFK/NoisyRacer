@@ -387,7 +387,7 @@ func _stand(objHouse: House, intRoad: int, fltSide: float, fltAlong: float, fltO
 	var vc3Way: Vector3 = way(objRoad, fltAlong)
 	var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
 	var vc3Road: Vector3 = objRoad.at(fltAlong)
-	var vc3At: Vector3 = vc3Road + vc3Out * (RoadNet.FLT_HALF_WIDTH + fltOut + objHouse.vc3Size.z * 0.5)
+	var vc3At: Vector3 = vc3Road + vc3Out * (objRoad.edge(fltSide, fltAlong) + fltOut + objHouse.vc3Size.z * 0.5)
 	vc3At.y = vc3Road.y + 0.12
 	var trnAt: Transform3D = Transform3D(Basis(Vector3.UP.cross(-vc3Out), Vector3.UP, -vc3Out) * Basis(Vector3.UP, deg_to_rad(fltTurnDeg)), vc3At)
 	# On the inside of a bend, or by a junction, its corners may come too near a road.
@@ -476,7 +476,7 @@ func _add_streets(intRoad: int, dicStretch: Dictionary) -> void:
 				if rngStreet.randf() < 0.93 - 0.08 * float(intRow):
 					var vc3Way: Vector3 = way(objRoad, fltAt)
 					var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
-					var vc3At: Vector3 = objRoad.at(fltAt) + vc3Out * (RoadNet.FLT_HALF_WIDTH + fltOut)
+					var vc3At: Vector3 = objRoad.at(fltAt) + vc3Out * (objRoad.edge(fltSide, fltAt) + fltOut)
 					# Two rows look at each other over a street.
 					var vc3Front: Vector3 = -vc3Out if (intRow & 1) == 0 else vc3Out
 					vc3At.y = ground(vc3At.x, vc3At.z) + 0.3
@@ -512,7 +512,7 @@ func _add_limits(intRoad: int, fltAt: float, intBefore: RoadSides.Kind, intAfter
 func _no_signs(intRoad: int, bolStart: bool) -> float:
 	var objRoad: RoadLine = _arrRoads[intRoad]
 	var dicNode: Dictionary = _arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
-	return RoadNet.turn_of(dicNode) + 20.0 if dicNode.has("trunk") else FLT_JUNCTION + 20.0
+	return RoadNet.turn_of(dicNode) + 20.0 if dicNode.has("trunk") else maxf(FLT_JUNCTION, RoadNet.turn_of(dicNode)) + 20.0
 
 
 ## A low street name at the corner of every side road where people live.
@@ -670,7 +670,7 @@ func blocked(objSpot: RoadSides.Spot, vc3From: Vector3, vc3To: Vector3, fltUp: f
 		var objPlace: Place = arrPlaces[intPlace]
 		if objPlace.vc3Size == Vector3.ZERO or fltUp > objPlace.vc3Size.y:
 			continue
-		var fltNear: float = RoadNet.FLT_HALF_WIDTH + objPlace.fltOut
+		var fltNear: float = _arrRoads[objPlace.intRoad].edge(objPlace.fltSide, objPlace.fltAlong) + objPlace.fltOut
 		var recSolid: Rect2 = Rect2(objPlace.fltAlong - objPlace.vc3Size.x * 0.5, fltNear if objPlace.fltSide > 0.0 else -fltNear - objPlace.vc3Size.z, objPlace.vc3Size.x, objPlace.vc3Size.z).grow(fltBike)
 		if not recSolid.has_point(vc2B) and not _crosses(recSolid, vc2A, vc2B):
 			continue

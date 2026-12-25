@@ -310,7 +310,8 @@ func _arrows(objPlace: RoadPlaces.Place) -> void:
 
 ## Little flags on a line over the road.
 func _bunting(objPlace: RoadPlaces.Place) -> void:
-	var fltHalf: float = RoadNet.FLT_HALF_WIDTH + objPlace.fltOut
+	var fltEdge: float = _objRoad.edge(1.0, objPlace.fltAlong)
+	var fltHalf: float = fltEdge + objPlace.fltOut
 	for fltSide: float in [-1.0, 1.0]:
 		_block(Transform3D(Basis.IDENTITY, _place(fltSide, objPlace.fltAlong, objPlace.fltOut, 0.0)), Vector3(0.0, 3.2, 0.0), Vector3(0.09, 7.0, 0.09), Stuff.RENDER, COL_POLE)
 	var intFlags: int = 14
@@ -318,7 +319,7 @@ func _bunting(objPlace: RoadPlaces.Place) -> void:
 		var vc3Corners: Array[Vector3] = []
 		for intEnd: int in 2:
 			var fltShare: float = (float(intFlag) + 0.12 + 0.76 * float(intEnd)) / float(intFlags) * 2.0 - 1.0
-			vc3Corners.append(_place(1.0, objPlace.fltAlong, fltShare * fltHalf - RoadNet.FLT_HALF_WIDTH, 5.95 + 0.7 * fltShare * fltShare))
+			vc3Corners.append(_place(1.0, objPlace.fltAlong, fltShare * fltHalf - fltEdge, 5.95 + 0.7 * fltShare * fltShare))
 		var vc3Tip: Vector3 = (vc3Corners[0] + vc3Corners[1]) * 0.5 - Vector3(0.0, 0.5, 0.0)
 		_colTint = ARR_FLAGS[intFlag % ARR_FLAGS.size()]
 		for bolBack: bool in [false, true]:
