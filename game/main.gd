@@ -9,7 +9,8 @@ extends Node3D
 ## own there, to adjust in the editor; this only connects them.
 ##
 ## Keys once past the title screen: Esc (Start on a gamepad) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
-## again, R rides along the route and stops again, N picks the next route.
+## again, R rides along the route and stops again, N picks the next route. F changes who follows the
+## road: you, you with help (easy), or the bike by itself (auto).
 
 signal route_changed(objRoute: RoadRoute, intClosed: int)
 
@@ -17,6 +18,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodCamera: FlyCamera
 @export var nodRide: RideCamera
 @export var nodBike: RoadBike
+@export var nodGhost: GhostRider
 @export var nodRoads: RoadView
 @export var nodSides: RoadSideView
 @export var nodBarriers: RaceBarriers
@@ -25,6 +27,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodTitle: TitleCamera
 @export var nodLoading: LoadingScreen
 @export var nodHud: CanvasLayer
+@export var nodMap: RouteMap
 @export var nodMenus: CanvasLayer
 ## Off: straight to the fly camera, with the scene as it is saved and none of the player's settings.
 ## The tools do this, so they give the same result on any computer.
@@ -94,6 +97,7 @@ func choose_route(intWanted: int) -> void:
 	intRoute = posmod(intWanted, objNet.arrRoutes.size())
 	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
 	route_changed.emit(objRoute, nodBarriers.close_for(objNet, objRoute))
+	nodGhost.prepare(objRoute)
 	if nodRide.objRoute != null:
 		nodRide.start(objRoute)
 	if nodBike.objRoute != null:
@@ -140,6 +144,16 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 		ride_bike(nodBike.objRoute == null)
 	elif evKey.physical_keycode == KEY_N:
 		choose_route(intRoute + 1)
+	elif evKey.physical_keycode == KEY_F and nodBike.objRoute != null:
+		nodBike.intHelp = posmod(nodBike.intHelp + 1, RoadBike.Help.size()) as RoadBike.Help
+		if bolShowTitle:
+			GameSettings.intHelp = nodBike.intHelp
+			GameSettings.save_settings()
+	elif evKey.physical_keycode == KEY_M:
+		GameSettings.bolMap = not GameSettings.bolMap
+		nodMap.visible = GameSettings.bolMap
+		if bolShowTitle:
+			GameSettings.save_settings()
 
 
 # ---------------------------------------------------------------- the title screen and the pause menu
@@ -253,6 +267,9 @@ func use_options() -> void:
 	nodBike.fltChaseNear = _fltNear * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	nodBike.fltChaseFar = _fltFar * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]
+	nodBike.intHelp = GameSettings.intHelp as RoadBike.Help
+	nodGhost.bolOn = GameSettings.bolGhost
+	nodMap.visible = GameSettings.bolMap
 	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
 
 

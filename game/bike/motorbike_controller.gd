@@ -14,7 +14,9 @@ extends Node3D
 ##   3. Optional: cbGrip, a func(x, z) -> float, 1 on tarmac and about 0.45 on grass. cbWall, a
 ##      func(from: Vector3, to: Vector3) -> Vector3, for walls that are not in the physics world: the
 ##      way out of the one in between, or zero. Other walls need
-##      collision on intWallMask. cbRespawn, a func(vc3Crashed) -> Transform3D, says where to get
+##      collision on intWallMask. cbBank, a func(from: Vector3, to: Vector3) -> Vector3, for banks the
+##      wheels ride up instead: x and z point back down it, as long as the share of it climbed
+##      (0 to 1); y is how high the wheels then are (m). Zero away from one. cbRespawn, a func(vc3Crashed) -> Transform3D, says where to get
 ##      back on after a crash (left empty: on the spot). cbCorner, a func() -> float, 0 on a long
 ##      straight to 1 as a corner nears, moves the chase camera in ahead of time (left empty: it
 ##      follows the lean).
@@ -31,7 +33,8 @@ extends Node3D
 ## How it rides: leaning is what turns it, and it turns less the faster it goes, so a corner taken
 ## too fast runs wide. Slowly, the handlebars do most of that: the lean you see grows with speed.
 ## A tap of a key leans it a little, holding it leans it all the way. Tyres share their grip
-## between turning and braking, so brake before leaning.
+## between turning and braking, so brake before leaning. Slower than fltStandSpeed the rider stands on
+## the pegs and turns very tightly. A grass bank slows it and steers it back, unless hit hard.
 ## It leaves the ground wherever the road drops away faster than gravity pulls it down.
 
 signal took_off
@@ -73,7 +76,7 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export var fltTopSpeed: float = 91.5           # m/s on the flat (91.5 is about 205 mph)
 @export var fltLaunch: float = 9.5              # m/s², the most it can pull before the front lifts too far
 @export var fltPower: float = 620.0             # watts per kg, bike and rider together
-@export var fltBraking: float = 11.0            # m/s²
+@export var fltBraking: float = 16.0            # m/s², never more than the tyres hold (fltTyreGrip)
 @export var fltCoasting: float = 1.2            # m/s², engine braking with the throttle shut
 
 @export_group("Handling")
@@ -87,7 +90,9 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export_range(0.0, 1.0) var fltSlowLean: float = 0.2
 @export var fltSlowSpeed: float = 7.0           # m/s (7 is about 16 mph)
 @export var fltFullLeanSpeed: float = 42.0      # m/s (42 is about 94 mph)
-@export var fltTightestTurn: float = 5.0        # radius at walking pace (m)
+@export var fltTightestTurn: float = 5.0        # radius sitting down (m)
+@export var fltStandSpeed: float = 2.24         # slower than this, stood on the pegs (2.24 is 5 mph)
+@export var fltStandingTurn: float = 2.0        # radius then (m)
 ## Sideways pull the tyres can hold on tarmac (m/s²).
 @export var fltTyreGrip: float = 16.0
 @export var fltWheelbase: float = 1.42
@@ -100,6 +105,10 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export_flags_3d_physics var intWallMask: int = 4
 @export var fltBrushSpeed: float = 6.0          # hitting a wall faster than this, straight on, is a crash (m/s)
 @export var fltBrushLoss: float = 0.35          # share of the hit speed lost along the wall
+## A bank (cbBank) hit faster than this, straight on, is a crash (m/s); slower, it is ridden.
+@export var fltBankCrash: float = 16.0
+@export var fltBankDrag: float = 6.0            # m/s² lost high up a bank
+@export var fltBankPush: float = 6.0            # m/s² it steers the bike back with there
 @export var fltHardLanding: float = 13.0        # m/s
 @export var fltCrashTime: float = 3.0           # until back on the bike (s)
 @export var fltRestartSpeed: float = 12.0       # rolling again at this speed, where cbRespawn says (m/s)
@@ -129,6 +138,7 @@ var cbGroundHeight: Callable
 var cbGrip: Callable
 var cbRespawn: Callable
 var cbWall: Callable
+var cbBank: Callable
 var cbCorner: Callable
 
 # --- state -----------------------------------------------------------------
@@ -145,6 +155,7 @@ var fltRise: float = 0.0                        # m/s upwards
 var fltAir: float = 0.0                         # metres off the ground
 var fltAirTime: float = 0.0                     # of this jump, or of the last one (s)
 var fltGrip: float = 1.0                        # what cbGrip gave last
+var fltBank: float = 0.0                        # how far up a bank, 0 .. 1 (cbBank)
 var fltWheelie: float = 0.0                     # radians the front is up
 var fltSlope: float = 0.0                       # radians the road climbs
 var fltRevs: float = 0.0                        # 0 .. 1, for a rev counter or the engine's sound
@@ -158,6 +169,7 @@ var fltThrottleOverride: float = 0.0
 var fltBrakeOverride: float = 0.0
 var fltSteerOverride: float = 0.0
 
+var _vc3Bank: Vector3 = Vector3.ZERO            # what cbBank gave last
 var _fltContact: float = 0.0
 var _fltSliding: float = 0.0
 var _fltDip: float = 0.0
@@ -224,6 +236,8 @@ func place(trnTo: Transform3D, fltAtSpeed: float = 0.0) -> void:
 	fltWheelie = 0.0
 	bolGrounded = true
 	bolCrashed = false
+	fltBank = 0.0
+	_vc3Bank = Vector3.ZERO
 	_fltSliding = 0.0
 	_fltDip = 0.0
 	_fltPull = 0.0
@@ -315,11 +329,14 @@ func _ride(fltDelta: float) -> void:
 ## but coming onto grass already leaned over is another matter.
 func _lean(fltDelta: float) -> void:
 	var fltFast: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
-	var fltMost: float = minf(deg_to_rad(fltMaxLeanDeg), atan(fltSpeed * fltSpeed / (fltTightestTurn * FLT_GRAVITY)))
+	var fltMost: float = minf(deg_to_rad(fltMaxLeanDeg), atan(fltSpeed * fltSpeed / (_tightest() * FLT_GRAVITY)))
 	fltMost = minf(fltMost, atan(fltTyreGrip * fltGrip * 0.95 / FLT_GRAVITY))
 	var fltRate: float = deg_to_rad(lerpf(fltLeanRateDeg, fltFastLeanRateDeg, fltFast)) * (1.0 if bolGrounded else 0.35)
 	var fltWanted: float = fltSteer * fltMost
-	var bolSliding: bool = bolGrounded and fltSpeed > 8.0 and FLT_GRAVITY * tan(absf(fltLean)) > fltTyreGrip * fltGrip * 1.12
+	if fltBank > 0.0 and fltWanted * _vc3Bank.dot(forward().cross(Vector3.UP)) < 0.0: # No room to lean into the bank.
+		fltWanted *= lerpf(1.0, 0.3, fltBank)
+	# (A bank holds the tyres up, where flat grass would let them go.)
+	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and FLT_GRAVITY * tan(absf(fltLean)) > fltTyreGrip * fltGrip * 1.12
 	if bolSliding: # A sliding bike is slow to pick up.
 		fltRate *= 0.35
 	# Eased as it gets there, so it settles instead of stopping dead.
@@ -329,6 +346,11 @@ func _lean(fltDelta: float) -> void:
 	_fltSliding = _fltSliding + fltDelta if bolSliding else maxf(_fltSliding - fltDelta * 2.0, 0.0)
 	if _fltSliding > fltSlideTime:
 		crash("lost grip")
+
+
+## The tightest turn at this speed (radius, m): much tighter stood on the pegs.
+func _tightest() -> float:
+	return lerpf(fltStandingTurn, fltTightestTurn, smoothstep(fltStandSpeed, fltStandSpeed * 2.0, absf(fltSpeed)))
 
 
 func _turn_rate() -> float:
@@ -360,7 +382,11 @@ func _drive(fltDelta: float) -> void:
 ## Forwards, unless there is a wall. True if that was a crash.
 func _move(fltDelta: float) -> bool:
 	var vc3From: Vector3 = global_position
-	var vc3Go: Vector3 = forward() * fltSpeed * fltDelta
+	_vc3Bank = cbBank.call(vc3From, vc3From + forward() * fltSpeed * fltDelta) if cbBank.is_valid() else Vector3.ZERO
+	fltBank = minf(Vector2(_vc3Bank.x, _vc3Bank.z).length(), 1.0)
+	if fltBank > 0.0 and _ride_bank(fltDelta):
+		return true
+	var vc3Go: Vector3 = forward() * fltSpeed * fltDelta + Vector3(_vc3Bank.x, 0.0, _vc3Bank.z) * 0.4 * fltDelta
 	if intWallMask != 0 and is_inside_tree() and fltSpeed > 0.5:
 		var vc3Middle: Vector3 = Vector3.UP * 0.55
 		var prmRay: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(vc3From + vc3Middle, vc3From + vc3Middle + vc3Go + forward() * 0.95, intWallMask)
@@ -395,6 +421,32 @@ func _move(fltDelta: float) -> bool:
 				wall_brushed.emit(fltHit)
 			vc3Go += vc3Out * 0.4 * fltDelta
 	global_position = vc3From + vc3Go
+	return false
+
+
+## Up the side of a bank: the higher the wheels, the less they can go on climbing, and the more it
+## drags at them and steers them back down. True if it was hit too hard for that.
+func _ride_bank(fltDelta: float) -> bool:
+	var vc3Out: Vector3 = Vector3(_vc3Bank.x, 0.0, _vc3Bank.z).normalized()
+	var fltInto: float = -forward().dot(vc3Out) * fltSpeed
+	if fltInto > fltBankCrash:
+		crash("hit a bank")
+		return true
+	var fltMost: float = fltBankCrash * (1.0 - fltBank)
+	if absf(fltSpeed) < 3.0: # Walking pace: it only stops it climbing.
+		if fltInto > fltMost:
+			fltSpeed *= fltMost / fltInto
+		return false
+	var fltAlong: float = sqrt(maxf(fltSpeed * fltSpeed - fltInto * fltInto, 0.0))
+	var fltNow: float = minf(fltInto, fltMost)
+	if fltNow > -2.0: # Not so much that it is thrown across the road.
+		fltNow -= fltBankPush * fltBank * fltDelta
+	if fltAlong > 1.0:
+		var vc3Along: Vector3 = (forward() - vc3Out * forward().dot(vc3Out)).normalized()
+		var vc3Way: Vector3 = vc3Along * fltAlong - vc3Out * fltNow
+		fltHeading = atan2(-vc3Way.x, -vc3Way.z)
+	fltSpeed = sqrt(fltAlong * fltAlong + fltNow * fltNow) - maxf(fltInto - fltMost, 0.0) * fltBrushLoss
+	fltSpeed = maxf(fltSpeed - fltBankDrag * fltBank * clampf(fltSpeed / 10.0, 0.0, 1.0) * fltDelta, 0.0)
 	return false
 
 
@@ -500,6 +552,8 @@ func _tumble(fltDelta: float) -> void:
 
 func _pose(fltDelta: float) -> void:
 	global_basis = Basis(Vector3.UP, fltHeading)
+	# (Only what you see goes up a bank, so that a bank can't throw it into the air.)
+	nodModel.position.y = lerpf(nodModel.position.y, _vc3Bank.y if not bolCrashed else 0.0, _ease(14.0, fltDelta))
 	fltShownLean = fltLean * lerpf(fltSlowLean, 1.0, smoothstep(fltSlowSpeed, fltFullLeanSpeed, absf(fltSpeed)))
 	var fltShare: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
 	intGear = 1
@@ -522,6 +576,7 @@ func _pose(fltDelta: float) -> void:
 		"dive": clampf(-_fltPull / fltBraking, 0.0, 1.0), "steer": fltSteer,
 		"tuck": smoothstep(0.35, 0.75, fltShare) * (1.0 - absf(fltLean) / deg_to_rad(fltMaxLeanDeg)) * (1.0 - fltBrake),
 		"speed": fltSpeed, "air": not bolGrounded,
+		"standing": bolGrounded and absf(fltSpeed) < fltStandSpeed and fltSpeed > 0.4,
 	}, fltDelta)
 
 

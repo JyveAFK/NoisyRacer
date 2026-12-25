@@ -1,6 +1,6 @@
 class_name OptionsMenu
 extends PanelContainer
-## The options card: volume, chase camera, how much is drawn, the read-out and fullscreen. Every
+## The options card: volume, chase camera, how much is drawn, the read-out, map, ghost and fullscreen. Every
 ## change is used and saved at once, except the tree distance, which needs the island loaded again.
 ##
 ## Drop it in: the title and pause menus each make one, and listen for `closed` and `changed`.
@@ -38,6 +38,14 @@ func _ready() -> void:
 		_change())
 	chkReadout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boxCard.add_child(Ui.side_by_side([chkReadout, chkFull]))
+	var chkMap: CheckButton = Ui.tick("Show the route map", GameSettings.bolMap, func(bolOn: bool) -> void:
+		GameSettings.bolMap = bolOn
+		_change())
+	var chkGhost: CheckButton = Ui.tick("Ghost rider", GameSettings.bolGhost, func(bolOn: bool) -> void:
+		GameSettings.bolGhost = bolOn
+		_change())
+	chkMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boxCard.add_child(Ui.side_by_side([chkMap, chkGhost]))
 	boxCard.add_child(Ui.text("There is no sound or music yet. Tree distance changes the next\ntime the island is loaded, everything else at once.", 16))
 	_btnBack = Ui.button("Back", func() -> void: closed.emit(), 50.0)
 	boxCard.add_child(_btnBack)

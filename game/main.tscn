@@ -21,6 +21,8 @@
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_fields.gd" id="20_fields"]
 [ext_resource type="Shader" path="res://game/shaders/road_side.gdshader" id="18_side"]
 [ext_resource type="Script" path="res://game/roads/road_side_view.gd" id="19_sides"]
+[ext_resource type="Script" path="res://game/bike/ghost_rider.gd" id="20_ghost"]
+[ext_resource type="Script" path="res://game/ui/route_map.gd" id="21_map"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -70,12 +72,13 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodRoads", "nodSides", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
 nodRide = NodePath("RideCamera")
 nodBike = NodePath("Bike")
+nodGhost = NodePath("Ghost")
 nodRoads = NodePath("Roads")
 nodSides = NodePath("RoadSides")
 nodBarriers = NodePath("RaceBarriers")
@@ -84,6 +87,7 @@ nodSky = NodePath("WorldEnvironment")
 nodTitle = NodePath("TitleCamera")
 nodLoading = NodePath("Loading")
 nodHud = NodePath("HUD")
+nodMap = NodePath("HUD/RouteMap")
 nodMenus = NodePath("Menus")
 
 [node name="NoiseTerrain" type="Node3D" parent="."]
@@ -146,6 +150,11 @@ nodSides = NodePath("../RoadSides")
 [node name="Model" type="Node3D" parent="Bike"]
 script = ExtResource("16_model")
 
+[node name="Ghost" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
+script = ExtResource("20_ghost")
+nodTerrain = NodePath("../NoiseTerrain")
+nodBike = NodePath("../Bike")
+
 [node name="Roads" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("11_roads")
 nodTerrain = NodePath("../NoiseTerrain")
@@ -169,6 +178,10 @@ offset_top = 10.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 5
 script = ExtResource("8_hud")
+nodMain = NodePath("../..")
+
+[node name="RouteMap" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
+script = ExtResource("21_map")
 nodMain = NodePath("../..")
 
 [node name="Menus" type="CanvasLayer" parent="."]
