@@ -4,7 +4,7 @@ Motorbike road racing against the clock on an invented island, made from a seed.
 
 **So far (steps 1 to 4):** the island, its public roads, a motorbike to ride on them, and the title and options screens. No races yet.
 
-Open the project and press Play. The first start works out the island and its roads and saves them in `user://maps` (about 10 MB); later starts load them.
+Open the project and press Play. The first start works out the island and its roads and saves them in `user://maps` (about 10 MB); later starts load them. It also saves pictures of the distant trees in `user://noise_terrain_cache` (about 6 MB), which are made again by themselves if a tree changes.
 
 ## Title screen, options and pause
 
