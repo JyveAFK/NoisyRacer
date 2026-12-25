@@ -2,11 +2,15 @@ class_name RoadBike
 extends MotorbikeController
 ## The motorbike on the island's roads: tells the controller about the tarmac, the grass and the sea,
 ## puts it back on the road after a crash, moves the chase camera in before each corner, and keeps
-## count of the distance and time round the chosen route.
+## count of the distance and time round the chosen route. It can also help: easy mode leans into the
+## bends and brakes for them while the player steers on top, and auto rides by itself (RoadRider).
 ##
 ## Drop it in: a Node3D with nodTerrain set. Call start() with a RoadRoute to get on, stop() to get
 ## off. How the bike rides is set on this node (see MotorbikeController, a copy of the one in
 ## JyveAFK/VehicleControllers: fix it there and copy it back).
+
+## Who follows the road: the player alone, the player with help, or the automatic rider.
+enum Help { NONE, EASY, AUTO }
 
 ## Tyres hold this much on grass, against 1 on tarmac.
 const FLT_GRASS: float = 0.45
@@ -16,6 +20,8 @@ const FLT_LOST: float = 60.0
 const INT_SKIP: int = 8
 ## Less time than this in the air is a bump, not a jump (s).
 const FLT_JUMP_TIME: float = 0.25
+## The line crossed again sooner than this is not a new lap (s).
+const FLT_LEAST_LAP: float = 20.0
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
 ## second (m).
 const FLT_CLIP: float = 0.42
@@ -27,6 +33,12 @@ const FLT_CLIP_AGAIN: float = 1.0
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
 @export var nodSides: RoadSideView
+@export var intHelp: Help = Help.NONE
+@export_group("Easy mode")
+## The share of the lean each bend needs that is given by itself.
+@export_range(0.0, 1.0) var fltEasyLean: float = 0.9
+## The share of racing speed it keeps you under.
+@export_range(0.3, 1.0) var fltEasyPace: float = 0.85
 
 var objRoute: RoadRoute = null
 ## Metres round the lap, metres right of the middle of the road, and seconds into the lap.
@@ -34,6 +46,8 @@ var fltAlong: float = 0.0
 var fltAcross: float = 0.0
 var fltClock: float = 0.0
 var intJumps: int = 0
+## 1 on a lap from a standing start, more on flying ones, 0 after getting on somewhere along the way.
+var intLap: int = 0
 
 var _fltCorner: float = 0.0
 var _fltCornerWait: float = 0.0
@@ -66,6 +80,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	fltAlong = fltFrom
 	fltClock = 0.0
 	intJumps = 0
+	intLap = 1 if fltFrom == 0.0 else 0
 	_fltCornerWait = 0.0
 	_fltSinceClip = INF
 	_objSides = (nodTerrain.settings as IslandSettings).objRoads.objSides
@@ -87,6 +102,38 @@ func stop() -> void:
 	set_process_unhandled_input(false)
 
 
+func _read_controls(fltDelta: float) -> void:
+	if intHelp == Help.NONE or bolUseOverride or bolCrashed or objRoute == null:
+		super(fltDelta)
+		return
+	if intHelp == Help.AUTO:
+		RoadRider.ride(self, objRoute)
+	else:
+		_help()
+	bolUseOverride = true
+	super(fltDelta)
+	bolUseOverride = false
+
+
+## Easy mode: most of the lean for the bends, back to the middle when the player lets go, and the
+## throttle shut and brakes on when it is too fast for what is coming. The harder the player leans the
+## less it holds the line. The throttle stays the player's.
+func _help() -> void:
+	var fltOwn: float = Input.get_axis("bike_left", "bike_right") if bolInputEnabled else 0.0
+	fltSteerOverride = fltOwn
+	fltThrottleOverride = Input.get_action_strength("bike_throttle") if bolInputEnabled else 0.0
+	fltBrakeOverride = Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
+	var vc3Way: Vector3 = objRoute.at(fltAlong + 2.0) - objRoute.at(fltAlong)
+	if absf(fltAcross) > 12.0 or fltSpeed < 1.0 or Vector2(vc3Way.x, vc3Way.z).normalized().dot(Vector2(forward().x, forward().z)) < 0.5:
+		return # Off somewhere, or turned round: that is up to the player.
+	var fltPush: float = absf(fltOwn)
+	var fltLine: float = clampf(fltAcross, 1.0 - RoadNet.FLT_HALF_WIDTH, RoadNet.FLT_HALF_WIDTH - 1.0) * minf(fltPush * 2.0, 1.0)
+	fltSteerOverride = clampf(RoadRider.steer(self, objRoute, fltLine, 0.8 * (1.0 - fltPush)) * fltEasyLean * (1.0 - 0.4 * fltPush) + fltOwn * 0.8, -1.0, 1.0)
+	var fltWanted: float = objRoute.speed_at(fltAlong + fltSpeed * 0.25) * fltEasyPace
+	fltThrottleOverride *= RoadRider.throttle(self, fltWanted)
+	fltBrakeOverride = maxf(fltBrakeOverride, RoadRider.brake(self, fltWanted))
+
+
 func step(fltDelta: float) -> void:
 	var vc3Before: Vector3 = nodTerrain.to_world(global_position)
 	_objSides.find(vc3Before, _objSpot)
@@ -103,8 +150,10 @@ func step(fltDelta: float) -> void:
 		fltNow = _nearest(vc3At, _search(vc3At))
 	if fltNow >= objRoute.length():
 		fltNow -= objRoute.length()
-		fltClock = 0.0
-		intJumps = 0
+		if intLap == 0 or fltClock > FLT_LEAST_LAP:
+			fltClock = 0.0
+			intJumps = 0
+			intLap = maxi(intLap, 1) + 1
 	fltAlong = fposmod(fltNow, objRoute.length())
 	fltAcross = _across(vc3At, fltAlong)
 	if vc3At.y < nodTerrain.settings.sea_level - 0.4:

@@ -60,7 +60,7 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 	var intWork: int = 0
 	var intSteps: int = 0
 	while fltDone < fltGoal and fltTime < objRoute.fltLapTime * 2.0:
-		_steer(nodBike, objRoute, float(dicSet.pace))
+		RoadRider.ride(nodBike, objRoute, float(dicSet.pace))
 		var fltBefore: float = nodBike.fltAlong
 		var intFrom: int = Time.get_ticks_usec()
 		nodBike._process(fltDelta)
@@ -82,20 +82,6 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 	_expect(fltDone >= fltGoal, "gets there")
 	_expect(dicSeen.crashes == 0, "without crashing (%d)" % dicSeen.crashes)
 	_expect(dicSeen.grass < 1.0, "on the tarmac (%.1f s on grass, widest %.1f m)" % [dicSeen.grass, dicSeen.wide])
-
-
-## The automatic rider: aims at the road a moment ahead and keeps to the route's racing speed.
-func _steer(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float) -> void:
-	var fltAhead: float = 7.0 + nodBike.fltSpeed * 0.45
-	var vc3To: Vector3 = objRoute.at(nodBike.fltAlong + fltAhead) - nodBike.nodTerrain.to_world(nodBike.global_position)
-	var vc3Way: Vector3 = nodBike.forward()
-	var fltRight: float = vc3To.z * vc3Way.x - vc3To.x * vc3Way.z
-	var fltBend: float = 2.0 * fltRight / maxf(vc3To.x * vc3To.x + vc3To.z * vc3To.z, 1.0)
-	var fltLean: float = atan(nodBike.fltSpeed * nodBike.fltSpeed * fltBend / MotorbikeController.FLT_GRAVITY)
-	nodBike.fltSteerOverride = clampf(fltLean / deg_to_rad(nodBike.fltMaxLeanDeg) + (fltLean - nodBike.fltLean) * 0.8, -1.0, 1.0)
-	var fltWanted: float = objRoute.speed_at(nodBike.fltAlong + nodBike.fltSpeed * 0.25) * fltPace
-	nodBike.fltThrottleOverride = clampf((fltWanted - nodBike.fltSpeed) * 0.6 + 0.3, 0.0, 1.0)
-	nodBike.fltBrakeOverride = clampf((nodBike.fltSpeed - fltWanted) * 0.5, 0.0, 1.0)
 
 
 func _crashes(nodMain: Main) -> void:

@@ -1,6 +1,6 @@
 class_name TitleMenu
 extends Control
-## The title card: which island (seed), route and time of day, then Ride. Another seed has to be loaded
+## The title card: which island (seed), route, time of day and how much help, then Ride. Another seed has to be loaded
 ## before its routes are known, so the main button then loads it and comes back here. The same goes
 ## for the tree distance on the options card. Every choice is saved when it is made.
 ##
@@ -65,6 +65,11 @@ func _ready() -> void:
 		GameSettings.intTime = intPick
 		GameSettings.save_settings()
 		time_changed.emit())))
+
+	boxCard.add_child(Ui.row("Riding", Ui.choice(GameSettings.ARR_HELP_NAMES, GameSettings.intHelp, func(intPick: int) -> void:
+		GameSettings.intHelp = intPick
+		GameSettings.save_settings()
+		options_changed.emit())))
 
 	_btnRide = Ui.button("", _on_ride, 62.0)
 	_btnRide.add_theme_font_size_override("font_size", 28)

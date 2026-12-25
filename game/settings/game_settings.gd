@@ -16,6 +16,9 @@ const ARR_TIME_NAMES: Array[String] = ["Morning", "Midday", "Afternoon", "Evenin
 ## The hour each stands for (see DayLight). Below 0: the computer's own clock.
 const ARR_TIME_HOURS: Array[float] = [8.0, 12.5, 16.0, 19.5, 0.0, -1.0]
 
+## Who follows the road, in the order of RoadBike.Help.
+const ARR_HELP_NAMES: Array[String] = ["You ride", "Easy: helps you follow the road", "Auto: rides by itself"]
+
 const ARR_CAMERA_NAMES: Array[String] = ["Close", "Normal", "Far"]
 const ARR_CAMERA_TIMES: Array[float] = [0.8, 1.0, 1.35]     # times the bike's own distances
 const ARR_DETAIL_NAMES: Array[String] = ["Low: shorter view, faster", "Normal", "High: further view"]
@@ -36,6 +39,7 @@ const ARR_BUSES: Array[String] = ["Sound", "Music"]
 static var intSeed: int = INT_FIRST_SEED
 static var intRoute: int = 0
 static var intTime: int = 2
+static var intHelp: int = 0
 static var intCamera: int = 1
 static var intDetail: int = 1
 static var intShadows: int = 2
@@ -43,6 +47,8 @@ static var intTrees: int = 1
 static var intSmooth: int = 1
 static var intLimit: int = 0
 static var bolReadout: bool = true
+static var bolMap: bool = true
+static var bolGhost: bool = true
 static var bolFullscreen: bool = false
 ## Volume of each bus, 0 (silent) to 1.
 static var dicVolume: Dictionary = {"Master": 0.9, "Sound": 1.0, "Music": 0.6}
@@ -83,6 +89,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("race", "seed", intSeed)
 	cfgFile.set_value("race", "route", intRoute)
 	cfgFile.set_value("race", "time", intTime)
+	cfgFile.set_value("race", "help", intHelp)
 	cfgFile.set_value("options", "camera", intCamera)
 	cfgFile.set_value("options", "detail", intDetail)
 	cfgFile.set_value("options", "shadows", intShadows)
@@ -90,6 +97,8 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "smooth_edges", intSmooth)
 	cfgFile.set_value("options", "frame_limit", intLimit)
 	cfgFile.set_value("options", "readout", bolReadout)
+	cfgFile.set_value("options", "map", bolMap)
+	cfgFile.set_value("options", "ghost", bolGhost)
 	cfgFile.set_value("options", "fullscreen", bolFullscreen)
 	for strBus: String in dicVolume:
 		cfgFile.set_value("volume", strBus, dicVolume[strBus])
@@ -106,6 +115,7 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intSeed = _whole(cfgFile, "race", "seed", intSeed, INT_MOST_SEED + 1)
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
+	intHelp = _whole(cfgFile, "race", "help", intHelp, ARR_HELP_NAMES.size())
 	intCamera = _whole(cfgFile, "options", "camera", intCamera, ARR_CAMERA_TIMES.size())
 	intDetail = _whole(cfgFile, "options", "detail", intDetail, ARR_DETAIL_CELLS.size())
 	intShadows = _whole(cfgFile, "options", "shadows", intShadows, ARR_SHADOW_TIMES.size())
@@ -113,6 +123,8 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intSmooth = _whole(cfgFile, "options", "smooth_edges", intSmooth, ARR_SMOOTH.size())
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
 	bolReadout = cfgFile.get_value("options", "readout", bolReadout) == true
+	bolMap = cfgFile.get_value("options", "map", bolMap) == true
+	bolGhost = cfgFile.get_value("options", "ghost", bolGhost) == true
 	bolFullscreen = cfgFile.get_value("options", "fullscreen", bolFullscreen) == true
 	for strBus: String in dicVolume:
 		var varVolume: Variant = cfgFile.get_value("volume", strBus, dicVolume[strBus])
