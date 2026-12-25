@@ -27,6 +27,12 @@ const FLT_LOST: float = 60.0
 const INT_SKIP: int = 8
 ## Less time than this in the air is a bump, not a jump (s).
 const FLT_JUMP_TIME: float = 0.25
+## Easy and auto keep at most this far from the middle (m), and take the bike to be this long in
+## straightening up when the player lets go (s).
+const FLT_MOST_LINE: float = RoadNet.FLT_HALF_WIDTH - 1.35
+const FLT_STRAIGHTEN: float = 0.5
+## How fast full lean shifts auto's line across the road (m/s).
+const FLT_SHIFT: float = 3.5
 ## The line crossed again sooner than this is not a new lap (s).
 const FLT_LEAST_LAP: float = 20.0
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
@@ -55,6 +61,9 @@ var fltClock: float = 0.0
 var intJumps: int = 0
 ## 1 on a lap from a standing start, more on flying ones, 0 after getting on somewhere along the way.
 var intLap: int = 0
+
+## The line easy and auto keep to: metres right of the middle, where the player left it.
+var fltLine: float = 0.0
 
 var _fltCorner: float = 0.0
 var _fltCornerWait: float = 0.0
@@ -86,6 +95,8 @@ func _ready() -> void:
 func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> void:
 	objRoute = objOn
 	fltAlong = fltFrom
+	fltAcross = 0.0
+	fltLine = 0.0
 	fltClock = 0.0
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 else 0
@@ -114,34 +125,50 @@ func stop() -> void:
 
 func _read_controls(fltDelta: float) -> void:
 	if intHelp == Help.NONE or bolUseOverride or bolCrashed or objRoute == null:
+		fltLine = clampf(fltAcross, -FLT_MOST_LINE, FLT_MOST_LINE) if not bolCrashed else 0.0
 		super(fltDelta)
 		return
-	if intHelp == Help.AUTO:
-		RoadRider.ride(self, objRoute)
-	else:
-		_help()
+	_help(intHelp == Help.AUTO, fltDelta)
 	bolUseOverride = true
 	super(fltDelta)
 	bolUseOverride = false
 
 
-## Easy mode: most of the lean for the bends, back to the middle when the player lets go, and the
-## throttle shut and brakes on when it is too fast for what is coming. The harder the player leans the
-## less it holds the line. The throttle stays the player's.
-func _help() -> void:
+## Easy mode: most of the lean for the bends, and the throttle shut and brakes on when it is too fast
+## for what is coming; the throttle stays the player's. Auto does that too. In both, leaning moves the
+## bike across the road, and it keeps the line it is left on (fltLine).
+func _help(bolAuto: bool, fltDelta: float) -> void:
 	var fltOwn: float = Input.get_axis("bike_left", "bike_right") if bolInputEnabled else 0.0
-	fltSteerOverride = fltOwn
-	fltThrottleOverride = Input.get_action_strength("bike_throttle") if bolInputEnabled else 0.0
-	fltBrakeOverride = Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
+	var fltOwnThrottle: float = Input.get_action_strength("bike_throttle") if bolInputEnabled else 0.0
+	var fltOwnBrake: float = Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
 	var vc3Way: Vector3 = objRoute.at(fltAlong + 2.0) - objRoute.at(fltAlong)
-	if absf(fltAcross) > 12.0 or fltSpeed < 1.0 or Vector2(vc3Way.x, vc3Way.z).normalized().dot(Vector2(forward().x, forward().z)) < 0.5:
-		return # Off somewhere, or turned round: that is up to the player.
-	var fltPush: float = absf(fltOwn)
-	var fltLine: float = clampf(fltAcross, 1.0 - RoadNet.FLT_HALF_WIDTH, RoadNet.FLT_HALF_WIDTH - 1.0) * minf(fltPush * 2.0, 1.0)
-	fltSteerOverride = clampf(RoadRider.steer(self, objRoute, fltLine, 0.8 * (1.0 - fltPush)) * fltEasyLean * (1.0 - 0.4 * fltPush) + fltOwn * 0.8, -1.0, 1.0)
-	var fltWanted: float = objRoute.speed_at(fltAlong + fltSpeed * 0.25) * fltEasyPace
-	fltThrottleOverride *= RoadRider.throttle(self, fltWanted)
-	fltBrakeOverride = maxf(fltBrakeOverride, RoadRider.brake(self, fltWanted))
+	var vc2Way: Vector2 = Vector2(vc3Way.x, vc3Way.z).normalized()
+	var vc2Facing: Vector2 = Vector2(forward().x, forward().z)
+	var bolAstray: bool = absf(fltAcross) > 12.0 or vc2Way.dot(vc2Facing) < 0.5
+	if bolAstray:
+		fltLine = 0.0
+	if not bolAuto and (bolAstray or fltSpeed < 1.0): # Off somewhere, or turned round: up to the player.
+		fltSteerOverride = fltOwn
+		fltThrottleOverride = fltOwnThrottle
+		fltBrakeOverride = fltOwnBrake
+		return
+	var fltPush: float = absf(fltOwn) if not bolAstray else 0.0
+	if bolAuto: # The player shifts the line and it follows, so it never runs off the road.
+		if fltPush > 0.0:
+			fltLine = clampf(fltLine + fltOwn * FLT_SHIFT * fltDelta, -FLT_MOST_LINE, FLT_MOST_LINE)
+	elif fltPush > 0.03: # Where it will be once it has straightened up again.
+		fltLine = clampf(fltAcross + vc2Way.cross(vc2Facing) * fltSpeed * FLT_STRAIGHTEN, -FLT_MOST_LINE, FLT_MOST_LINE)
+	if bolAuto:
+		RoadRider.ride(self, objRoute, RoadRider.FLT_PACE, fltLine)
+		fltBrakeOverride = maxf(fltBrakeOverride, fltOwnBrake)
+		if fltOwnBrake > 0.0:
+			fltThrottleOverride = 0.0
+	else:
+		var fltWanted: float = RoadRider.speed(self, objRoute, fltLine) * fltEasyPace
+		fltThrottleOverride = fltOwnThrottle * RoadRider.throttle(self, fltWanted)
+		fltBrakeOverride = maxf(fltOwnBrake, RoadRider.brake(self, fltWanted))
+		var fltHeld: float = RoadRider.steer(self, objRoute, fltLine, 0.8 * (1.0 - fltPush)) * fltEasyLean
+		fltSteerOverride = clampf(fltHeld * (1.0 - 0.4 * fltPush) + fltOwn * 0.8, -1.0, 1.0)
 
 
 func step(fltDelta: float) -> void:
