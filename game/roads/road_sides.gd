@@ -24,7 +24,8 @@ const ARR_BY_HAND: Array[Array] = [
 ## The land is looked at this often along a road, and no stretch is shorter than FLT_SHORTEST (m).
 const FLT_LOOK: float = 50.0
 const FLT_SHORTEST: float = 500.0
-## Nothing stands nearer than this to a junction (m): the turning and the barriers are there.
+## Nothing stands nearer than this to a junction (m), only paths go on: the turning and the barriers
+## are there.
 const FLT_JUNCTION: float = 48.0
 const FLT_MOOR: float = 230.0
 const FLT_HILL: float = 130.0
@@ -35,6 +36,11 @@ const FLT_WOOD: float = 0.45
 ## A corner tighter than this (radius, m) gets rocks and gorse on its inside.
 const FLT_TIGHT: float = 75.0
 const FLT_PATH_HIGH: float = 0.1
+## In towns and villages, a bend tighter than this (radius, m) for at least so long (m) has its kerbs
+## painted black and white, from this far before it to this far after.
+const FLT_CURVE: float = 300.0
+const FLT_CURVE_LONG: float = 50.0
+const FLT_CURVE_MORE: float = 10.0
 const FLT_POST_EVERY: float = 12.0
 ## Squares to look roads up in (m).
 const FLT_SQUARE: float = 64.0
@@ -77,6 +83,8 @@ class Run:
 	var fltHigh: float = 1.0
 	## Does the bike hit it, or for a bank, have to ride up it?
 	var bolSolid: bool = true
+	## Of a path: where its kerb is painted black and white (from and to, metres along the road).
+	var vc2Painted: PackedVector2Array = PackedVector2Array()
 
 
 ## For every road, its stretches in order: {"kind": Kind, "from": metres, "to": metres}.
@@ -113,6 +121,10 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		_arrLists.append(arrLists)
 		for dicStretch: Dictionary in arrStretches[intRoad]:
 			_furnish(resIsland, objRoad, intRoad, dicStretch)
+
+
+static func is_built_up(intKind: Kind) -> bool:
+	return intKind == Kind.TOWN or intKind == Kind.VILLAGE
 
 
 func kind_at(intRoad: int, fltAlong: float) -> Kind:
@@ -211,6 +223,7 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 	var fltSeaSide: float = 1.0 if fltToRight < fltToLeft else -1.0
 	var bolSea: bool = minf(fltToRight, fltToLeft) < FLT_SHORE
 	var fltPathSide: float = 1.0 if (intPick & 1) == 0 else -1.0
+	var vc2Curves: PackedVector2Array = _curves(objRoad, fltFrom, fltTo) if is_built_up(intKind) else PackedVector2Array()
 	for fltSide: float in [-1.0, 1.0]:
 		var bolPath: bool = fltSide == fltPathSide
 		var bolOther: bool = ((intPick >> (2 if fltSide > 0.0 else 3)) & 1) == 0
@@ -227,6 +240,13 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 			Kind.VILLAGE:
 				if bolPath:
 					arrNew.append(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false))
+				else: # A kerb alone round the long curves, and a path as far as the junctions' own.
+					for vc2Curve: Vector2 in vc2Curves:
+						_keep(_whole(_run(Part.PATH, 0.0, 0.4, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, vc2Curve.x, vc2Curve.y, vc2Curves))
+					if float(dicStretch.from) < FLT_JUNCTION:
+						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, RoadRoute.FLT_TURN, fltFrom, vc2Curves))
+					if float(dicStretch.to) > objRoad.length() - FLT_JUNCTION:
+						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, fltTo, objRoad.length() - RoadRoute.FLT_TURN, vc2Curves))
 				arrNew.append(_run(Part.WALL, 1.7, 0.45, 1.15) if bolPath or bolOther else _run(Part.HEDGE, 1.0, 1.1, 1.5))
 			Kind.TUNNEL:
 				if bolPath:
@@ -246,15 +266,40 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 			Kind.COAST:
 				arrNew.append(_run(Part.RAILING, 0.7, 0.3, 1.15) if fltSide == fltSeaSide else _run(Part.BANK, 0.2, 3.2, 0.9))
 		for objRun: Run in arrNew:
-			objRun.intKind = intKind
-			objRun.intRoad = intRoad
-			objRun.fltSide = fltSide
-			objRun.fltFrom = fltFrom
-			objRun.fltTo = fltTo
+			_whole(objRun, intKind, intRoad, fltSide, fltFrom, fltTo, vc2Curves)
+			if objRun.intPart == Part.PATH and is_built_up(intKind): # On to the junction, where its own begins.
+				if float(dicStretch.from) < FLT_JUNCTION:
+					objRun.fltFrom = RoadRoute.FLT_TURN
+				if float(dicStretch.to) > objRoad.length() - FLT_JUNCTION:
+					objRun.fltTo = objRoad.length() - RoadRoute.FLT_TURN
 			if intKind == Kind.TOWN or objRun.intPart == Part.PATH or (objRun.intPart == Part.RAILING):
 				_keep(objRun)
 			else:
 				_keep_round_rocks(objRoad, objRun)
+
+
+## The long curves between two distances along a road: from and to.
+static func _curves(objRoad: RoadLine, fltFrom: float, fltTo: float) -> PackedVector2Array:
+	var vc2Out: PackedVector2Array = PackedVector2Array()
+	var fltStart: float = -1.0
+	var fltWay: float = 0.0
+	var fltAt: float = fltFrom
+	while fltAt <= fltTo + 4.0:
+		var fltBend: float = _bend(objRoad, fltAt) if fltAt <= fltTo else 0.0
+		var bolBends: bool = absf(fltBend) > 1.0 / FLT_CURVE
+		if fltStart >= 0.0 and (not bolBends or signf(fltBend) != fltWay):
+			if fltAt - fltStart >= FLT_CURVE_LONG:
+				var vc2Curve: Vector2 = Vector2(maxf(fltStart - FLT_CURVE_MORE, fltFrom), minf(fltAt + FLT_CURVE_MORE, fltTo))
+				if not vc2Out.is_empty() and vc2Curve.x <= vc2Out[-1].y: # Straight on into the next bend.
+					vc2Out[-1] = Vector2(vc2Out[-1].x, vc2Curve.y)
+				else:
+					vc2Out.append(vc2Curve)
+			fltStart = -1.0
+		if bolBends and fltStart < 0.0:
+			fltStart = fltAt
+			fltWay = signf(fltBend)
+		fltAt += 4.0
+	return vc2Out
 
 
 ## Rocks and gorse take the place of what else would stand on the inside of a tight corner.
@@ -290,6 +335,18 @@ static func _run(intPart: Part, fltOut: float, fltWide: float, fltHigh: float, b
 	objRun.fltWide = fltWide
 	objRun.fltHigh = fltHigh
 	objRun.bolSolid = bolSolid
+	return objRun
+
+
+## Fills in where a new part stands.
+static func _whole(objRun: Run, intKind: Kind, intRoad: int, fltSide: float, fltFrom: float, fltTo: float, vc2Painted: PackedVector2Array) -> Run:
+	objRun.intKind = intKind
+	objRun.intRoad = intRoad
+	objRun.fltSide = fltSide
+	objRun.fltFrom = fltFrom
+	objRun.fltTo = fltTo
+	if objRun.intPart == Part.PATH:
+		objRun.vc2Painted = vc2Painted
 	return objRun
 
 

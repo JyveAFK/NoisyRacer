@@ -143,12 +143,12 @@ func _check_menus(intOther: int) -> void:
 	_expect(not nodMain.nodSun.shadow_enabled, "shadows off")
 	GameSettings.intHelp = RoadBike.Help.EASY
 	GameSettings.bolMap = false
-	GameSettings.bolGhost = false
+	GameSettings.bolGhost = true
 	ctlTitle._nodOptions._change()
-	_expect(nodMain.nodBike.intHelp == RoadBike.Help.EASY and not nodMain.nodMap.visible and not nodMain.nodGhost.bolOn, "easy mode, no map and no ghost")
+	_expect(nodMain.nodBike.intHelp == RoadBike.Help.EASY and not nodMain.nodMap.visible and nodMain.nodGhost.bolOn, "easy mode, no map, and the ghost on")
 	GameSettings.intHelp = RoadBike.Help.NONE
 	GameSettings.bolMap = true
-	GameSettings.bolGhost = true
+	GameSettings.bolGhost = false
 	GameSettings.intShadows = 2
 	GameSettings.intCamera = 1
 	GameSettings.intDetail = 1
@@ -170,7 +170,7 @@ func _check_menus(intOther: int) -> void:
 	await _loaded()
 	await _frames(5)
 	_expect(nodMain.nodBike.is_processing() and nodMain.nodBike.nodCamera.current and nodMain.nodHud.visible and nodMain._ctlMenu == null, "then you are on the bike")
-	_expect(nodMain.nodMap.is_visible_in_tree() and nodMain.nodGhost.bolOn and (nodMain.nodGhost.is_recording() or nodMain.nodGhost.bolDone), "with the map, and a ghost to race")
+	_expect(nodMain.nodMap.is_visible_in_tree() and not nodMain.nodGhost.bolOn and nodMain.nodGhost._bolGood, "with the map, no ghost, and the lap being recorded")
 	_press(KEY_F)
 	await _frames(2)
 	_expect(nodMain.nodBike.intHelp == RoadBike.Help.EASY and GameSettings.intHelp == RoadBike.Help.EASY, "F asks for help")

@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://game/ui/view_hud.gd" id="8_hud"]
 [ext_resource type="Script" path="res://game/ui/loading_screen.gd" id="9_loading"]
 [ext_resource type="Shader" path="res://game/shaders/road.gdshader" id="10_tarmac"]
+[ext_resource type="Shader" path="res://game/shaders/road_marks.gdshader" id="10_marks"]
 [ext_resource type="Script" path="res://game/roads/road_view.gd" id="11_roads"]
 [ext_resource type="Script" path="res://game/roads/race_barriers.gd" id="12_barriers"]
 [ext_resource type="PackedScene" path="res://game/roads/road_closed.tscn" id="13_closed"]
@@ -32,6 +33,9 @@ shader = ExtResource("18_side")
 
 [sub_resource type="ShaderMaterial" id="mat_road"]
 shader = ExtResource("10_tarmac")
+
+[sub_resource type="ShaderMaterial" id="mat_marks"]
+shader = ExtResource("10_marks")
 
 [sub_resource type="ShaderMaterial" id="mat_ground"]
 shader = ExtResource("4_ground")
@@ -164,6 +168,7 @@ nodBike = NodePath("../Bike")
 script = ExtResource("11_roads")
 nodTerrain = NodePath("../NoiseTerrain")
 matRoad = SubResource("mat_road")
+matMarks = SubResource("mat_marks")
 
 [node name="RoadSides" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("19_sides")

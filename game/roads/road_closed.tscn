@@ -34,7 +34,7 @@ material = SubResource("mat_sign")
 size = Vector3(1.9, 0.7, 0.05)
 
 [sub_resource type="BoxShape3D" id="solid"]
-size = Vector3(7.8, 1.6, 0.5)
+size = Vector3(2.7, 1.6, 0.5)
 
 [node name="RoadClosed" type="Node3D"]
 
@@ -46,60 +46,22 @@ collision_mask = 0
 position = Vector3(0, 0.8, 0)
 shape = SubResource("solid")
 
-[node name="Barrier1" type="Node3D" parent="."]
-position = Vector3(-2.6, 0, 0)
-
-[node name="Top" type="MeshInstance3D" parent="Barrier1"]
-position = Vector3(0, 0.88, 0.05)
-mesh = SubResource("board")
-
-[node name="Bottom" type="MeshInstance3D" parent="Barrier1"]
-position = Vector3(0, 0.45, 0.05)
-mesh = SubResource("board")
-
-[node name="PostLeft" type="MeshInstance3D" parent="Barrier1"]
-position = Vector3(-1.05, 0.525, -0.02)
-mesh = SubResource("post")
-
-[node name="PostRight" type="MeshInstance3D" parent="Barrier1"]
-position = Vector3(1.05, 0.525, -0.02)
-mesh = SubResource("post")
-
-[node name="Barrier2" type="Node3D" parent="."]
+[node name="Barrier" type="Node3D" parent="."]
 position = Vector3(0, 0, 0)
 
-[node name="Top" type="MeshInstance3D" parent="Barrier2"]
+[node name="Top" type="MeshInstance3D" parent="Barrier"]
 position = Vector3(0, 0.88, 0.05)
 mesh = SubResource("board")
 
-[node name="Bottom" type="MeshInstance3D" parent="Barrier2"]
+[node name="Bottom" type="MeshInstance3D" parent="Barrier"]
 position = Vector3(0, 0.45, 0.05)
 mesh = SubResource("board")
 
-[node name="PostLeft" type="MeshInstance3D" parent="Barrier2"]
+[node name="PostLeft" type="MeshInstance3D" parent="Barrier"]
 position = Vector3(-1.05, 0.525, -0.02)
 mesh = SubResource("post")
 
-[node name="PostRight" type="MeshInstance3D" parent="Barrier2"]
-position = Vector3(1.05, 0.525, -0.02)
-mesh = SubResource("post")
-
-[node name="Barrier3" type="Node3D" parent="."]
-position = Vector3(2.6, 0, 0)
-
-[node name="Top" type="MeshInstance3D" parent="Barrier3"]
-position = Vector3(0, 0.88, 0.05)
-mesh = SubResource("board")
-
-[node name="Bottom" type="MeshInstance3D" parent="Barrier3"]
-position = Vector3(0, 0.45, 0.05)
-mesh = SubResource("board")
-
-[node name="PostLeft" type="MeshInstance3D" parent="Barrier3"]
-position = Vector3(-1.05, 0.525, -0.02)
-mesh = SubResource("post")
-
-[node name="PostRight" type="MeshInstance3D" parent="Barrier3"]
+[node name="PostRight" type="MeshInstance3D" parent="Barrier"]
 position = Vector3(1.05, 0.525, -0.02)
 mesh = SubResource("post")
 

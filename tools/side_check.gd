@@ -73,7 +73,8 @@ func _check_stretches(objNet: RoadNet) -> void:
 	var bolClear: bool = true
 	var bolRoom: bool = true
 	for objRun: RoadSides.Run in objNet.objSides.arrRuns:
-		bolClear = bolClear and objRun.fltFrom >= RoadSides.FLT_JUNCTION and objRun.fltTo <= objNet.arrRoads[objRun.intRoad].length() - RoadSides.FLT_JUNCTION
+		var fltClear: float = RoadRoute.FLT_TURN if objRun.intPart == RoadSides.Part.PATH else RoadSides.FLT_JUNCTION
+		bolClear = bolClear and objRun.fltFrom >= fltClear and objRun.fltTo <= objNet.arrRoads[objRun.intRoad].length() - fltClear
 		bolRoom = bolRoom and objRun.fltOut >= (0.1 if objRun.intPart != RoadSides.Part.PATH else 0.0)
 	_expect(bolClear and bolRoom, "junctions and tarmac are clear")
 

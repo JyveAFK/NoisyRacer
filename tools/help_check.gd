@@ -1,5 +1,5 @@
 extends SceneTree
-## Checks what rides, or helps to: easy mode and the auto ride round a route, the first ghost, and the
+## Checks what rides, or helps to: easy mode and the auto ride round a route, the ghost of the best lap, and the
 ## route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|auto|ghost]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time.
 
@@ -105,34 +105,76 @@ func _check_auto(nodMain: Main) -> void:
 	_expect(dicSeen.done and dicSeen.crashes == 0, "auto: gets round by itself in %s, %d crashes %s" % [ViewHud.clock(dicSeen.time), dicSeen.crashes, dicSeen.why.slice(0, 4)])
 
 
+## The automatic rider holds the controls as a player would, for this many laps.
+func _ride_laps(nodMain: Main, intLaps: int, fltPace: float, intHelp: RoadBike.Help = RoadBike.Help.NONE, fltCrashAt: float = INF) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	nodMain.ride_bike(true)
+	nodBike.start(objRoute)
+	nodBike.set_process(false)
+	nodBike.intHelp = intHelp
+	nodBike.bolUseOverride = true
+	var fltTime: float = 0.0
+	while nodBike.intLap <= intLaps and fltTime < objRoute.fltLapTime * 2.5 * float(intLaps):
+		RoadRider.ride(nodBike, objRoute, fltPace)
+		nodBike._process(1.0 / 60.0)
+		fltTime += 1.0 / 60.0
+		if fltTime > fltCrashAt:
+			fltCrashAt = INF
+			nodBike.crash("on purpose")
+	nodBike.bolUseOverride = false
+	nodBike.intHelp = RoadBike.Help.NONE
+
+
 func _check_ghost(nodMain: Main) -> void:
 	var nodGhost: GhostRider = nodMain.nodGhost
 	var nodBike: RoadBike = nodMain.nodBike
 	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
 	nodGhost.set_process(false)
+	var bytBefore: PackedByteArray = FileAccess.get_file_as_bytes(nodGhost._path()) # The player's own, put back at the end.
+	nodGhost.dicBest = {}
 	nodGhost.bolOn = true
-	nodGhost._clear() # A new recording, whatever is on the disk.
-	var intFrames: int = 0
-	var intMost: int = 0
-	while not nodGhost.bolDone and intFrames < 60 * 180:
-		var intStart: int = Time.get_ticks_usec()
-		nodGhost._record(GhostRider.INT_BUDGET)
-		intMost = maxi(intMost, Time.get_ticks_usec() - intStart)
-		intFrames += 1
-	var intNotes: int = floori(float(nodGhost.fltNotes.size()) / GhostRider.INT_EACH)
-	_expect(nodGhost.bolDone and is_finite(nodGhost.fltLapAt), "ghost: recorded in %.0f s of frames, at most %.1f ms in one, pace %.2f: laps of %s and %s" % [float(intFrames) / 60.0, float(intMost) / 1000.0, nodGhost._fltPace, ViewHud.clock(nodGhost.fltLapAt), ViewHud.clock(float(intNotes) * GhostRider.FLT_EVERY - nodGhost.fltLapAt)])
+	nodMain.ride_bike(true)
+	nodBike.start(objRoute)
+	nodBike.set_process(false)
+	nodGhost._show()
+	_expect(not nodGhost.visible and is_inf(nodGhost.gap()), "ghost: none before the first lap")
+	nodGhost.bolOn = false
+	_ride_laps(nodMain, 1, 0.8, RoadBike.Help.NONE, 20.0)
+	_expect(nodGhost.dicBest.is_empty(), "ghost: a lap with a crash is not kept")
+	_ride_laps(nodMain, 2, 0.85)
+	_expect(nodGhost.dicBest.keys() == ["own_standing", "own_flying"], "ghost: a lap from the start and a flying one are kept, even with it off")
+	if nodGhost.dicBest.size() < 2:
+		return
+	var fltStanding: float = nodGhost.dicBest.own_standing.time
+	var fltFlying: float = nodGhost.dicBest.own_flying.time
+	nodGhost._fltNotes = nodGhost.dicBest.own_standing.notes
+	var intNotes: int = floori(float(nodGhost._fltNotes.size()) / GhostRider.INT_EACH)
 	var fltBefore: float = -1.0
 	var bolOnwards: bool = true
 	for intNote: int in intNotes:
-		bolOnwards = bolOnwards and nodGhost._note(intNote, 5) >= fltBefore - 0.5
+		bolOnwards = bolOnwards and nodGhost._note(intNote, 5) >= fltBefore
 		fltBefore = nodGhost._note(intNote, 5)
-	_expect(bolOnwards and absf(fltBefore - objRoute.length() * 2.0) < 30.0, "ghost: always onwards, for two laps")
-	var fltKept: PackedFloat32Array = nodGhost.fltNotes.duplicate()
-	nodGhost._clear()
+	_expect(bolOnwards and absf(fltBefore - objRoute.length()) < 30.0 and absf(float(intNotes) * GhostRider.FLT_EVERY - fltStanding) < 0.3 and fltFlying < fltStanding, "ghost: always onwards, for the whole lap, %s from the start and %s flying" % [ViewHud.clock(fltStanding), ViewHud.clock(fltFlying)])
+	_ride_laps(nodMain, 1, 0.75)
+	_expect(nodGhost.dicBest.own_standing.time == fltStanding, "ghost: a slower lap does not take its place")
+	_ride_laps(nodMain, 1, 0.88)
+	_expect(nodGhost.dicBest.own_standing.time < fltStanding, "ghost: a quicker one does (%.1f s quicker)" % (fltStanding - float(nodGhost.dicBest.own_standing.time)))
+	_ride_laps(nodMain, 1, 0.8, RoadBike.Help.EASY)
+	_expect(nodGhost.dicBest.has("easy_standing"), "ghost: easy laps are kept apart")
+	_ride_laps(nodMain, 1, 0.92, RoadBike.Help.AUTO)
+	_expect(nodGhost.dicBest.size() == 3, "ghost: a lap the bike rode by itself is not kept")
+	# Over the line backwards and forwards again is not a lap.
+	nodBike.start(objRoute)
+	nodBike.set_process(false)
+	nodGhost._on_lapped(25.0)
+	_expect(nodGhost.dicBest.own_standing.time > 60.0, "ghost: only the whole route counts as a lap")
+	var dicKept: Dictionary = nodGhost.dicBest
+	nodGhost.dicBest = {}
 	nodGhost._load()
-	_expect(nodGhost.bolDone and nodGhost.fltNotes == fltKept, "ghost: kept on the disk (%.0f KB)" % (float(fltKept.size()) * 4.0 / 1024.0))
+	_expect(nodGhost.dicBest == dicKept, "ghost: kept on the disk (%.0f KB)" % (float(FileAccess.get_file_as_bytes(nodGhost._path()).size()) / 1024.0))
 	# Racing it: on the bike at the start, then far round.
-	nodMain.ride_bike(true)
+	nodGhost.bolOn = true
 	nodBike.start(objRoute)
 	nodBike.set_process(false)
 	nodGhost._show()
@@ -143,8 +185,8 @@ func _check_ghost(nodMain: Main) -> void:
 	_expect(nodGhost.visible and absf(nodGhost.gap() - 5.0) < 1.0, "ghost: 5 s in front of a player who stays put (%.1f s)" % nodGhost.gap())
 	nodBike.intLap = 2
 	nodBike.fltClock = 60.0
-	nodBike.fltAlong = nodGhost._note(floori((nodGhost.fltLapAt + 50.0) / GhostRider.FLT_EVERY), 5) - objRoute.length()
 	nodGhost._show()
+	nodBike.fltAlong = nodGhost._note(500, 5)
 	_expect(nodGhost.visible and absf(nodGhost.gap() - 10.0) < 0.3, "ghost: on a flying lap, 10 s in front (%.1f s)" % nodGhost.gap())
 	nodBike.intHelp = RoadBike.Help.AUTO
 	nodGhost._show()
@@ -154,6 +196,12 @@ func _check_ghost(nodMain: Main) -> void:
 	nodBike.set_process(false)
 	nodGhost._show()
 	_expect(not nodGhost.visible, "ghost: not there after getting on half way")
+	if bytBefore.is_empty():
+		DirAccess.remove_absolute(nodGhost._path())
+	else:
+		var objFile: FileAccess = FileAccess.open(nodGhost._path(), FileAccess.WRITE)
+		objFile.store_buffer(bytBefore)
+		objFile.close()
 
 
 func _check_map(nodMain: Main) -> void:

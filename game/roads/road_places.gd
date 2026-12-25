@@ -131,10 +131,6 @@ func places_in(intRoad: int, intList: int) -> PackedInt32Array:
 	return arrLists[intList] if intList >= 0 and intList < arrLists.size() else PackedInt32Array()
 
 
-static func _is_built_up(intKind: RoadSides.Kind) -> bool:
-	return intKind == RoadSides.Kind.TOWN or intKind == RoadSides.Kind.VILLAGE
-
-
 # ---------------------------------------------------------------- along the roads
 
 func _build(intRoad: int, dicStretch: Dictionary) -> void:
@@ -158,7 +154,7 @@ func _build(intRoad: int, dicStretch: Dictionary) -> void:
 				_add_farms(intRoad, fltSide, fltFrom, fltTo, 1300.0, rngSide)
 			RoadSides.Kind.MOOR:
 				_add_moor(intRoad, fltSide, fltFrom, fltTo, rngSide)
-	if _is_built_up(dicStretch.kind):
+	if RoadSides.is_built_up(dicStretch.kind):
 		for intLine: int in range(ceili(fltFrom / FLT_BUNTING), ceili(fltTo / FLT_BUNTING)):
 			_place(Sort.BUNTING, intRoad, float(intLine) * FLT_BUNTING, 1.0, 1.85, Vector3.ZERO)
 	if dicStretch.kind in [RoadSides.Kind.VILLAGE, RoadSides.Kind.HEDGES, RoadSides.Kind.FARMLAND]:
@@ -377,7 +373,7 @@ func ground(fltX: float, fltZ: float) -> float:
 
 ## More rows of houses behind those at the road, so that a town looks like one from the mountain.
 func _add_streets(intRoad: int, dicStretch: Dictionary) -> void:
-	if not _is_built_up(dicStretch.kind):
+	if not RoadSides.is_built_up(dicStretch.kind):
 		return
 	var bolTown: bool = dicStretch.kind == RoadSides.Kind.TOWN
 	var objRoad: RoadLine = _arrRoads[intRoad]
@@ -412,9 +408,9 @@ func _add_streets(intRoad: int, dicStretch: Dictionary) -> void:
 ## Where the houses begin: the place's name and a speed limit for those coming in, and the end of the
 ## limit for those going out. Everybody rides on the left, so that is where their signs stand.
 func _add_limits(intRoad: int, fltAt: float, intBefore: RoadSides.Kind, intAfter: RoadSides.Kind, arrNodes: Array[Dictionary]) -> void:
-	if _is_built_up(intBefore) == _is_built_up(intAfter) or fltAt < FLT_JUNCTION + 20.0 or fltAt > _arrRoads[intRoad].length() - FLT_JUNCTION - 20.0:
+	if RoadSides.is_built_up(intBefore) == RoadSides.is_built_up(intAfter) or fltAt < FLT_JUNCTION + 20.0 or fltAt > _arrRoads[intRoad].length() - FLT_JUNCTION - 20.0:
 		return
-	var intIn: int = 1 if _is_built_up(intAfter) else -1
+	var intIn: int = 1 if RoadSides.is_built_up(intAfter) else -1
 	_sign(Sort.LIMIT, intRoad, fltAt, intIn).strText = "30"
 	_sign(Sort.LIMIT_END, intRoad, fltAt, -intIn)
 	var vc3At: Vector3 = _arrRoads[intRoad].at(fltAt)

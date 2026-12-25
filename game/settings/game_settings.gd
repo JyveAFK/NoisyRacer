@@ -48,7 +48,7 @@ static var intSmooth: int = 1
 static var intLimit: int = 0
 static var bolReadout: bool = true
 static var bolMap: bool = true
-static var bolGhost: bool = true
+static var bolGhost: bool = false
 static var bolFullscreen: bool = false
 ## Volume of each bus, 0 (silent) to 1.
 static var dicVolume: Dictionary = {"Master": 0.9, "Sound": 1.0, "Music": 0.6}
@@ -98,7 +98,8 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "frame_limit", intLimit)
 	cfgFile.set_value("options", "readout", bolReadout)
 	cfgFile.set_value("options", "map", bolMap)
-	cfgFile.set_value("options", "ghost", bolGhost)
+	# Not "ghost": older versions saved that as on for everyone, chosen or not.
+	cfgFile.set_value("options", "own_ghost", bolGhost)
 	cfgFile.set_value("options", "fullscreen", bolFullscreen)
 	for strBus: String in dicVolume:
 		cfgFile.set_value("volume", strBus, dicVolume[strBus])
@@ -124,7 +125,7 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
 	bolReadout = cfgFile.get_value("options", "readout", bolReadout) == true
 	bolMap = cfgFile.get_value("options", "map", bolMap) == true
-	bolGhost = cfgFile.get_value("options", "ghost", bolGhost) == true
+	bolGhost = cfgFile.get_value("options", "own_ghost", bolGhost) == true
 	bolFullscreen = cfgFile.get_value("options", "fullscreen", bolFullscreen) == true
 	for strBus: String in dicVolume:
 		var varVolume: Variant = cfgFile.get_value("volume", strBus, dicVolume[strBus])
