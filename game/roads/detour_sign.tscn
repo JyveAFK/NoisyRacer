@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="mat_yellow"]
+albedo_color = Color(0.98, 0.76, 0.03, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="mat_black"]
+albedo_color = Color(0.03, 0.03, 0.03, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="mat_post"]
+albedo_color = Color(0.35, 0.36, 0.37, 1)
+
+[sub_resource type="BoxMesh" id="edge"]
+material = SubResource("mat_black")
+size = Vector3(2.3, 1.6, 0.04)
+
+[sub_resource type="BoxMesh" id="board"]
+material = SubResource("mat_yellow")
+size = Vector3(2.18, 1.48, 0.06)
+
+[sub_resource type="BoxMesh" id="leg"]
+material = SubResource("mat_post")
+size = Vector3(0.08, 2.9, 0.08)
+
+[sub_resource type="BoxMesh" id="shaft"]
+material = SubResource("mat_black")
+size = Vector3(0.16, 0.44, 0.02)
+
+[sub_resource type="PrismMesh" id="head"]
+material = SubResource("mat_black")
+size = Vector3(0.52, 0.36, 0.02)
+
+[node name="DetourSign" type="Node3D"]
+
+[node name="LegLeft" type="MeshInstance3D" parent="."]
+position = Vector3(-0.8, 1.45, -0.06)
+mesh = SubResource("leg")
+
+[node name="LegRight" type="MeshInstance3D" parent="."]
+position = Vector3(0.8, 1.45, -0.06)
+mesh = SubResource("leg")
+
+[node name="Edge" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.4, 0)
+mesh = SubResource("edge")
+
+[node name="Board" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.4, 0.005)
+mesh = SubResource("board")
+
+[node name="Words" type="Label3D" parent="."]
+position = Vector3(0, 2.86, 0.045)
+pixel_size = 0.0045
+modulate = Color(0.03, 0.03, 0.03, 1)
+text = "DIVERSION"
+font_size = 72
+outline_size = 8
+outline_modulate = Color(0.03, 0.03, 0.03, 1)
+
+[node name="Arrow" type="Node3D" parent="."]
+position = Vector3(0, 2.2, 0.045)
+
+[node name="Shaft" type="MeshInstance3D" parent="Arrow"]
+position = Vector3(0, -0.18, 0)
+mesh = SubResource("shaft")
+
+[node name="Head" type="MeshInstance3D" parent="Arrow"]
+position = Vector3(0, 0.2, 0)
+mesh = SubResource("head")
