@@ -1,6 +1,6 @@
 extends SceneTree
-## Checks what rides, or helps to: easy mode and the auto ride round a route, the ghost of the best lap, and the
-## route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|line|auto|ghost]
+## Checks what rides, or helps to: every amount of riding help, easy and the auto ride round a route, the ghost of the best lap, and the
+## route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|map]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time.
 
 var _intBad: int = 0
@@ -29,6 +29,8 @@ func _run() -> void:
 		await physics_frame
 	if strPart in ["", "easy"]:
 		_check_easy(nodMain)
+	if strPart in ["", "amount"]:
+		_check_amounts(nodMain)
 	if strPart in ["", "line"]:
 		_check_lines(nodMain)
 		_check_nudge(nodMain)
@@ -36,7 +38,8 @@ func _run() -> void:
 		_check_auto(nodMain)
 	if strPart in ["", "ghost"]:
 		_check_ghost(nodMain)
-	_check_map(nodMain)
+	if strPart in ["", "map"]:
+		_check_map(nodMain)
 	print("[help_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
 
@@ -48,7 +51,7 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 
 
 ## Rides until the lap is done, or for some seconds. cbKeys, a func(fltTime), presses the keys.
-func _go(nodMain: Main, intHelp: RoadBike.Help, cbKeys: Callable, fltSeconds: float = INF, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> Dictionary:
+func _go(nodMain: Main, fltHelp: float, cbKeys: Callable, fltSeconds: float = INF, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> Dictionary:
 	var nodBike: RoadBike = nodMain.nodBike
 	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
 	var dicSeen: Dictionary = {"crashes": 0, "why": [], "wide": 0.0, "time": 0.0, "done": false, "top": 0.0}
@@ -59,7 +62,7 @@ func _go(nodMain: Main, intHelp: RoadBike.Help, cbKeys: Callable, fltSeconds: fl
 	nodMain.ride_bike(true)
 	nodBike.start(objRoute, fltFrom, fltAtSpeed)
 	nodBike.set_process(false)
-	nodBike.intHelp = intHelp
+	nodBike.fltHelp = fltHelp
 	var intLap: int = nodBike.intLap
 	var fltTime: float = 0.0
 	while fltTime < minf(fltSeconds, objRoute.fltLapTime * 2.5) and nodBike.intLap == intLap:
@@ -73,20 +76,20 @@ func _go(nodMain: Main, intHelp: RoadBike.Help, cbKeys: Callable, fltSeconds: fl
 	dicSeen.time = fltTime
 	dicSeen.done = nodBike.intLap != intLap
 	nodBike.crashed.disconnect(cbCrashed)
-	nodBike.intHelp = RoadBike.Help.NONE
+	nodBike.fltHelp = 0.0
 	for strAction: String in ["bike_throttle", "bike_brake", "bike_left", "bike_right"]:
 		Input.action_release(strAction)
 	return dicSeen
 
 
 func _check_easy(nodMain: Main) -> void:
-	var dicSeen: Dictionary = _go(nodMain, RoadBike.Help.EASY, func(_fltTime: float) -> void: Input.action_press("bike_throttle"))
+	var dicSeen: Dictionary = _go(nodMain, RoadBike.FLT_EASY, func(_fltTime: float) -> void: Input.action_press("bike_throttle"))
 	_expect(dicSeen.done and dicSeen.crashes == 0 and dicSeen.wide < RoadNet.FLT_HALF_WIDTH, "easy: only the throttle held gets round in %s, %d crashes %s, widest %.1f m" % [ViewHud.clock(dicSeen.time), dicSeen.crashes, dicSeen.why.slice(0, 4), dicSeen.wide])
 	# Steering about at random, as somebody new to it would.
 	var rngKeys: RandomNumberGenerator = RandomNumberGenerator.new()
 	rngKeys.seed = 5
 	var dicKeys: Dictionary = {"next": 0.0, "steer": 0.0}
-	dicSeen = _go(nodMain, RoadBike.Help.EASY, func(fltTime: float) -> void:
+	dicSeen = _go(nodMain, RoadBike.FLT_EASY, func(fltTime: float) -> void:
 		Input.action_press("bike_throttle")
 		if fltTime >= float(dicKeys.next):
 			dicKeys.next = fltTime + rngKeys.randf_range(0.2, 1.2)
@@ -97,14 +100,68 @@ func _check_easy(nodMain: Main) -> void:
 				Input.action_press("bike_left" if float(dicKeys.steer) < 0.0 else "bike_right", 0.4), 120.0)
 	_expect(dicSeen.crashes <= 2, "easy: steering about at random for 2 minutes, %d crashes %s, widest %.1f m" % [dicSeen.crashes, dicSeen.why, dicSeen.wide])
 	# It must not fight a player who means it.
-	dicSeen = _go(nodMain, RoadBike.Help.EASY, func(_fltTime: float) -> void: Input.action_press("bike_right"), 2.0, 3000.0, 25.0)
+	dicSeen = _go(nodMain, RoadBike.FLT_EASY, func(_fltTime: float) -> void: Input.action_press("bike_right"), 2.0, 3000.0, 25.0)
 	_expect(dicSeen.wide > 2.0, "easy: full lean still leaves the line (%.1f m)" % dicSeen.wide)
-	dicSeen = _go(nodMain, RoadBike.Help.EASY, Callable(), 4.0)
+	dicSeen = _go(nodMain, RoadBike.FLT_EASY, Callable(), 4.0)
 	_expect(dicSeen.top < 0.5, "easy: it does not set off by itself")
 
 
+## The help grows with fltHelp: more and more lean and braking up to easy, then throttle as well.
+func _check_amounts(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	# With nobody steering: how long it stays on the road, from many places. And the brakes when too fast.
+	var fltStays: Array[float] = []
+	var fltBrakes: Array[float] = []
+	for fltHelp: float in [0.0, 0.15, 0.3, 0.4, RoadBike.FLT_EASY]:
+		var fltSum: float = 0.0
+		var intStarts: int = 0
+		for intFrom: int in range(500, floori(objRoute.length()) - 500, 1500):
+			intStarts += 1
+			var arrOff: Array[float] = [15.0]
+			_go(nodMain, fltHelp, func(fltTime: float) -> void:
+				Input.action_press("bike_throttle", 0.5)
+				if absf(nodBike.fltAcross) > RoadNet.FLT_HALF_WIDTH:
+					arrOff[0] = minf(arrOff[0], fltTime), 15.0, float(intFrom), objRoute.speed_at(float(intFrom)) * 0.7)
+			fltSum += arrOff[0]
+		fltStays.append(fltSum / float(intStarts))
+		nodBike.start(objRoute, 3000.0, objRoute.speed_at(3000.0) + 1.0)
+		nodBike.set_process(false)
+		nodBike.fltHelp = fltHelp
+		nodBike._process(1.0 / 60.0)
+		fltBrakes.append(nodBike.fltBrake)
+	var bolGrows: bool = fltBrakes[0] == 0.0
+	for intStep: int in range(1, fltStays.size()):
+		bolGrows = bolGrows and fltStays[intStep] > fltStays[intStep - 1] and fltBrakes[intStep] > fltBrakes[intStep - 1]
+	_expect(bolGrows, "help 0, 0.15, 0.3, 0.4, 0.5: more and more, hands off it stays on the road for %s s of 15, too fast it brakes %s" % [fltStays.map(func(fltOne: float) -> String: return "%.1f" % fltOne), fltBrakes.map(func(fltOne: float) -> String: return "%.2f" % fltOne)])
+	_expect(fltStays[2] < 9.0, "help 0.3: it still needs the player to steer")
+	# No keys at all, but rolling: how far it gets in a minute.
+	var fltGot: Array[float] = []
+	var intCrashes: int = 0
+	for fltHelp: float in [0.3, RoadBike.FLT_EASY, 0.6, 0.75, 0.9]:
+		var dicRolling: Dictionary = _go(nodMain, fltHelp, Callable(), 60.0, 100.0, 12.0)
+		intCrashes += int(dicRolling.crashes)
+		fltGot.append(nodBike.fltAlong - 100.0)
+	_expect(intCrashes == 0 and fltGot[0] < 100.0 and fltGot[1] < 100.0 and fltGot[1] < fltGot[2] and fltGot[2] < fltGot[3] and fltGot[3] < fltGot[4], "help 0.3, 0.5, 0.6, 0.75, 0.9: no throttle of its own up to 0.5, then more and more: %s m in a minute" % [fltGot.map(func(fltOne: float) -> String: return "%.0f" % fltOne)])
+	var dicSeen: Dictionary = _go(nodMain, 0.9, func(fltTime: float) -> void:
+		if fltTime < 1.0:
+			Input.action_press("bike_throttle")
+		else:
+			Input.action_release("bike_throttle"))
+	_expect(dicSeen.done and dicSeen.crashes == 0, "help 0.9: once set off it gets round by itself in %s, %d crashes" % [ViewHud.clock(dicSeen.time), dicSeen.crashes])
+	_go(nodMain, 0.9, func(_fltTime: float) -> void:
+		Input.action_press("bike_brake"), 5.9, 3000.0, 30.0)
+	_expect(nodBike.fltSpeed < 0.5, "help 0.9: the brakes still stop it")
+	dicSeen = _go(nodMain, 0.9, Callable(), 4.0)
+	_expect(dicSeen.top < 0.5, "help 0.9: and it does not set off by itself")
+	var fltF: Array[float] = []
+	for fltNow: float in [0.0, 0.3, 0.5, 0.7, 1.0]:
+		fltF.append(RoadBike.next_help(fltNow))
+	_expect(fltF == [0.5, 0.5, 1.0, 1.0, 0.0], "F goes from none to easy to auto and back, also from in between")
+
+
 func _check_auto(nodMain: Main) -> void:
-	var dicSeen: Dictionary = _go(nodMain, RoadBike.Help.AUTO, Callable())
+	var dicSeen: Dictionary = _go(nodMain, RoadBike.FLT_AUTO, Callable())
 	_expect(dicSeen.done and dicSeen.crashes == 0, "auto: gets round by itself in %s, %d crashes %s" % [ViewHud.clock(dicSeen.time), dicSeen.crashes, dicSeen.why.slice(0, 4)])
 
 
@@ -113,7 +170,7 @@ func _check_auto(nodMain: Main) -> void:
 func _check_lines(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
-	for intHelp: RoadBike.Help in [RoadBike.Help.EASY, RoadBike.Help.AUTO]:
+	for fltHelp: float in [RoadBike.FLT_EASY, RoadBike.FLT_AUTO]:
 		var fltOff: float = 0.0
 		var fltBack: float = 0.0
 		var fltLeast: float = INF
@@ -123,7 +180,7 @@ func _check_lines(nodMain: Main) -> void:
 				nodMain.ride_bike(true)
 				nodBike.start(objRoute, fltFrom, objRoute.speed_at(fltFrom) * 0.7)
 				nodBike.set_process(false)
-				nodBike.intHelp = intHelp
+				nodBike.fltHelp = fltHelp
 				Input.action_press("bike_throttle")
 				var fltSide: float = -1.0 if strKey == "bike_left" else 1.0
 				var fltLeftAt: float = 0.0
@@ -143,9 +200,9 @@ func _check_lines(nodMain: Main) -> void:
 						intCrashes += 1
 						break
 				Input.action_release("bike_throttle")
-		_expect(intCrashes == 0 and fltLeast > 0.4 and fltOff < 1.1 and fltBack < 0.5, "%s: left alone it keeps its line for 20 s: moved over %.1f m or more, then never more than %.1f m off it, %d crashes %.1f m back at first" % ["easy" if intHelp == RoadBike.Help.EASY else "auto", fltLeast, fltOff, intCrashes, fltBack])
+		_expect(intCrashes == 0 and fltLeast > 0.4 and fltOff < 1.1 and fltBack < 0.5, "%s: left alone it keeps its line for 20 s: moved over %.1f m or more, then never more than %.1f m off it, %d crashes %.1f m back at first" % ["easy" if fltHelp == RoadBike.FLT_EASY else "auto", fltLeast, fltOff, intCrashes, fltBack])
 	for strKey: String in ["bike_left", "bike_right"]:
-		var dicSeen: Dictionary = _go(nodMain, RoadBike.Help.AUTO, func(_fltTime: float) -> void: Input.action_press(strKey), 60.0, 3000.0, 20.0)
+		var dicSeen: Dictionary = _go(nodMain, RoadBike.FLT_AUTO, func(_fltTime: float) -> void: Input.action_press(strKey), 60.0, 3000.0, 20.0)
 		_expect(dicSeen.crashes == 0 and dicSeen.wide < RoadNet.FLT_HALF_WIDTH and dicSeen.wide > 2.0, "auto: %s held for a minute stays on the road (%.1f m), %d crashes" % [strKey.trim_prefix("bike_"), dicSeen.wide, dicSeen.crashes])
 
 
@@ -157,7 +214,7 @@ func _check_nudge(nodMain: Main) -> void:
 	var fltFrom: float = 1000.0
 	while fltFrom < objRoute.length() and range(0, 300, 10).any(func(intOn: int) -> bool: return absf(objRoute.bend_at(fltFrom + intOn)) > 0.0012):
 		fltFrom += 20.0
-	for intHelp: RoadBike.Help in [RoadBike.Help.EASY, RoadBike.Help.AUTO]:
+	for fltHelp: float in [RoadBike.FLT_EASY, RoadBike.FLT_AUTO]:
 		for fltAtSpeed: float in [15.0, 30.0, 45.0]:
 			for strKey: String in ["bike_left", "bike_right"]:
 				var fltSide: float = -1.0 if strKey == "bike_left" else 1.0
@@ -167,7 +224,7 @@ func _check_nudge(nodMain: Main) -> void:
 				nodMain.ride_bike(true)
 				nodBike.start(objRoute, fltFrom, fltAtSpeed)
 				nodBike.set_process(false)
-				nodBike.intHelp = intHelp
+				nodBike.fltHelp = fltHelp
 				Input.action_press("bike_throttle", 0.3)
 				for intFrame: int in 270:
 					if intFrame == 30:
@@ -181,17 +238,17 @@ func _check_nudge(nodMain: Main) -> void:
 						fltFurthest = maxf(fltFurthest, nodBike.fltAcross * fltSide)
 				Input.action_release("bike_throttle")
 				var fltBack: float = fltFurthest - nodBike.fltAcross * fltSide
-				_expect(fltOther < fltMost * 0.6 and fltBack < 0.3 and fltFurthest < RoadNet.FLT_HALF_WIDTH, "%s: nudged %s at %.0f mph leans %.0f°, then %.0f° the other way; %.1f m across, %.1f m back" % ["easy" if intHelp == RoadBike.Help.EASY else "auto", strKey.trim_prefix("bike_"), fltAtSpeed * ViewHud.FLT_MPH, fltMost, fltOther, fltFurthest, fltBack])
+				_expect(fltOther < fltMost * 0.6 and fltBack < 0.3 and fltFurthest < RoadNet.FLT_HALF_WIDTH, "%s: nudged %s at %.0f mph leans %.0f°, then %.0f° the other way; %.1f m across, %.1f m back" % ["easy" if fltHelp == RoadBike.FLT_EASY else "auto", strKey.trim_prefix("bike_"), fltAtSpeed * ViewHud.FLT_MPH, fltMost, fltOther, fltFurthest, fltBack])
 
 
 ## The automatic rider holds the controls as a player would, for this many laps.
-func _ride_laps(nodMain: Main, intLaps: int, fltPace: float, intHelp: RoadBike.Help = RoadBike.Help.NONE, fltCrashAt: float = INF) -> void:
+func _ride_laps(nodMain: Main, intLaps: int, fltPace: float, fltHelp: float = 0.0, fltCrashAt: float = INF) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
 	nodMain.ride_bike(true)
 	nodBike.start(objRoute)
 	nodBike.set_process(false)
-	nodBike.intHelp = intHelp
+	nodBike.fltHelp = fltHelp
 	nodBike.bolUseOverride = true
 	var fltTime: float = 0.0
 	while nodBike.intLap <= intLaps and fltTime < objRoute.fltLapTime * 2.5 * float(intLaps):
@@ -202,7 +259,7 @@ func _ride_laps(nodMain: Main, intLaps: int, fltPace: float, intHelp: RoadBike.H
 			fltCrashAt = INF
 			nodBike.crash("on purpose")
 	nodBike.bolUseOverride = false
-	nodBike.intHelp = RoadBike.Help.NONE
+	nodBike.fltHelp = 0.0
 
 
 func _check_ghost(nodMain: Main) -> void:
@@ -219,7 +276,7 @@ func _check_ghost(nodMain: Main) -> void:
 	nodGhost._show()
 	_expect(not nodGhost.visible and is_inf(nodGhost.gap()), "ghost: none before the first lap")
 	nodGhost.bolOn = false
-	_ride_laps(nodMain, 1, 0.8, RoadBike.Help.NONE, 20.0)
+	_ride_laps(nodMain, 1, 0.8, 0.0, 20.0)
 	_expect(nodGhost.dicBest.is_empty(), "ghost: a lap with a crash is not kept")
 	_ride_laps(nodMain, 2, 0.85)
 	_expect(nodGhost.dicBest.keys() == ["own_standing", "own_flying"], "ghost: a lap from the start and a flying one are kept, even with it off")
@@ -239,9 +296,9 @@ func _check_ghost(nodMain: Main) -> void:
 	_expect(nodGhost.dicBest.own_standing.time == fltStanding, "ghost: a slower lap does not take its place")
 	_ride_laps(nodMain, 1, 0.88)
 	_expect(nodGhost.dicBest.own_standing.time < fltStanding, "ghost: a quicker one does (%.1f s quicker)" % (fltStanding - float(nodGhost.dicBest.own_standing.time)))
-	_ride_laps(nodMain, 1, 0.8, RoadBike.Help.EASY)
+	_ride_laps(nodMain, 1, 0.8, RoadBike.FLT_EASY)
 	_expect(nodGhost.dicBest.has("easy_standing"), "ghost: easy laps are kept apart")
-	_ride_laps(nodMain, 1, 0.92, RoadBike.Help.AUTO)
+	_ride_laps(nodMain, 1, 0.92, RoadBike.FLT_AUTO)
 	_expect(nodGhost.dicBest.size() == 3, "ghost: a lap the bike rode by itself is not kept")
 	# Over the line backwards and forwards again is not a lap.
 	nodBike.start(objRoute)
@@ -267,10 +324,10 @@ func _check_ghost(nodMain: Main) -> void:
 	nodGhost._show()
 	nodBike.fltAlong = nodGhost._note(500, 5)
 	_expect(nodGhost.visible and absf(nodGhost.gap() - 10.0) < 0.3, "ghost: on a flying lap, 10 s in front (%.1f s)" % nodGhost.gap())
-	nodBike.intHelp = RoadBike.Help.AUTO
+	nodBike.fltHelp = RoadBike.FLT_AUTO
 	nodGhost._show()
 	_expect(not nodGhost.visible and is_inf(nodGhost.gap()), "ghost: not there on an auto ride")
-	nodBike.intHelp = RoadBike.Help.NONE
+	nodBike.fltHelp = 0.0
 	nodBike.start(objRoute, 2000.0)
 	nodBike.set_process(false)
 	nodGhost._show()
@@ -292,6 +349,36 @@ func _check_map(nodMain: Main) -> void:
 			bolInside = bolInside and Rect2(Vector2.ZERO, nodMap.size).has_point(nodMap.on_map(vc3Point))
 		bolInside = bolInside and maxf(nodMap.size.x, nodMap.size.y) < RouteMap.FLT_SIZE + 1.0 and nodMap.get_global_rect().end.x < nodMap.get_viewport_rect().size.x
 	_expect(bolInside, "map: every route fits")
+	nodMain.choose_route(nodMain.intRoute)
 	nodMain.ride_bike(true)
 	nodMap._process(0.0)
 	_expect(nodMap._ctlYou.position.distance_to(nodMap.on_map(nodMain.nodTerrain.to_world(nodMain.nodBike.global_position))) < 0.1, "map: the dot is where the bike is")
+	# Zoomed: ahead is up from anywhere on the route, and the top edge is the distance set.
+	nodMap.show_view(RouteMap.View.ZOOMED)
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var bolUp: bool = true
+	var bolSides: bool = true
+	var bolRoads: bool = true
+	var intMost: int = 0
+	var intSlowest: int = 0
+	for intFrom: int in range(0, floori(objRoute.length()), 700):
+		nodBike.start(objRoute, float(intFrom))
+		nodBike.set_process(false)
+		var intBegan: int = Time.get_ticks_usec()
+		nodMap._process(1.0 / 60.0)
+		intSlowest = maxi(intSlowest, Time.get_ticks_usec() - intBegan)
+		var vc3You: Vector3 = nodMain.nodTerrain.to_world(nodBike.global_position)
+		var vc3Right: Vector3 = nodBike.forward().cross(Vector3.UP)
+		bolUp = bolUp and nodMap.on_zoomed(vc3You + nodBike.forward() * RouteMap.FLT_MILE).distance_to(Vector2(RouteMap.VC2_ZOOMED.x * 0.5, 0.0)) < 1.0
+		bolSides = bolSides and nodMap.on_zoomed(vc3You + vc3Right * 300.0).x > nodMap.on_zoomed(vc3You).x + 20.0
+		bolRoads = bolRoads and not nodMap._arrNearRoute.is_empty()
+		intMost = maxi(intMost, nodMap._arrNearRoute.size() + nodMap._arrNearOther.size())
+	_expect(bolUp, "zoomed map: a mile ahead is the middle of its top edge, all round the route")
+	_expect(bolSides, "zoomed map: right is right")
+	_expect(bolRoads, "zoomed map: at most %d pieces of road, %.2f ms to find them" % [intMost, float(intSlowest) / 1000.0])
+	nodMap.fltZoomTimes = 0.5
+	nodMap._process(0.0)
+	_expect(nodMap.on_zoomed(nodMain.nodTerrain.to_world(nodBike.global_position) + nodBike.forward() * RouteMap.FLT_MILE * 0.5).y < 1.0, "zoomed map: half a mile when the options say so")
+	nodMap.fltZoomTimes = 1.0
+	nodMap.show_view(RouteMap.View.FULL)

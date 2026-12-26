@@ -2,8 +2,8 @@ class_name RoadBike
 extends MotorbikeController
 ## The motorbike on the island's roads: tells the controller about the tarmac, the grass and the sea,
 ## puts it back on the road after a crash, moves the chase camera in before each corner, and keeps
-## count of the distance and time round the chosen route. It can also help: easy mode leans into the
-## bends and brakes for them while the player steers on top, and auto rides by itself (RoadRider).
+## count of the distance and time round the chosen route. It can also help, as much as fltHelp says: from a
+## little lean and braking for the bends, with the player steering on top, to riding by itself (RoadRider).
 ##
 ## Drop it in: a Node3D with nodTerrain set. Call start() with a RoadRoute to get on, stop() to get
 ## off. How the bike rides is set on this node (see MotorbikeController, a copy of the one in
@@ -16,9 +16,9 @@ signal moved
 ## Over the line, this long after the last time or the start (s). The clock starts again after it.
 signal lapped(fltSeconds: float)
 
-## Who follows the road: the player alone, the player with help, or the automatic rider.
-enum Help { NONE, EASY, AUTO }
-
+## How much help (fltHelp) is easy riding, the most that leaves the throttle alone, and how much rides by itself.
+const FLT_EASY: float = 0.5
+const FLT_AUTO: float = 1.0
 ## Tyres hold this much on grass, against 1 on tarmac.
 const FLT_GRASS: float = 0.45
 ## And on gravel, or the paving in the middle of a roundabout, which both slow it as well (m/s2): running
@@ -53,12 +53,16 @@ const FLT_CLIP_AGAIN: float = 1.0
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
 @export var nodSides: RoadSideView
-@export var intHelp: Help = Help.NONE
-@export_group("Easy mode")
-## The share of the lean each bend needs that is given by itself.
+## How much of the riding is done for the player: 0 none, up to 0.5 more and more of the lean and the braking for
+## bends, from there more and more of the throttle too, and at 1 it rides by itself.
+@export_range(0.0, 1.0, 0.05) var fltHelp: float = 0.0
+@export_group("Riding help")
+## At 0.5 (easy): the share of the lean each bend needs that is given by itself.
 @export_range(0.0, 1.0) var fltEasyLean: float = 0.9
-## The share of racing speed it keeps you under.
+## At 0.5 and below: the share of racing speed it brakes down to.
 @export_range(0.3, 1.0) var fltEasyPace: float = 0.85
+## How the help grows from 0 to 0.5: 1 evenly, more keeps the low settings gentler.
+@export_range(0.5, 3.0) var fltHelpCurve: float = 1.2
 
 var objRoute: RoadRoute = null
 ## Metres round the lap, metres right of the middle of the road, and seconds into the lap.
@@ -144,20 +148,40 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 
 
 func _read_controls(fltDelta: float) -> void:
-	if intHelp == Help.NONE or bolUseOverride or bolCrashed or objRoute == null:
+	if not is_helped() or bolUseOverride or bolCrashed or objRoute == null:
 		fltLine = clampf(fltAcross, -FLT_MOST_LINE, FLT_MOST_LINE) if not bolCrashed else 0.0
 		super(fltDelta)
 		return
-	_help(intHelp == Help.AUTO, fltDelta)
+	_help(fltDelta)
 	bolUseOverride = true
 	super(fltDelta)
 	bolUseOverride = false
 
 
-## Easy mode: most of the lean for the bends, and the throttle shut and brakes on when it is too fast
-## for what is coming; the throttle stays the player's. Auto does that too. In both, leaning moves the
+func is_helped() -> bool:
+	return fltHelp > 0.001
+
+
+## It rides by itself.
+func is_auto() -> bool:
+	return fltHelp > FLT_AUTO - 0.001
+
+
+## The next setting for the F key: none, easy, auto, and round again. From one in between, the next one up.
+static func next_help(fltNow: float) -> float:
+	if fltNow > FLT_AUTO - 0.001:
+		return 0.0
+	return FLT_AUTO if fltNow > FLT_EASY - 0.001 else FLT_EASY
+
+
+## Some of the lean for the bends, and the throttle shut and brakes on when it is too fast for what is
+## coming: a little of both at a low fltHelp, most of the lean and all the braking from FLT_EASY. Above that it also
+## works the throttle, more and more, once the player has set off. Auto does it all. Leaning moves the
 ## bike across the road, and it keeps the line it is left on (fltLine).
-func _help(bolAuto: bool, fltDelta: float) -> void:
+func _help(fltDelta: float) -> void:
+	var bolAuto: bool = is_auto()
+	var fltShare: float = pow(minf(fltHelp / FLT_EASY, 1.0), fltHelpCurve) # Of what easy does.
+	var fltMore: float = clampf((fltHelp - FLT_EASY) / (FLT_AUTO - FLT_EASY), 0.0, 1.0) # From easy to auto.
 	var fltOwn: float = Input.get_axis("bike_left", "bike_right") if bolInputEnabled else 0.0
 	var fltOwnThrottle: float = Input.get_action_strength("bike_throttle") if bolInputEnabled else 0.0
 	var fltOwnBrake: float = Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
@@ -186,27 +210,28 @@ func _help(bolAuto: bool, fltDelta: float) -> void:
 		if fltOwnBrake > 0.0:
 			fltThrottleOverride = 0.0
 	else:
-		var fltWanted: float = RoadRider.speed(self, objRoute, fltLine) * fltEasyPace
-		fltThrottleOverride = fltOwnThrottle * RoadRider.throttle(self, fltWanted)
-		fltBrakeOverride = maxf(fltOwnBrake, RoadRider.brake(self, fltWanted))
-		var fltHeld: float = RoadRider.steer(self, objRoute, fltLine, 0.8 * (1.0 - fltPush)) * fltEasyLean
-		fltSteerOverride = clampf(fltHeld * (1.0 - 0.4 * fltPush) + fltOwn * 0.8, -1.0, 1.0)
+		var fltWanted: float = RoadRider.speed(self, objRoute, fltLine) * lerpf(fltEasyPace, RoadRider.FLT_PACE, fltMore)
+		var fltGiven: float = maxf(fltOwnThrottle, fltMore) if fltOwnBrake == 0.0 else fltOwnThrottle
+		fltThrottleOverride = fltGiven * lerpf(1.0, RoadRider.throttle(self, fltWanted), fltShare)
+		fltBrakeOverride = maxf(fltOwnBrake, RoadRider.brake(self, fltWanted) * fltShare)
+		var fltHeld: float = RoadRider.steer(self, objRoute, fltLine, 0.8 * (1.0 - fltPush)) * lerpf(fltEasyLean, 1.0, fltMore) * fltShare
+		fltSteerOverride = clampf(fltHeld * (1.0 - 0.4 * fltPush) + fltOwn * lerpf(1.0, 0.8, fltShare), -1.0, 1.0)
 	if fltPush > 0.03:
 		_bolEasing = true
 	elif _bolEasing:
-		_ease_straight(fltOut)
+		_ease_straight(fltOut, fltShare)
 
 
 ## The line is wherever the bike ends up once it has straightened, not one it must swing back to: that
-## took as hard a lean the other way.
-func _ease_straight(fltOut: float) -> void:
+## took as hard a lean the other way. With little help (fltShare) it does little of that.
+func _ease_straight(fltOut: float, fltShare: float) -> void:
 	var fltRoom: float = maxf((objRoute.aside(fltAlong, FLT_MOST_LINE * signf(fltOut)) - fltAcross) * signf(fltOut), 0.0) # (Less by an island.)
 	var fltTime: float = clampf(fltRoom / maxf(absf(fltOut), 0.01), FLT_STRAIGHTEN_LEAST, FLT_STRAIGHTEN)
 	fltLine = clampf(fltAcross + fltOut * fltTime, -FLT_MOST_LINE, FLT_MOST_LINE)
 	_bolEasing = absf(fltOut) > 0.12
 	var fltPull: float = fltSpeed * fltSpeed * objRoute.bend_at(fltAlong + fltSpeed * 0.2) - fltOut / fltTime
 	var fltWanted: float = atan(fltPull / FLT_GRAVITY)
-	fltSteerOverride = clampf(fltWanted / deg_to_rad(fltMaxLeanDeg) + (fltWanted - fltLean) * 0.8, -1.0, 1.0)
+	fltSteerOverride = clampf(fltWanted / deg_to_rad(fltMaxLeanDeg) + (fltWanted - fltLean) * 0.8, -1.0, 1.0) * fltShare
 
 
 func step(fltDelta: float) -> void:

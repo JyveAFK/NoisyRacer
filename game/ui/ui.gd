@@ -92,6 +92,23 @@ static func row(strLabel: String, ctlControl: Control) -> HBoxContainer:
 	return side_by_side([lblName, ctlControl])
 
 
+## A slider with its value written after it, as cbText puts it; cbMoved gets the new value.
+static func slider(fltStep: float, fltNow: float, cbText: Callable, cbMoved: Callable) -> HBoxContainer:
+	var sldNew: HSlider = HSlider.new()
+	sldNew.max_value = 1.0
+	sldNew.step = fltStep
+	sldNew.value = fltNow
+	sldNew.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sldNew.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var lblValue: Label = text(str(cbText.call(sldNew.value)))
+	lblValue.custom_minimum_size = Vector2(62.0, 0.0)
+	lblValue.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sldNew.value_changed.connect(func(fltValue: float) -> void:
+		lblValue.text = str(cbText.call(fltValue))
+		cbMoved.call(fltValue))
+	return side_by_side([sldNew, lblValue])
+
+
 ## A drop-down list; cbPicked gets the number picked.
 static func choice(arrNames: Array[String], intNow: int, cbPicked: Callable) -> OptionButton:
 	var optNew: OptionButton = OptionButton.new()

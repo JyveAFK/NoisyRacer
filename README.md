@@ -10,9 +10,11 @@ Open the project and press Play. The first start works out the island and its ro
 
 - **Island seed:** every seed is another island with its own roads. Change it (or press Random) and the main button makes that island, in about 20 seconds the first time. Seed 1 is the one to test with. The last few islands are kept in `user://maps`, about 10 MB each.
 - **Route and time of day:** picked before you ride. **Current machine time** lights the island for the hour on your computer's clock, and keeps it for the whole ride. The day is the same all year: sunrise about 5:15, sunset about 20:40. After dark there is a moon, and the bike has its headlight on, which swings into the bends. **Look round the island** goes to the fly camera instead.
-- **Riding:** you ride by yourself; **Easy** leans into the bends and brakes for them while you hold the throttle and steer on top; **Auto** rides the lap by itself. In both, lean to move across the road; let go and the bike keeps the line you left it on. F changes it on the way.
-- **Ghost:** a see-through rider that rides your own best lap again. Off at first; switch it on in the options. Every lap is recorded either way, so after one clean lap there is a ghost to race. The best lap from the start and the best flying lap of each route are kept in `user://ghosts`, with easy mode's apart. A lap with a crash is not kept, nor one ridden by auto.
-- **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, far tree shadows, tree distance, smooth edges, sharpness, frame limit, the touch controls, the debug read-out, the route map, the ghost and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
+- **Riding help:** a slider, also in the options. At **None** you ride by yourself. From there it leans into the bends and brakes for them more and more, while you hold the throttle and steer on top: at 0.3 a little, so you still run wide if you do nothing, and at **Easy** (0.5) nearly all of it. Past Easy it adds more and more throttle of its own once you have set off, and at **Auto** (1) it rides the lap by itself. Lean to move across the road; let go and the bike keeps the line you left it on, the more firmly the more help there is. F jumps between none, easy and auto on the way.
+- **Ghost:** a see-through rider that rides your own best lap again. Off at first; switch it on in the options. Every lap is recorded either way, so after one clean lap there is a ghost to race. The best lap from the start and the best flying lap of each route are kept in `user://ghosts`, with those ridden with any help apart. A lap with a crash is not kept, nor one ridden by auto.
+- **Dials:** revs, with the red zone, the gear and how much riding help is on, and the speed in mph. Off, small, normal or large in the options.
+- **Route map:** the whole route with north up, or zoomed: the road ahead, with the way you face up, your route bright and every other road faint. It shows a mile ahead; choose from half a mile to two in the options, or change `Flt Zoom Miles` on `HUD/RouteMap` in `game/main.tscn`, which the options multiply. M goes from one to the other, to off.
+- **Options:** riding help, the dials, the route map, chase camera distance, the touch controls, volume (nothing to hear yet), detail, shadows, far tree shadows, tree distance, smooth edges, sharpness, frame limit, the ghost, the debug read-out and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
 - **Esc** (Start on a gamepad) pauses. Everything is saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
 
 ## Keys
@@ -22,8 +24,8 @@ Open the project and press Play. The first start works out the island and its ro
 | B | Get on the bike at the start of the route, and off again. While riding along (R), take over from there |
 | W S, A D (or the arrows) | On the bike: throttle and brakes, lean left and right |
 | C | On the bike: chase view or rider's view |
-| F | On the bike: you ride, easy, auto |
-| M | Hide the route map |
+| F | On the bike: riding help none, easy, auto |
+| M | The route map: whole, zoomed, off |
 | R | Ride along the chosen route at racing speed, and stop again |
 | N | Next route |
 | Mouse wheel | Pace while riding, speed while flying |
@@ -36,7 +38,7 @@ A gamepad works too: triggers, left stick, and Y for the view.
 
 ## Touch controls
 
-On a phone or tablet, also in its browser, the controls are on the screen. Hold the left or right half to lean: a little near the middle, fully towards the edge, and slide to change it. Brake is the down arrow in the bottom left corner, accelerate the up arrow in the bottom right. Pause and the rider's view are at the top, and the route map moves up out of the way. **Touch controls** in the options shows them always or never; with **Always** the mouse works as one finger, to try them on a computer. Flying round the island still needs keys and a mouse. Going back (button or swipe) pauses on Android.
+On a phone or tablet, also in its browser, the controls are on the screen. Hold the left or right half to lean: a little near the middle, fully towards the edge, and slide to change it. Brake is the down arrow in the bottom left corner, accelerate the up arrow in the bottom right. Pause and the rider's view are at the top, and the route map and the dials move up out of the way. **Touch controls** in the options shows them always or never; with **Always** the mouse works as one finger, to try them on a computer. Flying round the island still needs keys and a mouse. Going back (button or swipe) pauses on Android.
 
 ## On a phone
 

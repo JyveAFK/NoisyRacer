@@ -17,8 +17,13 @@ const ARR_TIME_NAMES: Array[String] = ["Morning", "Midday", "Afternoon", "Evenin
 ## The hour each stands for (see DayLight). Below 0: the computer's own clock.
 const ARR_TIME_HOURS: Array[float] = [8.0, 12.5, 16.0, 19.5, 0.0, -1.0]
 
-## Who follows the road, in the order of RoadBike.Help.
-const ARR_HELP_NAMES: Array[String] = ["You ride", "Easy: helps you follow the road", "Auto: rides by itself"]
+## The route map, in the order of RouteMap.View; M goes through them.
+const ARR_MAP_NAMES: Array[String] = ["Whole route", "Zoomed: the road ahead", "Off"]
+## How far ahead the zoomed map shows, times RouteMap.fltZoomMiles.
+const ARR_ZOOM_TIMES: Array[float] = [0.5, 0.75, 1.0, 1.5, 2.0]
+## The speed and rev dials: times BikeDials.fltDiameter, or 0 for none.
+const ARR_DIAL_NAMES: Array[String] = ["Off", "Small", "Normal", "Large"]
+const ARR_DIAL_TIMES: Array[float] = [0.0, 0.75, 1.0, 1.35]
 
 const ARR_CAMERA_NAMES: Array[String] = ["Close", "Normal", "Far"]
 const ARR_CAMERA_TIMES: Array[float] = [0.8, 1.0, 1.35]     # times the bike's own distances
@@ -55,7 +60,8 @@ const ARR_BUSES: Array[String] = ["Sound", "Music"]
 static var intSeed: int = INT_FIRST_SEED
 static var intRoute: int = 0
 static var intTime: int = 2
-static var intHelp: int = 0
+## How much of the riding is done for you, 0 to 1 (RoadBike.fltHelp).
+static var fltHelp: float = 0.0
 static var intCamera: int = 1
 static var intDetail: int = 1
 static var intShadows: int = 2
@@ -66,7 +72,11 @@ static var intSharp: int = 2
 static var intLimit: int = 0
 static var intTouch: int = 0
 static var bolReadout: bool = false
-static var bolMap: bool = true
+static var intMap: int = 0
+static var intZoom: int = 2
+## RouteMap.fltZoomMiles in the scene, to name the choices of intZoom by. Not saved.
+static var fltZoomMiles: float = 1.0
+static var intDials: int = 2
 static var bolGhost: bool = false
 static var bolFullscreen: bool = false
 ## Volume of each bus, 0 (silent) to 1.
@@ -122,7 +132,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("race", "seed", intSeed)
 	cfgFile.set_value("race", "route", intRoute)
 	cfgFile.set_value("race", "time", intTime)
-	cfgFile.set_value("race", "help", intHelp)
+	cfgFile.set_value("race", "help_share", fltHelp)
 	cfgFile.set_value("options", "camera", intCamera)
 	cfgFile.set_value("options", "detail", intDetail)
 	cfgFile.set_value("options", "shadows", intShadows)
@@ -132,7 +142,9 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "sharpness", intSharp)
 	cfgFile.set_value("options", "frame_limit", intLimit)
 	cfgFile.set_value("options", "touch", intTouch)
-	cfgFile.set_value("options", "map", bolMap)
+	cfgFile.set_value("options", "map_view", intMap)
+	cfgFile.set_value("options", "map_zoom", intZoom)
+	cfgFile.set_value("options", "dials", intDials)
 	# Not "readout" and "ghost": older versions saved those as on for everyone, chosen or not.
 	cfgFile.set_value("options", "debug_readout", bolReadout)
 	cfgFile.set_value("options", "own_ghost", bolGhost)
@@ -152,7 +164,10 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intSeed = _whole(cfgFile, "race", "seed", intSeed, INT_MOST_SEED + 1)
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
-	intHelp = _whole(cfgFile, "race", "help", intHelp, ARR_HELP_NAMES.size())
+	# (Older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off.)
+	var varHelp: Variant = cfgFile.get_value("race", "help_share", float(_whole(cfgFile, "race", "help", 0, 3)) * 0.5 if cfgFile.has_section_key("race", "help") else fltHelp)
+	if varHelp is float or varHelp is int:
+		fltHelp = clampf(float(varHelp), 0.0, 1.0)
 	intCamera = _whole(cfgFile, "options", "camera", intCamera, ARR_CAMERA_TIMES.size())
 	intDetail = _whole(cfgFile, "options", "detail", intDetail, ARR_DETAIL_CELLS.size())
 	intShadows = _whole(cfgFile, "options", "shadows", intShadows, ARR_SHADOW_TIMES.size())
@@ -163,7 +178,9 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
 	intTouch = _whole(cfgFile, "options", "touch", intTouch, ARR_TOUCH_NAMES.size())
 	bolReadout = cfgFile.get_value("options", "debug_readout", bolReadout) == true
-	bolMap = cfgFile.get_value("options", "map", bolMap) == true
+	intMap = _whole(cfgFile, "options", "map_view", 2 if cfgFile.get_value("options", "map", true) == false else intMap, ARR_MAP_NAMES.size())
+	intZoom = _whole(cfgFile, "options", "map_zoom", intZoom, ARR_ZOOM_TIMES.size())
+	intDials = _whole(cfgFile, "options", "dials", intDials, ARR_DIAL_TIMES.size())
 	bolGhost = cfgFile.get_value("options", "own_ghost", bolGhost) == true
 	bolFullscreen = cfgFile.get_value("options", "fullscreen", bolFullscreen) == true
 	for strBus: String in dicVolume:
@@ -175,6 +192,24 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 static func _whole(cfgFile: ConfigFile, strPart: String, strName: String, intUsual: int, intCount: int) -> int:
 	var varValue: Variant = cfgFile.get_value(strPart, strName, intUsual)
 	return int(varValue) if varValue is int and int(varValue) >= 0 and int(varValue) < intCount else intUsual
+
+
+## What the riding help is called at this setting.
+static func help_name(fltShare: float) -> String:
+	if fltShare < 0.001:
+		return "None"
+	if fltShare > RoadBike.FLT_AUTO - 0.001:
+		return "Auto"
+	return "Easy" if is_equal_approx(fltShare, RoadBike.FLT_EASY) else "%.2f" % fltShare
+
+
+## The choices of intZoom, in miles.
+static func zoom_names() -> Array[String]:
+	var arrNames: Array[String] = []
+	for fltTimes: float in ARR_ZOOM_TIMES:
+		var fltMiles: float = snappedf(fltZoomMiles * fltTimes, 0.01)
+		arrNames.append("%s mile%s ahead" % [str(fltMiles).trim_suffix(".0"), "" if fltMiles == 1.0 else "s"])
+	return arrNames
 
 
 ## Whether the on-screen controls are there.

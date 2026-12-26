@@ -10,8 +10,8 @@ extends Node3D
 ##
 ## Keys once past the title screen: Esc (Start on a gamepad, the button of TouchControls, or going back on
 ## Android) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
-## again, R rides along the route and stops again, N picks the next route. F changes who follows the
-## road: you, you with help (easy), or the bike by itself (auto).
+## again, R rides along the route and stops again, N picks the next route. F changes how much help you get:
+## none, easy, or the bike by itself (auto). M goes from the whole route on the map to the road ahead, to no map.
 
 signal route_changed(objRoute: RoadRoute, intClosed: int)
 
@@ -32,6 +32,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodLoading: LoadingScreen
 @export var nodHud: CanvasLayer
 @export var nodMap: RouteMap
+@export var nodDials: BikeDials
 @export var nodMenus: CanvasLayer
 ## Off: straight to the fly camera, with the scene as it is saved and none of the player's settings.
 ## The tools do this, so they give the same result on any computer.
@@ -83,6 +84,7 @@ func _ready() -> void:
 	_fltSunShade = nodTerrain.tree_sun_shade_strength
 	_fltNear = nodBike.fltChaseNear
 	_fltFar = nodBike.fltChaseFar
+	GameSettings.fltZoomMiles = nodMap.fltZoomMiles
 	nodSky.environment = nodSky.environment.duplicate(true) as Environment
 	nodHud.visible = false
 	use_options()
@@ -162,13 +164,13 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 	elif evKey.physical_keycode == KEY_N:
 		choose_route(intRoute + 1)
 	elif evKey.physical_keycode == KEY_F and nodBike.objRoute != null:
-		nodBike.intHelp = posmod(nodBike.intHelp + 1, RoadBike.Help.size()) as RoadBike.Help
+		nodBike.fltHelp = RoadBike.next_help(nodBike.fltHelp)
 		if bolShowTitle:
-			GameSettings.intHelp = nodBike.intHelp
+			GameSettings.fltHelp = nodBike.fltHelp
 			GameSettings.save_settings()
 	elif evKey.physical_keycode == KEY_M:
-		GameSettings.bolMap = not GameSettings.bolMap
-		nodMap.visible = GameSettings.bolMap
+		GameSettings.intMap = posmod(GameSettings.intMap + 1, RouteMap.View.size())
+		nodMap.show_view(GameSettings.intMap as RouteMap.View)
 		if bolShowTitle:
 			GameSettings.save_settings()
 
@@ -309,10 +311,13 @@ func use_options() -> void:
 	nodBike.fltChaseFar = _fltFar * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]
 	get_viewport().scaling_3d_scale = GameSettings.ARR_SHARP[GameSettings.intSharp]
-	nodBike.intHelp = GameSettings.intHelp as RoadBike.Help
+	nodBike.fltHelp = GameSettings.fltHelp
 	nodGhost.bolOn = GameSettings.bolGhost
-	nodMap.visible = GameSettings.bolMap
+	nodMap.fltZoomTimes = GameSettings.ARR_ZOOM_TIMES[GameSettings.intZoom]
+	nodMap.show_view(GameSettings.intMap as RouteMap.View)
 	nodMap.keep_high(GameSettings.touch_shown())
+	nodDials.fltTimes = GameSettings.ARR_DIAL_TIMES[GameSettings.intDials]
+	nodDials.keep_high(GameSettings.touch_shown())
 	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
 
 

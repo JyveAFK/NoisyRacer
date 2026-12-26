@@ -59,13 +59,35 @@ func _check_files() -> void:
 	GameSettings.dicVolume.Music = 0.6
 	GameSettings.load_settings(STR_TEST)
 	_expect(GameSettings.intSeed == 77 and GameSettings.intShadows == 1 and GameSettings.intTouch == 1 and is_equal_approx(GameSettings.dicVolume.Music, 0.25), "settings are saved and loaded")
+	var cfgOld: ConfigFile = ConfigFile.new() # As versions up to 18 saved them.
+	cfgOld.set_value("race", "help", 1)
+	cfgOld.set_value("options", "map", false)
+	cfgOld.save(STR_TEST)
+	GameSettings.load_settings(STR_TEST)
+	_expect(GameSettings.fltHelp == RoadBike.FLT_EASY and GameSettings.intMap == RouteMap.View.OFF, "easy riding and the hidden map of an older settings file")
+	GameSettings.fltHelp = 0.35
+	GameSettings.intMap = RouteMap.View.ZOOMED
+	GameSettings.intZoom = 3
+	GameSettings.intDials = 1
+	GameSettings.save_settings(STR_TEST)
+	GameSettings.fltHelp = 0.0
+	GameSettings.intMap = RouteMap.View.FULL
+	GameSettings.intZoom = 2
+	GameSettings.intDials = 2
+	GameSettings.load_settings(STR_TEST)
+	_expect(is_equal_approx(GameSettings.fltHelp, 0.35) and GameSettings.intMap == RouteMap.View.ZOOMED and GameSettings.intZoom == 3 and GameSettings.intDials == 1, "riding help, map and dials are saved and loaded")
+	GameSettings.fltHelp = 0.0
+	GameSettings.intMap = RouteMap.View.FULL
+	GameSettings.intZoom = 2
+	GameSettings.intDials = 2
 	var cfgBad: ConfigFile = ConfigFile.new()
 	cfgBad.set_value("race", "seed", "words")
 	cfgBad.set_value("race", "route", 99)
+	cfgBad.set_value("race", "help_share", "lots")
 	cfgBad.set_value("options", "shadows", -4)
 	cfgBad.save(STR_TEST)
 	GameSettings.load_settings(STR_TEST)
-	_expect(GameSettings.intSeed == 77 and GameSettings.intRoute == 0 and GameSettings.intShadows == 1, "nonsense in the file is ignored")
+	_expect(GameSettings.intSeed == 77 and GameSettings.intRoute == 0 and GameSettings.fltHelp == 0.0 and GameSettings.intShadows == 1, "nonsense in the file is ignored")
 	DirAccess.remove_absolute(STR_TEST)
 	GameSettings.intSeed = 1
 	GameSettings.intShadows = 2
@@ -132,6 +154,8 @@ func _check_menus(intOther: int) -> void:
 	ctlTitle._show_options()
 	await _frames(2)
 	await _picture("options")
+	var recCard: Rect2 = ctlTitle._nodOptions.get_global_rect()
+	_expect(Rect2(Vector2.ZERO, ctlTitle.size).encloses(recCard), "the options fit on the screen (%s)" % recCard)
 	var fltNormal: float = nodMain._fltShadows
 	GameSettings.intShadows = 1
 	GameSettings.intCamera = 2
@@ -156,13 +180,20 @@ func _check_menus(intOther: int) -> void:
 		nodMain.use_options()
 		fltFar.append_array([nodMain.nodTerrain.tree_cast_strength, nodMain.nodTerrain.tree_sun_shade_strength])
 	_expect(fltFar[0] + fltFar[1] + fltFar[3] + fltFar[4] == 0.0 and minf(minf(fltFar[2], fltFar[5]), minf(fltFar[6], fltFar[7])) > 0.0, "shadows of far trees: off, on the ground, on the trees, both")
-	GameSettings.intHelp = RoadBike.Help.EASY
-	GameSettings.bolMap = false
+	GameSettings.fltHelp = RoadBike.FLT_EASY
+	GameSettings.intMap = RouteMap.View.OFF
 	GameSettings.bolGhost = true
 	ctlTitle._nodOptions._change()
-	_expect(nodMain.nodBike.intHelp == RoadBike.Help.EASY and not nodMain.nodMap.visible and nodMain.nodGhost.bolOn, "easy mode, no map, and the ghost on")
-	GameSettings.intHelp = RoadBike.Help.NONE
-	GameSettings.bolMap = true
+	_expect(nodMain.nodBike.fltHelp == RoadBike.FLT_EASY and not nodMain.nodMap.visible and nodMain.nodGhost.bolOn, "easy mode, no map, and the ghost on")
+	GameSettings.intMap = RouteMap.View.ZOOMED
+	GameSettings.intZoom = 4
+	GameSettings.intDials = 3
+	ctlTitle._nodOptions._change()
+	_expect(is_equal_approx(nodMain.nodMap.ahead(), RouteMap.FLT_MILE * 2.0) and nodMain.nodMap.size == RouteMap.VC2_ZOOMED and nodMain.nodDials.size.y > nodMain.nodDials.fltDiameter, "the zoomed map with 2 miles, and large dials")
+	GameSettings.intZoom = 2
+	GameSettings.intDials = 2
+	GameSettings.fltHelp = 0.0
+	GameSettings.intMap = RouteMap.View.FULL
 	GameSettings.bolGhost = false
 	GameSettings.intShadows = 2
 	GameSettings.intCamera = 1
@@ -194,13 +225,22 @@ func _check_menus(intOther: int) -> void:
 	_press(KEY_F3)
 	await _frames(2)
 	_expect(not lblReadout.is_visible_in_tree() and not GameSettings.bolReadout, "and hides it")
+	_expect(nodMain.nodDials.is_visible_in_tree() and not nodMain.nodDials.get_global_rect().intersects(nodMain.nodMap.get_global_rect()), "the dials, clear of the map")
+	var arrViews: Array[int] = []
+	for intPress: int in 3:
+		_press(KEY_M)
+		await _frames(2)
+		arrViews.append(nodMain.nodMap.intView if nodMain.nodMap.visible else RouteMap.View.OFF)
+		if intPress == 0:
+			await _picture("zoomed")
+	_expect(arrViews == [RouteMap.View.ZOOMED, RouteMap.View.OFF, RouteMap.View.FULL], "M: zoomed, off, and the whole route again")
 	_press(KEY_F)
 	await _frames(2)
-	_expect(nodMain.nodBike.intHelp == RoadBike.Help.EASY and GameSettings.intHelp == RoadBike.Help.EASY, "F asks for help")
+	_expect(nodMain.nodBike.fltHelp == RoadBike.FLT_EASY and GameSettings.fltHelp == RoadBike.FLT_EASY, "F asks for help")
 	_press(KEY_F)
 	_press(KEY_F)
 	await _frames(2)
-	_expect(nodMain.nodBike.intHelp == RoadBike.Help.NONE, "and round to riding alone")
+	_expect(nodMain.nodBike.fltHelp == 0.0, "and round to riding alone")
 	await _picture("ride")
 	await _check_touch(nodMain)
 	_press(KEY_ESCAPE)
@@ -307,6 +347,16 @@ func _check_touch(nodMain: Main) -> void:
 	await _picture("touch")
 	var recMap: Rect2 = nodMain.nodMap.get_global_rect()
 	_expect(ctlTouch.visible and not recMap.has_point(_touch_spot(nodMain, TouchControls.Zone.THROTTLE)) and recMap.position.y < 100.0, "the touch controls, with the map out of their way")
+	var bolClear: bool = nodMain.nodDials.is_visible_in_tree()
+	for intView: int in [RouteMap.View.FULL, RouteMap.View.ZOOMED]:
+		nodMain.nodMap.show_view(intView as RouteMap.View)
+		await _frames(2)
+		for arrButton: Array in ctlTouch.buttons().values():
+			var recButton: Rect2 = Rect2(arrButton[0], Vector2.ZERO).grow(float(arrButton[1]))
+			bolClear = bolClear and not recButton.intersects(nodMain.nodMap.get_global_rect()) and not recButton.intersects(nodMain.nodDials.get_global_rect())
+	await _picture("touch_zoomed")
+	nodMain.nodMap.show_view(RouteMap.View.FULL)
+	_expect(bolClear, "the dials and both maps are clear of every button")
 	_touch(0, _touch_spot(nodMain, TouchControls.Zone.THROTTLE), true)
 	_touch(1, ctlTouch.size * Vector2(0.3, 0.5), true)
 	await _frames(3)
