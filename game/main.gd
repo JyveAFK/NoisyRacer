@@ -13,6 +13,10 @@ extends Node3D
 ## again, R rides along the route and stops again, N picks the next route. F changes how much help you get:
 ## none, easy, or the bike by itself (auto). M goes from the whole route on the map to the road ahead, to no map.
 
+## In the worst weather: how much of the sky is cloud, and how many times thicker the haze is.
+const FLT_BAD_CLOUDS: float = 0.8
+const FLT_BAD_FOG: float = 9.0
+
 signal route_changed(objRoute: RoadRoute, intClosed: int)
 
 @export var nodTerrain: NoiseTerrain
@@ -29,6 +33,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodSun: DirectionalLight3D
 @export var nodSky: WorldEnvironment
 @export var nodClouds: NoiseTerrainSky
+@export var nodWeather: Weather
 @export var nodTitle: TitleCamera
 @export var nodLoading: LoadingScreen
 @export var nodHud: CanvasLayer
@@ -44,6 +49,9 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 var strPlacePath: String = ""
 ## Why that file could not be used, if it could not.
 var strPlaceFault: String = ""
+## The season the island is dressed for. With the title screen it is the player's choice; a tool can set it before
+## adding this to the tree.
+var enmSeason: Seasons.Season = Seasons.Season.SUMMER
 ## The chosen route's number in RoadNet.arrRoutes.
 var intRoute: int = 0
 ## Past the title screen.
@@ -62,14 +70,25 @@ var _fltCast: float = 0.0
 var _fltSunShade: float = 0.0
 var _fltNear: float = 0.0
 var _fltFar: float = 0.0
+## The clouds and the haze of a fair day, as they are in the scene.
+var _fltFairClouds: float = 0.0
+var _fltFairFog: float = 0.0
+## Frames until the roads copy the light from the ground, and whether the street lamps are lit in it (use_time()).
+var _intShareIn: int = 0
+var _fltLamps: float = 0.0
 
 
 ## Before the terrain starts: the island and the settings that shape it.
 func _enter_tree() -> void:
+	_fltFairClouds = nodClouds.cloud_coverage
+	_fltFairFog = nodSky.environment.fog_density
 	if not bolShowTitle:
+		_use_season()
 		_use_place()
 		return
 	GameSettings.setup()
+	enmSeason = GameSettings.season()
+	_use_season()
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
 	nodTerrain.settings.seed = GameSettings.intSeed
 	_strPlace = GameSettings.strPlace
@@ -84,6 +103,11 @@ func _enter_tree() -> void:
 		nodTerrain.water_material.shader = load("res://game/shaders/sea_light.gdshader") as Shader
 
 
+func _use_season() -> void:
+	Seasons.dress(enmSeason, nodTerrain, nodSides.matSides)
+	nodWeather.enmSeason = enmSeason
+
+
 ## The land of a real place, if one is chosen. If its file is no good: the island as usual.
 func _use_place() -> void:
 	if not strPlacePath.is_empty():
@@ -94,6 +118,7 @@ func _use_place() -> void:
 		else:
 			push_warning("Main: %s could not be used: %s" % [strPlacePath, strPlaceFault])
 	var matGround: ShaderMaterial = nodTerrain.terrain_material as ShaderMaterial # (Kept when the scene is loaded again.)
+	nodSides.matSides.set_shader_parameter("sea_level", nodTerrain.settings.sea_level)
 	matGround.set_shader_parameter("beach_top", (nodTerrain.settings as IslandSettings).fltBeachTop)
 
 
@@ -102,6 +127,7 @@ func _ready() -> void:
 	nodTerrain.stage_started.connect(_on_stage)
 	nodCamera.set_active(true)
 	nodLoading.finished.connect(_on_loaded)
+	nodWeather.sky_changed.connect(use_time)
 	if not bolShowTitle:
 		return
 	_fltShadows = nodSun.directional_shadow_max_distance
@@ -156,6 +182,8 @@ func choose_route(intWanted: int) -> void:
 		return
 	intRoute = posmod(intWanted, objNet.arrRoutes.size())
 	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
+	if bolShowTitle:
+		objRoute.prepare_slower()
 	route_changed.emit(objRoute, nodBarriers.close_for(objNet, objRoute))
 	nodStart.stand_at(objRoute)
 	nodGhost.prepare(objRoute)
@@ -274,6 +302,7 @@ func pause() -> void:
 		ctlPause.nodStats = nodStats
 		ctlPause.intSeed = nodTerrain.settings.seed
 		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName
+		ctlPause.bolWet = nodWeather.grip() < RoadBike.FLT_WET_LAP
 		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))
 	ctlPause.restart_pressed.connect(start_ride)
@@ -335,7 +364,7 @@ func _notification(intWhat: int) -> void:
 		return
 	if can_pause():
 		pause()
-	elif _ctlMenu is TitleMenu and not (_ctlMenu as TitleMenu).in_options():
+	elif _ctlMenu is TitleMenu and not (_ctlMenu as TitleMenu).in_card():
 		get_tree().quit()
 	elif _ctlMenu != null:
 		for bolPressed: bool in [true, false]:
@@ -347,9 +376,9 @@ func _notification(intWhat: int) -> void:
 
 # ---------------------------------------------------------------- the player's settings
 
-## True when the chosen map, seed or tree distance is not what this island was loaded with.
+## True when the chosen map, seed, season or tree distance is not what this island was loaded with.
 func needs_loading() -> bool:
-	return _strPlace != GameSettings.strPlace or (_strPlace.is_empty() and nodTerrain.settings.seed != GameSettings.intSeed) or _intTrees != GameSettings.intTrees
+	return _strPlace != GameSettings.strPlace or (_strPlace.is_empty() and nodTerrain.settings.seed != GameSettings.intSeed) or _intTrees != GameSettings.intTrees or enmSeason != GameSettings.season()
 
 
 func use_options() -> void:
@@ -366,6 +395,9 @@ func use_options() -> void:
 	nodBike.fltChaseFar = _fltFar * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]
 	get_viewport().scaling_3d_scale = GameSettings.ARR_SHARP[GameSettings.intSharp]
+	nodWeather.intMode = GameSettings.intWeather as Weather.Mode
+	nodWeather.fltDrawn = GameSettings.ARR_FALLING[GameSettings.intFalling]
+	nodBike.bolTyreWarmth = GameSettings.bolWarmth
 	nodBike.fltHelp = GameSettings.fltHelp
 	nodGhost.bolOn = GameSettings.bolGhost
 	nodMap.fltZoomTimes = GameSettings.ARR_ZOOM_TIMES[GameSettings.intZoom]
@@ -376,14 +408,23 @@ func use_options() -> void:
 	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
 
 
-## The light for the chosen time of day, and the headlight if it is dark.
+## The light for the chosen time of day under the sky of this weather, and the headlight if it is dark.
 func use_time() -> void:
-	var dicLook: Dictionary = GameSettings.apply_time(nodSun, nodSky.environment)
+	var fltBad: float = nodWeather.fltBad
+	nodClouds.cloud_coverage = lerpf(_fltFairClouds, FLT_BAD_CLOUDS, fltBad)
+	nodSky.environment.fog_density = _fltFairFog * lerpf(1.0, FLT_BAD_FOG, fltBad)
+	var dicLook: Dictionary = GameSettings.apply_time(nodSun, nodSky.environment, enmSeason, fltBad)
 	nodBike.nodModel.bolHeadlight = float(dicLook.lamp) > 0.5
-	# The ground hears of the sun's new place on the next frame, and the roads copy it from there.
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if nodTerrain.terrain_material != null:
+	_fltLamps = float(dicLook.lamp)
+	_intShareIn = 2
+
+
+## The ground hears of the sun's new place on the next frame, and the roads copy it from there.
+func _process(_fltDelta: float) -> void:
+	if _intShareIn <= 0:
+		return
+	_intShareIn -= 1
+	if _intShareIn == 0 and nodTerrain.terrain_material != null:
 		nodRoads.share_look()
-		nodSides.share_look(float(dicLook.lamp))
+		nodSides.share_look(_fltLamps)
 		nodTowns.share_look()

@@ -381,30 +381,11 @@ func _make_room(objRoute: RoadRoute) -> void:
 			objRoute.fltRight[intHere] = minf(objRoute.fltRight[intHere], lerpf(fltHardRight[intPoint], fltMost, fltShare))
 
 
-## As fast as each corner allows, then held back so there is room to brake and speed up. Twice
-## round, so the start of the lap follows from its end.
 func _time(objRoute: RoadRoute) -> void:
-	var intCount: int = objRoute.vc3Points.size()
-	var fltStep: float = RoadRoute.FLT_STEP
-	objRoute.fltSpeeds.resize(intCount)
-	for intPoint: int in intCount:
-		var fltBend: float = absf(RoadPlanner.bend(objRoute.vc3Points[(intPoint - 3 + intCount) % intCount], objRoute.vc3Points[intPoint], objRoute.vc3Points[(intPoint + 3) % intCount]))
-		objRoute.fltSpeeds[intPoint] = minf(sqrt(FLT_CORNERING / maxf(fltBend, 0.0001)), FLT_TOP_SPEED)
-	for intRound: int in intCount * 2:
-		var intPoint: int = intCount - 1 - intRound % intCount
-		var fltNext: float = objRoute.fltSpeeds[(intPoint + 1) % intCount]
-		objRoute.fltSpeeds[intPoint] = minf(objRoute.fltSpeeds[intPoint], sqrt(fltNext * fltNext + 2.0 * FLT_BRAKING * fltStep))
-	for intRound: int in intCount * 2:
-		var intPoint: int = intRound % intCount
-		var intBefore: int = (intPoint - 1 + intCount) % intCount
-		var fltBefore: float = objRoute.fltSpeeds[intBefore]
-		var fltClimb: float = (objRoute.vc3Points[intPoint].y - objRoute.vc3Points[intBefore].y) / fltStep
-		var fltShare: float = fltBefore / (FLT_TOP_SPEED * 1.08)
-		var fltPush: float = FLT_ACCELERATION * (1.0 - fltShare * fltShare) - 9.8 * fltClimb
-		objRoute.fltSpeeds[intPoint] = minf(objRoute.fltSpeeds[intPoint], sqrt(maxf(fltBefore * fltBefore + 2.0 * fltPush * fltStep, 25.0)))
+	objRoute.fltSpeeds = objRoute.racing_speeds(1.0)
 	objRoute.fltLapTime = 0.0
 	for fltSpeed: float in objRoute.fltSpeeds:
-		objRoute.fltLapTime += fltStep / fltSpeed
+		objRoute.fltLapTime += RoadRoute.FLT_STEP / fltSpeed
 
 
 # --- The saved file ---

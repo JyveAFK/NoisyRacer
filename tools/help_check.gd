@@ -303,8 +303,12 @@ func _check_ghost(nodMain: Main) -> void:
 	_expect(nodGhost.dicBest.own_standing.time < fltStanding, "ghost: a quicker one does (%.1f s quicker)" % (fltStanding - float(nodGhost.dicBest.own_standing.time)))
 	_ride_laps(nodMain, 1, 0.8, RoadBike.FLT_EASY)
 	_expect(nodGhost.dicBest.has("easy_standing"), "ghost: easy laps are kept apart")
+	nodBike.fltSurface = 0.75
+	_ride_laps(nodMain, 1, 0.85)
+	nodBike.fltSurface = 1.0
+	_expect(nodGhost.dicBest.has("wet_own_standing"), "ghost: and so are wet ones")
 	_ride_laps(nodMain, 1, 0.92, RoadBike.FLT_AUTO)
-	_expect(nodGhost.dicBest.size() == 3, "ghost: a lap the bike rode by itself is not kept")
+	_expect(nodGhost.dicBest.size() == 4, "ghost: a lap the bike rode by itself is not kept")
 	# Over the line backwards and forwards again is not a lap.
 	nodBike.start(objRoute)
 	nodBike.set_process(false)
@@ -423,6 +427,12 @@ func _check_stats(nodMain: Main) -> void:
 	_ride_laps(nodMain, 1, 0.8, 0.3)
 	var objHelped: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_HELPED)
 	_expect(objHelped.intCount == 1 and objAlone.intCount == 2, "stats: a lap with help is kept apart")
+	nodBike.fltSurface = 0.75
+	nodBike.bolTyreWarmth = true
+	_ride_laps(nodMain, 1, 0.8)
+	_expect(objAlone.intCount == 2 and nodStats.laps(objRoute.strName, RideStats.STR_WET + RideStats.STR_ALONE).intCount == 1 and nodStats.intCrashes == 1, "stats: a lap on a wet road is kept apart, ridden on cold tyres without a crash")
+	nodBike.fltSurface = 1.0
+	nodBike.bolTyreWarmth = false
 	var fltMetres: float = nodStats.fltMetres
 	_ride_laps(nodMain, 1, 0.92, RoadBike.FLT_AUTO)
 	_expect(objHelped.intCount == 1 and objAlone.intCount == 2 and nodStats.fltMetres == fltMetres, "stats: auto counts for nothing")

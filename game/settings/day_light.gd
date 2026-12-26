@@ -5,9 +5,13 @@ extends RefCounted
 ## the two around it, so the title screen's choices and the computer's clock share one table.
 ##
 ## Drop it in: nothing to add. GameSettings.apply_time() asks at() for an hour and uses the answer.
-## The day is the same all year round: the sun rises at about 5:15 and sets at about 20:40.
+## The table is a summer's day: the sun rises at about 5:15 and sets at about 20:40. Other seasons keep what the
+## named times look like, but by the computer's clock their days are shorter (table_hour()), and the sun stays lower.
 
 const FLT_DAY: float = 24.0
+## Sunrise and sunset in the table.
+const FLT_SUNRISE: float = 5.25
+const FLT_SUNSET: float = 20.67
 
 ## For each hour: the light's angle (degrees), colour and strength; the haze; the light from the sky;
 ## the sky and clouds; and whether a bike needs its headlight (1) or not (0). In order. Where the sun
@@ -83,6 +87,31 @@ static func at(fltHour: float) -> Dictionary:
 	for strPart: String in dicFrom:
 		dicLook[strPart] = lerp(dicFrom[strPart], dicTo[strPart], fltShare)
 	dicLook.hour = fltNow
+	return dicLook
+
+
+
+## The hour in the table that looks like this one on the clock, when the sun rises and sets at other times.
+static func table_hour(fltClock: float, fltRise: float, fltSet: float) -> float:
+	var fltNow: float = fposmod(fltClock, FLT_DAY)
+	if fltNow >= fltRise and fltNow <= fltSet:
+		return remap(fltNow, fltRise, fltSet, FLT_SUNRISE, FLT_SUNSET)
+	if fltNow < fltRise:
+		fltNow += FLT_DAY
+	return fposmod(remap(fltNow, fltSet, fltRise + FLT_DAY, FLT_SUNSET, FLT_SUNRISE + FLT_DAY), FLT_DAY)
+
+
+## at() with the sun climbing only this share as high, and the sky greyed over by fltGrey, 0 to 1.
+static func outside(fltHour: float, fltHigh: float, fltGrey: float) -> Dictionary:
+	var dicLook: Dictionary = at(fltHour)
+	var fltNow: float = float(dicLook.hour)
+	if fltNow >= FLT_SUNRISE - 0.49 and fltNow <= FLT_SUNSET + 0.08: # (Not the moon.)
+		dicLook.sun = (dicLook.sun as Vector3) * Vector3(fltHigh, 1.0, 1.0)
+	dicLook.energy = float(dicLook.energy) * (1.0 - 0.72 * fltGrey)
+	for strPart: String in ["zenith", "horizon", "fog", "cloud_lit", "cloud_shade"]:
+		var colWas: Color = dicLook[strPart]
+		var fltLight: float = colWas.get_luminance() * 0.8
+		dicLook[strPart] = colWas.lerp(Color(fltLight * 0.96, fltLight, fltLight * 1.06), fltGrey * 0.85)
 	return dicLook
 
 

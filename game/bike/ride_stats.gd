@@ -1,9 +1,9 @@
 class_name RideStats
 extends Node
 ## What the player has done on this island (seed): laps, the quickest and the last few lap times of each
-## route, the distance ridden and the crashes. Laps ridden with any help are kept apart from the rest. What
-## the bike rides by itself (auto) counts for nothing here. A lap with a crash counts, one that cut out part
-## of the route does not (RoadBike.intLap is then 0).
+## route, the distance ridden and the crashes. Laps ridden with any help, and those on a wet road, are kept apart
+## from the rest. What the bike rides by itself (auto) counts for nothing here. A lap with a crash counts, one that
+## cut out part of the route does not (RoadBike.intLap is then 0).
 ##
 ## Drop it in: a Node with nodTerrain and nodBike set. Call prepare() once the island is known. Another
 ## number for the island: a var here, a line in save() and prepare(), and one in StatsPanel.totals().
@@ -14,9 +14,11 @@ const INT_VERSION: int = 1
 const INT_LAST: int = 5
 ## Further than this in one step is being put somewhere else, not riding (m).
 const FLT_JUMPED: float = 40.0
-## The two kinds of lap.
+## The kinds of lap: ridden alone or with help, on a dry road or (some of it) on a wet one.
 const STR_ALONE: String = "alone"
 const STR_HELPED: String = "helped"
+const STR_WET: String = "wet_"
+const ARR_KINDS: Array[String] = [STR_ALONE, STR_HELPED, STR_WET + STR_ALONE, STR_WET + STR_HELPED]
 
 ## The checks use another folder, to leave the player's own alone.
 static var strFolder: String = "user://stats"
@@ -26,7 +28,7 @@ static var strFolder: String = "user://stats"
 
 var fltMetres: float = 0.0
 var intCrashes: int = 0
-## Route name -> {"key": which road the times are for, "alone": Laps, "helped": Laps}.
+## Route name -> {"key": which road the times are for, and Laps for each of ARR_KINDS}.
 var dicRoutes: Dictionary = {}
 
 var _bolReady: bool = false
@@ -114,7 +116,7 @@ func _on_moved() -> void:
 
 func _on_lapped(fltSeconds: float) -> void:
 	if nodBike.intLap > 0 and not _bolAuto and dicRoutes.has(nodBike.objRoute.strName):
-		laps(nodBike.objRoute.strName, STR_HELPED if _bolHelped else STR_ALONE).add(fltSeconds)
+		laps(nodBike.objRoute.strName, (STR_WET if nodBike.bolWetLap else "") + (STR_HELPED if _bolHelped else STR_ALONE)).add(fltSeconds)
 		_bolChanged = true
 		save()
 	_bolHelped = false
@@ -149,7 +151,7 @@ func prepare(objNet: RoadNet) -> void:
 		# Times on another road are no use. The laps were still ridden.
 		var bolSame: bool = is_same(cfgFile.get_value(objRoute.strName, "key", 0), intKey)
 		var dicRoute: Dictionary = {"key": intKey}
-		for strKind: String in [STR_ALONE, STR_HELPED]:
+		for strKind: String in ARR_KINDS:
 			var objLaps: Laps = Laps.new()
 			objLaps.intCount = floori(_number(cfgFile, objRoute.strName, strKind + "_laps"))
 			var varLast: Variant = cfgFile.get_value(objRoute.strName, strKind + "_last", PackedFloat64Array())
@@ -181,7 +183,7 @@ func save() -> void:
 	cfgFile.set_value("island", "crashes", intCrashes)
 	for strRoute: String in dicRoutes:
 		cfgFile.set_value(strRoute, "key", dicRoutes[strRoute]["key"])
-		for strKind: String in [STR_ALONE, STR_HELPED]:
+		for strKind: String in ARR_KINDS:
 			var objLaps: Laps = laps(strRoute, strKind)
 			cfgFile.set_value(strRoute, strKind + "_laps", objLaps.intCount)
 			if not objLaps.fltLast.is_empty():

@@ -9,6 +9,7 @@ shader_type spatial;
 #include "res://addons/noise_terrain/shaders/tree_fade.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/cell_ease.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/fields.gdshaderinc" // Laid out by the terrain's `fields`.
+#include "res://game/shaders/season.gdshaderinc"
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_normal : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -173,6 +174,11 @@ void fragment() {
 	vec3 verge_look = mix(mix(verge_color, pasture_pale_color * 0.9, n_mid), mix(moor_grass_color, verge_color, 0.4), moor) * (0.7 + 0.6 * n_fine);
 	verge = smoothstep(0.25, 0.75, verge + (n_fine - 0.5) * 0.7);
 	colour = mix(colour, verge_look, verge * 0.85);
+	colour *= mix(1.0, 0.86, road_wet);
+	// Snow, not on the beach or steep rock, and more of it at the roadside, where the road was cleared.
+	float snow = snow_here(h, 1.0 - slope * 1.6, n_mid * 0.45 + n_big * 0.25 + n_fine * 0.3, verge * 0.25) * smoothstep(beach_top - 1.0, beach_top + 2.0, h);
+	snow *= 1.0 - max(field.border_share * (1.0 - moor) * 0.6, canopy * 0.55);
+	colour = mix(colour, SNOW_COLOUR * (0.9 + 0.2 * n_fine), snow * 0.94);
 	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);
 	colour *= mix(1.0, 0.55, smoothstep(0.4, -4.0, h)); // Wet sand, and ground under water.
 

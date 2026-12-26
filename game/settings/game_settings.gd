@@ -1,7 +1,7 @@
 class_name GameSettings
 extends RefCounted
-## The player's choices, kept between runs in user://settings.cfg: the island (seed), the route and
-## the time of day from the title screen, and everything on the options card. Static, no autoload.
+## The player's choices, kept between runs in user://settings.cfg: the island (seed), the route, the season, the
+## weather and the time of day from the title screen, and everything on the options card. Static, no autoload.
 ##
 ## Drop it in: nothing to add. Main calls setup() before the terrain starts; later calls do nothing.
 ## setup() also makes the Sound and Music audio buses, for when there is something to play on them.
@@ -16,6 +16,14 @@ const INT_MOST_SEED: int = 999999
 const ARR_TIME_NAMES: Array[String] = ["Morning", "Midday", "Afternoon", "Evening", "Night", "Current machine time"]
 ## The hour each stands for (see DayLight). Below 0: the computer's own clock.
 const ARR_TIME_HOURS: Array[float] = [8.0, 12.5, 16.0, 19.5, 0.0, -1.0]
+
+## The season: the one outside by the date, or one of Seasons.Season, plus 1.
+const ARR_SEASON_NAMES: Array[String] = ["By the date", "Spring", "Summer", "Autumn", "Winter"]
+## In the order of Weather.Mode.
+const ARR_WEATHER_NAMES: Array[String] = ["Changing weather", "Always dry", "Always wet"]
+## How much of the falling rain, snow and leaves is drawn (Weather.fltDrawn).
+const ARR_FALLING_NAMES: Array[String] = ["Not drawn: fastest", "Light", "Normal"]
+const ARR_FALLING: Array[float] = [0.0, 0.35, 1.0]
 
 ## The route map, in the order of RouteMap.View; M goes through them.
 const ARR_MAP_NAMES: Array[String] = ["Whole route", "Zoomed: the road ahead", "Off"]
@@ -62,6 +70,11 @@ static var intSeed: int = INT_FIRST_SEED
 static var strPlace: String = ""
 static var intRoute: int = 0
 static var intTime: int = 2
+static var intSeason: int = 0
+static var intWeather: int = 0
+static var intFalling: int = 2
+## Cold tyres hold less until they are warm (MotorbikeController.bolTyreWarmth).
+static var bolWarmth: bool = true
 ## How much of the riding is done for you, 0 to 1 (RoadBike.fltHelp).
 static var fltHelp: float = 0.0
 static var intCamera: int = 1
@@ -111,6 +124,7 @@ static func use_phone_settings() -> void:
 	intSmooth = 0
 	intSharp = 0
 	intLimit = 2
+	intFalling = 1
 
 
 static func apply() -> void:
@@ -135,7 +149,11 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("race", "place", strPlace)
 	cfgFile.set_value("race", "route", intRoute)
 	cfgFile.set_value("race", "time", intTime)
+	cfgFile.set_value("race", "season", intSeason)
+	cfgFile.set_value("race", "weather", intWeather)
 	cfgFile.set_value("race", "help_share", fltHelp)
+	cfgFile.set_value("options", "falling", intFalling)
+	cfgFile.set_value("options", "tyre_warmth", bolWarmth)
 	cfgFile.set_value("options", "camera", intCamera)
 	cfgFile.set_value("options", "detail", intDetail)
 	cfgFile.set_value("options", "shadows", intShadows)
@@ -169,6 +187,10 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	strPlace = strFile if strFile in PlaceMap.files() else ""
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
+	intSeason = _whole(cfgFile, "race", "season", intSeason, ARR_SEASON_NAMES.size())
+	intWeather = _whole(cfgFile, "race", "weather", intWeather, ARR_WEATHER_NAMES.size())
+	intFalling = _whole(cfgFile, "options", "falling", intFalling, ARR_FALLING.size())
+	bolWarmth = cfgFile.get_value("options", "tyre_warmth", bolWarmth) != false
 	# (Older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off.)
 	var varHelp: Variant = cfgFile.get_value("race", "help_share", float(_whole(cfgFile, "race", "help", 0, 3)) * 0.5 if cfgFile.has_section_key("race", "help") else fltHelp)
 	if varHelp is float or varHelp is int:
@@ -229,14 +251,23 @@ static func is_handheld() -> bool:
 			or (OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available())
 
 
-## The hour chosen, 0 to 24.
-static func hour() -> float:
-	return ARR_TIME_HOURS[intTime] if ARR_TIME_HOURS[intTime] >= 0.0 else DayLight.clock_hour()
+## The season chosen, or the one outside.
+static func season() -> Seasons.Season:
+	return Seasons.from_date() if intSeason == 0 else (intSeason - 1) as Seasons.Season
 
 
-## Lights the scene for the chosen time of day, and gives back the look used.
-static func apply_time(nodSun: DirectionalLight3D, envWorld: Environment) -> Dictionary:
-	var dicTime: Dictionary = DayLight.at(hour())
+## The hour chosen, 0 to 24, as DayLight's table has it: by the computer's clock, a season's day has its own length.
+static func hour(enmSeason: Seasons.Season = Seasons.Season.SUMMER) -> float:
+	if ARR_TIME_HOURS[intTime] >= 0.0:
+		return ARR_TIME_HOURS[intTime]
+	var dicSeason: Dictionary = Seasons.look(enmSeason)
+	return DayLight.table_hour(DayLight.clock_hour(), float(dicSeason.sunrise), float(dicSeason.sunset))
+
+
+## Lights the scene for the chosen time of day in this season, under a sky that is greyed over by fltGrey (0 to 1),
+## and gives back the look used.
+static func apply_time(nodSun: DirectionalLight3D, envWorld: Environment, enmSeason: Seasons.Season = Seasons.Season.SUMMER, fltGrey: float = 0.0) -> Dictionary:
+	var dicTime: Dictionary = DayLight.outside(hour(enmSeason), float(Seasons.look(enmSeason).sun_height), fltGrey)
 	nodSun.rotation_degrees = dicTime.sun
 	nodSun.light_color = dicTime.colour
 	nodSun.light_energy = dicTime.energy

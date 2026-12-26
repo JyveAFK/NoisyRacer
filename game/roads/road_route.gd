@@ -15,14 +15,19 @@ const FLT_TURN: float = 26.0
 const FLT_MOST: float = 2.4
 const FLT_FROM_EDGE: float = 1.35
 const FLT_FROM_ISLAND: float = 0.8
+## Shares of the tyres' full grip that there are racing speeds for; what lies between is blended.
+const ARR_HOLDS: Array[float] = [1.0, 0.8, 0.6]
 
 var strName: String = ""
 ## Numbers in RoadNet.arrRoads, and whether each is ridden from its first junction to its second.
 var intRoads: PackedInt32Array = PackedInt32Array()
 var bolForward: Array[bool] = []
 var vc3Points: PackedVector3Array = PackedVector3Array()
-## Racing speed at every point (m/s), from the corners, the braking for them and the hills.
+## Racing speed at every point (m/s), from the corners, the braking for them and the hills, on a dry road with
+## warm tyres.
 var fltSpeeds: PackedFloat32Array = PackedFloat32Array()
+## The same with only ARR_HOLDS of that grip, worked out when first asked for.
+var _dicSlower: Dictionary[float, PackedFloat32Array] = {}
 ## At every point, how far left (below 0) and right of the line there is room to ride (m). Both are left of it
 ## where an island stands in the middle of the road.
 var fltLeft: PackedFloat32Array = PackedFloat32Array()
@@ -64,9 +69,58 @@ func beside(fltAlong: float, fltLine: float = 0.0) -> Vector3:
 	return vc3At + Vector3(-vc3Way.z, 0.0, vc3Way.x).normalized() * fltAside
 
 
-func speed_at(fltAlong: float) -> float:
+## Racing speed here (m/s), when the tyres have this share of their full grip.
+func speed_at(fltAlong: float, fltHold: float = 1.0) -> float:
+	if fltHold >= 0.999:
+		return _speed_in(fltSpeeds, fltAlong)
+	var intLess: int = 1
+	while intLess < ARR_HOLDS.size() - 1 and fltHold < ARR_HOLDS[intLess]:
+		intLess += 1
+	var fltShare: float = clampf(inverse_lerp(ARR_HOLDS[intLess], ARR_HOLDS[intLess - 1], fltHold), 0.0, 1.0)
+	return lerpf(_speed_in(_speeds_for(ARR_HOLDS[intLess]), fltAlong), _speed_in(_speeds_for(ARR_HOLDS[intLess - 1]), fltAlong), fltShare)
+
+
+func _speed_in(fltIn: PackedFloat32Array, fltAlong: float) -> float:
 	var intPoint: int = mini(floori(fposmod(fltAlong, length()) / FLT_STEP), vc3Points.size() - 1)
-	return lerpf(fltSpeeds[intPoint], fltSpeeds[(intPoint + 1) % fltSpeeds.size()], fposmod(fltAlong, FLT_STEP) / FLT_STEP)
+	return lerpf(fltIn[intPoint], fltIn[(intPoint + 1) % fltIn.size()], fposmod(fltAlong, FLT_STEP) / FLT_STEP)
+
+
+func _speeds_for(fltHold: float) -> PackedFloat32Array:
+	if fltHold >= 0.999:
+		return fltSpeeds
+	if not _dicSlower.has(fltHold):
+		_dicSlower[fltHold] = racing_speeds(fltHold)
+	return _dicSlower[fltHold]
+
+
+## Works out the slower speeds now, so that the first wet corner doesn't have to wait for them.
+func prepare_slower() -> void:
+	for fltHold: float in ARR_HOLDS:
+		_speeds_for(fltHold)
+
+
+## As fast as each corner allows with this share of the full grip, then held back so there is room to brake and
+## speed up. Twice round, so the start of the lap follows from its end.
+func racing_speeds(fltHold: float) -> PackedFloat32Array:
+	var intCount: int = vc3Points.size()
+	var fltOut: PackedFloat32Array = PackedFloat32Array()
+	fltOut.resize(intCount)
+	for intPoint: int in intCount:
+		var fltBend: float = absf(RoadPlanner.bend(vc3Points[(intPoint - 3 + intCount) % intCount], vc3Points[intPoint], vc3Points[(intPoint + 3) % intCount]))
+		fltOut[intPoint] = minf(sqrt(RoadNet.FLT_CORNERING * fltHold / maxf(fltBend, 0.0001)), RoadNet.FLT_TOP_SPEED)
+	for intRound: int in intCount * 2:
+		var intPoint: int = intCount - 1 - intRound % intCount
+		var fltNext: float = fltOut[(intPoint + 1) % intCount]
+		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(fltNext * fltNext + 2.0 * RoadNet.FLT_BRAKING * fltHold * FLT_STEP))
+	for intRound: int in intCount * 2:
+		var intPoint: int = intRound % intCount
+		var intBefore: int = (intPoint - 1 + intCount) % intCount
+		var fltBefore: float = fltOut[intBefore]
+		var fltClimb: float = (vc3Points[intPoint].y - vc3Points[intBefore].y) / FLT_STEP
+		var fltShare: float = fltBefore / (RoadNet.FLT_TOP_SPEED * 1.08)
+		var fltPush: float = RoadNet.FLT_ACCELERATION * (1.0 - fltShare * fltShare) - 9.8 * fltClimb
+		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(maxf(fltBefore * fltBefore + 2.0 * fltPush * FLT_STEP, 25.0)))
+	return fltOut
 
 
 ## How sharply it bends here, seen from above: 1 / radius, positive to the right.

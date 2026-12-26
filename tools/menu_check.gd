@@ -30,6 +30,8 @@ func _run() -> void:
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
 	_check_files()
 	RideStats.strFolder = STR_STATS
+	GameSettings.intSeason = 2 # Summer and dry, whatever the date and the sky; _check_outside() has the rest.
+	GameSettings.intWeather = Weather.Mode.DRY
 	change_scene_to_file("res://game/main.tscn")
 	await _loaded()
 	await _check_menus(intOther)
@@ -72,6 +74,10 @@ func _check_files() -> void:
 	GameSettings.load_settings(STR_TEST)
 	_expect(GameSettings.fltHelp == RoadBike.FLT_EASY and GameSettings.intMap == RouteMap.View.OFF, "easy riding and the hidden map of an older settings file")
 	GameSettings.fltHelp = 0.35
+	GameSettings.intSeason = 4
+	GameSettings.intWeather = 2
+	GameSettings.intFalling = 0
+	GameSettings.bolWarmth = false
 	GameSettings.intMap = RouteMap.View.ZOOMED
 	GameSettings.intZoom = 3
 	GameSettings.intDials = 1
@@ -80,7 +86,14 @@ func _check_files() -> void:
 	GameSettings.intMap = RouteMap.View.FULL
 	GameSettings.intZoom = 2
 	GameSettings.intDials = 2
+	GameSettings.intSeason = 0
+	GameSettings.intWeather = 0
+	GameSettings.intFalling = 2
+	GameSettings.bolWarmth = true
 	GameSettings.load_settings(STR_TEST)
+	_expect(GameSettings.intSeason == 4 and GameSettings.season() == Seasons.Season.WINTER and GameSettings.intWeather == 2 and GameSettings.intFalling == 0 and not GameSettings.bolWarmth, "season, weather and tyre warmth are saved and loaded")
+	GameSettings.intFalling = 2
+	GameSettings.bolWarmth = true
 	_expect(is_equal_approx(GameSettings.fltHelp, 0.35) and GameSettings.intMap == RouteMap.View.ZOOMED and GameSettings.intZoom == 3 and GameSettings.intDials == 1, "riding help, map and dials are saved and loaded")
 	GameSettings.fltHelp = 0.0
 	GameSettings.intMap = RouteMap.View.FULL
@@ -152,6 +165,8 @@ func _check_menus(intOther: int) -> void:
 	_check_day()
 	GameSettings.intTime = 2
 	nodMain.use_time()
+	_check_seasons()
+	await _check_about(ctlTitle)
 	ctlTitle._optRoute.select(3)
 	ctlTitle._optRoute.item_selected.emit(3)
 	_expect(nodMain.intRoute == 3 and ctlTitle._lblRoute.text.contains("20.3"), "another route: %s" % ctlTitle._lblRoute.text)
@@ -350,6 +365,8 @@ func _check_menus(intOther: int) -> void:
 	_expect(ctlTitle._btnRide.text == "Make island %d" % intOther and ctlTitle._btnLook.disabled, "another seed asks to make that island")
 	await _frames(2)
 	await _picture("seed")
+	GameSettings.intSeason = 4
+	GameSettings.intWeather = Weather.Mode.WET
 	ctlTitle._btnRide.pressed.emit()
 	await _frames(3)
 	await _loaded()
@@ -358,7 +375,108 @@ func _check_menus(intOther: int) -> void:
 	_expect(nodMain.nodTerrain.cell_resolution == 32 and nodMain.nodTerrain.water_material.shader.resource_path.ends_with("sea_light.gdshader") and not nodMain.nodSun.shadow_enabled and not nodMain.needs_loading(), "with the settings of a phone")
 	_expect((load("res://game/island/island.tres") as IslandSettings).seed == 1, "the island in the project is untouched")
 	await _picture("other_island")
+	await _check_outside(nodMain)
 	GameSettings.intSeed = GameSettings.INT_FIRST_SEED
+
+
+## The seasons of the year and the length of their days.
+func _check_seasons() -> void:
+	var arrMonths: Array[Seasons.Season] = []
+	for intMonth: int in [12, 2, 3, 5, 6, 8, 9, 11]:
+		arrMonths.append(Seasons.from_month(intMonth))
+	_expect(arrMonths == [Seasons.Season.WINTER, Seasons.Season.WINTER, Seasons.Season.SPRING, Seasons.Season.SPRING, Seasons.Season.SUMMER, Seasons.Season.SUMMER, Seasons.Season.AUTUMN, Seasons.Season.AUTUMN], "each month has its season")
+	var bolSame: bool = true
+	var bolRises: bool = true
+	for intMinute: int in 24 * 60:
+		var fltHour: float = float(intMinute) / 60.0
+		bolSame = bolSame and is_equal_approx(DayLight.table_hour(fltHour, DayLight.FLT_SUNRISE, DayLight.FLT_SUNSET), fltHour)
+		var fltWinter: float = DayLight.table_hour(fltHour, 8.4, 16.0)
+		bolRises = bolRises and fltWinter >= 0.0 and fltWinter < 24.0 and (float(DayLight.at(fltWinter).lamp) < 0.5) == (fltHour > 8.5 and fltHour < 16.0 - 0.2) or absf(fltHour - 8.5) < 0.2 or absf(fltHour - 15.8) < 0.4
+	_expect(bolSame and bolRises, "a summer's day as it was, and a winter's from about 8:25 to 16:00")
+
+
+func _check_about(ctlTitle: TitleMenu) -> void:
+	ctlTitle._btnAbout.pressed.emit()
+	await _frames(3)
+	var ctlAbout: AboutMenu = ctlTitle._nodAbout
+	var strAll: String = ""
+	var strLinks: String = ""
+	for ctlLine: Node in ctlAbout._boxText.get_children():
+		strAll += (ctlLine as Label).text + "\n" if ctlLine is Label else ""
+		strLinks += (ctlLine as LinkButton).uri + "\n" if ctlLine is LinkButton else ""
+	_expect(ctlAbout.visible and not ctlTitle._pnlCard.visible and Rect2(Vector2.ZERO, ctlTitle.size).encloses(ctlAbout.get_global_rect()), "the About page, all on the screen (%s)" % ctlAbout.get_global_rect())
+	_expect(strAll.contains("Map data © OpenStreetMap contributors\n") and strAll.contains("Available under the Open Database License (openstreetmap.org/copyright)") and strLinks.contains(AboutMenu.STR_OSM), "with whose map data it is, and a link")
+	_expect(strAll.contains("Godot Engine") and strAll.contains("Permission is hereby granted") and strAll.contains(str(ProjectSettings.get_setting("application/config/version"))), "Godot's licence, and the version")
+	await _picture("about")
+	ctlAbout._btnParts.pressed.emit()
+	await _frames(3)
+	_press(KEY_PAGEDOWN)
+	await _frames(2)
+	_expect(ctlAbout._boxText.get_child_count() > 100 and ctlAbout._scrText.scroll_vertical > 0, "what Godot is made with, and it scrolls")
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	_expect(ctlTitle._pnlCard.visible and not ctlAbout.visible, "Esc leaves it")
+	var arrLines: Array[String] = AboutMenu.place_lines({"lat": 1.5, "lon": -0.25, "release": "May", "credits": ["Map data © OpenStreetMap contributors", "Heights: someone"], "warning": "Mine"})
+	_expect(arrLines == ["Middle of the map: 1.50000° north, 0.25000° west", "Map data of May", "Heights: someone", "Mine"], "a place's position and its other credits: %s" % "; ".join(arrLines))
+
+
+## The island loaded for a wet winter, and what the weather does to the bike.
+func _check_outside(nodMain: Main) -> void:
+	var nodWeather: Weather = nodMain.nodWeather
+	_expect(nodMain.enmSeason == Seasons.Season.WINTER and nodMain.nodTerrain.tree_mesh != null and nodMain.nodTerrain.fields.color_a == (Seasons.look(Seasons.Season.WINTER).fields as Dictionary).color_a, "in winter colours")
+	_expect(nodWeather.fltRoadWet == 1.0 and is_equal_approx(nodMain.nodBike.fltSurface, nodWeather.fltWetGrip) and nodWeather.falling_at(5.0).has(Seasons.Falling.SNOW) and not nodWeather.falling_at(5.0).has(Seasons.Falling.RAIN), "snow falls, and the road is soaked: %.0f%% of the grip" % (nodMain.nodBike.fltSurface * 100.0))
+	_expect(nodMain.nodSun.light_energy < 0.6 * float(DayLight.at(GameSettings.hour()).energy) and nodMain.nodSky.environment.fog_density > 1.4e-5 * 3.0, "under a grey sky with haze")
+	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+	GameSettings.intSeason = 3
+	ctlTitle._show_choices()
+	_expect(ctlTitle._btnRide.text == "Load autumn", "another season asks to be loaded")
+	GameSettings.intSeason = 4
+	GameSettings.intWeather = Weather.Mode.DRY
+	nodMain.use_options()
+	_expect(nodMain.nodBike.fltSurface == 1.0 and nodWeather.fltRoadWet == 0.0 and nodWeather.fltBad == 0.0, "always dry: full grip, also in winter")
+	GameSettings.intWeather = Weather.Mode.CHANGING
+	nodMain.use_options()
+	nodWeather.set_process(false)
+	for enmSeason: Seasons.Season in [Seasons.Season.SUMMER, Seasons.Season.WINTER]:
+		nodWeather.enmSeason = enmSeason
+		nodWeather.fltHold = -1.0
+		nodWeather.settle()
+		var intWet: int = 0
+		var fltDriest: float = 1.0
+		for intStep: int in 40000: # Eleven hours.
+			nodWeather.step(1.0)
+			intWet += int(nodWeather.fltBad > 0.02)
+			fltDriest = minf(fltDriest, nodWeather.fltRoadWet)
+		var fltShare: float = float(Seasons.look(enmSeason).wet_share)
+		_expect(absf(float(intWet) / 40000.0 - fltShare) < 0.12 and is_equal_approx(fltDriest, float(Seasons.look(enmSeason).least_wet)), "%s: bad weather %.0f%% of the time, the road at its driest %.0f%% wet" % [Seasons.ARR_NAMES[enmSeason], float(intWet) / 400.0, fltDriest * 100.0])
+	nodWeather.enmSeason = Seasons.Season.SUMMER
+	nodWeather.fltHold = 0.0
+	nodWeather.settle()
+	nodWeather.fltHold = 1.0
+	var intSoak: int = 0
+	while nodWeather.fltRoadWet < 1.0 and intSoak < 1000:
+		nodWeather.step(1.0)
+		intSoak += 1
+	nodWeather.fltHold = 0.0
+	var intDry: int = 0
+	while nodWeather.fltRoadWet > 0.0 and intDry < 1000:
+		nodWeather.step(1.0)
+		intDry += 1
+	_expect(intSoak > 30 and intSoak < 70 and intDry > 150 and intDry < 260, "rain soaks the road in %d s, and it dries in %d s" % [intSoak, intDry])
+	nodWeather.enmSeason = Seasons.Season.WINTER
+	nodWeather.fltHold = 1.0
+	nodWeather.settle()
+	nodWeather.set_process(true)
+	ctlTitle.ride_pressed.emit()
+	await _loaded()
+	await _frames(5)
+	_expect(nodMain.nodBike.bolTyreWarmth and nodMain.nodBike.bolWetLap and nodMain.nodBike.hold() < 0.7, "on the bike: cold tyres on a wet road, a lap for the wet table")
+	_expect(nodMain.nodDials.road_word() == "wet road" and BikeDials.tyre_word(nodMain.nodBike.fltTyreHeat) == "cold", "which the tyre beside the dials says")
+	await _picture("ride_winter")
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	await _picture("pause_winter")
+	paused = false
 
 
 ## The on-screen controls, with two fingers at once.

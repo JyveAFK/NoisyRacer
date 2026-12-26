@@ -18,6 +18,8 @@ var bolRiding: bool = true
 var nodStats: RideStats = null
 var intSeed: int = 1
 var strRoute: String = ""
+## The road is wet now, so the numbers open on those of wet laps.
+var bolWet: bool = false
 
 var _pnlCard: PanelContainer
 var _nodOptions: OptionsMenu
@@ -41,6 +43,7 @@ func _ready() -> void:
 		pnlStats.nodStats = nodStats
 		pnlStats.intSeed = intSeed
 		pnlStats.strRoute = strRoute
+		pnlStats.bolWet = bolWet
 		var boxBoth: HBoxContainer = Ui.side_by_side([boxCard, VSeparator.new(), pnlStats])
 		boxBoth.add_theme_constant_override("separation", 28)
 		Ui.fill_card(_pnlCard, 460.0).add_child(boxBoth)

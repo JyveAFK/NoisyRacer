@@ -35,6 +35,8 @@ extends Node3D
 ## A tap of a key leans it a little, holding it leans it all the way. Tyres share their grip
 ## between turning and braking, so brake before leaning. Slower than fltStandSpeed it turns
 ## very tightly, and keeps rolling while it is steered hard, even on the brakes: straighten up to stop.
+## Tyres hold less on a wet road (set fltSurface as it gets wet) and, with bolTyreWarmth on, while they are cold:
+## riding hard warms them, gentle riding and water cool them. hold() is what is left of their grip.
 ## Slowing down into such a turn the rider stands on the pegs; pulling away, the rider stays seated. A grass bank slows it and steers it back, unless hit hard.
 ## It leaves the ground wherever the road drops away faster than gravity pulls it down.
 
@@ -99,6 +101,14 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export var fltTyreGrip: float = 16.0
 @export var fltWheelbase: float = 1.42
 
+@export_group("Tyre warmth")
+## Off: the tyres always hold as if they were warm.
+@export var bolTyreWarmth: bool = false
+@export_range(0.5, 1.0) var fltColdGrip: float = 0.85   # share of their grip that cold tyres have
+@export var fltWarmTime: float = 17.0           # to warm them up while using all of their grip (s): about a minute of hard riding
+@export var fltCoolTime: float = 260.0          # to lose most of it while rolling gently on a dry road (s)
+@export var fltWaterCools: float = 10.0         # how much faster on a wet road, for each part of the grip that takes
+
 @export_group("Off the road")
 @export var fltGrassDrag: float = 4.5           # m/s² lost where cbGrip gives 0.5 or less
 @export var fltSlideTime: float = 0.25          # leaning past the grip this long is a crash (s)
@@ -157,6 +167,8 @@ var fltRise: float = 0.0                        # m/s upwards
 var fltAir: float = 0.0                         # metres off the ground
 var fltAirTime: float = 0.0                     # of this jump, or of the last one (s)
 var fltGrip: float = 1.0                        # what cbGrip gave last
+var fltSurface: float = 1.0                     # share of the grip the weather leaves: 1 on a dry road. Set it from outside
+var fltTyreHeat: float = 0.0                    # 0 cold .. 1 ready (bolTyreWarmth)
 var fltBank: float = 0.0                        # how far up a bank, 0 .. 1 (cbBank)
 var fltWheelie: float = 0.0                     # radians the front is up
 var fltSlope: float = 0.0                       # radians the road climbs
@@ -272,6 +284,17 @@ func forward() -> Vector3:
 	return Vector3(-sin(fltHeading), 0.0, -cos(fltHeading))
 
 
+## The share of their full grip that the tyres have now, wet road and cold tyres together. What is under
+## the wheels (cbGrip) comes on top.
+func hold() -> float:
+	return fltSurface * (lerpf(fltColdGrip, 1.0, fltTyreHeat) if bolTyreWarmth else 1.0)
+
+
+## The furthest it can lean on tarmac now without letting go (radians).
+func most_lean() -> float:
+	return minf(deg_to_rad(fltMaxLeanDeg), atan(fltTyreGrip * hold() * 0.95 / FLT_GRAVITY))
+
+
 ## The corner it is turning now, or would at this lean: 1 / radius, positive to the right.
 func bend() -> float:
 	return _turn_rate() / maxf(absf(fltSpeed), 0.1)
@@ -325,6 +348,8 @@ func _ride(fltDelta: float) -> void:
 	_lean(fltDelta)
 	if bolGrounded:
 		_drive(fltDelta)
+	if bolTyreWarmth:
+		_warm_tyres(fltDelta)
 	_stand()
 	fltHeading = wrapf(fltHeading - _turn_rate() * fltDelta, -PI, PI)
 	if bolCrashed or _move(fltDelta):
@@ -337,13 +362,13 @@ func _ride(fltDelta: float) -> void:
 func _lean(fltDelta: float) -> void:
 	var fltFast: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
 	var fltMost: float = minf(deg_to_rad(fltMaxLeanDeg), atan(fltSpeed * fltSpeed / (_tightest() * FLT_GRAVITY)))
-	fltMost = minf(fltMost, atan(fltTyreGrip * fltGrip * 0.95 / FLT_GRAVITY))
+	fltMost = minf(fltMost, atan(fltTyreGrip * hold() * fltGrip * 0.95 / FLT_GRAVITY))
 	var fltRate: float = deg_to_rad(lerpf(fltLeanRateDeg, fltFastLeanRateDeg, fltFast)) * (1.0 if bolGrounded else 0.35)
 	var fltWanted: float = fltSteer * fltMost
 	if fltBank > 0.0 and fltWanted * _vc3Bank.dot(forward().cross(Vector3.UP)) < 0.0: # No room to lean into the bank.
 		fltWanted *= lerpf(1.0, 0.3, fltBank)
 	# (A bank holds the tyres up, where flat grass would let them go.)
-	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and FLT_GRAVITY * tan(absf(fltLean)) > fltTyreGrip * fltGrip * 1.12
+	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and FLT_GRAVITY * tan(absf(fltLean)) > fltTyreGrip * hold() * fltGrip * 1.12
 	if bolSliding: # A sliding bike is slow to pick up.
 		fltRate *= 0.35
 	# Eased as it gets there, so it settles instead of stopping dead.
@@ -353,6 +378,16 @@ func _lean(fltDelta: float) -> void:
 	_fltSliding = _fltSliding + fltDelta if bolSliding else maxf(_fltSliding - fltDelta * 2.0, 0.0)
 	if _fltSliding > fltSlideTime:
 		crash("lost grip")
+
+
+## Leaning, braking and pulling away heat them, the more grip they use; rolling along cools them again, and
+## water a lot faster.
+func _warm_tyres(fltDelta: float) -> void:
+	var fltUsed: float = 0.0
+	if bolGrounded and fltSpeed > 1.0:
+		fltUsed = clampf(Vector2(FLT_GRAVITY * tan(fltLean), _fltPull).length() / fltTyreGrip, 0.0, 1.0)
+	var fltCools: float = fltTyreHeat / fltCoolTime * (0.3 + absf(fltSpeed) / fltTopSpeed) * (1.0 + fltWaterCools * (1.0 - fltSurface))
+	fltTyreHeat = clampf(fltTyreHeat + (fltUsed / fltWarmTime - fltCools) * fltDelta, 0.0, 1.0)
 
 
 ## Up on the pegs when slowing down into a turn; not when pulling away from a stop.
@@ -383,16 +418,16 @@ func _drive(fltDelta: float) -> void:
 	var fltGoing: float = absf(fltSpeed)
 	# Air drag is whatever balances the engine at top speed.
 	var fltPush: float = -fltPower / pow(fltTopSpeed, 3.0) * fltSpeed * fltGoing
-	fltPush += fltThrottle * minf(fltLaunch * lerpf(0.4, 1.0, fltGrip), fltPower / maxf(fltGoing, 1.0))
+	fltPush += fltThrottle * minf(fltLaunch * lerpf(0.4, 1.0, fltGrip * hold()), fltPower / maxf(fltGoing, 1.0))
 	fltPush -= FLT_GRAVITY * sin(fltSlope)
 	var fltHold: float = fltCoasting * (1.0 - fltThrottle) + fltGrassDrag * clampf((1.0 - fltGrip) * 2.0, 0.0, 1.0) * clampf(fltGoing / 10.0, 0.0, 1.0)
 	# What turning leaves over for the brakes.
-	var fltTurning: float = clampf(FLT_GRAVITY * tan(absf(fltLean)) / maxf(fltTyreGrip * fltGrip, 0.1), 0.0, 0.97)
+	var fltTurning: float = clampf(FLT_GRAVITY * tan(absf(fltLean)) / maxf(fltTyreGrip * hold() * fltGrip, 0.1), 0.0, 0.97)
 	if fltBrake > 0.0 and fltThrottle < 0.05 and fltSpeed < 0.6:
 		fltSpeed = move_toward(fltSpeed, -1.8 * fltBrake, 3.0 * fltDelta) # Feet down, walking it back.
 		_fltPull = 0.0
 		return
-	fltHold += fltBrake * minf(fltBraking, fltTyreGrip * fltGrip) * sqrt(1.0 - fltTurning * fltTurning)
+	fltHold += fltBrake * minf(fltBraking, fltTyreGrip * hold() * fltGrip) * sqrt(1.0 - fltTurning * fltTurning)
 	fltSpeed += fltPush * fltDelta
 	fltSpeed = move_toward(fltSpeed, 0.0, fltHold * fltDelta)
 	if fltBefore > 0.0 and absf(fltSteer) > 0.4: # Kept rolling round a slow turn.
