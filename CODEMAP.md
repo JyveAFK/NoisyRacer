@@ -47,7 +47,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/place_map.gd` (`PlaceMap`) | Reads the map file of a real place (`.nrmap` in `user://places`, made with JyveAFK/NoisyMapMaker, whose FORMAT.md says what is in it), and says what is wrong with a bad one. |
-| `game/island/place_settings.gd` (`PlaceSettings`) | The land of such a place in place of the island: an `IslandSettings` with the file's heights, roads and viewpoints, and how far the sea is. |
+| `game/island/place_settings.gd` (`PlaceSettings`) | The land of such a place in place of the island: an `IslandSettings` with the file's heights, roads, buildings and viewpoints, how far the sea is and where it is built up (no invented woods or fields there). |
 | `game/island/island.tres` | The island in use. The title screen sets its seed; the one saved here is for the tools. |
 | `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
 | `game/roads/place_planner.gd` (`PlacePlanner`) | The roads of a real place from its map file, in the form `RoadPlanner` gives them, and what is wrong with a bad one. |
@@ -63,9 +63,11 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/road_side_trees.gd` (`RoadSideTrees`) | Where the trees along the road stand and how they lean: tree tunnels, single trees by hedged lanes and farmland. `RoadSideView` draws them with `NoiseTerrain.plant_trees()`. `Sort` follows the order of `tree_mix` in `main.tscn`. |
 | `game/roads/road_side_mesh.gd` (`RoadSideMesh`) | Builds the shapes of the roadside on worker threads: paths, junction corners, banks, hedges, walls, rocks and gorse, railings, fences, gates, lamps. `Stuff` lists the materials in `road_side.gdshader`. |
 | `game/roads/road_side_view.gd` (`RoadSideView`) | Shows the roadside near the camera (`shaders/road_side.gdshader`), and the marker posts with those knocked over. |
-| `game/roads/road_places.gd` (`RoadPlaces`) | What is built and where: houses beside the roads, in the streets behind, on the estate (with parked cars) and at the end of lanes, farms, moor huts, cairns, signs, arrow boards, poles, bunting, named corners; and what of it the bike hits. |
+| `game/roads/road_places.gd` (`RoadPlaces`) | What is built and where: houses beside the roads, in the streets behind, on the estate (with parked cars) and at the end of lanes, farms, moor huts, cairns, signs, arrow boards, poles, bunting, named corners; and what of it the bike hits. No houses in a real place that has its own (`objReal`). |
 | `game/roads/road_place_mesh.gd` (`RoadPlaceMesh`) | Builds their shapes: whole houses for `TownView`, and doors, chimneys, bays, flowers, signs and wires for `RoadSideView`. Extends `RoadSideMesh`. |
-| `game/roads/town_view.gd` (`TownView`) | Shows every house on the island at any distance. |
+| `game/roads/town_view.gd` (`TownView`) | Shows every house on the island at any distance. In a real place it hands over to `RealTownView`. |
+| `game/roads/real_houses.gd` (`RealHouses`) | The buildings of a real place, kept as the map file's list of numbers: moves them clear of the roads, finds those in a square or near a spot, what the bike hits, and what each looks like. |
+| `game/roads/real_town_view.gd` (`RealTownView`) | Shows those near the camera, built by square on worker threads before they can be seen and freed well behind it: whole houses up to about 500 m, plain blocks up to a few kilometres. |
 | `game/roads/start_area.gd` (`StartArea`), `start_line.tscn` | Stands the start and finish across the first metre of the route; the scene is a placeholder to swap. |
 | `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads with a row of barriers along the route's edge; the scene is one length of it, a placeholder to swap. |
 | `game/shaders/island_terrain.gdshader` | Ground colours: fields (laid out by the addon's `fields.gdshaderinc`), moor, gorse, rock, beach, road verges, shade under trees, and their long shadows where the Sun's real ones end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |

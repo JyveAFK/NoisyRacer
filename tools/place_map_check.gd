@@ -78,7 +78,7 @@ func _heights() -> PackedInt32Array:
 	return intHeights
 
 
-func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array) -> void:
+func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array, intBuildings: PackedInt32Array = PackedInt32Array()) -> void:
 	var zipFile: ZIPPacker = ZIPPacker.new()
 	zipFile.open(strPath)
 	zipFile.start_file("map.json")
@@ -87,6 +87,10 @@ func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array)
 	zipFile.start_file("heights")
 	zipFile.write_file(intHeights.to_byte_array())
 	zipFile.close_file()
+	if not intBuildings.is_empty():
+		zipFile.start_file("buildings")
+		zipFile.write_file(intBuildings.to_byte_array())
+		zipFile.close_file()
 	zipFile.close()
 
 
@@ -100,6 +104,8 @@ func _check_bad(strPath: String) -> void:
 		dicAbout[arrWrong[0]] = arrWrong[1]
 		_write(strPath, dicAbout, _heights())
 		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "%s of %s is refused" % arrWrong)
+	_write(strPath, _about(), _heights(), PackedInt32Array([1, 2, 3]))
+	_expect(not PlaceMap.open(strPath).strFault.is_empty(), "half a building is refused")
 	# Roads that lead nowhere, and other nonsense.
 	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
 			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:
@@ -146,7 +152,8 @@ func _check_ride(strPath: String) -> void:
 	var dicAbout: Dictionary = _about()
 	dicAbout["course"] = _course()
 	DirAccess.remove_absolute(strPath)
-	_write(strPath, dicAbout, _heights())
+	# One house too near the north road, one right on it, and one far off.
+	_write(strPath, dicAbout, _heights(), PackedInt32Array(_box(-150.0, -150.0, 8.0, 8.0) + _box(100.0, -140.0, 20.0, 20.0) + _box(-900.0, 700.0, 9.0, 7.0)))
 	GameSettings.strPlace = STR_FILE
 	((current_scene as Main)._ctlMenu as TitleMenu).load_pressed.emit()
 	await process_frame
@@ -160,6 +167,7 @@ func _check_ride(strPath: String) -> void:
 	var objNet: RoadNet = nodMain.get_net()
 	_expect(objNet.objSides.kind_at(0, 100.0) == RoadSides.Kind.ESTATE and objNet.objSides.kind_at(0, 250.0) == RoadSides.Kind.TOWN, "what stands beside the road is as the file says")
 	_expect(nodMain.nodBarriers.get_child_count() > 0, "the lane is closed off")
+	await _check_houses(nodMain)
 	ctlTitle.ride_pressed.emit()
 	await _ready_again(nodMain)
 	_expect(nodMain.nodBike.objRoute != null, "the bike is on it")
@@ -173,6 +181,50 @@ func _check_ride(strPath: String) -> void:
 		DirAccess.remove_absolute(RideStats.strFolder.path_join(strFile))
 	DirAccess.remove_absolute(RideStats.strFolder)
 	RideStats.strFolder = strWas
+
+
+## A house in the map file's own numbers, looking south.
+static func _box(fltX: float, fltZ: float, fltWide: float, fltDeep: float) -> Array[int]:
+	return [roundi(fltX * 100.0), roundi(fltZ * 100.0), (roundi(fltWide * 100.0) << 16) + roundi(fltDeep * 100.0), (520 << 16) + 250, 0]
+
+
+## The buildings of the file stand clear of the road, are solid, and are only there while the player is near.
+func _check_houses(nodMain: Main) -> void:
+	var objNet: RoadNet = nodMain.get_net()
+	var objReal: RealHouses = objNet.objPlaces.objReal
+	_expect(objReal != null and objReal.count() == 3 and objNet.objPlaces.arrHouses.is_empty(), "the file's buildings are there, and no invented ones")
+	if objReal == null:
+		return
+	_expect(objReal.intMoved == 1 and objReal.intLeftOut == 1, "one is moved back from the road, one left out")
+	_expect(objReal.size(1) == Vector2.ZERO and objReal.boxes_in(Vector2i(1, -2)).is_empty(), "the one on the road is gone")
+	var vc2At: Vector2 = objReal.middle(0)
+	_expect(vc2At.y < -151.0 and objNet.objGround.distance(vc2At.x, vc2At.y + 4.0) >= RealHouses.FLT_FROM_ROAD - 0.05, "the other is behind the garden wall")
+	var vc3Front: Vector3 = Vector3(vc2At.x, 30.0, vc2At.y + 4.2)
+	_expect(objReal.hit(vc3Front + Vector3(0.0, 0.0, 1.0), vc3Front, 0.0, 0.35).is_equal_approx(Vector2(0.0, 1.0)), "riding into its front pushes back to the road")
+	_expect(objReal.hit(Vector3(vc2At.x - 5.0, 30.0, vc2At.y), Vector3(vc2At.x - 4.1, 30.0, vc2At.y), 0.0, 0.35).is_equal_approx(Vector2(-1.0, 0.0)), "and into its side, sideways")
+	_expect(objReal.hit(vc3Front + Vector3(0.0, 0.0, 2.0), vc3Front + Vector3(0.0, 0.0, 1.0), 0.0, 0.35) == Vector2.ZERO and objReal.hit(vc3Front, vc3Front, 6.0, 0.35) == Vector2.ZERO, "but not past it or over it")
+	_expect(objReal.is_near(vc2At.x, vc2At.y + 6.0, 3.0) and not objReal.is_near(vc2At.x, vc2At.y + 9.0, 3.0), "trees keep off it")
+	var resPlace: PlaceSettings = nodMain.nodTerrain.settings as PlaceSettings
+	_expect(resPlace.town(vc2At.x, vc2At.y) > 0.9 and resPlace.town(-300.0, -700.0) == 0.0 and resPlace.moisture(vc2At.x, vc2At.y) < 0.35, "no woods or fields where it is built up")
+	# A camera of our own, near the house and then away from it.
+	var nodReal: RealTownView = nodMain.nodTowns.get_node("Real") as RealTownView
+	var nodEye: Camera3D = Camera3D.new()
+	nodMain.add_child(nodEye)
+	var nodBefore: Camera3D = root.get_camera_3d()
+	nodEye.make_current()
+	for vc3Step: Vector3 in [Vector3(0.0, 40.0, -100.0), Vector3(1240.0, 60.0, -900.0)]:
+		var vc2Origin: Vector2 = nodMain.nodTerrain.get_origin()
+		nodEye.global_position = vc3Step - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
+		await process_frame
+		await process_frame
+		while nodReal.is_building():
+			await process_frame
+		if vc3Step.x == 0.0:
+			_expect(nodReal._dicShown.has(Vector3i(floori(vc2At.x / RealTownView.FLT_NEAR_SQUARE), -1, 0)), "whole houses near the camera")
+		else:
+			_expect(nodReal.count_shown().x == 0 and nodReal.count_shown().y > 0, "from afar only blocks, the houses are freed")
+	nodBefore.make_current()
+	nodEye.queue_free()
 
 
 func _check_game(strPath: String, bolOwn: bool) -> void:

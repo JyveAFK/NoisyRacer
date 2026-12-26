@@ -93,6 +93,9 @@ var arrHouses: Array[House] = []
 ## {"name", "road", "at": metres along it, "world": Vector3}
 var arrCorners: Array[Dictionary] = []
 
+## The buildings of a real place, or null. With them no house is invented, and arrHouses stays empty.
+var objReal: RealHouses = null
+
 var _resIsland: IslandSettings
 var _arrRoads: Array[RoadLine] = []
 var _arrNodes: Array[Dictionary] = []
@@ -115,6 +118,9 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 	arrCorners.clear()
 	_arrLists.clear()
 	_dicTaken.clear()
+	objReal = resIsland.real_houses()
+	if objReal != null:
+		objReal.clear_roads(objGround)
 	for objRoad: RoadLine in arrRoads:
 		var arrLists: Array[PackedInt32Array] = []
 		arrLists.resize(floori(objRoad.length() / FLT_LIST) + 1)
@@ -126,9 +132,10 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 			_build(intRoad, arrStretches[intStretch])
 			if intStretch > 0:
 				_add_limits(intRoad, float(arrStretches[intStretch].from), arrStretches[intStretch - 1].kind, arrStretches[intStretch].kind, arrNodes)
-	_add_ends()
+	if objReal == null:
+		_add_ends()
 	_name_streets()
-	for intRoad: int in arrRoads.size():
+	for intRoad: int in arrRoads.size() if objReal == null else 0:
 		for dicStretch: Dictionary in objSides.arrStretches[intRoad]:
 			_add_streets(intRoad, dicStretch)
 	_name_corners()
@@ -150,7 +157,7 @@ func _build(intRoad: int, dicStretch: Dictionary) -> void:
 		var vc2Reach: Vector2 = _reach(objRoad, dicStretch, fltSide)
 		fltFrom = vc2Reach.x
 		fltTo = vc2Reach.y
-		if fltTo - fltFrom < 20.0:
+		if fltTo - fltFrom < 20.0 or objReal != null:
 			continue
 		var rngSide: RandomNumberGenerator = RandomNumberGenerator.new()
 		rngSide.seed = hash([_resIsland.seed, objRoad.intWhole, roundi(maxf(objRoad.fltBefore + float(dicStretch.from), FLT_JUNCTION)), int(fltSide), "places"])
@@ -433,6 +440,8 @@ func _keep(objHouse: House, trnAt: Transform3D, intOwner: int) -> void:
 
 ## Is there a house within this many metres, give or take its corners? Safe on any thread.
 func near_house(fltX: float, fltZ: float, fltMetres: float) -> bool:
+	if objReal != null:
+		return objReal.is_near(fltX, fltZ, fltMetres)
 	var vc2iAt: Vector2i = _square(fltX, fltZ)
 	for intSquare: int in 9:
 		@warning_ignore("integer_division") # A row of three: rounding down is meant.
@@ -682,7 +691,7 @@ func blocked(objSpot: RoadSides.Spot, vc3From: Vector3, vc3To: Vector3, fltUp: f
 		if vc2A.x >= recSolid.end.x:
 			return vc2Way
 		return objSpot.vc2Right * (1.0 if vc2A.y > recSolid.get_center().y else -1.0)
-	return Vector2.ZERO
+	return objReal.hit(vc3From, vc3To, fltUp, fltBike) if objReal != null else Vector2.ZERO
 
 
 static func _crosses(recSolid: Rect2, vc2A: Vector2, vc2B: Vector2) -> bool:

@@ -22,6 +22,8 @@ var strWarning: String = ""
 var arrCredits: Array[String] = []
 ## The grid of heights: rows from north to south, its middle at 0, 0. Each is fltLowest + number * fltUnit (m).
 var intHeights: PackedInt32Array = PackedInt32Array()
+## The buildings, RealHouses.INT_EACH numbers for each box, or empty.
+var intBuildings: PackedInt32Array = PackedInt32Array()
 var intWide: int = 0
 var intLong: int = 0
 var fltStep: float = 0.0
@@ -79,6 +81,10 @@ func _read(strPath: String) -> String:
 	intHeights = zipFile.read_file("heights").to_int32_array()
 	if intHeights.size() != intWide * intLong:
 		return "it is damaged"
+	if zipFile.file_exists("buildings"):
+		intBuildings = zipFile.read_file("buildings").to_int32_array()
+		if intBuildings.size() % RealHouses.INT_EACH != 0 or intBuildings.size() > INT_MOST_POINTS:
+			return "it is damaged"
 	strName = str(dicAbout.get("name", title_of(strPath.get_file())))
 	strBasedOn = str(dicAbout.get("based_on", strName))
 	strWarning = str(dicAbout.get("warning", ""))
