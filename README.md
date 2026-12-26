@@ -1,6 +1,6 @@
 # NoisyRacer
 
-Motorbike road racing against the clock on an invented island, made from a seed. Made for Godot 4.8 (Forward+).
+Motorbike road racing against the clock on an invented island, made from a seed. Made for Godot 4.8 (Forward+ on computers, Compatibility on phones).
 
 **So far:** the island, its public roads and what stands beside them, towns, villages and farms, a motorbike to ride on them (alone, with help, or watching it ride), a ghost to race, and the title and options screens. No races yet.
 
@@ -12,7 +12,7 @@ Open the project and press Play. The first start works out the island and its ro
 - **Route and time of day:** picked before you ride. **Current machine time** lights the island for the hour on your computer's clock, and keeps it for the whole ride. The day is the same all year: sunrise about 5:15, sunset about 20:40. After dark there is a moon, and the bike has its headlight on, which swings into the bends. **Look round the island** goes to the fly camera instead.
 - **Riding:** you ride by yourself; **Easy** leans into the bends and brakes for them while you hold the throttle and steer on top; **Auto** rides the lap by itself. In both, lean to move across the road; let go and the bike keeps the line you left it on. F changes it on the way.
 - **Ghost:** a see-through rider that rides your own best lap again. Off at first; switch it on in the options. Every lap is recorded either way, so after one clean lap there is a ghost to race. The best lap from the start and the best flying lap of each route are kept in `user://ghosts`, with easy mode's apart. A lap with a crash is not kept, nor one ridden by auto.
-- **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, tree distance, smooth edges, frame limit, the touch controls, the debug read-out, the route map, the ghost and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
+- **Options:** volume (nothing to hear yet), chase camera distance, detail, shadows, tree distance, smooth edges, sharpness, frame limit, the touch controls, the debug read-out, the route map, the ghost and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
 - **Esc** (Start on a gamepad) pauses. Everything is saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
 
 ## Keys
@@ -36,7 +36,11 @@ A gamepad works too: triggers, left stick, and Y for the view.
 
 ## Touch controls
 
-On a phone or tablet, also in its browser, the controls are on the screen. Hold the left or right half to lean: a little near the middle, fully towards the edge, and slide to change it. Brake is the down arrow in the bottom left corner, accelerate the up arrow in the bottom right. Pause and the rider's view are at the top, and the route map moves up out of the way. **Touch controls** in the options shows them always or never; with **Always** the mouse works as one finger, to try them on a computer. Flying round the island still needs keys and a mouse.
+On a phone or tablet, also in its browser, the controls are on the screen. Hold the left or right half to lean: a little near the middle, fully towards the edge, and slide to change it. Brake is the down arrow in the bottom left corner, accelerate the up arrow in the bottom right. Pause and the rider's view are at the top, and the route map moves up out of the way. **Touch controls** in the options shows them always or never; with **Always** the mouse works as one finger, to try them on a computer. Flying round the island still needs keys and a mouse. Going back (button or swipe) pauses on Android.
+
+## On a phone
+
+A phone or tablet uses the Compatibility renderer and starts with everything at its fastest: the shortest view, no shadows, the fewest trees, a plain sea, half sharpness and at most 60 frames a second. If yours has speed to spare, turn things up in the options; Sharpness makes the biggest difference to the look. The first start takes longer than on a computer, as the island is worked out on the phone. The Android preset in `export_presets.cfg` makes an app for 64-bit phones with Android 7 or later; signing keys are not in the project.
 
 ## The bike
 

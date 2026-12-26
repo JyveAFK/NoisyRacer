@@ -138,12 +138,17 @@ func _check_menus(intOther: int) -> void:
 	GameSettings.intDetail = 0
 	GameSettings.intSmooth = 2
 	GameSettings.intLimit = 2
+	GameSettings.intSharp = 0
 	GameSettings.bolReadout = true
 	ctlTitle._nodOptions._change()
 	_expect(is_equal_approx(nodMain.nodSun.directional_shadow_max_distance, fltNormal * 0.5) and nodMain.nodSun.shadow_enabled, "shorter shadows")
 	_expect(nodMain.nodBike.fltChaseFar > nodMain._fltFar and nodMain.nodTerrain.view_cells == 5 and root.msaa_3d == Viewport.MSAA_4X and Engine.max_fps == 60 and (nodMain.nodHud.get_node("ViewHud") as Label).visible, "camera, detail, edges, frame limit and read-out")
+	_expect(is_equal_approx(root.scaling_3d_scale, 0.5), "half sharpness")
+	GameSettings.intSharp = 2
+	GameSettings.intDetail = 3
 	GameSettings.intShadows = 0
 	ctlTitle._nodOptions._change()
+	_expect(nodMain.nodTerrain.view_cells == 3 and nodMain.nodSides.fltNear < 500.0 and nodMain.nodClouds.cloud_steps < 16 and root.scaling_3d_scale == 1.0, "the detail for phones, and full sharpness")
 	_expect(not nodMain.nodSun.shadow_enabled, "shadows off")
 	GameSettings.intHelp = RoadBike.Help.EASY
 	GameSettings.bolMap = false
@@ -201,6 +206,12 @@ func _check_menus(intOther: int) -> void:
 	_press(KEY_ESCAPE)
 	await _frames(3)
 	_expect(not paused and nodMain._ctlMenu == null and nodMain.nodBike.fltClock > fltClock, "Esc carries on")
+	nodMain.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(2)
+	_expect(paused and nodMain._ctlMenu is PauseMenu, "going back on Android pauses too")
+	nodMain.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(3)
+	_expect(not paused and nodMain._ctlMenu == null, "and going back again carries on")
 	_press(KEY_ESCAPE)
 	await _frames(2)
 	(nodMain._ctlMenu as PauseMenu).restart_pressed.emit()
@@ -261,6 +272,7 @@ func _check_menus(intOther: int) -> void:
 	# Another island.
 	var vc2Bay: Vector2 = (nodMain.nodTerrain.settings as IslandSettings).vc2Bay
 	ctlTitle = nodMain._ctlMenu as TitleMenu
+	GameSettings.use_phone_settings() # Loaded the way a phone does.
 	ctlTitle._spnSeed.value = intOther
 	_expect(ctlTitle._btnRide.text == "Make island %d" % intOther and ctlTitle._btnLook.disabled, "another seed asks to make that island")
 	await _frames(2)
@@ -270,6 +282,7 @@ func _check_menus(intOther: int) -> void:
 	await _loaded()
 	nodMain = current_scene as Main
 	_expect(nodMain.nodTerrain.settings.seed == intOther and (nodMain.nodTerrain.settings as IslandSettings).vc2Bay != vc2Bay and nodMain._ctlMenu is TitleMenu, "a different island, back at the title screen")
+	_expect(nodMain.nodTerrain.cell_resolution == 32 and nodMain.nodTerrain.water_material.shader.resource_path.ends_with("sea_light.gdshader") and not nodMain.nodSun.shadow_enabled and not nodMain.needs_loading(), "with the settings of a phone")
 	_expect((load("res://game/island/island.tres") as IslandSettings).seed == 1, "the island in the project is untouched")
 	await _picture("other_island")
 	GameSettings.intSeed = GameSettings.INT_FIRST_SEED

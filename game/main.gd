@@ -8,7 +8,8 @@ extends Node3D
 ## Drop it in: the root of game/main.tscn. The sun, sky, cameras, roads and terrain are nodes of their
 ## own there, to adjust in the editor; this only connects them.
 ##
-## Keys once past the title screen: Esc (Start on a gamepad, or the button of TouchControls) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
+## Keys once past the title screen: Esc (Start on a gamepad, the button of TouchControls, or going back on
+## Android) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
 ## again, R rides along the route and stops again, N picks the next route. F changes who follows the
 ## road: you, you with help (easy), or the bike by itself (auto).
 
@@ -26,6 +27,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodBarriers: RaceBarriers
 @export var nodSun: DirectionalLight3D
 @export var nodSky: WorldEnvironment
+@export var nodClouds: NoiseTerrainSky
 @export var nodTitle: TitleCamera
 @export var nodLoading: LoadingScreen
 @export var nodHud: CanvasLayer
@@ -44,6 +46,8 @@ var bolPlaying: bool = false
 var _ctlMenu: Control = null
 ## What to do once the loading screen goes.
 var _cbReady: Callable = Callable()
+## The tree setting this island was loaded with.
+var _intTrees: int = 0
 var _fltShadows: float = 0.0
 var _fltNear: float = 0.0
 var _fltFar: float = 0.0
@@ -56,7 +60,13 @@ func _enter_tree() -> void:
 	GameSettings.setup()
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
 	nodTerrain.settings.seed = GameSettings.intSeed
-	nodTerrain.tree_detail_boost = GameSettings.ARR_TREE_BOOST[GameSettings.intTrees]
+	_intTrees = GameSettings.intTrees
+	var dicTerrain: Dictionary = GameSettings.ARR_TREE_TERRAIN[_intTrees]
+	for strSetting: String in dicTerrain:
+		nodTerrain.set(strSetting, dicTerrain[strSetting])
+	if _intTrees == GameSettings.INT_TREES_PHONE:
+		nodTerrain.water_material = ShaderMaterial.new()
+		nodTerrain.water_material.shader = load("res://game/shaders/sea_light.gdshader") as Shader
 
 
 func _ready() -> void:
@@ -258,15 +268,33 @@ func _unhandled_input(evInput: InputEvent) -> void:
 		pause()
 
 
+## Android's back button or swipe: pauses, leaves a menu like Esc, and leaves the game from the title card.
+func _notification(intWhat: int) -> void:
+	if intWhat != NOTIFICATION_WM_GO_BACK_REQUEST or not bolShowTitle:
+		return
+	if can_pause():
+		pause()
+	elif _ctlMenu is TitleMenu and not (_ctlMenu as TitleMenu).in_options():
+		get_tree().quit()
+	elif _ctlMenu != null:
+		for bolPressed: bool in [true, false]:
+			var evBack: InputEventAction = InputEventAction.new()
+			evBack.action = "ui_cancel"
+			evBack.pressed = bolPressed
+			Input.parse_input_event(evBack)
+
+
 # ---------------------------------------------------------------- the player's settings
 
 ## True when the chosen seed or tree distance is not what this island was loaded with.
 func needs_loading() -> bool:
-	return nodTerrain.settings.seed != GameSettings.intSeed or nodTerrain.tree_detail_boost != GameSettings.ARR_TREE_BOOST[GameSettings.intTrees]
+	return nodTerrain.settings.seed != GameSettings.intSeed or _intTrees != GameSettings.intTrees
 
 
 func use_options() -> void:
 	nodTerrain.view_cells = GameSettings.ARR_DETAIL_CELLS[GameSettings.intDetail]
+	nodSides.fltNear = GameSettings.ARR_DETAIL_SIDES[GameSettings.intDetail]
+	nodClouds.cloud_steps = GameSettings.ARR_DETAIL_CLOUDS[GameSettings.intDetail]
 	var fltTimes: float = GameSettings.ARR_SHADOW_TIMES[GameSettings.intShadows]
 	nodSun.shadow_enabled = fltTimes > 0.0
 	if fltTimes > 0.0:
@@ -274,6 +302,7 @@ func use_options() -> void:
 	nodBike.fltChaseNear = _fltNear * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	nodBike.fltChaseFar = _fltFar * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]
+	get_viewport().scaling_3d_scale = GameSettings.ARR_SHARP[GameSettings.intSharp]
 	nodBike.intHelp = GameSettings.intHelp as RoadBike.Help
 	nodGhost.bolOn = GameSettings.bolGhost
 	nodMap.visible = GameSettings.bolMap

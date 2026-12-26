@@ -15,7 +15,7 @@ const STR_BAKES: String = "user://noise_terrain_cache"
 @export var nodTerrain: NoiseTerrain
 @export var fltReadyRadius: float = 500.0           # full detail this far all round (m)
 @export var fltReadyAhead: float = 3000.0           # and this far in front of the camera (m)
-@export var fltLongest: float = 120.0               # give up waiting after this long (s)
+@export var fltLongest: float = 120.0               # give up waiting for the ground after this long (s)
 @export var fltFade: float = 0.6
 @export var fltNote: float = 4.0                    # the line about saved files stays at least this long (s)
 
@@ -23,6 +23,7 @@ var _fltMap: float = 0.0
 var _intDone: int = 0
 var _intTotal: int = 0
 var _intStart: int = 0
+var _intGround: int = 0 # When it began to wait for the ground.
 var _bolHiding: bool = false
 var _intSettle: int = 0 # Frames until the terrain has noticed the camera's new place.
 var _twnFade: Tween = null
@@ -92,6 +93,7 @@ func cover() -> void:
 	_bolHiding = false
 	_intSettle = 3
 	_intStart = Time.get_ticks_msec()
+	_intGround = _intStart
 	_ctlRoot.modulate.a = 1.0
 	_ctlRoot.visible = true
 	_lblNote.text = ""
@@ -121,6 +123,8 @@ static func _bakes() -> PackedStringArray:
 func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 	if intStep < 2:
 		return
+	if intStep == 3:
+		_intGround = Time.get_ticks_msec() # Not before: a slow phone may need minutes just for the island.
 	var resIsland: IslandSettings = nodTerrain.settings as IslandSettings
 	var arrFound: Array[String] = []
 	if resIsland.bolMapWasSaved:
@@ -157,7 +161,7 @@ func _process(_fltDelta: float) -> void:
 			_show_stage("Building the ground…   %d%%" % floori(fltShare * 100.0), fltShare)
 			if nodTerrain.is_ready_around(fltReadyRadius, fltReadyAhead):
 				_hide()
-	if float(Time.get_ticks_msec() - _intStart) / 1000.0 > fltLongest:
+	if nodTerrain.start_stage >= 3 and float(Time.get_ticks_msec() - _intGround) / 1000.0 > fltLongest:
 		_hide()
 
 
