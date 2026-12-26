@@ -120,7 +120,7 @@ static func _bakes() -> PackedStringArray:
 
 
 ## Stage 2: the island and roads are there. Stage 3: the trees too.
-func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
+func _on_stage(intStep: int, _intSteps: int, _strTitle: String) -> void:
 	if intStep < 2:
 		return
 	if intStep == 3:

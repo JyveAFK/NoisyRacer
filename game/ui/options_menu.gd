@@ -1,8 +1,8 @@
 class_name OptionsMenu
 extends PanelContainer
-## The options card: volume, chase camera, how much is drawn and how sharp, the touch controls, read-out, map, ghost and
-## fullscreen. Every
-## change is used and saved at once, except the tree distance, which needs the island loaded again.
+## The options card, in two columns: riding, what is on the screen and volume on the left, how much is drawn
+## and how sharp on the right. Every change is used and saved at once, except the tree distance, which needs the
+## island loaded again.
 ##
 ## Drop it in: the title and pause menus each make one, and listen for `closed` and `changed`.
 
@@ -13,47 +13,60 @@ var _btnBack: Button
 
 
 func _ready() -> void:
-	var boxCard: VBoxContainer = Ui.fill_card(self, 620.0)
-	boxCard.add_theme_constant_override("separation", 8) # It only just fits the screen.
+	var boxCard: VBoxContainer = Ui.fill_card(self, 1180.0)
 	boxCard.add_child(Ui.title("Options", 34))
+	var boxLeft: VBoxContainer = _column()
+	var boxRight: VBoxContainer = _column()
+	var boxBoth: HBoxContainer = Ui.side_by_side([boxLeft, boxRight])
+	boxBoth.add_theme_constant_override("separation", 44)
+	boxCard.add_child(boxBoth)
+
+	boxLeft.add_child(Ui.row("Riding help", Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
+		GameSettings.fltHelp = fltValue
+		_change())))
+	boxLeft.add_child(Ui.text("Up to Easy it leans and brakes more and more. Past that it also\nadds throttle, and at Auto it rides by itself.", 16))
+	_add_choice(boxLeft, "Dials", GameSettings.ARR_DIAL_NAMES, GameSettings.intDials, func(intPick: int) -> void: GameSettings.intDials = intPick)
+	_add_choice(boxLeft, "Route map (M)", GameSettings.ARR_MAP_NAMES, GameSettings.intMap, func(intPick: int) -> void: GameSettings.intMap = intPick)
+	_add_choice(boxLeft, "Zoomed map", GameSettings.zoom_names(), GameSettings.intZoom, func(intPick: int) -> void: GameSettings.intZoom = intPick)
+	_add_choice(boxLeft, "Chase camera", GameSettings.ARR_CAMERA_NAMES, GameSettings.intCamera, func(intPick: int) -> void: GameSettings.intCamera = intPick)
+	_add_choice(boxLeft, "Touch controls", GameSettings.ARR_TOUCH_NAMES, GameSettings.intTouch, func(intPick: int) -> void: GameSettings.intTouch = intPick)
 	for strBus: String in GameSettings.dicVolume:
-		var sldVolume: HSlider = HSlider.new()
-		sldVolume.max_value = 1.0
-		sldVolume.step = 0.05
-		sldVolume.value = float(GameSettings.dicVolume[strBus])
-		sldVolume.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sldVolume.value_changed.connect(func(fltValue: float) -> void:
+		boxLeft.add_child(Ui.row("Volume" if strBus == "Master" else strBus, Ui.slider(0.05, float(GameSettings.dicVolume[strBus]), _percent, func(fltValue: float) -> void:
 			GameSettings.dicVolume[strBus] = fltValue
-			_change())
-		boxCard.add_child(Ui.row("Volume" if strBus == "Master" else strBus, sldVolume))
-	_add_choice(boxCard, "Chase camera", GameSettings.ARR_CAMERA_NAMES, GameSettings.intCamera, func(intPick: int) -> void: GameSettings.intCamera = intPick)
-	_add_choice(boxCard, "Detail", GameSettings.ARR_DETAIL_NAMES, GameSettings.intDetail, func(intPick: int) -> void: GameSettings.intDetail = intPick)
-	_add_choice(boxCard, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
-	_add_choice(boxCard, "Far tree shadows", GameSettings.ARR_FAR_NAMES, GameSettings.intFar, func(intPick: int) -> void: GameSettings.intFar = intPick)
-	_add_choice(boxCard, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
-	_add_choice(boxCard, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
-	_add_choice(boxCard, "Sharpness", GameSettings.ARR_SHARP_NAMES, GameSettings.intSharp, func(intPick: int) -> void: GameSettings.intSharp = intPick)
-	_add_choice(boxCard, "Frame limit", GameSettings.ARR_LIMIT_NAMES, GameSettings.intLimit, func(intPick: int) -> void: GameSettings.intLimit = intPick)
-	_add_choice(boxCard, "Touch controls", GameSettings.ARR_TOUCH_NAMES, GameSettings.intTouch, func(intPick: int) -> void: GameSettings.intTouch = intPick)
-	var chkReadout: CheckButton = Ui.tick("Debug read-out (F3)", GameSettings.bolReadout, func(bolOn: bool) -> void:
-		GameSettings.bolReadout = bolOn
-		_change())
-	var chkFull: CheckButton = Ui.tick("Fullscreen", GameSettings.bolFullscreen, func(bolOn: bool) -> void:
-		GameSettings.bolFullscreen = bolOn
-		_change())
-	chkReadout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	boxCard.add_child(Ui.side_by_side([chkReadout, chkFull]))
-	var chkMap: CheckButton = Ui.tick("Show the route map", GameSettings.bolMap, func(bolOn: bool) -> void:
-		GameSettings.bolMap = bolOn
-		_change())
-	var chkGhost: CheckButton = Ui.tick("Ghost of your best lap", GameSettings.bolGhost, func(bolOn: bool) -> void:
+			_change())))
+
+	_add_choice(boxRight, "Detail", GameSettings.ARR_DETAIL_NAMES, GameSettings.intDetail, func(intPick: int) -> void: GameSettings.intDetail = intPick)
+	_add_choice(boxRight, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
+	_add_choice(boxRight, "Far tree shadows", GameSettings.ARR_FAR_NAMES, GameSettings.intFar, func(intPick: int) -> void: GameSettings.intFar = intPick)
+	_add_choice(boxRight, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
+	_add_choice(boxRight, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
+	_add_choice(boxRight, "Sharpness", GameSettings.ARR_SHARP_NAMES, GameSettings.intSharp, func(intPick: int) -> void: GameSettings.intSharp = intPick)
+	_add_choice(boxRight, "Frame limit", GameSettings.ARR_LIMIT_NAMES, GameSettings.intLimit, func(intPick: int) -> void: GameSettings.intLimit = intPick)
+	boxRight.add_child(Ui.tick("Ghost of your best lap", GameSettings.bolGhost, func(bolOn: bool) -> void:
 		GameSettings.bolGhost = bolOn
-		_change())
-	chkMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	boxCard.add_child(Ui.side_by_side([chkMap, chkGhost]))
-	boxCard.add_child(Ui.text("There is no sound or music yet. Tree distance changes the next\ntime the island is loaded, everything else at once.", 16))
+		_change()))
+	boxRight.add_child(Ui.tick("Debug read-out (F3)", GameSettings.bolReadout, func(bolOn: bool) -> void:
+		GameSettings.bolReadout = bolOn
+		_change()))
+	boxRight.add_child(Ui.tick("Fullscreen", GameSettings.bolFullscreen, func(bolOn: bool) -> void:
+		GameSettings.bolFullscreen = bolOn
+		_change()))
+
+	boxCard.add_child(Ui.text("There is no sound or music yet. Tree distance changes the next time the island is loaded, everything else at once.", 16))
 	_btnBack = Ui.button("Back", func() -> void: closed.emit(), 50.0)
 	boxCard.add_child(_btnBack)
+
+
+static func _column() -> VBoxContainer:
+	var boxColumn: VBoxContainer = VBoxContainer.new()
+	boxColumn.add_theme_constant_override("separation", 10)
+	boxColumn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boxColumn.custom_minimum_size = Vector2(540.0, 0.0)
+	return boxColumn
+
+
+static func _percent(fltShare: float) -> String:
+	return "%d%%" % roundi(fltShare * 100.0)
 
 
 ## Shows the card, ready for the keys or a gamepad.

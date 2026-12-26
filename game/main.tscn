@@ -29,6 +29,7 @@
 [ext_resource type="PackedScene" path="res://game/roads/start_line.tscn" id="24_line"]
 [ext_resource type="Script" path="res://game/bike/bike_shadow.gd" id="25_bike_shadow"]
 [ext_resource type="Script" path="res://game/ui/touch_controls.gd" id="26_touch"]
+[ext_resource type="Script" path="res://game/ui/bike_dials.gd" id="27_dials"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -81,7 +82,7 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
@@ -100,6 +101,7 @@ nodTitle = NodePath("TitleCamera")
 nodLoading = NodePath("Loading")
 nodHud = NodePath("HUD")
 nodMap = NodePath("HUD/RouteMap")
+nodDials = NodePath("HUD/BikeDials")
 nodMenus = NodePath("Menus")
 
 [node name="NoiseTerrain" type="Node3D" parent="."]
@@ -213,6 +215,10 @@ nodMain = NodePath("../..")
 
 [node name="RouteMap" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
 script = ExtResource("21_map")
+nodMain = NodePath("../..")
+
+[node name="BikeDials" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
+script = ExtResource("27_dials")
 nodMain = NodePath("../..")
 
 [node name="TouchControls" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]

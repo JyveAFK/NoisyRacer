@@ -2,7 +2,7 @@ class_name GhostRider
 extends Node3D
 ## The ghost to race against: a see-through bike that rides the player's own best lap of the route again.
 ## Every lap ridden is recorded, whether the ghost is on or off. The best one from a standing start and
-## the best flying one are kept, with laps in easy mode apart from the rest. A lap with a crash is not
+## the best flying one are kept, with laps ridden with any help apart from the rest. A lap with a crash is not
 ## kept, nor one that missed out part of the route, or that the bike rode by itself.
 ##
 ## Drop it in: a Node3D with nodTerrain and nodBike set. Call prepare() with the route, and set bolOn.
@@ -25,8 +25,8 @@ const COL_GHOST: Color = Color(0.62, 0.86, 1.0)
 @export var bolOn: bool = false
 
 var objRoute: RoadRoute = null
-## The laps kept for this route: "own_standing", "own_flying", "easy_standing" and "easy_flying", each
-## with {"time": seconds, "notes": PackedFloat32Array}, or not there yet.
+## The laps kept for this route: "own_standing", "own_flying", "easy_standing" and "easy_flying" (easy
+## for any help short of auto), each with {"time": seconds, "notes": PackedFloat32Array}, or not there yet.
 var dicBest: Dictionary = {}
 
 ## The notes of the lap being raced.
@@ -73,13 +73,13 @@ func _process(_fltDelta: float) -> void:
 
 ## The lap to race now: one like this lap if there is one, or else the other kind.
 func _to_race() -> PackedFloat32Array:
-	if nodBike.intHelp == RoadBike.Help.AUTO:
+	if nodBike.is_auto():
 		return PackedFloat32Array()
 	var arrKinds: Array[String] = ["standing", "flying"]
 	if nodBike.intLap > 1:
 		arrKinds.reverse()
 	for strKind: String in arrKinds:
-		var strName: String = ("easy_" if nodBike.intHelp == RoadBike.Help.EASY else "own_") + strKind
+		var strName: String = ("easy_" if nodBike.is_helped() else "own_") + strKind
 		if dicBest.has(strName):
 			return (dicBest[strName] as Dictionary).notes
 	return PackedFloat32Array()
@@ -196,10 +196,10 @@ func _now() -> PackedFloat32Array:
 func _on_moved() -> void:
 	if not _bolGood:
 		return
-	if nodBike.intHelp == RoadBike.Help.AUTO:
+	if nodBike.is_auto():
 		_bolGood = false
 		return
-	_bolEasy = _bolEasy or nodBike.intHelp == RoadBike.Help.EASY
+	_bolEasy = _bolEasy or nodBike.is_helped()
 	_ride_to(nodBike.fltAlong, nodBike.fltClock)
 
 

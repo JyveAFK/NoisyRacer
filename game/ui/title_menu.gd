@@ -25,6 +25,7 @@ var _btnLook: Button
 var _optRoute: OptionButton
 var _lblRoute: Label
 var _lblKeys: Label
+var _sldHelp: HSlider
 
 
 func _ready() -> void:
@@ -67,10 +68,12 @@ func _ready() -> void:
 		GameSettings.save_settings()
 		time_changed.emit())))
 
-	boxCard.add_child(Ui.row("Riding", Ui.choice(GameSettings.ARR_HELP_NAMES, GameSettings.intHelp, func(intPick: int) -> void:
-		GameSettings.intHelp = intPick
+	var boxHelp: HBoxContainer = Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
+		GameSettings.fltHelp = fltValue
 		GameSettings.save_settings()
-		options_changed.emit())))
+		options_changed.emit())
+	_sldHelp = boxHelp.get_child(0) as HSlider
+	boxCard.add_child(Ui.row("Riding help", boxHelp))
 
 	_btnRide = Ui.button("", _on_ride, 62.0)
 	_btnRide.add_theme_font_size_override("font_size", 28)
@@ -131,6 +134,7 @@ func _show_options() -> void:
 func _hide_options() -> void:
 	_nodOptions.visible = false
 	_pnlCard.visible = true
+	_sldHelp.value = GameSettings.fltHelp
 	_show_choices()
 	_btnRide.grab_focus()
 

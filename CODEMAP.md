@@ -23,7 +23,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - A road can be wider than usual and have gravel beside it: `RoadWidths` fills both in for every point of a `RoadLine` at every start. Measure from the tarmac's edge with `RoadLine.half()` and from what stands beside it with `RoadLine.edge()`, never with `RoadNet.FLT_HALF_WIDTH` alone.
 - A junction becomes a roundabout or gets a turning lane by what its node in `RoadNet.arrNodes` has: `"round": "large"` or `"small"`, `"lane": true`. A large one takes any number of roads at any angle, and its own `"size"` (16 m or more to the outer edge) with `"turn"` set to `RoadJunction.turn_for(size)`. What it needs: the roads straight and level for that `turn` (60 m for the usual size, 26 for a small one), all of the usual width there, and next to each other at no less than `RoadJunction.closest_ways(size)` (57 degrees for 21 m, 41 for 32 m); a small one about 42 degrees. A turning lane needs about 100 m of road before the turning and 66 after it.
-- Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which easy and auto mode and the cameras use.
+- Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which the riding help and the cameras use.
 
 - `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
 - `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there. On a phone or tablet it starts with `use_phone_settings()`: everything that costs speed at its fastest. Project settings ending in `.mobile` (the Compatibility renderer) are only for phones too, so computers keep Forward+.
@@ -39,7 +39,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/road_bike.gd` (`RoadBike`) | The bike on the island: tarmac, grass and sea, place on the route, getting back on, corners coming up for the camera. |
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
 | `game/bike/bike_shadow.gd` (`BikeShadow`) | The soft dark patch under the bike and rider, in place of a real shadow. |
-| `game/bike/road_rider.gd` (`RoadRider`) | The automatic rider: steering, throttle and brakes that follow a route. Used by auto and easy mode (`RoadBike.intHelp`) and the checks. |
+| `game/bike/road_rider.gd` (`RoadRider`) | The automatic rider: steering, throttle and brakes that follow a route. Used by the riding help (`RoadBike.fltHelp`, 0 to 1) and the checks. |
 | `game/bike/ghost_rider.gd` (`GhostRider`) | The ghost to race: records every lap the player rides, keeps the best ones in `user://ghosts`, shows the one to race, and says how far in front it is. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
@@ -68,7 +68,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
 | `game/ui/loading_screen.gd`, `view_hud.gd` | Covers the start and every jump to another place until the ground is ready, and says when saved files were loaded; the debug read-out (F3), with the name of the corner ahead. |
-| `game/ui/route_map.gd` (`RouteMap`) | The small map of the route in the corner, with the bike and the ghost. |
+| `game/ui/route_map.gd` (`RouteMap`) | The small map in the corner, with the bike and the ghost: the whole route, or zoomed on the road ahead with every other road faint. |
+| `game/ui/bike_dials.gd` (`BikeDials`) | The rev counter, with gear and riding help, and the speedometer, drawn in code. |
 | `game/ui/touch_controls.gd` (`TouchControls`) | On-screen lean, accelerate, brake, pause and view for phones and tablets. Works the same `bike_...` actions as the keys. |
 | `addons/noise_terrain/` | Streamed terrain, trees and clouds, copied unchanged from JyveAFK/NoisyTerrain (its code map is there). |
 
@@ -82,7 +83,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `place_check.gd`: houses, signs and named corners, for any seeds. `--list` prints the corners along every route.
 - `junction_check.gd`: junctions, barriers, the start area, the painted lines, roundabouts, turning lanes and gravel, for any seeds; and roundabouts of many other shapes and sizes.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
-- `help_check.gd`: easy mode and the auto ride round a route, the line they are left on, the ghost and the map. `--part=` does one of them.
+- `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost and both maps. `--part=` does one of them.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
 - `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).
 
@@ -106,7 +107,9 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **The touch controls:** sizes and how far out is a full lean at the top of `touch_controls.gd`, where the buttons are in `buttons()`; when they show in `GameSettings.touch_shown()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
 - **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.
-- **How much easy mode helps:** `Easy mode` on the `Bike` node. Check with `help_check.gd`.
+- **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.
+- **How far the zoomed map shows:** `Flt Zoom Miles` on `HUD/RouteMap`; the options multiply it (`ARR_ZOOM_TIMES`).
+- **The dials:** size, scales and the red zone on `HUD/BikeDials`; the options multiply the size (`ARR_DIAL_TIMES`).
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
 - **Field borders, hedgerows, stone walls:** `fields` on the NoiseTerrain node in `main.tscn` (widths, colours, how many). Where they may stand: `field_cover()` in `island_settings.gd`.
 - **Woods:** `fltWoodCover` and `tree_line` in `island.tres`; the tree itself is on the NoiseTerrain node.

@@ -192,9 +192,9 @@ func _check_saving() -> void:
 	# What the map saves: the time for a million heights, one thread.
 	for bolMap: bool in [false, true]:
 		var intStart: int = Time.get_ticks_msec()
-		var fltSum: float = 0.0
+		var _fltSum: float = 0.0
 		for intSpot: int in 300000:
 			var fltX: float = float(intSpot % 1000) * 8.0 - 4000.0
 			var fltZ: float = float(intSpot) * 0.03 - 4500.0
-			fltSum += resSecond.height(fltX, fltZ) if bolMap else resSecond.shape_height(fltX, fltZ)
+			_fltSum += resSecond.height(fltX, fltZ) if bolMap else resSecond.shape_height(fltX, fltZ)
 		print("[island_check]   %s: %.1f s for a million heights" % ["from the map" if bolMap else "worked out  ", float(Time.get_ticks_msec() - intStart) / 300.0])
