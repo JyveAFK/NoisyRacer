@@ -152,7 +152,7 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 		if bolShowTitle:
 			if has_routes():
 				nodStats.prepare(get_net())
-			choose_route(GameSettings.intRoute)
+			choose_route(wanted_route())
 			_to_title()
 			if get_place() == null:
 				IslandMap.tidy(nodTerrain.settings.seed)
@@ -176,6 +176,16 @@ func has_routes() -> bool:
 	return get_net() != null and not get_net().arrRoutes.is_empty()
 
 
+## The route last picked for this land: on the island by number, in a real place by name (or its first).
+func wanted_route() -> int:
+	if get_place() == null:
+		return GameSettings.intRoute
+	for intOne: int in get_net().arrRoutes.size() if has_routes() else 0:
+		if get_net().arrRoutes[intOne].strName == GameSettings.strPlaceRoute:
+			return intOne
+	return 0
+
+
 func choose_route(intWanted: int) -> void:
 	var objNet: RoadNet = get_net()
 	if not has_routes():
@@ -184,6 +194,7 @@ func choose_route(intWanted: int) -> void:
 	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
 	if bolShowTitle:
 		objRoute.prepare_slower()
+	nodBarriers.bolDetours = get_place() != null
 	route_changed.emit(objRoute, nodBarriers.close_for(objNet, objRoute))
 	nodStart.stand_at(objRoute)
 	nodGhost.prepare(objRoute)
@@ -265,7 +276,7 @@ func _open_title() -> void:
 	ctlTitle.look_pressed.connect(look_round)
 	ctlTitle.load_pressed.connect(func() -> void: get_tree().reload_current_scene())
 	ctlTitle.time_changed.connect(use_time)
-	ctlTitle.route_changed.connect(func() -> void: choose_route(GameSettings.intRoute))
+	ctlTitle.route_changed.connect(func() -> void: choose_route(wanted_route()))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)
 

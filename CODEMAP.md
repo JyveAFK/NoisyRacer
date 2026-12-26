@@ -73,8 +73,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/town_view.gd` (`TownView`) | Shows every house on the island at any distance. In a real place it hands over to `RealTownView`. |
 | `game/roads/real_houses.gd` (`RealHouses`) | The buildings of a real place, kept as the map file's list of numbers: moves them clear of the roads, finds those in a square or near a spot, what the bike hits, and what each looks like. |
 | `game/roads/real_town_view.gd` (`RealTownView`) | Shows those near the camera, built by square on worker threads before they can be seen and freed well behind it: whole houses up to about 500 m, plain blocks up to a few kilometres. |
-| `game/roads/start_area.gd` (`StartArea`), `start_line.tscn` | Stands the start and finish across the first metre of the route; the scene is a placeholder to swap. |
-| `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads with a row of barriers along the route's edge; the scene is one length of it, a placeholder to swap. |
+| `game/roads/start_area.gd` (`StartArea`), `start_line.tscn` | Stands the start and finish across the first metre of the route (a map file says where that is, `RoadPlanner.dicStarts`); the scene is a placeholder to swap. |
+| `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn`, `detour_sign.tscn` | Closes side roads with a row of barriers along the route's edge, and in a real place puts a yellow sign behind them that points on along the route. The scenes are one length of barrier and one sign, placeholders to swap. |
 | `game/shaders/island_terrain.gdshader` | Ground colours: fields (laid out by the addon's `fields.gdshaderinc`), moor, gorse, rock, beach, road verges, shade under trees, and their long shadows where the Sun's real ones end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
 | `game/shaders/sea_light.gdshader` | A plain sea for phones, instead of the addon's, which has to read depth. Used with the tree setting for phones. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
@@ -115,7 +115,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Link roads, side roads, the estate:** `ARR_LINKS` in `road_planner.gd` for a road between two others; `_add_lanes()` and `_add_estate()` with the numbers at the top of the file for how many side roads, how long and how steep. Raise `RoadNet.INT_VERSION`. Check with `road_check.gd` on several seeds: not every island has room for every link.
 - **Roundabouts:** `ARR_ROUND_AT` and `VC2_PAIR_AT` in `road_planner.gd` for where they are (then raise `RoadNet.INT_VERSION`), the sizes at the top of `road_junction.gd`. Check with `junction_check.gd`.
 - **Turning lanes and gravel:** the numbers at the top of `road_widths.gd`; how much gravel slows the bike is `FLT_GRAVEL` and `FLT_GRAVEL_DRAG` in `road_bike.gd`.
-- **A new route:** a line in `RoadNet.ARR_ROUTES`: road numbers, link names, or part of a road as `[road, from, to]`.
+- **A new route:** a line in `RoadNet.ARR_ROUTES`: road numbers, link names, or part of a road as `[road, from, to]`. Those of a real place come from its map file; the one picked is kept by name (`GameSettings.strPlaceRoute`).
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
 - **What a phone starts with:** `use_phone_settings()` in `game_settings.gd`; what its trees and ground are is the last line of `ARR_TREE_TERRAIN`.

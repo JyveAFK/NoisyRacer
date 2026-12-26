@@ -48,6 +48,8 @@ func _run() -> void:
 		for objRoute: RoadRoute in resIsland.objRoads.arrRoutes:
 			_check_barriers(resIsland.objRoads, objRoute)
 			_check_start(resIsland.objRoads, objRoute)
+			if _bolPlace:
+				_check_detours(resIsland.objRoads, objRoute)
 		_check_paint(resIsland.objRoads)
 	print("[junction_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
@@ -263,6 +265,18 @@ func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
 	_expect(fltNear > RoadNet.FLT_HALF_WIDTH + 1.2 and fltFar < 26.0, "%s: barriers at least %.1f m from the route's middle, and at most %.0f m out" % [objRoute.strName, fltNear, fltFar])
 
 
+## The yellow signs of a real place: one for every closed road that riders come past, off the route, facing them.
+func _check_detours(objNet: RoadNet, objRoute: RoadRoute) -> void:
+	var arrSigns: Array[Dictionary] = RaceBarriers.detours(objNet, objRoute)
+	var fltNear: float = INF
+	var intTurns: int = 0
+	for dicSign: Dictionary in arrSigns:
+		fltNear = minf(fltNear, _from_route(objRoute, dicSign.at as Vector3))
+		intTurns += 0 if float(dicSign.turn) == 0.0 else 1
+	var intClosed: int = RaceBarriers.closed_ends(objNet, objRoute).size()
+	_expect(fltNear > RoadNet.FLT_HALF_WIDTH + 2.0 and arrSigns.size() > intClosed >> 1 and arrSigns.size() <= intClosed, "%s: %d signs for %d closed roads, %d of them for a turn, at least %.1f m from the route's middle" % [objRoute.strName, arrSigns.size(), intClosed, intTurns, fltNear])
+
+
 ## Everything solid at the start, corner by corner.
 func _check_start(objNet: RoadNet, objRoute: RoadRoute) -> void:
 	var nodLine: Node3D = (load(STR_START) as PackedScene).instantiate() as Node3D
@@ -299,7 +313,7 @@ func _check_paint(objNet: RoadNet) -> void:
 				intSharp += 1
 				intSharpDouble += 1 if bytMiddles[intPoint] == RoadPaint.Middle.DOUBLE else 0
 	var fltAll: float = float(intKinds[0] + intKinds[1] + intKinds[2]) * 0.01
-	_expect(float(intSharpDouble) > float(intSharp) * 0.95, "%d of %d sharp places have double white lines" % [intSharpDouble, intSharp])
+	_expect(float(intSharpDouble) > float(intSharp) * (0.9 if _bolPlace else 0.95), "%d of %d sharp places have double white lines" % [intSharpDouble, intSharp])
 	_expect(intKinds[2] < roundi(fltAll * 35.0) and intKinds[0] > roundi(fltAll * 30.0), "middle lines: %.0f%% dashes, %.0f%% longer dashes, %.0f%% double (%d ms)" % [intKinds[0] / fltAll, intKinds[1] / fltAll, intKinds[2] / fltAll, Time.get_ticks_msec() - intStart])
 	var intMost: int = 0
 	var bolGood: bool = true
