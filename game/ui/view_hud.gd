@@ -54,7 +54,7 @@ func _process(_fltDelta: float) -> void:
 		ProjectSettings.get_setting("application/config/version"), strLand, Engine.get_frames_per_second(), strBuilding, _strRoute]
 	var nodBike: RoadBike = nodMain.nodBike
 	if nodBike.objRoute != null:
-		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   F help   M map   F3 hide   Esc pause" % [
+		text = "%s\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   F help   M map   F3 hide   Tab or Esc pause" % [
 			strTop, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodBike.fltAlong / FLT_MILE, nodBike.objRoute.length() / FLT_MILE, clock(nodBike.fltClock), nodBike.intJumps,
 			_state(nodBike) + corner_at(nodBike.fltAlong, nodBike.objRoute.length()) + _gap()]
 		return

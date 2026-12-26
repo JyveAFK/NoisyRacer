@@ -2,10 +2,11 @@ extends SceneTree
 ## Goes through the title, options and pause screens as a player would, and checks what each does:
 ## riding, pausing, looking round, the settings on the scene, saving them, and loading another seed.
 ## godot --headless --path . -s tools/menu_check.gd [-- --seed=2 --out=FOLDER]
-## The player's own settings file is put back at the end. --out saves a picture of each screen (needs a
+## The player's own settings file is put back at the end, and the numbers of their rides are not touched. --out saves a picture of each screen (needs a
 ## display). Another seed takes about 20 seconds the first time.
 
 const STR_TEST: String = "user://menu_check.cfg"
+const STR_STATS: String = "user://menu_check_stats"
 
 var _intBad: int = 0
 var _strOut: String = ""
@@ -28,6 +29,7 @@ func _run() -> void:
 	if bolHad:
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
 	_check_files()
+	RideStats.strFolder = STR_STATS
 	change_scene_to_file("res://game/main.tscn")
 	await _loaded()
 	await _check_menus(intOther)
@@ -37,6 +39,10 @@ func _run() -> void:
 		objFile.close()
 	elif FileAccess.file_exists(GameSettings.STR_PATH):
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
+	current_scene.free() # (It saves on the way out.)
+	for strFile: String in DirAccess.get_files_at(STR_STATS):
+		DirAccess.remove_absolute(STR_STATS.path_join(strFile))
+	DirAccess.remove_absolute(STR_STATS)
 	print("[menu_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
 
@@ -248,10 +254,26 @@ func _check_menus(intOther: int) -> void:
 	var fltClock: float = nodMain.nodBike.fltClock
 	await _frames(10)
 	_expect(paused and nodMain._ctlMenu is PauseMenu and nodMain.nodBike.fltClock == fltClock, "Esc pauses, and the clock with it")
+	var pnlCard: PanelContainer = (nodMain._ctlMenu as PauseMenu)._pnlCard
+	_expect(Rect2(Vector2.ZERO, (nodMain._ctlMenu as Control).size).encloses(pnlCard.get_global_rect()) and pnlCard.size.x > 900.0, "the card with the numbers fits on the screen (%s)" % pnlCard.get_global_rect())
 	await _picture("pause")
 	_press(KEY_ESCAPE)
 	await _frames(3)
 	_expect(not paused and nodMain._ctlMenu == null and nodMain.nodBike.fltClock > fltClock, "Esc carries on")
+	_expect(nodMain.nodMap._lblTime.is_visible_in_tree() and nodMain.nodMap._lblTime.text == RideStats.time_text(nodMain.nodBike.fltClock), "the lap time on the map: %s" % nodMain.nodMap._lblTime.text)
+	_press(KEY_TAB)
+	await _frames(2)
+	_expect(paused and nodMain._ctlMenu is PauseMenu, "Tab pauses as well")
+	(nodMain._ctlMenu as PauseMenu)._show_options()
+	await _frames(2)
+	_press(KEY_TAB)
+	await _frames(2)
+	_expect(paused and (nodMain._ctlMenu as PauseMenu)._nodOptions.visible, "in the options Tab goes to the next one")
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	_press(KEY_TAB)
+	await _frames(3)
+	_expect(not paused and nodMain._ctlMenu == null, "and on the card it carries on")
 	nodMain.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await _frames(2)
 	_expect(paused and nodMain._ctlMenu is PauseMenu, "going back on Android pauses too")
@@ -287,6 +309,11 @@ func _check_menus(intOther: int) -> void:
 	(nodMain._ctlMenu as TitleMenu).look_pressed.emit()
 	await _loaded()
 	_expect(nodMain.nodCamera.current and nodMain.bolPlaying, "looking round with the fly camera")
+	_press(KEY_TAB)
+	await _frames(2)
+	_expect(not paused and nodMain._ctlMenu == null and nodMain.nodCamera._bolLooking and not nodMain.nodMap._lblTime.visible, "where Tab still looks, and the map has no lap time")
+	_press(KEY_TAB)
+	await _frames(2)
 	GameSettings.intTouch = 1
 	await _frames(2)
 	_touch(0, _touch_spot(nodMain, TouchControls.Zone.PAUSE), true)

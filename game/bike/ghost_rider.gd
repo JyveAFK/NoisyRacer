@@ -132,7 +132,7 @@ func gap() -> float:
 	if _moment() < 0.0:
 		return INF
 	var fltAlong: float = nodBike.fltAlong
-	if nodBike.fltClock < 10.0 and fltAlong > objRoute.length() * 0.5: # Not over the line yet.
+	if nodBike.fltRound < 0.0: # Rolled back over the line.
 		return INF
 	var intLow: int = 0
 	var intHigh: int = floori(float(_fltNotes.size()) / INT_EACH) - 1

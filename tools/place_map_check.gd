@@ -142,7 +142,7 @@ func _check_game(strPath: String, bolOwn: bool) -> void:
 		await _picture("view_%d" % (intView + 1))
 	nodMain.pause()
 	await process_frame
-	_expect(nodMain._ctlMenu is PauseMenu, "it can be paused")
+	_expect(nodMain._ctlMenu is PauseMenu and not nodMain.nodStats._bolReady, "it can be paused, and the island's ride numbers are left alone")
 	await _picture("pause")
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
 	await _ready_again(nodMain)

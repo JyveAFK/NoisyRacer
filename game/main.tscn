@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_tree.gd" id="tree_kind"]
 [ext_resource type="Script" path="res://game/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://game/bike/ride_stats.gd" id="28_stats"]
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="2_terrain"]
 [ext_resource type="Resource" path="res://game/island/island.tres" id="3_island"]
 [ext_resource type="Shader" path="res://game/shaders/island_terrain.gdshader" id="4_ground"]
@@ -82,13 +83,14 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodStats", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
 nodRide = NodePath("RideCamera")
 nodBike = NodePath("Bike")
 nodGhost = NodePath("Ghost")
+nodStats = NodePath("Stats")
 nodRoads = NodePath("Roads")
 nodSides = NodePath("RoadSides")
 nodTowns = NodePath("Towns")
@@ -173,6 +175,11 @@ nodBike = NodePath("../Bike")
 
 [node name="Ghost" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
 script = ExtResource("20_ghost")
+nodTerrain = NodePath("../NoiseTerrain")
+nodBike = NodePath("../Bike")
+
+[node name="Stats" type="Node" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
+script = ExtResource("28_stats")
 nodTerrain = NodePath("../NoiseTerrain")
 nodBike = NodePath("../Bike")
 

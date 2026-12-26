@@ -9,7 +9,7 @@ extends Node3D
 ## own there, to adjust in the editor; this only connects them.
 ##
 ## Keys once past the title screen: Esc (Start on a gamepad, the button of TouchControls, or going back on
-## Android) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
+## Android) pauses, and so does Tab on the bike or riding along. B gets on the bike at the start of the route (or takes over where the ride along is) and off
 ## again, R rides along the route and stops again, N picks the next route. F changes how much help you get:
 ## none, easy, or the bike by itself (auto). M goes from the whole route on the map to the road ahead, to no map.
 
@@ -20,6 +20,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodRide: RideCamera
 @export var nodBike: RoadBike
 @export var nodGhost: GhostRider
+@export var nodStats: RideStats
 @export var nodRoads: RoadView
 @export var nodSides: RoadSideView
 @export var nodTowns: TownView
@@ -123,6 +124,8 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 		nodTowns.show_towns(get_net())
 		nodStart.visible = has_routes()
 		if bolShowTitle:
+			if has_routes(): # A real place must not touch the numbers of the island with its seed.
+				nodStats.prepare(get_net())
 			choose_route(GameSettings.intRoute)
 			_to_title()
 			if get_place() == null:
@@ -267,7 +270,11 @@ func _start_playing() -> void:
 func pause() -> void:
 	var ctlPause: PauseMenu = PauseMenu.new()
 	ctlPause.bolRiding = nodBike.objRoute != null
-	ctlPause.bolRoutes = has_routes()
+	if has_routes(): # Without, the card has no numbers.
+		ctlPause.nodStats = nodStats
+		ctlPause.intSeed = nodTerrain.settings.seed
+		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName
+		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))
 	ctlPause.restart_pressed.connect(start_ride)
 	ctlPause.title_pressed.connect(func() -> void:
@@ -308,8 +315,16 @@ static func is_pause(evInput: InputEvent) -> bool:
 			or (evButton != null and evButton.pressed and evButton.button_index == JOY_BUTTON_START)
 
 
+## Tab, but not Alt+Tab. The fly camera has its own use for it.
+static func is_stats(evInput: InputEvent) -> bool:
+	var evKey: InputEventKey = evInput as InputEventKey
+	return evKey != null and evKey.pressed and not evKey.echo and evKey.physical_keycode == KEY_TAB \
+			and not (evKey.alt_pressed or evKey.ctrl_pressed or evKey.meta_pressed)
+
+
 func _unhandled_input(evInput: InputEvent) -> void:
-	if can_pause() and is_pause(evInput):
+	var bolOnRoute: bool = nodBike.objRoute != null or nodRide.objRoute != null
+	if can_pause() and (is_pause(evInput) or (bolOnRoute and is_stats(evInput))):
 		get_viewport().set_input_as_handled()
 		pause()
 

@@ -3,6 +3,7 @@ extends Control
 ## A small map in the corner, in one of two views (View). FULL: the shape of the chosen route with the
 ## start line, where you are, and the ghost; north is up. ZOOMED: the road ahead, with the way you face
 ## up and you near the bottom, the route bright and every other road faint. Only roads, not the land.
+## On the bike the time of this lap stands above either, or dashes when it has none (see RoadBike.intLap).
 ##
 ## Drop it in: a Control under a CanvasLayer, with nodMain set. It puts itself in the lower right
 ## corner, or the upper right with keep_high(), clear of the touch controls. M goes through the views (Main).
@@ -12,6 +13,8 @@ enum View { FULL, ZOOMED, OFF }
 const FLT_SIZE: float = 230.0                   # the longer side of the full map (pixels)
 const VC2_ZOOMED: Vector2 = Vector2(240.0, 290.0) # the zoomed map
 const FLT_EDGE: float = 16.0                    # room round the route
+const FLT_TIME: float = 38.0                    # the lap time's strip above the map
+const FLT_LEAST: float = 124.0                  # the full map is at least this wide, for the time
 const FLT_CORNER: float = 14.0                  # from the corner of the screen
 ## Points of the route drawn: every so many, on the full map and the zoomed one.
 const INT_SKIP: int = 5
@@ -42,7 +45,9 @@ var _vc2Line: PackedVector2Array = PackedVector2Array()
 var _vc2From: Vector2 = Vector2.ZERO            # the island's position in the map's corner
 var _fltScale: float = 1.0
 var _vc2Full: Vector2 = Vector2.ONE * FLT_SIZE  # the full map's size for this route
+var _fltTop: float = 0.0                        # the map begins this far down: FLT_TIME, or 0 off the bike
 var _bolHigh: bool = false
+var _lblTime: Label
 var _ctlYou: Control
 var _ctlArrow: Control
 var _ctlGhost: Control
@@ -69,6 +74,13 @@ func _ready() -> void:
 	_ctlRoads.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
 	_ctlRoads.draw.connect(_draw_roads)
 	add_child(_ctlRoads)
+	_lblTime = Ui.text("", 27)
+	_lblTime.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lblTime.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lblTime.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_lblTime.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_lblTime.offset_bottom = FLT_TIME + 4.0
+	add_child(_lblTime)
 	_ctlGhost = _dot(4.0, GhostRider.COL_GHOST)
 	_ctlYou = _dot(5.5, COL_YOU)
 	_ctlArrow = _arrow()
@@ -83,12 +95,13 @@ func show_route(objRoute: RoadRoute) -> void:
 	for vc3Point: Vector3 in objRoute.vc3Points:
 		recAll = recAll.expand(Vector2(vc3Point.x, vc3Point.z))
 	_fltScale = (FLT_SIZE - FLT_EDGE * 2.0) / maxf(maxf(recAll.size.x, recAll.size.y), 1.0)
-	_vc2From = recAll.position
+	var vc2Room: Vector2 = Vector2(maxf(FLT_LEAST, recAll.size.x * _fltScale + FLT_EDGE * 2.0), recAll.size.y * _fltScale + FLT_EDGE * 2.0)
+	_vc2From = recAll.get_center() - (vc2Room * 0.5 - Vector2.ONE * FLT_EDGE) / _fltScale
 	_vc2Line.clear()
 	for intPoint: int in range(0, objRoute.vc3Points.size(), INT_SKIP):
-		_vc2Line.append(on_map(objRoute.vc3Points[intPoint]))
+		_vc2Line.append(on_map(objRoute.vc3Points[intPoint]) - Vector2(0.0, _fltTop))
 	_vc2Line.append(_vc2Line[0])
-	_vc2Full = recAll.size * _fltScale + Vector2.ONE * FLT_EDGE * 2.0
+	_vc2Full = vc2Room
 	_cut_roads()
 	_place()
 
@@ -106,7 +119,9 @@ func keep_high(bolHigh: bool) -> void:
 
 
 func _place() -> void:
-	var vc2Size: Vector2 = VC2_ZOOMED if intView == View.ZOOMED else _vc2Full
+	var vc2Size: Vector2 = (VC2_ZOOMED if intView == View.ZOOMED else _vc2Full) + Vector2(0.0, _fltTop)
+	_ctlRoads.offset_top = _fltTop + (0.0 if _fltTop > 0.0 else 5.0)
+	_lblTime.visible = _fltTop > 0.0
 	set_anchors_preset(Control.PRESET_TOP_RIGHT if _bolHigh else Control.PRESET_BOTTOM_RIGHT)
 	offset_left = -vc2Size.x - FLT_CORNER
 	offset_top = FLT_CORNER if _bolHigh else -vc2Size.y - FLT_CORNER
@@ -117,7 +132,7 @@ func _place() -> void:
 
 ## Where a place on the island is on the full map.
 func on_map(vc3At: Vector3) -> Vector2:
-	return (Vector2(vc3At.x, vc3At.z) - _vc2From) * _fltScale + Vector2.ONE * FLT_EDGE
+	return (Vector2(vc3At.x, vc3At.z) - _vc2From) * _fltScale + Vector2(FLT_EDGE, FLT_EDGE + _fltTop)
 
 
 ## And on the zoomed one.
@@ -134,6 +149,7 @@ func _draw() -> void:
 	draw_style_box(sbxBack, Rect2(Vector2.ZERO, size))
 	if intView == View.ZOOMED:
 		return
+	draw_set_transform(Vector2(0.0, _fltTop))
 	draw_polyline(_vc2Line, Color(0.0, 0.0, 0.0, 0.6), 5.0, true)
 	draw_polyline(_vc2Line, COL_ROUTE, 2.5, true)
 	var vc2Across: Vector2 = (_vc2Line[1] - _vc2Line[0]).normalized().orthogonal() * 6.0
@@ -144,6 +160,7 @@ func _process(fltDelta: float) -> void:
 	if not is_visible_in_tree() or _vc2Line.is_empty():
 		return
 	var nodYou: Node3D = nodMain.nodCamera
+	_show_time(nodMain.nodBike)
 	if nodMain.nodBike.objRoute != null:
 		nodYou = nodMain.nodBike
 	elif nodMain.nodRide.objRoute != null:
@@ -152,7 +169,7 @@ func _process(fltDelta: float) -> void:
 	var bolZoomed: bool = intView == View.ZOOMED
 	if bolZoomed:
 		_turn_to(vc3You, -nodYou.global_basis.z, fltDelta)
-	var recMap: Rect2 = Rect2(Vector2.ZERO, size)
+	var recMap: Rect2 = Rect2(0.0, _fltTop, size.x, size.y - _fltTop)
 	_ctlArrow.visible = bolZoomed
 	_ctlArrow.position = on_zoomed(vc3You)
 	_ctlYou.position = on_map(vc3You)
@@ -162,6 +179,16 @@ func _process(fltDelta: float) -> void:
 		var vc3Ghost: Vector3 = nodMain.nodTerrain.to_world(nodMain.nodGhost._nodModel.global_position)
 		_ctlGhost.position = on_zoomed(vc3Ghost) if bolZoomed else on_map(vc3Ghost)
 		_ctlGhost.visible = recMap.grow(-6.0).has_point(_ctlGhost.position)
+
+
+## The strip with the time is only there on the bike.
+func _show_time(nodBike: RoadBike) -> void:
+	var fltTop: float = FLT_TIME if nodBike.objRoute != null else 0.0
+	if fltTop != _fltTop:
+		_fltTop = fltTop
+		_place()
+	if fltTop > 0.0:
+		_lblTime.text = RideStats.time_text(nodBike.fltClock) if nodBike.intLap > 0 else "-:--.-"
 
 
 # ---------------------------------------------------------------- the zoomed map
@@ -210,7 +237,7 @@ func _turn_to(vc3You: Vector3, vc3Facing: Vector3, fltDelta: float) -> void:
 		_fltHeading = fltWanted if bolJumped else lerp_angle(_fltHeading, fltWanted, 1.0 - exp(-9.0 * fltDelta))
 	_vc2You = vc2Now
 	var fltScale: float = VC2_ZOOMED.y * FLT_YOU_DOWN / ahead()
-	_xfmZoom = Transform2D(-PI * 0.5 - _fltHeading, Vector2.ONE * fltScale, 0.0, Vector2(VC2_ZOOMED.x * 0.5, VC2_ZOOMED.y * FLT_YOU_DOWN)) * Transform2D(0.0, -vc2Now)
+	_xfmZoom = Transform2D(-PI * 0.5 - _fltHeading, Vector2.ONE * fltScale, 0.0, Vector2(VC2_ZOOMED.x * 0.5, _fltTop + VC2_ZOOMED.y * FLT_YOU_DOWN)) * Transform2D(0.0, -vc2Now)
 	# As far as the furthest corner, and what is ridden before it looks again.
 	var fltFar: float = VC2_ZOOMED.length() / fltScale + FLT_LOOK_AGAIN
 	if vc2Now.distance_to(_vc2Looked) > FLT_LOOK_AGAIN or not is_equal_approx(fltFar, _fltLooked):
