@@ -1,6 +1,7 @@
 class_name OptionsMenu
 extends PanelContainer
-## The options card: volume, chase camera, how much is drawn, the read-out, map, ghost and fullscreen. Every
+## The options card: volume, chase camera, how much is drawn, the touch controls, read-out, map, ghost and
+## fullscreen. Every
 ## change is used and saved at once, except the tree distance, which needs the island loaded again.
 ##
 ## Drop it in: the title and pause menus each make one, and listen for `closed` and `changed`.
@@ -30,6 +31,7 @@ func _ready() -> void:
 	_add_choice(boxCard, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
 	_add_choice(boxCard, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
 	_add_choice(boxCard, "Frame limit", GameSettings.ARR_LIMIT_NAMES, GameSettings.intLimit, func(intPick: int) -> void: GameSettings.intLimit = intPick)
+	_add_choice(boxCard, "Touch controls", GameSettings.ARR_TOUCH_NAMES, GameSettings.intTouch, func(intPick: int) -> void: GameSettings.intTouch = intPick)
 	var chkReadout: CheckButton = Ui.tick("Debug read-out (F3)", GameSettings.bolReadout, func(bolOn: bool) -> void:
 		GameSettings.bolReadout = bolOn
 		_change())

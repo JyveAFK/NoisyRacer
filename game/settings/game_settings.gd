@@ -33,6 +33,8 @@ const ARR_SMOOTH_NAMES: Array[String] = ["Off: fastest", "2x", "4x", "8x"]
 const ARR_SMOOTH: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 const ARR_LIMIT_NAMES: Array[String] = ["As the screen", "30", "60", "120", "144"]
 const ARR_LIMITS: Array[int] = [0, 30, 60, 120, 144]
+## The on-screen controls (TouchControls), in the order of intTouch.
+const ARR_TOUCH_NAMES: Array[String] = ["On phones and tablets", "Always", "Never"]
 ## Audio buses besides Master, each playing through it.
 const ARR_BUSES: Array[String] = ["Sound", "Music"]
 
@@ -46,6 +48,7 @@ static var intShadows: int = 2
 static var intTrees: int = 1
 static var intSmooth: int = 1
 static var intLimit: int = 0
+static var intTouch: int = 0
 static var bolReadout: bool = false
 static var bolMap: bool = true
 static var bolGhost: bool = false
@@ -96,6 +99,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "trees", intTrees)
 	cfgFile.set_value("options", "smooth_edges", intSmooth)
 	cfgFile.set_value("options", "frame_limit", intLimit)
+	cfgFile.set_value("options", "touch", intTouch)
 	cfgFile.set_value("options", "map", bolMap)
 	# Not "readout" and "ghost": older versions saved those as on for everyone, chosen or not.
 	cfgFile.set_value("options", "debug_readout", bolReadout)
@@ -123,6 +127,7 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intTrees = _whole(cfgFile, "options", "trees", intTrees, ARR_TREE_BOOST.size())
 	intSmooth = _whole(cfgFile, "options", "smooth_edges", intSmooth, ARR_SMOOTH.size())
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
+	intTouch = _whole(cfgFile, "options", "touch", intTouch, ARR_TOUCH_NAMES.size())
 	bolReadout = cfgFile.get_value("options", "debug_readout", bolReadout) == true
 	bolMap = cfgFile.get_value("options", "map", bolMap) == true
 	bolGhost = cfgFile.get_value("options", "own_ghost", bolGhost) == true
@@ -136,6 +141,18 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 static func _whole(cfgFile: ConfigFile, strPart: String, strName: String, intUsual: int, intCount: int) -> int:
 	var varValue: Variant = cfgFile.get_value(strPart, strName, intUsual)
 	return int(varValue) if varValue is int and int(varValue) >= 0 and int(varValue) < intCount else intUsual
+
+
+## Whether the on-screen controls are there.
+static func touch_shown() -> bool:
+	return intTouch == 1 or (intTouch == 0 and is_handheld())
+
+
+## A phone or tablet, also in its browser. An iPad's browser says it is a Mac, but no Mac has a touch
+## screen. Other computers with one do not count: they have keys.
+static func is_handheld() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
+			or (OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available())
 
 
 ## The hour chosen, 0 to 24.

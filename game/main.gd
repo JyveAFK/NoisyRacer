@@ -8,7 +8,7 @@ extends Node3D
 ## Drop it in: the root of game/main.tscn. The sun, sky, cameras, roads and terrain are nodes of their
 ## own there, to adjust in the editor; this only connects them.
 ##
-## Keys once past the title screen: Esc (Start on a gamepad) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
+## Keys once past the title screen: Esc (Start on a gamepad, or the button of TouchControls) pauses. B gets on the bike at the start of the route (or takes over where the ride along is) and off
 ## again, R rides along the route and stops again, N picks the next route. F changes who follows the
 ## road: you, you with help (easy), or the bike by itself (auto).
 
@@ -242,6 +242,10 @@ func _on_loaded() -> void:
 		cbNext.call()
 
 
+func can_pause() -> bool:
+	return bolShowTitle and bolPlaying and _ctlMenu == null and not nodLoading.is_covering()
+
+
 static func is_pause(evInput: InputEvent) -> bool:
 	var evKey: InputEventKey = evInput as InputEventKey
 	var evButton: InputEventJoypadButton = evInput as InputEventJoypadButton
@@ -250,7 +254,7 @@ static func is_pause(evInput: InputEvent) -> bool:
 
 
 func _unhandled_input(evInput: InputEvent) -> void:
-	if bolShowTitle and bolPlaying and _ctlMenu == null and not nodLoading.is_covering() and is_pause(evInput):
+	if can_pause() and is_pause(evInput):
 		get_viewport().set_input_as_handled()
 		pause()
 
@@ -274,6 +278,7 @@ func use_options() -> void:
 	nodBike.intHelp = GameSettings.intHelp as RoadBike.Help
 	nodGhost.bolOn = GameSettings.bolGhost
 	nodMap.visible = GameSettings.bolMap
+	nodMap.keep_high(GameSettings.touch_shown())
 	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
 
 
