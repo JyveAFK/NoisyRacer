@@ -1,6 +1,6 @@
 class_name TitleMenu
 extends Control
-## The title card: which map (an island made from a seed, or the file of a real place), route, time of day and how much help, then Ride. Another seed has to be loaded
+## The title card: which map (an island made from a seed, or the file of a real place), route, time of day and how much help, then Ride. Another seed or season has to be loaded
 ## before its routes are known, so the main button then loads it and comes back here. The same goes
 ## for the tree distance on the options card. Every choice is saved when it is made.
 ##
@@ -8,16 +8,21 @@ extends Control
 
 signal ride_pressed
 signal look_pressed
-## Load the island again, for another seed or tree distance.
+## Load the island again, for another seed, season or tree distance.
 signal load_pressed
 signal time_changed
 signal route_changed
 signal options_changed
 
+## This many of a real place's credits fit on the card, with OpenStreetMap's first. All are on the About page.
+const INT_CREDITS: int = 2
+
 var nodMain: Main
 
 var _pnlCard: PanelContainer
 var _nodOptions: OptionsMenu
+var _nodAbout: AboutMenu
+var _btnAbout: Button
 var _spnSeed: SpinBox
 var _btnFirst: Button
 var _btnRide: Button
@@ -90,6 +95,16 @@ func _ready() -> void:
 		GameSettings.save_settings()
 		time_changed.emit())))
 
+	boxCard.add_child(Ui.row("Season", Ui.side_by_side([
+		Ui.choice(GameSettings.ARR_SEASON_NAMES, GameSettings.intSeason, func(intPick: int) -> void:
+			GameSettings.intSeason = intPick
+			GameSettings.save_settings()
+			_show_choices()),
+		Ui.choice(GameSettings.ARR_WEATHER_NAMES, GameSettings.intWeather, func(intPick: int) -> void:
+			GameSettings.intWeather = intPick
+			GameSettings.save_settings()
+			options_changed.emit())])))
+
 	var boxHelp: HBoxContainer = Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
 		GameSettings.fltHelp = fltValue
 		GameSettings.save_settings()
@@ -103,7 +118,8 @@ func _ready() -> void:
 	boxCard.add_child(_btnRide)
 	_btnLook = Ui.button("Look round the island", func() -> void: look_pressed.emit())
 	boxCard.add_child(_btnLook)
-	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), Ui.button("Quit", func() -> void: get_tree().quit())]))
+	_btnAbout = Ui.button("About", _show_about)
+	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), _btnAbout, Ui.button("Quit", func() -> void: get_tree().quit())]))
 	_lblKeys = Ui.text("", 16)
 	_lblKeys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	boxCard.add_child(_lblKeys)
@@ -116,6 +132,10 @@ func _ready() -> void:
 	add_child(_nodOptions)
 	_nodOptions.changed.connect(func() -> void: options_changed.emit())
 	_nodOptions.closed.connect(_hide_options)
+	_nodAbout = AboutMenu.new()
+	_nodAbout.visible = false
+	add_child(_nodAbout)
+	_nodAbout.closed.connect(_hide_about)
 	_show_choices()
 	_btnRide.grab_focus.call_deferred()
 
@@ -144,7 +164,11 @@ func _show_choices() -> void:
 	_btnRide.disabled = false
 	_btnRide.text = "Ride"
 	if bolLoad:
-		_btnRide.text = "Load the new tree distance" if bolSameIsland else "Make island %d" % GameSettings.intSeed
+		_btnRide.text = "Load the new tree distance"
+		if not bolSameIsland:
+			_btnRide.text = "Make island %d" % GameSettings.intSeed
+		elif nodMain.enmSeason != GameSettings.season():
+			_btnRide.text = "Load %s" % Seasons.ARR_NAMES[GameSettings.season()].to_lower()
 	if bolSameIsland:
 		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[GameSettings.intRoute]
 		_lblRoute.text = _about_route(objRoute)
@@ -181,7 +205,9 @@ func _show_place(bolLoad: bool) -> void:
 		_lblRoute.text = "%s, %s" % [objRoute.strName, _about_route(objRoute)]
 		strKeys = _riding_keys()
 	var arrLines: Array[String] = [strKeys, "", "Based on %s" % objPlace.strBasedOn]
-	arrLines.append_array(objPlace.arrCredits)
+	arrLines.append_array(objPlace.arrCredits.slice(0, INT_CREDITS))
+	if objPlace.arrCredits.size() > INT_CREDITS:
+		arrLines.append("The other credits are under About.")
 	arrLines.append(objPlace.strWarning)
 	_lblKeys.text = "\n".join(arrLines)
 
@@ -196,8 +222,20 @@ func _on_ride() -> void:
 		ride_pressed.emit()
 
 
-func in_options() -> bool:
-	return _nodOptions.visible
+## The options or the About page are up, in place of the title card.
+func in_card() -> bool:
+	return _nodOptions.visible or _nodAbout.visible
+
+
+func _show_about() -> void:
+	_pnlCard.visible = false
+	_nodAbout.open()
+
+
+func _hide_about() -> void:
+	_nodAbout.visible = false
+	_pnlCard.visible = true
+	_btnAbout.grab_focus()
 
 
 func _show_options() -> void:
@@ -214,6 +252,9 @@ func _hide_options() -> void:
 
 
 func _unhandled_input(evInput: InputEvent) -> void:
-	if evInput.is_action_pressed("ui_cancel") and _nodOptions.visible:
+	if evInput.is_action_pressed("ui_cancel") and in_card():
 		get_viewport().set_input_as_handled()
-		_hide_options()
+		if _nodAbout.visible:
+			_hide_about()
+		else:
+			_hide_options()

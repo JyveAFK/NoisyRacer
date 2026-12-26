@@ -38,10 +38,14 @@ func _ready() -> void:
 	_add_choice(boxRight, "Detail", GameSettings.ARR_DETAIL_NAMES, GameSettings.intDetail, func(intPick: int) -> void: GameSettings.intDetail = intPick)
 	_add_choice(boxRight, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
 	_add_choice(boxRight, "Far tree shadows", GameSettings.ARR_FAR_NAMES, GameSettings.intFar, func(intPick: int) -> void: GameSettings.intFar = intPick)
+	_add_choice(boxRight, "Rain and snow", GameSettings.ARR_FALLING_NAMES, GameSettings.intFalling, func(intPick: int) -> void: GameSettings.intFalling = intPick)
 	_add_choice(boxRight, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
 	_add_choice(boxRight, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
 	_add_choice(boxRight, "Sharpness", GameSettings.ARR_SHARP_NAMES, GameSettings.intSharp, func(intPick: int) -> void: GameSettings.intSharp = intPick)
 	_add_choice(boxRight, "Frame limit", GameSettings.ARR_LIMIT_NAMES, GameSettings.intLimit, func(intPick: int) -> void: GameSettings.intLimit = intPick)
+	boxLeft.add_child(Ui.tick("Tyres need warming up", GameSettings.bolWarmth, func(bolOn: bool) -> void:
+		GameSettings.bolWarmth = bolOn
+		_change()))
 	boxRight.add_child(Ui.tick("Ghost of your best lap", GameSettings.bolGhost, func(bolOn: bool) -> void:
 		GameSettings.bolGhost = bolOn
 		_change()))

@@ -1,11 +1,15 @@
 extends SceneTree
 ## Takes a picture from each viewpoint. Needs a display. Waits for the ground to finish building.
-## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres --place=FILE]
+## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres --place=FILE
+##     --season=winter --weather=0.8 --time=1 --speed=90]
 ## --look adds a view of your own: world x and z, metres above the ground, and which way to face and
 ## how far down, in degrees. --ride is the ride-along view that far round a route (0 is the test
-## lap). Both repeatable. --place loads the map file of a real place instead of the island.
+## lap). Both repeatable. --place loads the map file of a real place instead of the island. --season, --weather (0 fair
+## to 1 the worst) and --time (GameSettings.ARR_TIME_NAMES, from 0) change how it is outside; --speed (m/s) shows the
+## rain as it looks at that speed on the rides.
 
 var _strOut: String = "user://shots"
+var _fltSpeed: float = 0.0
 
 
 func _init() -> void:
@@ -17,6 +21,8 @@ func _run() -> void:
 	var arrLooks: Array[PackedFloat64Array] = []
 	var arrRides: Array[PackedFloat64Array] = []
 	var strPlace: String = ""
+	var enmSeason: Seasons.Season = Seasons.Season.SUMMER
+	var fltWeather: float = 0.0
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--out="):
 			_strOut = strArg.trim_prefix("--out=")
@@ -30,16 +36,30 @@ func _run() -> void:
 			arrRides.append(strArg.trim_prefix("--ride=").split_floats(","))
 		elif strArg.begins_with("--place="):
 			strPlace = strArg.trim_prefix("--place=")
+		elif strArg.begins_with("--season="):
+			enmSeason = Seasons.ARR_NAMES.find(strArg.trim_prefix("--season=").capitalize()) as Seasons.Season
+		elif strArg.begins_with("--weather="):
+			fltWeather = float(strArg.trim_prefix("--weather="))
+		elif strArg.begins_with("--time="):
+			GameSettings.intTime = int(strArg.trim_prefix("--time="))
+		elif strArg.begins_with("--speed="):
+			_fltSpeed = float(strArg.trim_prefix("--speed="))
 	DirAccess.make_dir_recursive_absolute(_strOut)
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
 	nodMain.strPlacePath = strPlace
+	nodMain.enmSeason = enmSeason
 	root.add_child(nodMain)
 	nodMain.nodTerrain.target_fps = 0
 	(nodMain.get_node("HUD") as CanvasLayer).visible = false
 	while nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
 	(nodMain.get_node("Loading") as LoadingScreen).visible = false
+	if fltWeather > 0.0 or enmSeason == Seasons.Season.WINTER:
+		nodMain.nodWeather.intMode = Weather.Mode.CHANGING
+		nodMain.nodWeather.fltHold = fltWeather
+		nodMain.nodWeather.settle()
+	nodMain.use_time()
 	for intView: int in intViews:
 		nodMain.nodCamera.go_to_view(intView - 1)
 		await _shoot(nodMain, "view_%d" % intView)
@@ -69,6 +89,11 @@ func _shoot(nodMain: Main, strName: String) -> void:
 		await process_frame
 	if nodMain.nodRide.objRoute != null:
 		nodMain.nodRide.step(0.0)
+		if _fltSpeed > 0.0:
+			nodMain.nodWeather.vc3Moving = -nodMain.nodRide.global_basis.z * _fltSpeed
+			nodMain.nodWeather.set_process(false)
+			nodMain.nodWeather.show_falling(nodMain.nodRide.global_position, 0.0)
+			await process_frame
 	await RenderingServer.frame_post_draw
 	var strPath: String = _strOut.path_join(strName + ".png")
 	print("[screenshot] %s %s" % [strPath, error_string(root.get_texture().get_image().save_png(strPath))])

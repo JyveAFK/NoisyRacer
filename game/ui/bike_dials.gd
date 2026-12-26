@@ -1,7 +1,8 @@
 class_name BikeDials
 extends Control
 ## Two round dials while you are on the bike, drawn in code: the rev counter, with its red zone, the gear and how
-## much riding help is on, and the speedometer in mph. After SnowTrain's TrainDials.
+## much riding help is on, and the speedometer in mph. Beside them a small tyre says how warm the tyres are and
+## whether the road is wet, by colour and in a word. After SnowTrain's TrainDials.
 ##
 ## Drop it in: a Control under a CanvasLayer, with nodMain set. It puts itself in the lower left corner, or the
 ## upper left with keep_high(), clear of the touch controls and the route map. fltTimes makes it larger or smaller,
@@ -14,6 +15,11 @@ const COL_RIM: Color = Color(0.96, 0.66, 0.13)
 const COL_INK: Color = Color(0.95, 0.96, 0.93)
 const COL_NEEDLE: Color = Color(1.0, 0.5, 0.12)
 const COL_RED: Color = Color(0.93, 0.2, 0.15)
+const COL_COLD: Color = Color(0.4, 0.7, 1.0)
+const COL_WARM: Color = Color(0.45, 0.85, 0.4)
+## The tyre's share of a dial's height, and how warm is ready.
+const FLT_TYRE: float = 0.46
+const FLT_READY: float = 0.9
 ## The scales go from lower left round the top to lower right.
 const FLT_SWEEP_FROM: float = PI * 0.75
 const FLT_SWEEP: float = PI * 1.5
@@ -69,7 +75,7 @@ func _place() -> void:
 	var fltTop: float = lblReadout.get_rect().end.y + 6.0 if _bolHigh and lblReadout.visible else FLT_CORNER
 	set_anchors_preset(Control.PRESET_TOP_LEFT if _bolHigh else Control.PRESET_BOTTOM_LEFT)
 	offset_left = FLT_CORNER
-	offset_right = FLT_CORNER + fltAcross * 2.0 + FLT_GAP
+	offset_right = FLT_CORNER + fltAcross * (2.0 + FLT_TYRE) + FLT_GAP * 2.0
 	offset_top = fltTop if _bolHigh else -FLT_CORNER - fltAcross
 	offset_bottom = offset_top + fltAcross
 	for ctlLayer: Control in [self, _ctlText, _ctlNeedles]:
@@ -90,7 +96,7 @@ func _process(fltDelta: float) -> void:
 		_fltRevs = fltRevs
 		_fltMph = fltMph
 		_ctlNeedles.queue_redraw()
-	var strMiddle: String = "%d %d %s" % [nodBike.intGear, roundi(absf(nodBike.fltSpeed) * ViewHud.FLT_MPH), nodBike.fltHelp]
+	var strMiddle: String = "%d %d %s %s %d %s" % [nodBike.intGear, roundi(absf(nodBike.fltSpeed) * ViewHud.FLT_MPH), nodBike.fltHelp, nodBike.bolTyreWarmth, roundi(nodBike.fltTyreHeat * 50.0), road_word()]
 	if strMiddle != _strMiddle:
 		_strMiddle = strMiddle
 		_ctlText.queue_redraw()
@@ -138,6 +144,40 @@ func _draw_text() -> void:
 		var strHelp: String = GameSettings.help_name(nodBike.fltHelp)
 		_text(_ctlText, _middle(0) + Vector2(0.0, fltR * 0.74), "help " + strHelp if strHelp.is_valid_float() else strHelp, fltR * 0.17, COL_RIM)
 	_text(_ctlText, _middle(1) + Vector2(0.0, fltR * 0.45), str(roundi(absf(nodBike.fltSpeed) * ViewHud.FLT_MPH)), fltR * 0.34, COL_INK) # (Three figures, between 0 and 200.)
+
+	_draw_tyre()
+
+
+## What to say about the road: nothing when it is dry.
+func road_word() -> String:
+	var fltWet: float = nodMain.nodWeather.fltRoadWet
+	return "wet road" if fltWet > 0.5 else ("damp road" if fltWet > 0.1 else "")
+
+
+static func tyre_word(fltHeat: float) -> String:
+	return "ready" if fltHeat >= FLT_READY else ("warming" if fltHeat > 0.35 else "cold")
+
+
+func _draw_tyre() -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var strRoad: String = road_word()
+	if not nodBike.bolTyreWarmth and strRoad.is_empty():
+		return
+	var fltWide: float = size.y * FLT_TYRE
+	var recBack: Rect2 = Rect2(size.x - fltWide, size.y * 0.3, fltWide, size.y * 0.7)
+	_ctlText.draw_rect(recBack, COL_FACE)
+	var fltHigh: float = size.y * 0.095 # of the words
+	if nodBike.bolTyreWarmth:
+		var fltHeat: float = nodBike.fltTyreHeat
+		var colHeat: Color = COL_COLD.lerp(COL_RIM, clampf(fltHeat / 0.6, 0.0, 1.0)).lerp(COL_WARM, smoothstep(0.7, FLT_READY, fltHeat))
+		var vc2Hub: Vector2 = recBack.position + Vector2(fltWide * 0.5, fltWide * 0.44)
+		var fltRound: float = fltWide * 0.32
+		_ctlText.draw_arc(vc2Hub, fltRound, 0.0, TAU, 40, Color(COL_INK, 0.2), fltWide * 0.12, true)
+		_ctlText.draw_arc(vc2Hub, fltRound, -PI * 0.5, -PI * 0.5 + TAU * maxf(fltHeat, 0.02), 40, colHeat, fltWide * 0.12, true)
+		_text(_ctlText, vc2Hub, "tyres", fltHigh * 0.85, COL_INK)
+		_text(_ctlText, recBack.position + Vector2(fltWide * 0.5, recBack.size.y * 0.72), tyre_word(fltHeat), fltHigh, colHeat)
+	if not strRoad.is_empty():
+		_text(_ctlText, recBack.position + Vector2(fltWide * 0.5, recBack.size.y * 0.89), strRoad, fltHigh, COL_COLD)
 
 
 func _draw_needles() -> void:

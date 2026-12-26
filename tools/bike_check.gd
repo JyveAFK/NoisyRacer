@@ -1,8 +1,9 @@
 extends SceneTree
 ## Rides the bike round a route with a simple automatic rider, at different frame rates, and checks
 ## that it gets round on the tarmac; then crashes it on purpose and checks it comes back.
-## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --place=FILE]
-## Without --metres it rides the whole lap. The world is run by hand, so this is quicker than real time.
+## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --surface=1 --warmth=0 --place=FILE]
+## Without --metres it rides the whole lap. --surface is the share of the grip a wet road leaves (0.75), and
+## --warmth=1 starts it on cold tyres. The world is run by hand, so this is quicker than real time.
 ## --place rides on the map file of a real place.
 
 var _intBad: int = 0
@@ -13,7 +14,7 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var dicSet: Dictionary = {"route": 0.0, "rate": 60.0, "pace": 0.92, "from": 0.0, "metres": 0.0}
+	var dicSet: Dictionary = {"route": 0.0, "rate": 60.0, "pace": 0.92, "from": 0.0, "metres": 0.0, "surface": 1.0, "warmth": 0.0}
 	var strPlace: String = ""
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--place="):
@@ -58,7 +59,11 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 	nodBike.crashed.connect(cbCrashed)
 	nodBike.landed.connect(cbLanded)
 	nodMain.ride_bike(true)
+	nodBike.bolTyreWarmth = float(dicSet.warmth) > 0.5
+	nodBike.fltSurface = float(dicSet.surface)
+	objRoute.prepare_slower()
 	nodBike.start(objRoute, float(dicSet.from))
+	var fltHeats: PackedStringArray = PackedStringArray()
 	nodBike.set_process(false)
 	nodBike.bolUseOverride = true
 	var fltDone: float = 0.0
@@ -74,6 +79,8 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 		intSteps += 1
 		fltDone += wrapf(nodBike.fltAlong - fltBefore, -objRoute.length() * 0.5, objRoute.length() * 0.5)
 		fltTime += fltDelta
+		if fltTime >= float(fltHeats.size()) * 20.0:
+			fltHeats.append("%d" % roundi(nodBike.fltTyreHeat * 100.0))
 		dicSeen.top = maxf(dicSeen.top, nodBike.fltSpeed)
 		dicSeen.lean = maxf(dicSeen.lean, absf(nodBike.fltLean))
 		dicSeen.wide = maxf(dicSeen.wide, absf(nodBike.fltAcross))
@@ -82,6 +89,10 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 			dicSeen.grass += fltDelta
 	nodBike.crashed.disconnect(cbCrashed)
 	nodBike.landed.disconnect(cbLanded)
+	if nodBike.bolTyreWarmth:
+		print("[bike_check]   tyre warmth every 20 s (%%): %s" % " ".join(fltHeats))
+	nodBike.bolTyreWarmth = false
+	nodBike.fltSurface = 1.0
 	print("[bike_check] %s at %d fps: %.1f miles in %s, top %.0f mph, most lean %.0f°, %.2f ms a frame" % [
 		objRoute.strName, int(dicSet.rate), fltDone / ViewHud.FLT_MILE, ViewHud.clock(fltTime), float(dicSeen.top) * ViewHud.FLT_MPH, rad_to_deg(dicSeen.lean), float(intWork) / float(intSteps) / 1000.0])
 	print("[bike_check]   %d jumps, highest %.1f m: %s" % [dicSeen.jumps.size(), dicSeen.high, "; ".join(PackedStringArray(dicSeen.jumps.slice(0, 40)))])
