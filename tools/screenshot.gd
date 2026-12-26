@@ -82,7 +82,7 @@ func _shoot(nodMain: Main, strName: String) -> void:
 	for intFrame: int in 3:
 		await process_frame
 	root.disable_3d = true # Nothing to draw until it is built: much quicker without a graphics card.
-	while nodMain.nodTerrain.is_loading():
+	while nodMain.nodTerrain.is_loading() or nodMain.nodTowns.is_building():
 		await process_frame
 	root.disable_3d = false
 	for intFrame: int in 4:

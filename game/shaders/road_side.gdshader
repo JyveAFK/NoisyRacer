@@ -14,6 +14,8 @@ uniform float nearer : hint_range(0.0, 0.1) = 0.02; // As in road.gdshader.
 uniform float moor_height = 190.0;
 // Drawn whole up to the first distance, gone by the second (m).
 uniform vec2 fade = vec2(720.0, 860.0);
+// Nothing up to the first distance, whole from the second: for what takes over from something that fades.
+uniform vec2 fade_in = vec2(0.0, 0.0);
 uniform float lamps_lit : hint_range(0.0, 1.0) = 0.0;
 
 uniform float sea_level = 0.0;
@@ -232,7 +234,11 @@ void fragment() {
 	}
 	// Thins out in a pattern of dots instead of vanishing at once.
 	float gone = smoothstep(fade.x, fade.y, length(VERTEX));
-	if (gone > 0.0 && fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) < gone) {
+	float dots = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+	if (gone > 0.0 && dots < gone) {
+		discard;
+	}
+	if (fade_in.y > 0.0 && dots >= smoothstep(fade_in.x, fade_in.y, length(VERTEX))) {
 		discard;
 	}
 	ALBEDO = colour;

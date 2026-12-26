@@ -1,0 +1,288 @@
+class_name RealHouses
+extends RefCounted
+## The buildings of a real place, as boxes from its map file (PlaceMap.intBuildings): where they are and
+## what the bike hits. They stay a list of numbers, 20 bytes each; RealTownView makes houses of those
+## near the player and takes them away again.
+##
+## Drop it in: you don't; PlaceSettings makes one if the map file has buildings, and RoadPlaces then
+## invents none. Everything but setup() and clear_roads() can be called on any thread.
+
+enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC }
+
+## Whole numbers for each box; NoisyMapMaker's FORMAT.md says what they are.
+const INT_EACH: int = 5
+## The list is by squares this big (m), and those near a road by smaller ones.
+const FLT_SQUARE: float = 100.0
+const FLT_NEAR: float = 24.0
+## Walls keep this far from the middle of a road of the usual width (m): behind its path and garden wall.
+## Real ones that stand nearer are moved back, up to the second distance, or else left out.
+const FLT_FROM_ROAD: float = 8.4
+const FLT_MOST_MOVED: float = 5.0
+## Where it is built up is kept for squares this big (m).
+const FLT_TOWN: float = 25.0
+
+const ARR_WALLS: Array[Color] = [Color(0.62, 0.36, 0.28), Color(0.56, 0.3, 0.22), Color(0.66, 0.4, 0.3), Color(0.6, 0.33, 0.24), Color(0.7, 0.5, 0.38), Color(0.93, 0.92, 0.88), Color(0.9, 0.86, 0.76), Color(0.83, 0.74, 0.6), Color(0.58, 0.32, 0.25)]
+const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35), Color(0.55, 0.25, 0.17), Color(0.5, 0.26, 0.18), Color(0.38, 0.27, 0.22), Color(0.42, 0.24, 0.18)]
+const ARR_CARAVANS: Array[Color] = [Color(0.88, 0.87, 0.8), Color(0.82, 0.84, 0.78), Color(0.8, 0.77, 0.68), Color(0.93, 0.93, 0.91), Color(0.68, 0.74, 0.68)]
+const ARR_WORKS: Array[Color] = [Color(0.6, 0.63, 0.66), Color(0.45, 0.53, 0.6), Color(0.68, 0.66, 0.6), Color(0.58, 0.35, 0.28), Color(0.5, 0.56, 0.5)]
+
+var intRows: PackedInt32Array = PackedInt32Array()
+## Moved back from a road, and left out because of one.
+var intMoved: int = 0
+var intLeftOut: int = 0
+## Square -> [first box, how many, ...].
+var _dicSquares: Dictionary = {}
+## Square of FLT_NEAR -> numbers of the boxes that reach into it, for those near a road.
+var _dicNear: Dictionary = {}
+
+
+func setup(intBuildings: PackedInt32Array) -> void:
+	intRows = intBuildings
+	var vc2iLast: Vector2i = Vector2i.MAX
+	var intRuns: PackedInt32Array = PackedInt32Array()
+	for intBox: int in count():
+		var vc2iSquare: Vector2i = square_of(middle(intBox))
+		if vc2iSquare != vc2iLast:
+			if vc2iLast != Vector2i.MAX:
+				_dicSquares[vc2iLast] = intRuns
+			intRuns = _dicSquares.get(vc2iSquare, PackedInt32Array())
+			intRuns.append_array([intBox, 0])
+			vc2iLast = vc2iSquare
+		intRuns[intRuns.size() - 1] += 1
+	if vc2iLast != Vector2i.MAX:
+		_dicSquares[vc2iLast] = intRuns
+
+
+func count() -> int:
+	@warning_ignore("integer_division") # Whole boxes: PlaceMap has checked that there is no rest.
+	return intRows.size() / INT_EACH
+
+
+func middle(intBox: int) -> Vector2:
+	return Vector2(float(intRows[intBox * INT_EACH]), float(intRows[intBox * INT_EACH + 1])) * 0.01
+
+
+## Its front and its depth (m). Zero for one that is left out.
+func size(intBox: int) -> Vector2:
+	var intBoth: int = intRows[intBox * INT_EACH + 2]
+	return Vector2(float(intBoth >> 16), float(intBoth & 0xffff)) * 0.01
+
+
+## Up to its eaves, and from there to its ridge (m).
+func high(intBox: int) -> Vector2:
+	var intBoth: int = intRows[intBox * INT_EACH + 3]
+	return Vector2(float(intBoth >> 16), float(intBoth & 0xffff)) * 0.01
+
+
+## Which way its front looks: from south to east.
+func turn(intBox: int) -> float:
+	return float(intRows[intBox * INT_EACH + 4] >> 16) / 32767.0 * TAU
+
+
+func kind(intBox: int) -> Kind:
+	return mini(intRows[intBox * INT_EACH + 4] & 0xff, Kind.PUBLIC) as Kind
+
+
+func is_wing(intBox: int) -> bool:
+	return (intRows[intBox * INT_EACH + 4] & 0x100) != 0
+
+
+static func square_of(vc2At: Vector2) -> Vector2i:
+	return Vector2i(floori(vc2At.x / FLT_SQUARE), floori(vc2At.y / FLT_SQUARE))
+
+
+## All squares that have something in them.
+func squares() -> Array:
+	return _dicSquares.keys()
+
+
+## The boxes whose middle is in this square, without those left out.
+func boxes_in(vc2iSquare: Vector2i) -> PackedInt32Array:
+	var intOut: PackedInt32Array = PackedInt32Array()
+	var intRuns: PackedInt32Array = _dicSquares.get(vc2iSquare, PackedInt32Array())
+	for intRun: int in range(0, intRuns.size(), 2):
+		for intBox: int in range(intRuns[intRun], intRuns[intRun] + intRuns[intRun + 1]):
+			if intRows[intBox * INT_EACH + 2] != 0:
+				intOut.append(intBox)
+	return intOut
+
+
+# ---------------------------------------------------------------- the roads
+
+## The game's roads are smoother and often wider than the real ones: moves what stands in their way.
+func clear_roads(objGround: RoadGround) -> void:
+	_dicNear.clear()
+	intMoved = 0
+	intLeftOut = 0
+	for intBox: int in count():
+		var vc2At: Vector2 = middle(intBox)
+		var vc2Size: Vector2 = size(intBox)
+		var bolBig: bool = maxf(vc2Size.x, vc2Size.y) > 50.0
+		if vc2Size == Vector2.ZERO or (not bolBig and objGround.distance(vc2At.x, vc2At.y) >= RoadGround.FLT_REACH):
+			continue
+		var vc2Moved: Vector2 = Vector2.ZERO
+		var bolClear: bool = false
+		for intTry: int in 4:
+			var vc3Near: Vector3 = _nearest(intBox, vc2At + vc2Moved, objGround)
+			if vc3Near.z >= FLT_FROM_ROAD:
+				bolClear = true
+				break
+			# Straight away from the road, by what is missing.
+			var vc2Away: Vector2 = Vector2(objGround.distance(vc3Near.x + 0.5, vc3Near.y) - objGround.distance(vc3Near.x - 0.5, vc3Near.y),
+					objGround.distance(vc3Near.x, vc3Near.y + 0.5) - objGround.distance(vc3Near.x, vc3Near.y - 0.5)).normalized()
+			vc2Moved += vc2Away * (FLT_FROM_ROAD + 0.1 - vc3Near.z)
+			if vc2Away == Vector2.ZERO or vc2Moved.length() > FLT_MOST_MOVED:
+				break
+		if not bolClear:
+			intRows[intBox * INT_EACH + 2] = 0
+			intLeftOut += 1
+			continue
+		if vc2Moved != Vector2.ZERO:
+			vc2At += vc2Moved
+			# (It stays in the list of its old square, a few metres off at most.)
+			intRows[intBox * INT_EACH] = roundi(vc2At.x * 100.0)
+			intRows[intBox * INT_EACH + 1] = roundi(vc2At.y * 100.0)
+			intMoved += 1
+		_list_near(intBox, vc2At, vc2Size)
+
+
+## The spot on a box's outline that is nearest to a road: its x and z, and how far that is.
+func _nearest(intBox: int, vc2At: Vector2, objGround: RoadGround) -> Vector3:
+	var vc2Half: Vector2 = size(intBox) * 0.5
+	var trnBox: Transform2D = Transform2D(-turn(intBox), vc2At)
+	var vc3Best: Vector3 = Vector3(vc2At.x, vc2At.y, INF)
+	var intAcross: int = maxi(ceili(vc2Half.x / 5.0), 1) * 2
+	var intDown: int = maxi(ceili(vc2Half.y / 5.0), 1) * 2
+	for intU: int in intAcross + 1:
+		for intV: int in intDown + 1:
+			var vc2Spot: Vector2 = trnBox * Vector2(vc2Half.x * (2.0 * float(intU) / float(intAcross) - 1.0), vc2Half.y * (2.0 * float(intV) / float(intDown) - 1.0))
+			var fltFar: float = objGround.distance(vc2Spot.x, vc2Spot.y)
+			if fltFar < vc3Best.z:
+				vc3Best = Vector3(vc2Spot.x, vc2Spot.y, fltFar)
+	return vc3Best
+
+
+func _list_near(intBox: int, vc2At: Vector2, vc2Size: Vector2) -> void:
+	var fltTurn: float = turn(intBox)
+	var fltC: float = absf(cos(fltTurn)) * 0.5
+	var fltS: float = absf(sin(fltTurn)) * 0.5
+	var vc2Reach: Vector2 = Vector2(fltC * vc2Size.x + fltS * vc2Size.y, fltS * vc2Size.x + fltC * vc2Size.y) + Vector2.ONE
+	for intU: int in range(floori((vc2At.x - vc2Reach.x) / FLT_NEAR), floori((vc2At.x + vc2Reach.x) / FLT_NEAR) + 1):
+		for intV: int in range(floori((vc2At.y - vc2Reach.y) / FLT_NEAR), floori((vc2At.y + vc2Reach.y) / FLT_NEAR) + 1):
+			var intHere: PackedInt32Array = _dicNear.get(Vector2i(intU, intV), PackedInt32Array())
+			intHere.append(intBox)
+			_dicNear[Vector2i(intU, intV)] = intHere
+
+
+func _near(fltX: float, fltZ: float) -> PackedInt32Array:
+	return _dicNear.get(Vector2i(floori(fltX / FLT_NEAR), floori(fltZ / FLT_NEAR)), PackedInt32Array())
+
+
+## A place as the box sees it: metres to the right of its middle (seen from behind it), and out to its front.
+func _inside(intBox: int, fltX: float, fltZ: float) -> Vector2:
+	return (Vector2(fltX, fltZ) - middle(intBox)).rotated(turn(intBox))
+
+
+## Beside a road: is a building within this many metres (up to FLT_NEAR)?
+func is_near(fltX: float, fltZ: float, fltMetres: float) -> bool:
+	for intSquare: int in 9:
+		@warning_ignore("integer_division") # A row of three: rounding down is meant.
+		var vc2Beside: Vector2 = Vector2(float(intSquare % 3 - 1), float(intSquare / 3 - 1)) * fltMetres
+		for intBox: int in _near(fltX + vc2Beside.x, fltZ + vc2Beside.y):
+			var vc2Off: Vector2 = _inside(intBox, fltX, fltZ).abs() - size(intBox) * 0.5
+			if vc2Off.max(Vector2.ZERO).length() < fltMetres:
+				return true
+	return false
+
+
+## What a bike going from one place to another beside a road runs into: which way is out of it, or zero.
+## fltUp is its height over the road, fltBike half its width.
+func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vector2:
+	for intBox: int in _near(vc3To.x, vc3To.z):
+		if fltUp > high(intBox).x:
+			continue
+		var vc2Half: Vector2 = size(intBox) * 0.5 + Vector2(fltBike, fltBike)
+		var vc2To: Vector2 = _inside(intBox, vc3To.x, vc3To.z)
+		var vc2From: Vector2 = _inside(intBox, vc3From.x, vc3From.z)
+		var recSolid: Rect2 = Rect2(-vc2Half, vc2Half * 2.0)
+		if not recSolid.has_point(vc2To) and not RoadPlaces._crosses(recSolid, vc2From, vc2To):
+			continue
+		# Out through the side it came in by.
+		var vc2Out: Vector2 = Vector2(signf(vc2From.x), 0.0) if absf(vc2From.x) - vc2Half.x > absf(vc2From.y) - vc2Half.y else Vector2(0.0, signf(vc2From.y))
+		return vc2Out.rotated(-turn(intBox))
+	return Vector2.ZERO
+
+
+# ---------------------------------------------------------------- the town
+
+## How built up it is: whole numbers of a hundredth, for squares of FLT_TOWN metres from this corner on.
+## 100 where there are buildings and right beside them, less one square further out.
+func town_grid(vc2Corner: Vector2, intWide: int, intLong: int) -> PackedInt32Array:
+	var intGrid: PackedInt32Array = PackedInt32Array()
+	intGrid.resize(intWide * intLong)
+	for intBox: int in count():
+		var vc2At: Vector2 = (middle(intBox) - vc2Corner) / FLT_TOWN
+		var intReach: int = floori(maxf(size(intBox).x, size(intBox).y) * 0.5 / FLT_TOWN)
+		for intV: int in range(maxi(floori(vc2At.y) - intReach, 0), mini(floori(vc2At.y) + intReach + 1, intLong)):
+			for intU: int in range(maxi(floori(vc2At.x) - intReach, 0), mini(floori(vc2At.x) + intReach + 1, intWide)):
+				intGrid[intV * intWide + intU] = 100
+	for intLess: int in [0, 50]:
+		var intBefore: PackedInt32Array = intGrid.duplicate()
+		for intV: int in range(1, intLong - 1):
+			for intU: int in range(1, intWide - 1):
+				var intAt: int = intV * intWide + intU
+				if intBefore[intAt] == 100:
+					continue
+				for intBeside: int in [intAt - 1, intAt + 1, intAt - intWide, intAt + intWide, intAt - intWide - 1, intAt - intWide + 1, intAt + intWide - 1, intAt + intWide + 1]:
+					if intBefore[intBeside] == 100:
+						intGrid[intAt] = 100 - intLess
+						break
+	return intGrid
+
+
+# ---------------------------------------------------------------- how they look
+
+## One box as a house to draw, standing on land that cbGround(x, z) knows the height of. The same every time.
+func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
+	var vc2At: Vector2 = middle(intBox)
+	var vc2Size: Vector2 = size(intBox)
+	var vc2High: Vector2 = high(intBox)
+	var objHouse: RoadPlaces.House = RoadPlaces.House.new()
+	var bssAt: Basis = Basis(Vector3.UP, turn(intBox))
+	# Its floor is level with the highest ground at its corners; its walls go down to the rest.
+	var fltMiddle: float = float(cbGround.call(vc2At.x, vc2At.y))
+	var fltFloor: float = fltMiddle
+	for vc2Corner: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		var vc3Corner: Vector3 = bssAt * Vector3(vc2Size.x * vc2Corner.x, 0.0, vc2Size.y * vc2Corner.y)
+		fltFloor = maxf(fltFloor, float(cbGround.call(vc2At.x + vc3Corner.x, vc2At.y + vc3Corner.z)))
+	objHouse.trnAt = Transform3D(bssAt, Vector3(vc2At.x, minf(fltFloor, fltMiddle + 2.0) + 0.12, vc2At.y))
+	objHouse.vc3Size = Vector3(vc2Size.x, vc2High.x, vc2Size.y)
+	objHouse.fltRoof = vc2High.y
+	objHouse.intDice = hash(Vector2i(vc2At.round())) & 0xffff
+	objHouse.intStoreys = maxi(roundi(vc2High.x / 2.75), 1)
+	objHouse.intWindows = maxi(roundi(vc2Size.x / 2.7), 1)
+	# Neighbours often look alike: some of a street's houses have the street's colours.
+	var intStreet: int = hash(Vector2i((vc2At / 45.0).floor())) & 0xffff
+	var intOwn: int = objHouse.intDice >> 3
+	objHouse.colWall = ARR_WALLS[(intStreet if (intOwn & 3) != 0 else intOwn) % ARR_WALLS.size()]
+	objHouse.colRoof = ARR_ROOFS[((intStreet >> 4) if (intOwn & 12) != 0 else intOwn) % ARR_ROOFS.size()]
+	match kind(intBox):
+		Kind.HOUSE:
+			objHouse.bolBay = vc2Size.x < 7.0 and objHouse.intWindows >= 2 and (intStreet & 1) == 0
+			objHouse.bolPorch = not objHouse.bolBay and (intOwn & 1) == 0
+		Kind.GARAGE:
+			objHouse.intStoreys = 0
+		Kind.CARAVAN:
+			objHouse.colWall = ARR_CARAVANS[intOwn % ARR_CARAVANS.size()]
+			objHouse.colRoof = Color(0.62, 0.63, 0.62)
+		Kind.WORKS:
+			objHouse.intStoreys = 0
+			objHouse.colWall = ARR_WORKS[intOwn % ARR_WORKS.size()]
+			objHouse.colRoof = Color(0.45, 0.47, 0.5)
+		Kind.CHURCH:
+			objHouse.intStoreys = 0
+			objHouse.colWall = RoadPlaces.COL_STONE
+			objHouse.colRoof = RoadPlaces.COL_SLATE
+	if objHouse.fltRoof == 0.0:
+		objHouse.colRoof = Color(0.3, 0.3, 0.31)
+	return objHouse

@@ -58,6 +58,14 @@ func shells(arrHouses: Array[RoadPlaces.House], vc3At: Vector3) -> Array:
 	return _arrays()
 
 
+## The same for what is only seen near by.
+func trimmings(arrHouses: Array[RoadPlaces.House], vc3At: Vector3) -> Array:
+	vc3Middle = vc3At
+	for objHouse: RoadPlaces.House in arrHouses:
+		_trimmings(objHouse)
+	return _arrays()
+
+
 func _in_mesh(trnWorld: Transform3D) -> Transform3D:
 	return Transform3D(trnWorld.basis, trnWorld.origin - vc3Middle)
 

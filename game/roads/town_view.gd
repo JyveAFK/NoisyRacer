@@ -3,6 +3,7 @@ extends Node3D
 ## Shows the walls and roofs of every building on the island (RoadPlaces.arrHouses) at any distance, so
 ## that the towns can be seen from the mountain: about 16 triangles each, in one mesh for every square
 ## of FLT_SQUARE metres. RoadSideView adds the doors, chimneys and flowers of those near the camera.
+## A real place has far too many for that: RealTownView does it there.
 ##
 ## Drop it in: a Node3D with nodTerrain and nodSides set. Call show_towns() once the island is prepared
 ## (Main does). It uses RoadSideView's material, with the distance it fades out at moved further away.
@@ -16,6 +17,7 @@ const FLT_SHADOWS: float = 450.0
 @export var nodTerrain: NoiseTerrain
 @export var nodSides: RoadSideView
 
+var _nodReal: RealTownView = null
 var _matFar: ShaderMaterial
 ## The squares' meshes, and where their middles are in the world.
 var _arrSquares: Array[MeshInstance3D] = []
@@ -41,6 +43,15 @@ func _exit_tree() -> void:
 
 
 func show_towns(objNet: RoadNet) -> void:
+	if objNet.objPlaces.objReal != null:
+		_nodReal = RealTownView.new()
+		_nodReal.name = "Real"
+		_nodReal.nodTerrain = nodTerrain
+		_nodReal.nodSides = nodSides
+		_nodReal.objHouses = objNet.objPlaces.objReal
+		_nodReal.objGround = objNet.objGround
+		add_child(_nodReal)
+		return
 	_matFar = nodSides.matSides.duplicate() as ShaderMaterial
 	share_look()
 	_intTask = WorkerThreadPool.add_task(_build.bind(objNet.objPlaces.arrHouses), false, "Towns")
@@ -48,11 +59,13 @@ func show_towns(objNet: RoadNet) -> void:
 
 
 func is_building() -> bool:
-	return _intTask >= 0
+	return _nodReal.is_building() if _nodReal != null else _intTask >= 0
 
 
 ## The same look as the roadside, after that has changed.
 func share_look() -> void:
+	if _nodReal != null:
+		_nodReal.share_look()
 	if _matFar == null:
 		return
 	for dicSetting: Dictionary in nodSides.matSides.shader.get_shader_uniform_list():

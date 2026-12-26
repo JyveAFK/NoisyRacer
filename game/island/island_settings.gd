@@ -166,6 +166,11 @@ func title() -> String:
 
 
 ## What its lap times and ghosts are filed under.
+## The buildings of a real place (PlaceSettings), or null: RoadPlaces then invents some.
+func real_houses() -> RealHouses:
+	return null
+
+
 func file_key() -> String:
 	return str(seed)
 
