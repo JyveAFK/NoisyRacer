@@ -58,6 +58,8 @@ const ARR_TOUCH_NAMES: Array[String] = ["On phones and tablets", "Always", "Neve
 const ARR_BUSES: Array[String] = ["Sound", "Music"]
 
 static var intSeed: int = INT_FIRST_SEED
+## The map file of a real place (PlaceMap.files()), or "" for the island made from the seed.
+static var strPlace: String = ""
 static var intRoute: int = 0
 static var intTime: int = 2
 ## How much of the riding is done for you, 0 to 1 (RoadBike.fltHelp).
@@ -130,6 +132,7 @@ static func apply() -> void:
 static func save_settings(strPath: String = STR_PATH) -> void:
 	var cfgFile: ConfigFile = ConfigFile.new()
 	cfgFile.set_value("race", "seed", intSeed)
+	cfgFile.set_value("race", "place", strPlace)
 	cfgFile.set_value("race", "route", intRoute)
 	cfgFile.set_value("race", "time", intTime)
 	cfgFile.set_value("race", "help_share", fltHelp)
@@ -162,6 +165,8 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	if cfgFile.load(strPath) != OK:
 		return
 	intSeed = _whole(cfgFile, "race", "seed", intSeed, INT_MOST_SEED + 1)
+	var strFile: String = str(cfgFile.get_value("race", "place", strPlace))
+	strPlace = strFile if strFile in PlaceMap.files() else ""
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
 	# (Older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off.)

@@ -14,7 +14,8 @@ signal options_changed
 ## On the bike, rather than looking round.
 var bolRiding: bool = true
 ## For the numbers on the right: what is counted, the island's seed and the chosen route's name.
-var nodStats: RideStats
+## Without nodStats there is nothing to ride (a real place), and neither numbers nor the ride button.
+var nodStats: RideStats = null
 var intSeed: int = 1
 var strRoute: String = ""
 
@@ -33,17 +34,21 @@ func _ready() -> void:
 	var boxCard: VBoxContainer = VBoxContainer.new()
 	boxCard.custom_minimum_size = Vector2(404.0, 0.0)
 	boxCard.add_theme_constant_override("separation", 13)
-	var pnlStats: StatsPanel = StatsPanel.new()
-	pnlStats.nodStats = nodStats
-	pnlStats.intSeed = intSeed
-	pnlStats.strRoute = strRoute
-	var boxBoth: HBoxContainer = Ui.side_by_side([boxCard, VSeparator.new(), pnlStats])
-	boxBoth.add_theme_constant_override("separation", 28)
-	Ui.fill_card(_pnlCard, 460.0).add_child(boxBoth)
+	if nodStats == null:
+		Ui.fill_card(_pnlCard, 460.0).add_child(boxCard)
+	else:
+		var pnlStats: StatsPanel = StatsPanel.new()
+		pnlStats.nodStats = nodStats
+		pnlStats.intSeed = intSeed
+		pnlStats.strRoute = strRoute
+		var boxBoth: HBoxContainer = Ui.side_by_side([boxCard, VSeparator.new(), pnlStats])
+		boxBoth.add_theme_constant_override("separation", 28)
+		Ui.fill_card(_pnlCard, 460.0).add_child(boxBoth)
 	boxCard.add_child(Ui.title("Paused", 54))
 	_btnResume = Ui.button("Keep riding" if bolRiding else "Keep looking", func() -> void: resume_pressed.emit(), 62.0)
 	boxCard.add_child(_btnResume)
-	boxCard.add_child(Ui.button("Back to the start" if bolRiding else "Ride the route", func() -> void: restart_pressed.emit()))
+	if nodStats != null:
+		boxCard.add_child(Ui.button("Back to the start" if bolRiding else "Ride the route", func() -> void: restart_pressed.emit()))
 	boxCard.add_child(Ui.button("Options", _show_options))
 	boxCard.add_child(Ui.button("Title screen", func() -> void: title_pressed.emit()))
 	boxCard.add_child(Ui.button("Quit", func() -> void: get_tree().quit()))

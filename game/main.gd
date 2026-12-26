@@ -39,6 +39,11 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 ## The tools do this, so they give the same result on any computer.
 @export var bolShowTitle: bool = true
 
+## A map file of a real place to load instead of the island (PlaceMap). With the title screen it is the
+## player's choice; a tool can set it before adding this to the tree.
+var strPlacePath: String = ""
+## Why that file could not be used, if it could not.
+var strPlaceFault: String = ""
 ## The chosen route's number in RoadNet.arrRoutes.
 var intRoute: int = 0
 ## Past the title screen.
@@ -50,6 +55,8 @@ var _ctlMenu: Control = null
 var _cbReady: Callable = Callable()
 ## The tree setting this island was loaded with.
 var _intTrees: int = 0
+## And the map file, or "" for the island.
+var _strPlace: String = ""
 var _fltShadows: float = 0.0
 var _fltCast: float = 0.0
 var _fltSunShade: float = 0.0
@@ -60,10 +67,14 @@ var _fltFar: float = 0.0
 ## Before the terrain starts: the island and the settings that shape it.
 func _enter_tree() -> void:
 	if not bolShowTitle:
+		_use_place()
 		return
 	GameSettings.setup()
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
 	nodTerrain.settings.seed = GameSettings.intSeed
+	_strPlace = GameSettings.strPlace
+	strPlacePath = PlaceMap.STR_FOLDER.path_join(_strPlace) if not _strPlace.is_empty() else ""
+	_use_place()
 	_intTrees = GameSettings.intTrees
 	var dicTerrain: Dictionary = GameSettings.ARR_TREE_TERRAIN[_intTrees]
 	for strSetting: String in dicTerrain:
@@ -71,6 +82,19 @@ func _enter_tree() -> void:
 	if _intTrees == GameSettings.INT_TREES_PHONE:
 		nodTerrain.water_material = ShaderMaterial.new()
 		nodTerrain.water_material.shader = load("res://game/shaders/sea_light.gdshader") as Shader
+
+
+## The land of a real place, if one is chosen. If its file is no good: the island as usual.
+func _use_place() -> void:
+	if not strPlacePath.is_empty():
+		var objPlace: PlaceMap = PlaceMap.open(strPlacePath)
+		strPlaceFault = objPlace.strFault
+		if strPlaceFault.is_empty():
+			nodTerrain.settings = PlaceSettings.make(nodTerrain.settings as IslandSettings, objPlace)
+		else:
+			push_warning("Main: %s could not be used: %s" % [strPlacePath, strPlaceFault])
+	var matGround: ShaderMaterial = nodTerrain.terrain_material as ShaderMaterial # (Kept when the scene is loaded again.)
+	matGround.set_shader_parameter("beach_top", (nodTerrain.settings as IslandSettings).fltBeachTop)
 
 
 func _ready() -> void:
@@ -98,11 +122,14 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 		nodSides.show_sides(get_net())
 		nodSides.share_look(0.0)
 		nodTowns.show_towns(get_net())
+		nodStart.visible = has_routes()
 		if bolShowTitle:
-			nodStats.prepare(get_net())
+			if has_routes(): # A real place must not touch the numbers of the island with its seed.
+				nodStats.prepare(get_net())
 			choose_route(GameSettings.intRoute)
 			_to_title()
-			IslandMap.tidy(nodTerrain.settings.seed)
+			if get_place() == null:
+				IslandMap.tidy(nodTerrain.settings.seed)
 		else:
 			nodCamera.go_to_view(0)
 			choose_route(0)
@@ -112,8 +139,21 @@ func get_net() -> RoadNet:
 	return (nodTerrain.settings as IslandSettings).objRoads
 
 
+## The real place this land is, or null on an island made from a seed.
+func get_place() -> PlaceMap:
+	var resPlace: PlaceSettings = nodTerrain.settings as PlaceSettings
+	return resPlace.objPlace if resPlace != null else null
+
+
+## A real place has no roads yet, so there is nothing to ride: only the fly camera.
+func has_routes() -> bool:
+	return get_net() != null and not get_net().arrRoutes.is_empty()
+
+
 func choose_route(intWanted: int) -> void:
 	var objNet: RoadNet = get_net()
+	if not has_routes():
+		return
 	intRoute = posmod(intWanted, objNet.arrRoutes.size())
 	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
 	route_changed.emit(objRoute, nodBarriers.close_for(objNet, objRoute))
@@ -157,7 +197,7 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 	var evKey: InputEventKey = evInput as InputEventKey
 	if bolShowTitle and (not bolPlaying or nodLoading.is_covering()):
 		return
-	if evKey == null or not evKey.pressed or evKey.echo or get_net() == null or nodTerrain.get_cell_count() == 0:
+	if evKey == null or not evKey.pressed or evKey.echo or not has_routes() or nodTerrain.get_cell_count() == 0:
 		return
 	if evKey.physical_keycode == KEY_R:
 		ride(nodRide.objRoute == null)
@@ -230,10 +270,11 @@ func _start_playing() -> void:
 func pause() -> void:
 	var ctlPause: PauseMenu = PauseMenu.new()
 	ctlPause.bolRiding = nodBike.objRoute != null
-	ctlPause.nodStats = nodStats
-	ctlPause.intSeed = nodTerrain.settings.seed
-	ctlPause.strRoute = get_net().arrRoutes[intRoute].strName
-	nodStats.save()
+	if has_routes(): # Without, the card has no numbers.
+		ctlPause.nodStats = nodStats
+		ctlPause.intSeed = nodTerrain.settings.seed
+		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName
+		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))
 	ctlPause.restart_pressed.connect(start_ride)
 	ctlPause.title_pressed.connect(func() -> void:
@@ -306,9 +347,9 @@ func _notification(intWhat: int) -> void:
 
 # ---------------------------------------------------------------- the player's settings
 
-## True when the chosen seed or tree distance is not what this island was loaded with.
+## True when the chosen map, seed or tree distance is not what this island was loaded with.
 func needs_loading() -> bool:
-	return nodTerrain.settings.seed != GameSettings.intSeed or _intTrees != GameSettings.intTrees
+	return _strPlace != GameSettings.strPlace or (_strPlace.is_empty() and nodTerrain.settings.seed != GameSettings.intSeed) or _intTrees != GameSettings.intTrees
 
 
 func use_options() -> void:

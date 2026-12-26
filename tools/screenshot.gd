@@ -1,9 +1,9 @@
 extends SceneTree
 ## Takes a picture from each viewpoint. Needs a display. Waits for the ground to finish building.
-## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres]
+## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres --place=FILE]
 ## --look adds a view of your own: world x and z, metres above the ground, and which way to face and
 ## how far down, in degrees. --ride is the ride-along view that far round a route (0 is the test
-## lap). Both repeatable.
+## lap). Both repeatable. --place loads the map file of a real place instead of the island.
 
 var _strOut: String = "user://shots"
 
@@ -16,6 +16,7 @@ func _run() -> void:
 	var intViews: PackedInt32Array = PackedInt32Array([1, 2, 3, 4, 5, 6, 7, 8, 9])
 	var arrLooks: Array[PackedFloat64Array] = []
 	var arrRides: Array[PackedFloat64Array] = []
+	var strPlace: String = ""
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--out="):
 			_strOut = strArg.trim_prefix("--out=")
@@ -27,9 +28,12 @@ func _run() -> void:
 			arrLooks.append(strArg.trim_prefix("--look=").split_floats(","))
 		elif strArg.begins_with("--ride="):
 			arrRides.append(strArg.trim_prefix("--ride=").split_floats(","))
+		elif strArg.begins_with("--place="):
+			strPlace = strArg.trim_prefix("--place=")
 	DirAccess.make_dir_recursive_absolute(_strOut)
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
+	nodMain.strPlacePath = strPlace
 	root.add_child(nodMain)
 	nodMain.nodTerrain.target_fps = 0
 	(nodMain.get_node("HUD") as CanvasLayer).visible = false

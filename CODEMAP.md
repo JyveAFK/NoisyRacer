@@ -8,6 +8,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `game/main.tscn` is the start scene. The sun, WorldEnvironment, sky, camera and terrain are nodes in it, to adjust in the editor.
 - `NoiseTerrain` (the addon) draws the ground, sea and trees round the camera. It asks `IslandSettings` for every height.
 - `IslandSettings` makes the island from `seed`: `prepare()` places the bay, mountain and hills, then gets the map of heights from `IslandMap`, which loads it from `user://maps` or makes and saves it. `natural_height()` reads that map.
+- A real place takes the island's place when its map file is chosen on the title card (`GameSettings.strPlace`): `Main._use_place()` swaps in `PlaceSettings`, whose `RoadNet` is empty. Anything that needs a route asks `Main.has_routes()` first.
 - `RoadNet` then plans the public roads on that land (`RoadPlanner`) or loads them, also in `user://maps`. `height()` is the land with the roads cut in (`RoadGround`), so everything standing on the ground follows them.
 - A place on a road is a distance along it and metres across. A `RoadRoute` is a list of them joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
@@ -44,6 +45,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/ride_stats.gd` (`RideStats`) | The player's numbers for this island: laps and times of each route, distance, crashes; saved in `user://stats`. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
+| `game/island/place_map.gd` (`PlaceMap`) | Reads the map file of a real place (`.nrmap` in `user://places`, made with JyveAFK/NoisyMapMaker, whose FORMAT.md says what is in it), and says what is wrong with a bad one. |
+| `game/island/place_settings.gd` (`PlaceSettings`) | The land of such a place in place of the island: an `IslandSettings` with the file's heights, its own viewpoints and no roads yet. |
 | `game/island/island.tres` | The island in use. The title screen sets its seed; the one saved here is for the tools. |
 | `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
 | `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps; then the links (`ARR_LINKS`), which junctions are roundabouts, the pair of small ones, the housing estate and the side roads, and cutting the roads where they join. |
@@ -79,6 +82,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `check_scripts.gd`: every script, shader and scene loads.
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
+- `place_map_check.gd`: map files of real places, good and bad, and picking one on the title card.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.

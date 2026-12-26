@@ -84,6 +84,8 @@ func _ready() -> void:
 	_ctlGhost = _dot(4.0, GhostRider.COL_GHOST)
 	_ctlYou = _dot(5.5, COL_YOU)
 	_ctlArrow = _arrow()
+	for ctlMark: Control in [_ctlGhost, _ctlYou, _ctlArrow]:
+		ctlMark.visible = false # Until there is a route to show them on.
 	nodMain.route_changed.connect(func(objRoute: RoadRoute, _intClosed: int) -> void: show_route(objRoute))
 
 

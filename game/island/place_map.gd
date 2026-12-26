@@ -1,0 +1,102 @@
+class_name PlaceMap
+extends RefCounted
+## A map file of a real place (.nrmap), made with the separate tool JyveAFK/NoisyMapMaker, which says
+## what is in one (its FORMAT.md). Only read here, never changed. These maps are for personal use:
+## none comes with the game.
+##
+## Drop it in: put map files in user://places. PlaceMap.files() lists them; open() reads one, and says
+## in strFault what is wrong with it, if anything. PlaceSettings turns it into land.
+
+const STR_FOLDER: String = "user://places"
+const STR_ENDING: String = "nrmap"
+## The version of the file this can read.
+const INT_FORMAT: int = 1
+## More points than this is no map of ours (or would not fit in memory).
+const INT_MOST_POINTS: int = 40000000
+
+var strFault: String = ""
+var strName: String = ""
+## Such as "Cleethorpes, England": shown with the credits.
+var strBasedOn: String = ""
+var strWarning: String = ""
+var arrCredits: Array[String] = []
+## The grid of heights: rows from north to south, its middle at 0, 0. Each is fltLowest + number * fltUnit (m).
+var intHeights: PackedInt32Array = PackedInt32Array()
+var intWide: int = 0
+var intLong: int = 0
+var fltStep: float = 0.0
+var fltLowest: float = 0.0
+var fltUnit: float = 0.0
+var fltSea: float = 0.0
+## Places to look from: {"name": String, "at": Vector2}. The first is the whole map.
+var arrViews: Array[Dictionary] = []
+
+
+## The names of the map files there are.
+static func files() -> Array[String]:
+	var arrFiles: Array[String] = []
+	if DirAccess.dir_exists_absolute(STR_FOLDER):
+		for strFile: String in DirAccess.get_files_at(STR_FOLDER):
+			if strFile.get_extension().to_lower() == STR_ENDING:
+				arrFiles.append(strFile)
+	arrFiles.sort()
+	return arrFiles
+
+
+## How a file is called in a menu.
+static func title_of(strFile: String) -> String:
+	return strFile.get_basename().replace("-", " ").capitalize()
+
+
+static func open(strPath: String) -> PlaceMap:
+	var objMap: PlaceMap = PlaceMap.new()
+	objMap.strFault = objMap._read(strPath)
+	return objMap
+
+
+func _read(strPath: String) -> String:
+	var zipFile: ZIPReader = ZIPReader.new()
+	if zipFile.open(strPath) != OK:
+		return "the file cannot be opened"
+	if not zipFile.file_exists("map.json") or not zipFile.file_exists("heights"):
+		return "it is not a map file"
+	var varAbout: Variant = JSON.parse_string(zipFile.read_file("map.json").get_string_from_utf8())
+	if not varAbout is Dictionary:
+		return "it is damaged"
+	var dicAbout: Dictionary = varAbout
+	if int(_number(dicAbout, "format")) != INT_FORMAT:
+		return "it was made by another version of the map tool"
+	intWide = int(_number(dicAbout, "wide"))
+	intLong = int(_number(dicAbout, "long"))
+	fltStep = _number(dicAbout, "step")
+	fltLowest = _number(dicAbout, "lowest")
+	fltUnit = _number(dicAbout, "unit")
+	fltSea = _number(dicAbout, "sea")
+	if intWide < 2 or intLong < 2 or intWide > INT_MOST_POINTS or intLong > INT_MOST_POINTS or intWide * intLong > INT_MOST_POINTS or fltStep <= 0.0 or fltUnit <= 0.0:
+		return "it is damaged"
+	intHeights = zipFile.read_file("heights").to_int32_array()
+	if intHeights.size() != intWide * intLong:
+		return "it is damaged"
+	strName = str(dicAbout.get("name", title_of(strPath.get_file())))
+	strBasedOn = str(dicAbout.get("based_on", strName))
+	strWarning = str(dicAbout.get("warning", ""))
+	if dicAbout.get("credits") is Array:
+		for varLine: Variant in dicAbout.credits:
+			arrCredits.append(str(varLine))
+	if dicAbout.get("views") is Array:
+		for varView: Variant in dicAbout.views:
+			if varView is Dictionary:
+				arrViews.append({"name": str(varView.get("name", "")), "at": Vector2(_number(varView, "x"), _number(varView, "z"))})
+	if arrViews.is_empty():
+		arrViews.append({"name": strName, "at": Vector2.ZERO})
+	return ""
+
+
+static func _number(dicFrom: Dictionary, strKey: String) -> float:
+	var varValue: Variant = dicFrom.get(strKey, 0.0)
+	return float(varValue) if (varValue is float or varValue is int) and is_finite(float(varValue)) else 0.0
+
+
+## Half the map's width and length (m).
+func half_size() -> Vector2:
+	return Vector2(float(intWide - 1), float(intLong - 1)) * fltStep * 0.5
