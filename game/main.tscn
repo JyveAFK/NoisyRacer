@@ -112,6 +112,8 @@ tree_preset = 2
 tree_mix = Array[ExtResource("tree_kind")]([SubResource("tree_tall"), SubResource("tree_small"), SubResource("tree_shrub")])
 fields = SubResource("fields")
 tree_shade_near = 0.0
+tree_cast_strength = 0.9
+tree_sun_shade = true
 terrain_material = SubResource("mat_ground")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
