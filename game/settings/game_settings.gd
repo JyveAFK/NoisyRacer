@@ -26,9 +26,8 @@ const ARR_DETAIL_CELLS: Array[int] = [5, 8, 11]             # NoiseTerrain.view_
 const ARR_SHADOW_NAMES: Array[String] = ["Off: fastest", "Short", "Normal", "Long"]
 const ARR_SHADOW_TIMES: Array[float] = [0.0, 0.5, 1.0, 2.0] # times the Sun's own shadow distance
 const ARR_TREE_NAMES: Array[String] = ["Shorter: thinner woods, faster", "Normal"]
-## For each: NoiseTerrain.tree_detail_boost, and the largest cells with full tree models (m).
+## For each: NoiseTerrain.tree_detail_boost.
 const ARR_TREE_BOOST: Array[int] = [0, 1]
-const ARR_TREE_MODELS: Array[float] = [128.0, 256.0]
 const ARR_SMOOTH_NAMES: Array[String] = ["Off: fastest", "2x", "4x", "8x"]
 const ARR_SMOOTH: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 const ARR_LIMIT_NAMES: Array[String] = ["As the screen", "30", "60", "120", "144"]

@@ -57,7 +57,6 @@ func _enter_tree() -> void:
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
 	nodTerrain.settings.seed = GameSettings.intSeed
 	nodTerrain.tree_detail_boost = GameSettings.ARR_TREE_BOOST[GameSettings.intTrees]
-	nodTerrain.tree_model_cell_size = GameSettings.ARR_TREE_MODELS[GameSettings.intTrees]
 
 
 func _ready() -> void:
