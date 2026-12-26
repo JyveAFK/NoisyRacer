@@ -15,7 +15,9 @@ Open the project and press Play. The first start works out the island and its ro
 - **Dials:** revs, with the red zone, the gear and how much riding help is on, and the speed in mph. Off, small, normal or large in the options.
 - **Route map:** the whole route with north up, or zoomed: the road ahead, with the way you face up, your route bright and every other road faint. It shows a mile ahead; choose from half a mile to two in the options, or change `Flt Zoom Miles` on `HUD/RouteMap` in `game/main.tscn`, which the options multiply. M goes from one to the other, to off.
 - **Options:** riding help, the dials, the route map, chase camera distance, the touch controls, volume (nothing to hear yet), detail, shadows, far tree shadows, tree distance, smooth edges, sharpness, frame limit, the ghost, the debug read-out and fullscreen. All are used at once except the tree distance, which needs the island loaded again.
-- **Esc** (Start on a gamepad) pauses. Everything is saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
+- **Lap time:** above the route map while you ride, so it hides with the map. It starts at the start line, and starts again each time you have been all the way round to it. Rolling back over the line and forward again is not a lap. Dashes mean this lap has no time: you got on part of the way round, or cut across.
+- **Your numbers:** on the pause card, for this island (seed): the distance ridden and the crashes, and for every route the laps, the quickest and the average of the last 5, with laps ridden with any help apart. A lap with a crash counts. Nothing that auto rides does. Kept in `user://stats`, a small text file for each island; delete it to start from zero.
+- **Esc** (Start on a gamepad), or **Tab** while riding, pauses. Tab again carries on. The settings are saved in `user://settings.cfg`. Fullscreen does nothing while the game runs inside the editor.
 
 ## Keys
 
@@ -30,7 +32,8 @@ Open the project and press Play. The first start works out the island and its ro
 | N | Next route |
 | Mouse wheel | Pace while riding, speed while flying |
 | 1 to 9 | Viewpoints: from the mountain, over the bay, town fields, along the hills, the central valley, the northern plain, the mountain road from above, a closed junction, the whole island |
-| Right mouse or Tab | Look |
+| Tab | On the bike or riding along: pause, with your numbers |
+| Right mouse or Tab | While flying: look |
 | W A S D, E, Q, Shift | Fly, up, down, fast |
 | F3 | Show the debug read-out (version, frame rate, speed, place, keys), and hide it again. Hidden at first |
 
