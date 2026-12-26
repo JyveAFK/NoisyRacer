@@ -17,6 +17,10 @@ const FLT_FROM_EDGE: float = 1.35
 const FLT_FROM_ISLAND: float = 0.8
 ## Shares of the tyres' full grip that there are racing speeds for; what lies between is blended.
 const ARR_HOLDS: Array[float] = [1.0, 0.8, 0.6]
+## A crest is taken with the wheels on the road where the road bends at least this much (1 / m) within so many
+## points after it: in the air there is no turning, and a jump there ends in the wall.
+const FLT_CREST_BEND: float = 0.0004
+const INT_CREST_AHEAD: int = 20
 
 var strName: String = ""
 ## Numbers in RoadNet.arrRoads, and whether each is ridden from its first junction to its second.
@@ -99,15 +103,25 @@ func prepare_slower() -> void:
 		_speeds_for(fltHold)
 
 
-## As fast as each corner allows with this share of the full grip, then held back so there is room to brake and
+## As fast as each corner, and each crest in a bend, allows with this share of the full grip, then held back so there is room to brake and
 ## speed up. Twice round, so the start of the lap follows from its end.
 func racing_speeds(fltHold: float) -> PackedFloat32Array:
 	var intCount: int = vc3Points.size()
 	var fltOut: PackedFloat32Array = PackedFloat32Array()
 	fltOut.resize(intCount)
-	for intPoint: int in intCount:
-		var fltBend: float = absf(RoadPlanner.bend(vc3Points[(intPoint - 3 + intCount) % intCount], vc3Points[intPoint], vc3Points[(intPoint + 3) % intCount]))
+	var intLastBend: int = -INT_CREST_AHEAD - 1 # The nearest one that is ahead of the point, going backwards round it.
+	for intRound: int in intCount + INT_CREST_AHEAD:
+		var intOn: int = intCount + INT_CREST_AHEAD - 1 - intRound
+		var intPoint: int = intOn % intCount
+		var vc3Before: Vector3 = vc3Points[(intPoint - 3 + intCount) % intCount]
+		var vc3After: Vector3 = vc3Points[(intPoint + 3) % intCount]
+		var fltBend: float = absf(RoadPlanner.bend(vc3Before, vc3Points[intPoint], vc3After))
 		fltOut[intPoint] = minf(sqrt(RoadNet.FLT_CORNERING * fltHold / maxf(fltBend, 0.0001)), RoadNet.FLT_TOP_SPEED)
+		if fltBend >= FLT_CREST_BEND:
+			intLastBend = intRound
+		if intRound - intLastBend <= INT_CREST_AHEAD:
+			var fltFalls: float = (2.0 * vc3Points[intPoint].y - vc3Before.y - vc3After.y) / (9.0 * FLT_STEP * FLT_STEP)
+			fltOut[intPoint] = minf(fltOut[intPoint], sqrt(MotorbikeController.FLT_GRAVITY / maxf(fltFalls, 0.0001)))
 	for intRound: int in intCount * 2:
 		var intPoint: int = intCount - 1 - intRound % intCount
 		var fltNext: float = fltOut[(intPoint + 1) % intCount]

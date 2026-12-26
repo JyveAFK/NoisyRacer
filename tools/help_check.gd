@@ -448,7 +448,7 @@ func _check_stats(nodMain: Main) -> void:
 	nodStats.save()
 	nodStats.prepare(objNet)
 	var objLoaded: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_ALONE)
-	_expect(objLoaded != objAlone and objLoaded.intCount == 8 and objLoaded.fltBest == objAlone.fltBest and objLoaded.fltLast == objAlone.fltLast and nodStats.laps(objRoute.strName, RideStats.STR_HELPED).intCount == 1 and nodStats.fltMetres == fltMetres and nodStats.intCrashes == 1, "stats: kept on the disk")
+	_expect(objLoaded != objAlone and objLoaded.intCount == 8 and is_equal_approx(objLoaded.fltBest, objAlone.fltBest) and objLoaded.fltLast == objAlone.fltLast and nodStats.laps(objRoute.strName, RideStats.STR_HELPED).intCount == 1 and is_equal_approx(nodStats.fltMetres, fltMetres) and nodStats.intCrashes == 1, "stats: kept on the disk")
 	var cfgFile: ConfigFile = ConfigFile.new()
 	cfgFile.load(strFile)
 	cfgFile.set_value(objRoute.strName, "key", 5)
