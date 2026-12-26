@@ -1,0 +1,119 @@
+class_name GhostBike
+extends Node3D
+## A see-through bike that rides a recorded lap again, by the clock of the player's bike. What it rides is up to
+## the scripts that extend it: GhostRider (the player's own best lap) and FriendGhost (a friend's).
+##
+## Drop it in: extend it, and give the notes of the lap to ride in _to_race(). Set nodTerrain, nodBike, objRoute and bolOn.
+
+## A place is noted this often (s): x, y, z, heading, lean and the distance ridden so far.
+const FLT_EVERY: float = 0.1
+const INT_EACH: int = 6
+
+@export var nodTerrain: NoiseTerrain
+## The player's bike, whose clock the ghost keeps to.
+@export var nodBike: RoadBike
+@export var bolOn: bool = false
+
+var objRoute: RoadRoute = null
+var colGhost: Color = Color.WHITE
+
+## The notes of the lap being raced.
+var _fltNotes: PackedFloat32Array = PackedFloat32Array()
+var _nodModel: MotorbikeModel = null
+var _arrMeshes: Array[MeshInstance3D] = []
+var _fltFaint: float = -1.0
+
+
+func _process(_fltDelta: float) -> void:
+	_show()
+
+
+## The lap to race now, or an empty one for none.
+func _to_race() -> PackedFloat32Array:
+	return PackedFloat32Array()
+
+
+## The moment in the recording that the player's clock stands at, or -1 when there is no lap to compare.
+func _moment() -> float:
+	if not bolOn or nodBike.objRoute == null or nodBike.objRoute != objRoute or nodBike.intLap < 1 or _fltNotes.is_empty():
+		return -1.0
+	return nodBike.fltClock
+
+
+func _show() -> void:
+	_fltNotes = _to_race()
+	var fltAt: float = _moment() / FLT_EVERY
+	var intNote: int = floori(fltAt)
+	if fltAt < 0.0 or (intNote + 2) * INT_EACH > _fltNotes.size():
+		visible = false
+		return
+	if _nodModel == null:
+		_make_model()
+	visible = true
+	var fltPart: float = fltAt - float(intNote)
+	var vc3From: Vector3 = _place(intNote)
+	var vc3To: Vector3 = _place(intNote + 1)
+	var vc3At: Vector3 = vc3From.cubic_interpolate(vc3To, _place(maxi(intNote - 1, 0)), _place(mini(intNote + 2, floori(float(_fltNotes.size()) / INT_EACH) - 1)), fltPart)
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	var fltHeading: float = lerp_angle(_note(intNote, 3), _note(intNote + 1, 3), fltPart)
+	_nodModel.global_transform = Transform3D(Basis(Vector3.UP, fltHeading), vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y))
+	var vc3Went: Vector3 = vc3To - vc3From
+	var fltFlat: float = Vector2(vc3Went.x, vc3Went.z).length()
+	var fltSpeed: float = fltFlat / FLT_EVERY
+	_nodModel.pose({
+		"lean": lerpf(_note(intNote, 4), _note(intNote + 1, 4), fltPart), "slope": atan2(vc3Went.y, fltFlat) if fltFlat > 0.5 else 0.0, "wheelie": 0.0, "dip": 0.0, "dive": 0.0, "steer": 0.0,
+		"tuck": smoothstep(0.35, 0.75, fltSpeed / nodBike.fltTopSpeed), "speed": fltSpeed, "air": false, "standing": false,
+	}, get_process_delta_time())
+	# Fainter close to the camera, so it never hides the road.
+	var camNow: Camera3D = get_viewport().get_camera_3d()
+	var fltFaint: float = 0.55
+	if camNow != null:
+		fltFaint = lerpf(0.95, 0.55, smoothstep(2.0, 9.0, camNow.global_position.distance_to(_nodModel.global_position)))
+	if absf(fltFaint - _fltFaint) > 0.01:
+		_fltFaint = fltFaint
+		for nodMesh: MeshInstance3D in _arrMeshes:
+			nodMesh.transparency = fltFaint
+
+
+## Seconds the player is behind the ghost (less than 0: in front), or INF when that can't be said.
+func gap() -> float:
+	if _moment() < 0.0:
+		return INF
+	var fltAlong: float = nodBike.fltAlong
+	if nodBike.fltRound < 0.0: # Rolled back over the line.
+		return INF
+	var intLow: int = 0
+	var intHigh: int = floori(float(_fltNotes.size()) / INT_EACH) - 1
+	if fltAlong > _note(intHigh, 5):
+		return INF
+	while intHigh - intLow > 1:
+		var intMiddle: int = floori(float(intLow + intHigh) * 0.5)
+		if _note(intMiddle, 5) <= fltAlong:
+			intLow = intMiddle
+		else:
+			intHigh = intMiddle
+	var fltWent: float = _note(intHigh, 5) - _note(intLow, 5)
+	var fltThen: float = (float(intLow) + clampf((fltAlong - _note(intLow, 5)) / maxf(fltWent, 0.001), 0.0, 1.0)) * FLT_EVERY
+	return _moment() - fltThen
+
+
+func _note(intNote: int, intWhat: int) -> float:
+	return _fltNotes[intNote * INT_EACH + intWhat]
+
+
+func _place(intNote: int) -> Vector3:
+	return Vector3(_note(intNote, 0), _note(intNote, 1), _note(intNote, 2))
+
+
+func _make_model() -> void:
+	_nodModel = MotorbikeModel.new()
+	_nodModel.name = "Model"
+	_nodModel.colBike = colGhost
+	_nodModel.colStripe = Color.WHITE
+	_nodModel.colSuit = colGhost.darkened(0.25)
+	_nodModel.colHelmet = Color.WHITE
+	add_child(_nodModel)
+	for nodPart: Node in _nodModel.find_children("*", "MeshInstance3D", true, false):
+		var nodMesh: MeshInstance3D = nodPart as MeshInstance3D
+		nodMesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_arrMeshes.append(nodMesh)

@@ -47,7 +47,11 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
 | `game/bike/bike_shadow.gd` (`BikeShadow`) | The soft dark patch under the bike and rider, in place of a real shadow. |
 | `game/bike/road_rider.gd` (`RoadRider`) | The automatic rider: steering, throttle and brakes that follow a route. Used by the riding help (`RoadBike.fltHelp`, 0 to 1) and the checks. |
-| `game/bike/ghost_rider.gd` (`GhostRider`) | The ghost to race: records every lap the player rides, keeps the best ones in `user://ghosts`, shows the one to race, and says how far in front it is. |
+| `game/bike/ghost_bike.gd` (`GhostBike`) | A see-through bike that rides recorded notes again by the player's clock, and says how far in front it is. The two below extend it. |
+| `game/bike/ghost_rider.gd` (`GhostRider`) | The player's own ghost: records every lap they ride, keeps the best ones in `user://ghosts`, and picks the one to race. |
+| `game/bike/friend_ghost.gd` (`FriendGhost`) | A friend's ghost, in another colour, with a name and time above it. |
+| `game/share/ghost_share.gd` (`GhostShare`) | Sends the best laps to a server and fetches friends' laps; which map, route and roads a lap belongs to, and whether what comes in is a lap at all. Keeps `user://share`. |
+| `game/share/noisy_server.gd` (`NoisyServer`) | Talks to the server. A copy from JyveAFK/NoisyServer (`godot/`): fix it there and copy it back. |
 | `game/bike/ride_stats.gd` (`RideStats`) | The player's numbers for this island: laps and times of each route, distance, crashes; saved in `user://stats`. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
@@ -81,9 +85,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
 | `game/ui/about_menu.gd` (`AboutMenu`) | The About card: version, credits of the map data (from each map file), Godot's licence and those of what it is made with. |
+| `game/ui/share_menu.gd` (`ShareMenu`) | The Friends card on the title screen: the server, sharing, the share code, and picking a friend's lap. |
 | `game/ui/stats_panel.gd` (`StatsPanel`) | The right half of the pause card: the player's numbers from `RideStats`, for a dry or a wet road. |
 | `game/ui/loading_screen.gd`, `view_hud.gd` | Covers the start and every jump to another place until the ground is ready, and says when saved files were loaded; the debug read-out (F3), with the name of the corner ahead. |
-| `game/ui/route_map.gd` (`RouteMap`) | The small map in the corner, with the bike and the ghost: the whole route, or zoomed on the road ahead with every other road faint. The lap time above it. |
+| `game/ui/route_map.gd` (`RouteMap`) | The small map in the corner, with the bike and the ghosts: the whole route, or zoomed on the road ahead with every other road faint. The lap time above it. |
 | `game/ui/bike_dials.gd` (`BikeDials`) | The rev counter, with gear and riding help, the speedometer, and the tyre that says how warm the tyres are and if the road is wet, drawn in code. |
 | `game/ui/touch_controls.gd` (`TouchControls`) | On-screen lean, accelerate, brake, pause and view for phones and tablets. Works the same `bike_...` actions as the keys. |
 | `addons/noise_terrain/` | Streamed terrain, trees and clouds, copied unchanged from JyveAFK/NoisyTerrain (its code map is there). |
@@ -100,6 +105,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `junction_check.gd`: junctions, barriers, the start area, the painted lines, roundabouts, turning lanes and gravel, for any seeds; and roundabouts of many other shapes and sizes.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
+- `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
 - `screenshot.gd`: pictures from the viewpoints, or along a route, in any season, weather and time of day (needs a display, so without `--headless`).
 
@@ -126,6 +132,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.
 - **How far the zoomed map shows:** `Flt Zoom Miles` on `HUD/RouteMap`; the options multiply it (`ARR_ZOOM_TIMES`).
 - **Another number on the pause card:** count it in `ride_stats.gd` (a var, and a line in `save()` and `prepare()`), show it in `totals()` in `stats_panel.gd`. Check with `help_check.gd -- --part=laps`.
+- **Sharing laps:** changed what a lap's notes hold? Raise `GhostRider.INT_VERSION`: laps of other versions then have a board of their own on the server (`GhostShare.board()`), as they do for another `RoadNet.INT_VERSION`. Check with `share_check.gd`.
 - **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.
 - **Tyres warming up:** `Tyre Warmth` on the `Bike` node: the grip of cold tyres, how long they take, how fast they cool.
 - **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.
