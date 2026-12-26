@@ -248,6 +248,9 @@ func _check_game(strPath: String, bolOwn: bool) -> void:
 	var vc2Half: Vector2 = objPlace.half_size()
 	_expect(resLand.height(vc2Half.x + 900.0, 0.0) <= IslandSettings.FLT_SEA_BED + 0.1 and resLand.height(0.0, -vc2Half.y - 9000.0) <= IslandSettings.FLT_SEA_BED + 0.1, "sea beyond its edges")
 	_expect(nodMain.nodStart.visible != bolOwn and nodMain._ctlMenu is TitleMenu, "the title card is up, and a start line only if there is a route")
+	await process_frame
+	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+	_expect(Rect2(Vector2.ZERO, ctlTitle.size).encloses(ctlTitle._pnlCard.get_global_rect()), "which fits on the screen (%s)" % ctlTitle._pnlCard.get_global_rect())
 	await _picture("title")
 	nodMain.look_round()
 	await _ready_again(nodMain)

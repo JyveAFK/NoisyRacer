@@ -52,6 +52,16 @@ static func title_of(strFile: String) -> String:
 	return strFile.get_basename().replace("-", " ").capitalize()
 
 
+## What a file says about itself: name, where it is of, whose data it holds and so on. Empty if it is no map file.
+## Quick, as it leaves the heights alone.
+static func about(strPath: String) -> Dictionary:
+	var zipFile: ZIPReader = ZIPReader.new()
+	if zipFile.open(strPath) != OK or not zipFile.file_exists("map.json"):
+		return {}
+	var varAbout: Variant = JSON.parse_string(zipFile.read_file("map.json").get_string_from_utf8())
+	return varAbout if varAbout is Dictionary else {}
+
+
 static func open(strPath: String) -> PlaceMap:
 	var objMap: PlaceMap = PlaceMap.new()
 	objMap.strFault = objMap._read(strPath)

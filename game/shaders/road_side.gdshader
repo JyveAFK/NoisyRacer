@@ -5,6 +5,7 @@ render_mode cull_back;
 // grass blades, where UV.y runs from 0 at the ground to 1 at the tips.
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
+#include "res://game/shaders/season.gdshaderinc"
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 sun_direction = vec3(0.3, 0.8, 0.3);
@@ -16,6 +17,9 @@ uniform vec2 fade = vec2(720.0, 860.0);
 // Nothing up to the first distance, whole from the second: for what takes over from something that fades.
 uniform vec2 fade_in = vec2(0.0, 0.0);
 uniform float lamps_lit : hint_range(0.0, 1.0) = 0.0;
+
+uniform float sea_level = 0.0;
+uniform float flowers = 1.0; // How many there are in the long grass, against summer.
 
 group_uniforms colours;
 uniform vec3 grass_color : source_color = vec3(0.27, 0.37, 0.12);
@@ -143,7 +147,7 @@ void fragment() {
 		}
 		colour = (stuff == 8 ? grass * (0.55 + 0.75 * UV.y) : mix(leaf_color, leaf_light_color, UV.y) * 1.2) * (0.8 + 0.4 * hash_at(vec2(blade, 7.0)));
 		// A few flowers at the tips.
-		float flower = stuff == 11 ? 0.0 : step(0.965, hash_at(vec2(blade, 11.0))) * step(tall * 0.68, UV.y);
+		float flower = stuff == 11 ? 0.0 : step(1.0 - 0.035 * flowers, hash_at(vec2(blade, 11.0))) * step(tall * 0.68, UV.y);
 		colour = mix(colour, hash_at(vec2(blade, 13.0)) > 0.4 ? vec3(0.85, 0.72, 0.12) : vec3(0.88, 0.88, 0.84), flower * (1.0 - moor));
 	} else if (stuff == 9) {
 		float bloom = texture(detail_noise, world_xz / 2.7 + world_pos.y * 0.31).r * 0.4 + texture(detail_noise, world_xz / 0.35 + world_pos.y * 2.3).r * 0.6;
@@ -214,6 +218,20 @@ void fragment() {
 		EMISSION = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;
 	}
 	EMISSION += vec3(1.0, 0.72, 0.38) * 0.9 * lit_window * lamps_lit;
+	bool hard = stuff == 1 || stuff == 2 || stuff == 17 || stuff == 18; // Kerbs, paths, gravel and paving.
+	if (hard || stuff == 14) {
+		colour *= mix(1.0, 0.7, road_wet);
+		rough = mix(rough, 0.4, road_wet);
+	}
+	if (snow_lie.x > 0.0 && stuff != 1 && stuff != 10 && stuff != 15) {
+		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+		if (stuff == 8 || stuff == 11 || stuff == 16) { // Upright blades and twigs: on their tips.
+			up = 0.35 + 0.5 * UV.y;
+		}
+		// Paths are cleared, more or less. Leaves and stone let it through here and there.
+		float snow = snow_here(world_pos.y - sea_level, up, mid * 0.4 + broad * 0.3 + fine * 0.3, hard ? -0.35 : 0.2);
+		colour = mix(colour, SNOW_COLOUR * (0.88 + 0.24 * fine), snow * 0.94);
+	}
 	// Thins out in a pattern of dots instead of vanishing at once.
 	float gone = smoothstep(fade.x, fade.y, length(VERTEX));
 	float dots = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));

@@ -50,6 +50,10 @@ const FLT_SQUARE_ON: float = 0.13
 ## What a clip leaves of the speed, and how soon a second one is a crash (s).
 const FLT_CLIP_SPEED: float = 0.93
 const FLT_CLIP_AGAIN: float = 1.0
+## A lap is a wet one once the weather has left the tyres less grip than this (fltSurface).
+const FLT_WET_LAP: float = 0.93
+## How warm the tyres are when getting on a bike that is already moving (fltTyreHeat).
+const FLT_WARM_ON_THE_WAY: float = 0.7
 
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
@@ -77,6 +81,9 @@ var intJumps: int = 0
 ## 1 on a lap from a standing start, more on flying ones, 0 without a time until the line: after getting on
 ## somewhere along the way, cutting across, or riding round the wrong way.
 var intLap: int = 0
+
+## Some of this lap was on a wet road. Its time is kept apart from those in the dry.
+var bolWetLap: bool = false
 
 ## On the gravel beside the road.
 var bolOnGravel: bool = false
@@ -124,6 +131,8 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	_fltWasAlong = fltFrom
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 else 0
+	bolWetLap = fltSurface < FLT_WET_LAP
+	fltTyreHeat = 0.0 if fltAtSpeed == 0.0 else FLT_WARM_ON_THE_WAY
 	_fltCornerWait = 0.0
 	_fltSinceClip = INF
 	_objNet = (nodTerrain.settings as IslandSettings).objRoads
@@ -239,7 +248,7 @@ func _ease_straight(fltOut: float, fltShare: float) -> void:
 	_bolEasing = absf(fltOut) > 0.12
 	var fltPull: float = fltSpeed * fltSpeed * objRoute.bend_at(fltAlong + fltSpeed * 0.2) - fltOut / fltTime
 	var fltWanted: float = atan(fltPull / FLT_GRAVITY)
-	fltSteerOverride = clampf(fltWanted / deg_to_rad(fltMaxLeanDeg) + (fltWanted - fltLean) * 0.8, -1.0, 1.0) * fltShare
+	fltSteerOverride = clampf(fltWanted / most_lean() + (fltWanted - fltLean) * 0.8, -1.0, 1.0) * fltShare
 
 
 func step(fltDelta: float) -> void:
@@ -248,6 +257,7 @@ func step(fltDelta: float) -> void:
 	super(fltDelta)
 	_feel_gravel(fltDelta)
 	fltClock += fltDelta
+	bolWetLap = bolWetLap or fltSurface < FLT_WET_LAP
 	var vc3At: Vector3 = nodTerrain.to_world(global_position)
 	_fltSinceClip += fltDelta
 	if not bolCrashed:
@@ -286,6 +296,7 @@ func _count_lap() -> void:
 	fltRound -= fltLap
 	lapped.emit(fltClock)
 	fltClock = 0.0
+	bolWetLap = fltSurface < FLT_WET_LAP
 	intJumps = 0
 	intLap = maxi(intLap, 1) + 1
 

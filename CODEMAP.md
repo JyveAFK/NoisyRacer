@@ -27,8 +27,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - A junction becomes a roundabout or gets a turning lane by what its node in `RoadNet.arrNodes` has: `"round": "large"` or `"small"`, `"lane": true`. A large one takes any number of roads at any angle, and its own `"size"` (16 m or more to the outer edge) with `"turn"` set to `RoadJunction.turn_for(size)`. What it needs: the roads straight and level for that `turn` (60 m for the usual size, 26 for a small one), all of the usual width there, and next to each other at no less than `RoadJunction.closest_ways(size)` (57 degrees for 21 m, 41 for 32 m); a small one about 42 degrees. A turning lane needs about 100 m of road before the turning and 66 after it.
 - Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which the riding help and the cameras use.
 
-- `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
+- `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed, season or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
 - `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there. On a phone or tablet it starts with `use_phone_settings()`: everything that costs speed at its fastest. Project settings ending in `.mobile` (the Compatibility renderer) are only for phones too, so computers keep Forward+.
+
+- `Seasons` dresses the island before the terrain starts (`Main._use_season()`): colours, trees, fields, and where snow lies. Summer is how everything is made, so it changes nothing. `Weather` then decides how bad the sky is and how wet the road, and tells the bike (`fltSurface`, the share of grip left) and the scene (`sky_changed`, for `Main.use_time()`). Every shader reads the same three global values, `snow_lie`, `road_wet` and `raining` (project settings, under Shader Globals), through `shaders/season.gdshaderinc`. Snow never lies on a road. With `bolShowTitle` off it is a dry summer, unless the tool sets something else.
 
 ## Files
 
@@ -36,7 +38,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | --- | --- |
 | `game/main.gd` | Connects the scene once the island is known: roads, the chosen route (N), the bike (B) and riding along (R); goes between the title screen, playing and the pause menu; uses the options. |
 | `game/settings/game_settings.gd` (`GameSettings`) | The player's choices and their tables (hours to choose, detail, shadows...), saved in `user://settings.cfg`; the audio buses. |
-| `game/settings/day_light.gd` (`DayLight`) | How the island is lit at any hour: sun, moon, haze, sky, and when the headlight is needed. |
+| `game/settings/day_light.gd` (`DayLight`) | How the island is lit at any hour: sun, moon, haze, sky, and when the headlight is needed; shorter days and lower sun in other seasons, and a grey sky. |
+| `game/season/seasons.gd` (`Seasons`) | The four seasons in one table: snow line, colours, leaves, what falls, length of the day; and putting them on the terrain and roadside. |
+| `game/season/weather.gd` (`Weather`) | Rain, snow, leaves and petals round the camera (`shaders/falling.gdshader`), how grey it is, how wet the road is and what grip that leaves. |
+| `game/shaders/season.gdshaderinc` | Snow on the ground and water on the road, shared by the ground, road and roadside shaders. |
 | `game/title/title_camera.gd` (`TitleCamera`) | The slow view behind the title screen. |
 | `game/bike/road_bike.gd` (`RoadBike`) | The bike on the island: tarmac, grass and sea, place on the route, getting back on, what counts as a lap (`_count_lap()`), corners coming up for the camera. |
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
@@ -75,10 +80,11 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
-| `game/ui/stats_panel.gd` (`StatsPanel`) | The right half of the pause card: the player's numbers from `RideStats`. |
+| `game/ui/about_menu.gd` (`AboutMenu`) | The About card: version, credits of the map data (from each map file), Godot's licence and those of what it is made with. |
+| `game/ui/stats_panel.gd` (`StatsPanel`) | The right half of the pause card: the player's numbers from `RideStats`, for a dry or a wet road. |
 | `game/ui/loading_screen.gd`, `view_hud.gd` | Covers the start and every jump to another place until the ground is ready, and says when saved files were loaded; the debug read-out (F3), with the name of the corner ahead. |
 | `game/ui/route_map.gd` (`RouteMap`) | The small map in the corner, with the bike and the ghost: the whole route, or zoomed on the road ahead with every other road faint. The lap time above it. |
-| `game/ui/bike_dials.gd` (`BikeDials`) | The rev counter, with gear and riding help, and the speedometer, drawn in code. |
+| `game/ui/bike_dials.gd` (`BikeDials`) | The rev counter, with gear and riding help, the speedometer, and the tyre that says how warm the tyres are and if the road is wet, drawn in code. |
 | `game/ui/touch_controls.gd` (`TouchControls`) | On-screen lean, accelerate, brake, pause and view for phones and tablets. Works the same `bike_...` actions as the keys. |
 | `addons/noise_terrain/` | Streamed terrain, trees and clouds, copied unchanged from JyveAFK/NoisyTerrain (its code map is there). |
 
@@ -95,7 +101,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
-- `screenshot.gd`: pictures from the viewpoints, or along a route (needs a display, so without `--headless`).
+- `screenshot.gd`: pictures from the viewpoints, or along a route, in any season, weather and time of day (needs a display, so without `--headless`).
 
 ## Where to start for common jobs
 
@@ -120,6 +126,9 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.
 - **How far the zoomed map shows:** `Flt Zoom Miles` on `HUD/RouteMap`; the options multiply it (`ARR_ZOOM_TIMES`).
 - **Another number on the pause card:** count it in `ride_stats.gd` (a var, and a line in `save()` and `prepare()`), show it in `totals()` in `stats_panel.gd`. Check with `help_check.gd -- --part=laps`.
+- **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.
+- **Tyres warming up:** `Tyre Warmth` on the `Bike` node: the grip of cold tyres, how long they take, how fast they cool.
+- **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.
 - **The dials:** size, scales and the red zone on `HUD/BikeDials`; the options multiply the size (`ARR_DIAL_TIMES`).
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
 - **Field borders, hedgerows, stone walls:** `fields` on the NoiseTerrain node in `main.tscn` (widths, colours, how many). Where they may stand: `field_cover()` in `island_settings.gd`.

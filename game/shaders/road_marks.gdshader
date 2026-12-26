@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_never;
 // its size (m), so its edges can be softened; COLOR.r is 1 for white and 0 for yellow.
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
+#include "res://game/shaders/season.gdshaderinc"
 
 uniform vec3 paint_color : source_color = vec3(0.86, 0.86, 0.83);
 uniform vec3 yellow_color : source_color = vec3(0.86, 0.66, 0.10);
@@ -33,8 +34,9 @@ void fragment() {
 	float grain = texture(detail_noise, world_pos.xz / 3.0).r;
 	ALPHA = line(abs(UV.x), UV2.x, pixel.x) * line(abs(UV.y), UV2.y, pixel.y) * (0.75 + 0.25 * grain);
 	ALBEDO = mix(yellow_color, paint_color, COLOR.r);
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.25;
+	ALBEDO *= mix(1.0, 0.75, road_wet);
+	ROUGHNESS = mix(0.9, 0.3, road_wet);
+	SPECULAR = mix(0.25, 0.5, road_wet);
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
 	sun_shade = 1.0 - cloud_shadow_strength * cloud_shadow_at(world, normalize(sun_direction), TIME);
 }
@@ -42,4 +44,5 @@ void fragment() {
 void light() {
 	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade : 1.0;
 	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * shade;
+	SPECULAR_LIGHT += wet_glint(NORMAL, LIGHT, VIEW, ROUGHNESS) * ATTENUATION * LIGHT_COLOR * shade;
 }

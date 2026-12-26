@@ -4,6 +4,7 @@ shader_type spatial;
 // live, a 1 where it is painted at all (junctions have their lines on top: road_marks.gdshader).
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
+#include "res://game/shaders/season.gdshaderinc"
 
 // UV2.x is how much wider than usual it is on each side (m): the middle is then painted on top as well.
 
@@ -63,9 +64,19 @@ void fragment() {
 	float shown = COLOR.a * (0.75 + 0.25 * grain);
 	colour = mix(colour, paint_color, max(white, middle) * shown);
 	colour = mix(colour, yellow_color, yellow * shown);
+	float rough = 0.9;
+	float shine = 0.25;
+	if (road_wet > 0.0) {
+		vec2 at = world_pos.xz + world_origin;
+		float puddle = wet_look(texture(detail_noise, at / 23.0).r * 0.7 + patches * 0.3, colour, rough, shine);
+		// Drops make the water uneven, close by.
+		vec2 rings = vec2(texture(detail_noise, at / 1.3 + vec2(TIME * 0.9, 0.0)).r, texture(detail_noise, at / 1.3 - vec2(0.0, TIME * 1.1)).r) - 0.5;
+		rings *= puddle * raining * 0.12 * smoothstep(40.0, 5.0, length(VERTEX));
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(rings.x, 0.0, rings.y, 0.0)).xyz);
+	}
 	ALBEDO = colour;
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.25;
+	ROUGHNESS = rough;
+	SPECULAR = shine;
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
 	sun_shade = 1.0 - cloud_shadow_strength * cloud_shadow_at(world, normalize(sun_direction), TIME);
 }
@@ -73,4 +84,5 @@ void fragment() {
 void light() {
 	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade : 1.0;
 	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * shade;
+	SPECULAR_LIGHT += wet_glint(NORMAL, LIGHT, VIEW, ROUGHNESS) * ATTENUATION * LIGHT_COLOR * shade;
 }
