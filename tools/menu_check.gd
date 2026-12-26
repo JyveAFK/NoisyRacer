@@ -214,6 +214,21 @@ func _check_menus(intOther: int) -> void:
 	await _frames(2)
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
 	await _loaded()
+	# Every route starts, however far from the title screen's view: the world's origin moves there once.
+	var intMoves: Array[int] = [0]
+	nodMain.nodTerrain.origin_shifted.connect(func(_vc3Offset: Vector3) -> void: intMoves[0] += 1)
+	for intRoute: int in nodMain.get_net().arrRoutes.size():
+		nodMain.choose_route(intRoute)
+		intMoves[0] = 0
+		nodMain.start_ride()
+		while nodMain.nodLoading.is_covering() and intMoves[0] < 5:
+			root.disable_3d = true
+			await process_frame
+		root.disable_3d = false
+		_expect(intMoves[0] < 5, "%s starts" % nodMain.get_net().arrRoutes[intRoute].strName)
+		nodMain._to_title()
+		nodMain.nodLoading.cover()
+		await _loaded()
 	# Another island.
 	var vc2Bay: Vector2 = (nodMain.nodTerrain.settings as IslandSettings).vc2Bay
 	ctlTitle = nodMain._ctlMenu as TitleMenu

@@ -96,7 +96,7 @@ func _ready() -> void:
 	landed.connect(func(_fltFall: float) -> void:
 		if fltAirTime > FLT_JUMP_TIME:
 			intJumps += 1)
-	nodTerrain.origin_shifted.connect(shift)
+	nodTerrain.origin_shifted.connect(_on_origin_shifted)
 	if nodCamera != null:
 		nodCamera.clear_current(false)
 	stop()
@@ -133,6 +133,14 @@ func stop() -> void:
 	visible = false
 	set_process(false)
 	set_process_unhandled_input(false)
+
+
+## The terrain has already moved the camera it follows. Moved twice, that camera ends up far away, and while
+## the bike stands still behind the loading screen nothing puts it back.
+func _on_origin_shifted(vc3Offset: Vector3) -> void:
+	shift(vc3Offset)
+	if nodCamera != null and nodCamera.current and nodTerrain.target == null and nodTerrain.move_target_on_shift:
+		nodCamera.global_position += vc3Offset
 
 
 func _read_controls(fltDelta: float) -> void:
