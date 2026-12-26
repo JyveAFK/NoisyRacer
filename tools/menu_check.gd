@@ -7,6 +7,7 @@ extends SceneTree
 
 const STR_TEST: String = "user://menu_check.cfg"
 const STR_STATS: String = "user://menu_check_stats"
+const STR_SHARE: String = "user://menu_check_share"
 
 var _intBad: int = 0
 var _strOut: String = ""
@@ -30,6 +31,7 @@ func _run() -> void:
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
 	_check_files()
 	RideStats.strFolder = STR_STATS
+	GhostShare.strFolder = STR_SHARE # Nothing is shared, and no server asked.
 	GameSettings.intSeason = 2 # Summer and dry, whatever the date and the sky; _check_outside() has the rest.
 	GameSettings.intWeather = Weather.Mode.DRY
 	change_scene_to_file("res://game/main.tscn")
@@ -42,9 +44,12 @@ func _run() -> void:
 	elif FileAccess.file_exists(GameSettings.STR_PATH):
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
 	current_scene.free() # (It saves on the way out.)
-	for strFile: String in DirAccess.get_files_at(STR_STATS):
-		DirAccess.remove_absolute(STR_STATS.path_join(strFile))
-	DirAccess.remove_absolute(STR_STATS)
+	for strFolder: String in [STR_STATS, STR_SHARE]:
+		if not DirAccess.dir_exists_absolute(strFolder):
+			continue
+		for strFile: String in DirAccess.get_files_at(strFolder):
+			DirAccess.remove_absolute(strFolder.path_join(strFile))
+		DirAccess.remove_absolute(strFolder)
 	print("[menu_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
 
@@ -145,6 +150,25 @@ func _check_day() -> void:
 	_expect(fltClock >= 0.0 and fltClock < 24.0, "the computer's clock says %.2f hours" % fltClock)
 
 
+## The Friends card without a server. share_check.gd has the rest.
+func _check_friends(nodMain: Main, ctlTitle: TitleMenu) -> void:
+	ctlTitle._btnShare.pressed.emit()
+	await _frames(2)
+	var nodCard: ShareMenu = ctlTitle._nodShare
+	_expect(nodCard.visible and not ctlTitle._pnlCard.visible and Rect2(Vector2.ZERO, ctlTitle.size).encloses(nodCard.get_global_rect()), "the Friends card fits on the screen (%s)" % nodCard.get_global_rect())
+	_expect(nodCard._chkUpload.disabled and nodCard._btnFind.disabled and not nodMain.nodShare.bolUpload and not nodCard._btnNobody.visible, "without a server there is nothing to share or look up")
+	await _picture("friends")
+	nodCard._edtName.grab_focus()
+	nodCard._edtName.text = " Jo "
+	nodCard.closed.emit()
+	await _frames(2)
+	_expect(ctlTitle._pnlCard.visible and not nodCard.visible and nodMain.nodShare.nodServer.strName == "Jo", "a name typed is kept when the card goes")
+	ctlTitle._show_share()
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	_expect(ctlTitle._pnlCard.visible, "and Esc leaves it")
+
+
 func _check_menus(intOther: int) -> void:
 	var nodMain: Main = current_scene as Main
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
@@ -167,6 +191,7 @@ func _check_menus(intOther: int) -> void:
 	nodMain.use_time()
 	_check_seasons()
 	await _check_about(ctlTitle)
+	await _check_friends(nodMain, ctlTitle)
 	ctlTitle._optRoute.select(3)
 	ctlTitle._optRoute.item_selected.emit(3)
 	_expect(nodMain.intRoute == 3 and ctlTitle._lblRoute.text.contains("20.3"), "another route: %s" % ctlTitle._lblRoute.text)

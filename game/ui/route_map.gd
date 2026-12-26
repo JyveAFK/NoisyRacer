@@ -1,7 +1,7 @@
 class_name RouteMap
 extends Control
 ## A small map in the corner, in one of two views (View). FULL: the shape of the chosen route with the
-## start line, where you are, and the ghost; north is up. ZOOMED: the road ahead, with the way you face
+## start line, where you are, and the ghosts; north is up. ZOOMED: the road ahead, with the way you face
 ## up and you near the bottom, the route bright and every other road faint. Only roads, not the land.
 ## On the bike the time of this lap stands above either, or dashes when it has none (see RoadBike.intLap).
 ##
@@ -51,6 +51,7 @@ var _lblTime: Label
 var _ctlYou: Control
 var _ctlArrow: Control
 var _ctlGhost: Control
+var _ctlFriend: Control
 var _ctlRoads: Control                          # the zoomed map's roads, cut off at its edge
 
 ## The zoomed map. Pieces of road, in metres on the island: {"line": PackedVector2Array, "in": Rect2}.
@@ -82,9 +83,10 @@ func _ready() -> void:
 	_lblTime.offset_bottom = FLT_TIME + 4.0
 	add_child(_lblTime)
 	_ctlGhost = _dot(4.0, GhostRider.COL_GHOST)
+	_ctlFriend = _dot(4.0, FriendGhost.COL_FRIEND)
 	_ctlYou = _dot(5.5, COL_YOU)
 	_ctlArrow = _arrow()
-	for ctlMark: Control in [_ctlGhost, _ctlYou, _ctlArrow]:
+	for ctlMark: Control in [_ctlGhost, _ctlFriend, _ctlYou, _ctlArrow]:
 		ctlMark.visible = false # Until there is a route to show them on.
 	nodMain.route_changed.connect(func(objRoute: RoadRoute, _intClosed: int) -> void: show_route(objRoute))
 
@@ -174,11 +176,16 @@ func _process(fltDelta: float) -> void:
 	_ctlArrow.position = on_zoomed(vc3You)
 	_ctlYou.position = on_map(vc3You)
 	_ctlYou.visible = not bolZoomed and recMap.has_point(_ctlYou.position) # (The fly camera goes further.)
-	_ctlGhost.visible = nodMain.nodGhost.visible
-	if _ctlGhost.visible:
-		var vc3Ghost: Vector3 = nodMain.nodTerrain.to_world(nodMain.nodGhost._nodModel.global_position)
-		_ctlGhost.position = on_zoomed(vc3Ghost) if bolZoomed else on_map(vc3Ghost)
-		_ctlGhost.visible = recMap.grow(-6.0).has_point(_ctlGhost.position)
+	_show_ghost(_ctlGhost, nodMain.nodGhost, recMap)
+	_show_ghost(_ctlFriend, nodMain.nodFriend, recMap)
+
+
+func _show_ghost(ctlDot: Control, nodGhost: GhostBike, recMap: Rect2) -> void:
+	ctlDot.visible = nodGhost.visible
+	if ctlDot.visible:
+		var vc3Ghost: Vector3 = nodMain.nodTerrain.to_world(nodGhost._nodModel.global_position)
+		ctlDot.position = on_zoomed(vc3Ghost) if intView == View.ZOOMED else on_map(vc3Ghost)
+		ctlDot.visible = recMap.grow(-6.0).has_point(ctlDot.position)
 
 
 ## The strip with the time is only there on the bike.

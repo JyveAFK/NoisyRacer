@@ -24,6 +24,8 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodRide: RideCamera
 @export var nodBike: RoadBike
 @export var nodGhost: GhostRider
+@export var nodFriend: FriendGhost
+@export var nodShare: GhostShare
 @export var nodStats: RideStats
 @export var nodRoads: RoadView
 @export var nodSides: RoadSideView
@@ -138,6 +140,7 @@ func _ready() -> void:
 	GameSettings.fltZoomMiles = nodMap.fltZoomMiles
 	nodSky.environment = nodSky.environment.duplicate(true) as Environment
 	nodHud.visible = false
+	nodShare.setup()
 	use_options()
 	use_time()
 
@@ -187,6 +190,8 @@ func choose_route(intWanted: int) -> void:
 	route_changed.emit(objRoute, nodBarriers.close_for(objNet, objRoute))
 	nodStart.stand_at(objRoute)
 	nodGhost.prepare(objRoute)
+	if bolShowTitle: # (The tools send and load nothing.)
+		nodShare.prepare(objRoute)
 	if nodRide.objRoute != null:
 		nodRide.start(objRoute)
 	if nodBike.objRoute != null:
