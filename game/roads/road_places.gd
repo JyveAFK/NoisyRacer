@@ -524,8 +524,8 @@ func _name_streets() -> void:
 		var objRoad: RoadLine = _arrRoads[intRoad]
 		if not _arrNodes[objRoad.intFrom].has("trunk") or not is_lane(intRoad) or not RoadSides.is_built_up(_objSides.kind_at(intRoad, 0.0)):
 			continue
-		var strName: String = ""
-		for intTry: int in 60:
+		var strName: String = objRoad.strName if not objRoad.intLooks.is_empty() else "" # Real streets have a name.
+		for intTry: int in 60 if strName.is_empty() else 0:
 			strName = "%s %s" % [ARR_FIRST[rngStreet.randi() % ARR_FIRST.size()], ARR_STREETS[rngStreet.randi() % ARR_STREETS.size()]]
 			if not dicUsed.has(strName):
 				break
@@ -607,6 +607,8 @@ func _name_corners() -> void:
 		var intRoad: int = int(dicOne.road)
 		var fltAlong: float = float(dicOne.at)
 		var vc3At: Vector3 = _arrRoads[intRoad].at(fltAlong)
+		if not _arrRoads[intRoad].intLooks.is_empty(): # No invented names in a real place.
+			continue
 		if arrCorners.any(func(dicOther: Dictionary) -> bool: return vc3At.distance_to(dicOther.world as Vector3) < FLT_BETWEEN):
 			continue
 		var arrFirst: Array[String] = ARR_MOOR if _objSides.kind_at(intRoad, fltAlong) == RoadSides.Kind.MOOR else ARR_FIRST

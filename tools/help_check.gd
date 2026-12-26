@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks what rides, or helps to: every amount of riding help, easy and the auto ride round a route, the ghost of the best lap, what
-## counts as a lap and the numbers kept of them, and the route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|laps|map]
+## counts as a lap and the numbers kept of them, and the route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|laps|map --place=FILE]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time.
 
 var _intBad: int = 0
@@ -13,13 +13,17 @@ func _init() -> void:
 func _run() -> void:
 	var strPart: String = ""
 	var intRoute: int = 0
+	var strPlace: String = ""
 	for strArg: String in OS.get_cmdline_user_args():
+		if strArg.begins_with("--place="):
+			strPlace = strArg.trim_prefix("--place=")
 		if strArg.begins_with("--part="):
 			strPart = strArg.trim_prefix("--part=")
 		elif strArg.begins_with("--route="):
 			intRoute = int(strArg.trim_prefix("--route="))
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
+	nodMain.strPlacePath = strPlace
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
@@ -411,7 +415,7 @@ func _check_stats(nodMain: Main) -> void:
 	var objRoute: RoadRoute = objNet.arrRoutes[nodMain.intRoute]
 	var strWas: String = RideStats.strFolder
 	RideStats.strFolder = "user://help_check_stats"
-	var strFile: String = RideStats.path(nodMain.nodTerrain.settings.seed)
+	var strFile: String = RideStats.path((nodMain.nodTerrain.settings as IslandSettings).file_key())
 	if FileAccess.file_exists(strFile):
 		DirAccess.remove_absolute(strFile)
 	_expect(RideStats.time_text(0.0) == "0:00.0" and RideStats.time_text(59.99) == "0:59.9" and RideStats.time_text(372.4) == "6:12.4" and RideStats.time_text(3600.0) == "60:00.0" and RideStats.time_text(INF) == "–", "stats: times as text")

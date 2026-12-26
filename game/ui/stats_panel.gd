@@ -3,14 +3,14 @@ extends VBoxContainer
 ## The right half of the pause card: what the player has done on this island (RideStats). The totals first,
 ## then a table with the laps and times of every route, the chosen one in amber, for a dry or a wet road.
 ##
-## Drop it in: PauseMenu makes one. Set nodStats, intSeed and strRoute (the chosen route) first. Another
+## Drop it in: PauseMenu makes one. Set nodStats, strLand (its heading) and strRoute (the chosen route) first. Another
 ## total is a line in totals().
 
 const COL_FAINT: Color = Color(0.66, 0.74, 0.7)
 const INT_TEXT: int = 19
 
 var nodStats: RideStats
-var intSeed: int = 1
+var strLand: String = ""
 var strRoute: String = ""
 ## Shows the laps on a wet road, not those in the dry.
 var bolWet: bool = false
@@ -20,9 +20,9 @@ var _boxLaps: VBoxContainer
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 13)
-	var lblIsland: Label = Ui.text("Island %d" % intSeed, 34)
-	lblIsland.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(Ui.side_by_side([lblIsland, Ui.choice(["Laps on a dry road", "Laps on a wet road"], int(bolWet), func(intPick: int) -> void:
+	var lblLand: Label = Ui.text(strLand, 34)
+	lblLand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(Ui.side_by_side([lblLand, Ui.choice(["Laps on a dry road", "Laps on a wet road"], int(bolWet), func(intPick: int) -> void:
 		bolWet = intPick == 1
 		_show_laps())]))
 	var grdTotals: GridContainer = _grid(2)

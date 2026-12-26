@@ -30,6 +30,8 @@ var fltUnit: float = 0.0
 var fltSea: float = 0.0
 ## Places to look from: {"name": String, "at": Vector2}. The first is the whole map.
 var arrViews: Array[Dictionary] = []
+## The roads and routes to ride (PlacePlanner reads them), or empty.
+var dicCourse: Dictionary = {}
 
 
 ## The names of the map files there are.
@@ -97,6 +99,11 @@ func _read(strPath: String) -> String:
 		for varView: Variant in dicAbout.views:
 			if varView is Dictionary:
 				arrViews.append({"name": str(varView.get("name", "")), "at": Vector2(_number(varView, "x"), _number(varView, "z"))})
+	if dicAbout.has("course"):
+		var strWrong: String = PlacePlanner.fault(dicAbout.course)
+		if not strWrong.is_empty():
+			return strWrong
+		dicCourse = dicAbout.course
 	if arrViews.is_empty():
 		arrViews.append({"name": strName, "at": Vector2.ZERO})
 	return ""

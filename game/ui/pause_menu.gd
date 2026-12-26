@@ -13,10 +13,10 @@ signal options_changed
 
 ## On the bike, rather than looking round.
 var bolRiding: bool = true
-## For the numbers on the right: what is counted, the island's seed and the chosen route's name.
-## Without nodStats there is nothing to ride (a real place), and neither numbers nor the ride button.
+## For the numbers on the right: what is counted, what the land is called and the chosen route's name.
+## Without nodStats there is nothing to ride (a real place without a route), and neither numbers nor the ride button.
 var nodStats: RideStats = null
-var intSeed: int = 1
+var strLand: String = ""
 var strRoute: String = ""
 ## The road is wet now, so the numbers open on those of wet laps.
 var bolWet: bool = false
@@ -41,7 +41,7 @@ func _ready() -> void:
 	else:
 		var pnlStats: StatsPanel = StatsPanel.new()
 		pnlStats.nodStats = nodStats
-		pnlStats.intSeed = intSeed
+		pnlStats.strLand = strLand
 		pnlStats.strRoute = strRoute
 		pnlStats.bolWet = bolWet
 		var boxBoth: HBoxContainer = Ui.side_by_side([boxCard, VSeparator.new(), pnlStats])

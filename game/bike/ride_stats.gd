@@ -76,8 +76,8 @@ func _notification(intWhat: int) -> void:
 		save() # (Android may end the game any time after that.)
 
 
-static func path(intSeed: int) -> String:
-	return strFolder.path_join("island_%d.cfg" % intSeed)
+static func path(strLand: String) -> String:
+	return strFolder.path_join("island_%s.cfg" % strLand)
 
 
 ## Minutes, seconds and tenths, or a dash for none (INF).
@@ -136,7 +136,7 @@ func _on_crashed(_strWhy: String) -> void:
 ## What was saved for this island, from before. Main calls it once the roads are known.
 func prepare(objNet: RoadNet) -> void:
 	var cfgFile: ConfigFile = ConfigFile.new()
-	var strPath: String = path(nodTerrain.settings.seed)
+	var strPath: String = path((nodTerrain.settings as IslandSettings).file_key())
 	if FileAccess.file_exists(strPath):
 		var intError: Error = cfgFile.load(strPath)
 		if intError != OK:
@@ -190,8 +190,8 @@ func save() -> void:
 				cfgFile.set_value(strRoute, strKind + "_best", objLaps.fltBest)
 				cfgFile.set_value(strRoute, strKind + "_last", objLaps.fltLast)
 	DirAccess.make_dir_recursive_absolute(strFolder)
-	var intError: Error = cfgFile.save(path(nodTerrain.settings.seed))
+	var intError: Error = cfgFile.save(path((nodTerrain.settings as IslandSettings).file_key()))
 	if intError != OK:
-		push_warning("RideStats: could not save %s (%s)" % [path(nodTerrain.settings.seed), error_string(intError)])
+		push_warning("RideStats: could not save %s (%s)" % [path((nodTerrain.settings as IslandSettings).file_key()), error_string(intError)])
 		return
 	_bolChanged = false

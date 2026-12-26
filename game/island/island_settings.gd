@@ -160,6 +160,16 @@ func land_name() -> String:
 	return "the island"
 
 
+## The same as a heading.
+func title() -> String:
+	return "Island %d" % seed
+
+
+## What its lap times and ghosts are filed under.
+func file_key() -> String:
+	return str(seed)
+
+
 ## Each thread needs its own look at the roads, or they queue up for it.
 func thread_copy() -> NoiseTerrainSettings:
 	var resCopy: IslandSettings = super.thread_copy() as IslandSettings
