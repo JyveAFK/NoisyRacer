@@ -1,8 +1,9 @@
 extends SceneTree
 ## Rides the bike round a route with a simple automatic rider, at different frame rates, and checks
 ## that it gets round on the tarmac; then crashes it on purpose and checks it comes back.
-## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES]
+## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --place=FILE]
 ## Without --metres it rides the whole lap. The world is run by hand, so this is quicker than real time.
+## --place rides on the map file of a real place.
 
 var _intBad: int = 0
 
@@ -13,12 +14,16 @@ func _init() -> void:
 
 func _run() -> void:
 	var dicSet: Dictionary = {"route": 0.0, "rate": 60.0, "pace": 0.92, "from": 0.0, "metres": 0.0}
+	var strPlace: String = ""
 	for strArg: String in OS.get_cmdline_user_args():
+		if strArg.begins_with("--place="):
+			strPlace = strArg.trim_prefix("--place=")
 		var strParts: PackedStringArray = strArg.trim_prefix("--").split("=")
 		if strParts.size() == 2 and dicSet.has(strParts[0]):
 			dicSet[strParts[0]] = float(strParts[1])
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
+	nodMain.strPlacePath = strPlace
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
@@ -112,16 +117,17 @@ func _crashes(nodMain: Main) -> void:
 	# Off the road on purpose: full lean, flat out, straight onto grass with no hedge in the way.
 	var cbWall: Callable = nodBike.cbWall
 	nodBike.cbWall = Callable()
-	nodBike.start(objRoute, _bare(nodMain, objRoute), 50.0)
+	var fltBare: float = _bare(nodMain, objRoute)
+	nodBike.start(objRoute, maxf(fltBare, 1000.0), 50.0)
 	nodBike.fltThrottleOverride = 1.0
 	nodBike.fltBrakeOverride = 0.0
 	nodBike.fltSteerOverride = 1.0
 	_pass(nodBike, 4.0)
 	nodBike.cbWall = cbWall
-	_expect(arrSeen.has("lost grip"), "full lean onto the grass is a crash: %s" % [arrSeen])
+	_expect(fltBare < 0.0 or arrSeen.has("lost grip"), "full lean onto the grass is a crash: %s" % (str(arrSeen) if fltBare >= 0.0 else "no open grass on this route to try it"))
 	nodBike.fltSteerOverride = 0.0
 	_pass(nodBike, 3.2)
-	_expect(arrSeen.has("back") and not nodBike.bolCrashed, "and it is back on after 3 seconds")
+	_expect(fltBare < 0.0 or (arrSeen.has("back") and not nodBike.bolCrashed), "and it is back on after 3 seconds")
 	# Straight at a row of barriers, not at its end.
 	var nodClosed: Node3D = nodMain.nodBarriers.get_child(nodMain.nodBarriers.get_child_count() - 6) as Node3D
 	var vc3Out: Vector3 = nodClosed.global_basis.z
@@ -210,8 +216,8 @@ func _slow_turns(nodBike: RoadBike, objRoute: RoadRoute) -> void:
 	nodBike.fltBrakeOverride = 0.0
 
 
-## Somewhere on the route with level ground, and neither a path nor posts beside the road, for the
-## next 150 m.
+## Somewhere straight on the route with level ground, and neither a path nor posts beside the road, for the
+## next 150 m. Below 0: nowhere.
 func _bare(nodMain: Main, objRoute: RoadRoute) -> float:
 	var objSides: RoadSides = nodMain.get_net().objSides
 	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
@@ -225,6 +231,8 @@ func _bare(nodMain: Main, objRoute: RoadRoute) -> float:
 			for intPart: RoadSides.Part in [RoadSides.Part.PATH, RoadSides.Part.POSTS]:
 				if objSides.part_at(objSpot, fltSide, intPart) != null:
 					fltBareFor = 0.0
+		if absf(objRoute.bend_at(fltAlong)) > 1.0 / 900.0:
+			fltBareFor = 0.0
 		var vc3Here: Vector3 = objRoute.at(fltAlong)
 		for fltFar: float in [-25.0, -10.0, 10.0, 25.0]:
 			var vc2Beside: Vector2 = Vector2(vc3Here.x, vc3Here.z) + objSpot.vc2Right * fltFar
@@ -233,7 +241,7 @@ func _bare(nodMain: Main, objRoute: RoadRoute) -> float:
 		if fltBareFor > 150.0:
 			return fltAlong - 150.0
 		fltAlong += 10.0
-	return 3000.0
+	return -1.0
 
 
 func _pass(nodBike: RoadBike, fltSeconds: float) -> void:

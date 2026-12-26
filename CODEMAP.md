@@ -8,7 +8,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `game/main.tscn` is the start scene. The sun, WorldEnvironment, sky, camera and terrain are nodes in it, to adjust in the editor.
 - `NoiseTerrain` (the addon) draws the ground, sea and trees round the camera. It asks `IslandSettings` for every height.
 - `IslandSettings` makes the island from `seed`: `prepare()` places the bay, mountain and hills, then gets the map of heights from `IslandMap`, which loads it from `user://maps` or makes and saves it. `natural_height()` reads that map.
-- A real place takes the island's place when its map file is chosen on the title card (`GameSettings.strPlace`): `Main._use_place()` swaps in `PlaceSettings`, whose `RoadNet` is empty. Anything that needs a route asks `Main.has_routes()` first.
+- A real place takes the island's place when its map file is chosen on the title card (`GameSettings.strPlace`): `Main._use_place()` swaps in `PlaceSettings`. Its roads and routes come from the file, through `PlacePlanner`; everything after that is as on the island, except that `RoadLine.intLooks` says what stands beside a road and no names are invented. A file without a route has an empty `RoadNet`, so anything that needs a route asks `Main.has_routes()` first. Lap times and ghosts are filed by `IslandSettings.file_key()`.
 - `RoadNet` then plans the public roads on that land (`RoadPlanner`) or loads them, also in `user://maps`. `height()` is the land with the roads cut in (`RoadGround`), so everything standing on the ground follows them.
 - A place on a road is a distance along it and metres across. A `RoadRoute` is a list of them joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
@@ -23,6 +23,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - Where roads meet, everything comes from one `RoadJunction` for each node: tarmac, kerbs, pavement, painted lines, barriers and what the bike rides on. Each road's own strip stops `RoadJunction.fltTurn` metres out (less for a side road than for a real crossing: `RoadNet.turn_of()`). It is worked out at every start, not saved.
 
 - A road can be wider than usual and have gravel beside it: `RoadWidths` fills both in for every point of a `RoadLine` at every start. Measure from the tarmac's edge with `RoadLine.half()` and from what stands beside it with `RoadLine.edge()`, never with `RoadNet.FLT_HALF_WIDTH` alone.
+- A side road's node has `side`: 1 or -1 for the side of the main road it is on, 0 for a crossroads (only in real places).
 - A junction becomes a roundabout or gets a turning lane by what its node in `RoadNet.arrNodes` has: `"round": "large"` or `"small"`, `"lane": true`. A large one takes any number of roads at any angle, and its own `"size"` (16 m or more to the outer edge) with `"turn"` set to `RoadJunction.turn_for(size)`. What it needs: the roads straight and level for that `turn` (60 m for the usual size, 26 for a small one), all of the usual width there, and next to each other at no less than `RoadJunction.closest_ways(size)` (57 degrees for 21 m, 41 for 32 m); a small one about 42 degrees. A turning lane needs about 100 m of road before the turning and 66 after it.
 - Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which the riding help and the cameras use.
 
@@ -46,9 +47,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/place_map.gd` (`PlaceMap`) | Reads the map file of a real place (`.nrmap` in `user://places`, made with JyveAFK/NoisyMapMaker, whose FORMAT.md says what is in it), and says what is wrong with a bad one. |
-| `game/island/place_settings.gd` (`PlaceSettings`) | The land of such a place in place of the island: an `IslandSettings` with the file's heights, its own viewpoints and no roads yet. |
+| `game/island/place_settings.gd` (`PlaceSettings`) | The land of such a place in place of the island: an `IslandSettings` with the file's heights, roads and viewpoints, and how far the sea is. |
 | `game/island/island.tres` | The island in use. The title screen sets its seed; the one saved here is for the tools. |
 | `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
+| `game/roads/place_planner.gd` (`PlacePlanner`) | The roads of a real place from its map file, in the form `RoadPlanner` gives them, and what is wrong with a bad one. |
 | `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps; then the links (`ARR_LINKS`), which junctions are roundabouts, the pair of small ones, the housing estate and the side roads, and cutting the roads where they join. |
 | `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one length of road, and one route with its racing speeds. |
 | `game/roads/road_ground.gd` (`RoadGround`) | Levels the land under the roads, with cuttings and banks. Asked by every terrain thread. |
@@ -82,7 +84,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `check_scripts.gd`: every script, shader and scene loads.
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
-- `place_map_check.gd`: map files of real places, good and bad, and picking one on the title card.
+- `place_map_check.gd`: map files of real places, good and bad, and picking one on the title card, to fly over or to ride. `junction_check.gd`, `bike_check.gd`, `help_check.gd` and `screenshot.gd` take `--place=FILE` to look at a real one.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.

@@ -76,6 +76,8 @@ const FLT_NEAR_SQUARE: float = 64.0
 var resIsland: IslandSettings
 var arrNodes: Array[Dictionary] = []
 var arrRoads: Array[RoadLine] = []
+## The routes on them, as in RoadNet.ARR_ROUTES. Empty: those.
+var arrRoutes: Array[Array] = []
 
 var _objStar: AStar3D = AStar3D.new()
 var _rngRoad: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -1005,6 +1007,7 @@ func _cut() -> void:
 			objLength.intFrom = int(arrCuts[intLength - 1][1]) if intLength > 0 else objWhole.intFrom
 			objLength.intTo = int(arrCuts[intLength][1]) if intLength < arrCuts.size() else objWhole.intTo
 			objLength.vc3Points = objWhole.vc3Points.slice(intA, intB + 1)
+			objLength.intLooks = objWhole.intLooks
 			for dicPiece: Dictionary in objWhole.arrPieces:
 				if float(dicPiece.at) >= objLength.fltBefore and float(dicPiece.at) < float(intB) * objWhole.fltStep:
 					objLength.arrPieces.append({"kind": dicPiece.kind, "at": float(dicPiece.at) - objLength.fltBefore, "size": dicPiece.size})

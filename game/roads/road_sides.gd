@@ -24,6 +24,8 @@ const ARR_BY_HAND: Array[Array] = [
 ## The land is looked at this often along a road, and no stretch is shorter than FLT_SHORTEST (m).
 const FLT_LOOK: float = 50.0
 const FLT_SHORTEST: float = 500.0
+## In a real place, where the map file says what is there, towns and villages count too (m).
+const FLT_SHORTEST_REAL: float = 150.0
 ## Nothing stands nearer than this to a junction of whole roads (m), only paths go on: the turning and
 ## the barriers are there. Where a side road meets one that goes straight on, see RoadNet.clear_of().
 const FLT_JUNCTION: float = 48.0
@@ -203,14 +205,15 @@ func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes
 	nseFarms.frequency = 1.0 / 2600.0
 	nseFarms.fractal_type = FastNoiseLite.FRACTAL_NONE
 	for intLook: int in intLooks:
-		intKinds.append(_look(resIsland, objRoad.at((float(intLook) + 0.5) * FLT_LOOK), arrNodes, nseFarms))
+		var intKnown: int = objRoad.intLooks[mini(intLook, objRoad.intLooks.size() - 1)] if not objRoad.intLooks.is_empty() else -1
+		intKinds.append(intKnown if intKnown >= 0 else _look(resIsland, objRoad.at((float(intLook) + 0.5) * FLT_LOOK), arrNodes if objRoad.intLooks.is_empty() else ([] as Array[Dictionary]), nseFarms))
 	while true:
 		var intStarts: PackedInt32Array = _starts(intKinds)
 		var intShort: int = -1
-		var intLeast: int = roundi(FLT_SHORTEST / FLT_LOOK)
+		var intLeast: int = roundi((FLT_SHORTEST if objRoad.intLooks.is_empty() else FLT_SHORTEST_REAL) / FLT_LOOK)
 		for intPart: int in intStarts.size():
 			var intEnd: int = intStarts[intPart + 1] if intPart + 1 < intStarts.size() else intLooks
-			if intKinds[intStarts[intPart]] > Kind.VILLAGE and intEnd - intStarts[intPart] < intLeast:
+			if (intKinds[intStarts[intPart]] > Kind.VILLAGE or not objRoad.intLooks.is_empty()) and intEnd - intStarts[intPart] < intLeast:
 				intLeast = intEnd - intStarts[intPart]
 				intShort = intPart
 		if intShort < 0 or intStarts.size() < 2:
@@ -219,7 +222,7 @@ func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes
 		for intLook: int in range(intStarts[intShort], intStarts[intShort] + intLeast):
 			intKinds[intLook] = intInto
 	for arrOne: Array in ARR_BY_HAND:
-		if int(arrOne[0]) == resIsland.seed and int(arrOne[1]) == intRoad:
+		if objRoad.intLooks.is_empty() and int(arrOne[0]) == resIsland.seed and int(arrOne[1]) == intRoad:
 			for intLook: int in range(roundi(float(arrOne[2]) / FLT_LOOK), mini(roundi(float(arrOne[3]) / FLT_LOOK), intLooks)):
 				intKinds[intLook] = int(arrOne[4])
 	for dicNode: Dictionary in arrNodes:

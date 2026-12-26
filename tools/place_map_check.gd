@@ -1,6 +1,6 @@
 extends SceneTree
 ## Map files of real places: reads good and bad ones, then picks one on the title card as a player
-## would, flies over it, and goes back to the island.
+## would, flies over it, and goes back to the island. Then the same land with roads and a route, to ride.
 ## godot --headless --path . -s tools/place_map_check.gd [-- --file=PATH --out=FOLDER]
 ## Makes a small map of its own in user://places, and removes it at the end. --file uses that map file
 ## instead. --out saves pictures (needs a display). The player's own settings file is put back.
@@ -38,6 +38,8 @@ func _run() -> void:
 	else:
 		DirAccess.copy_absolute(strFrom, strPath)
 	await _check_game(strPath, strFrom.is_empty())
+	if strFrom.is_empty():
+		await _check_ride(strPath)
 	DirAccess.remove_absolute(strPath)
 	if bolHad:
 		var objFile: FileAccess = FileAccess.open(GameSettings.STR_PATH, FileAccess.WRITE)
@@ -98,6 +100,79 @@ func _check_bad(strPath: String) -> void:
 		dicAbout[arrWrong[0]] = arrWrong[1]
 		_write(strPath, dicAbout, _heights())
 		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "%s of %s is refused" % arrWrong)
+	# Roads that lead nowhere, and other nonsense.
+	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
+			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:
+		var dicAbout: Dictionary = _about()
+		var dicCourse: Dictionary = _course()
+		dicCourse[arrWrong[0]] = arrWrong[1]
+		dicAbout["course"] = dicCourse
+		_write(strPath, dicAbout, _heights())
+		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "%s of %s are refused" % arrWrong)
+
+
+static func _node(fltX: float, dicMore: Dictionary) -> Dictionary:
+	return {"name": "Corner", "x": fltX, "y": 30.0, "z": 0.0, "turn": 26.0}.merged(dicMore)
+
+
+## Two corners, with a road north and a road south between them, and a lane off the northern one.
+func _course() -> Dictionary:
+	var arrRoads: Array[Dictionary] = []
+	for fltSide: float in [-1.0, 1.0]:
+		var vc2Corners: PackedVector2Array = PackedVector2Array([Vector2(-500.0, 0.0), Vector2(-400.0, 100.0 * fltSide), Vector2(-300.0, 140.0 * fltSide), Vector2(300.0, 140.0 * fltSide), Vector2(400.0, 100.0 * fltSide), Vector2(500.0, 0.0)])
+		arrRoads.append(_road("North road" if fltSide < 0.0 else "South road", 0, 1, vc2Corners))
+	@warning_ignore("integer_division")
+	var intMiddle: int = (arrRoads[0].line as Array).size() / 6 # Half the points, of three numbers each. Rounding down is meant.
+	var fltAt: float = float(arrRoads[0].line[intMiddle * 3])
+	arrRoads.append(_road("Side lane", 2, 3, PackedVector2Array([Vector2(fltAt, -140.0), Vector2(fltAt, -260.0)])))
+	return {
+		"nodes": [_node(-500.0, {}), _node(500.0, {}), {"name": "Turning", "x": fltAt, "y": 30.0, "z": -140.0, "turn": 14.0, "trunk": 0, "side": -1, "point": intMiddle}, {"name": "End", "x": fltAt, "y": 30.0, "z": -260.0, "end": true}],
+		"roads": arrRoads, "routes": [{"name": "Round the houses", "roads": [0, -2]}],
+	}
+
+
+static func _road(strName: String, intFrom: int, intTo: int, vc2Corners: PackedVector2Array) -> Dictionary:
+	var vc2Points: PackedVector2Array = RoadPlanner._resample(vc2Corners, 4.0)
+	var arrLine: Array = []
+	for vc2Point: Vector2 in vc2Points:
+		arrLine.append_array([vc2Point.x, 30.0, vc2Point.y])
+	return {"name": strName, "from": intFrom, "to": intTo, "step": RoadPlanner._long(vc2Points) / float(vc2Points.size() - 1), "line": arrLine, "beside": ["houses", "houses", "houses", "houses", "terraces", "terraces", "terraces", "open"]}
+
+
+## As a player would: the title card says Ride, and a ride is filed under the place's own name.
+func _check_ride(strPath: String) -> void:
+	var strWas: String = RideStats.strFolder
+	RideStats.strFolder = "user://place-map-check"
+	var dicAbout: Dictionary = _about()
+	dicAbout["course"] = _course()
+	DirAccess.remove_absolute(strPath)
+	_write(strPath, dicAbout, _heights())
+	GameSettings.strPlace = STR_FILE
+	((current_scene as Main)._ctlMenu as TitleMenu).load_pressed.emit()
+	await process_frame
+	var nodMain: Main = await _loaded()
+	_expect(nodMain.get_place() != null and nodMain.has_routes() and nodMain.nodStart.visible, "the same land with roads has a route and a start line")
+	if not nodMain.has_routes():
+		return
+	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+	_expect(ctlTitle._btnRide.text == "Ride" and not ctlTitle._btnRide.disabled and ctlTitle._lblRoute.text.begins_with("Round the houses") and not ctlTitle._spnSeed.is_visible_in_tree(), "the title card offers to ride it")
+	await _picture("ride_title")
+	var objNet: RoadNet = nodMain.get_net()
+	_expect(objNet.objSides.kind_at(0, 100.0) == RoadSides.Kind.ESTATE and objNet.objSides.kind_at(0, 250.0) == RoadSides.Kind.TOWN, "what stands beside the road is as the file says")
+	_expect(nodMain.nodBarriers.get_child_count() > 0, "the lane is closed off")
+	ctlTitle.ride_pressed.emit()
+	await _ready_again(nodMain)
+	_expect(nodMain.nodBike.objRoute != null, "the bike is on it")
+	nodMain.nodStats._bolChanged = true
+	nodMain.pause()
+	await process_frame
+	_expect(FileAccess.file_exists(RideStats.strFolder.path_join("island_place_testing.cfg")), "its numbers are kept apart from the island's")
+	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
+	await _ready_again(nodMain)
+	for strFile: String in DirAccess.get_files_at(RideStats.strFolder):
+		DirAccess.remove_absolute(RideStats.strFolder.path_join(strFile))
+	DirAccess.remove_absolute(RideStats.strFolder)
+	RideStats.strFolder = strWas
 
 
 func _check_game(strPath: String, bolOwn: bool) -> void:
@@ -110,7 +185,7 @@ func _check_game(strPath: String, bolOwn: bool) -> void:
 	change_scene_to_file("res://game/main.tscn")
 	var nodMain: Main = await _loaded()
 	var objPlace: PlaceMap = nodMain.get_place()
-	_expect(objPlace != null and nodMain.strPlaceFault.is_empty() and not nodMain.has_routes(), "the place is loaded, without roads")
+	_expect(objPlace != null and nodMain.strPlaceFault.is_empty() and nodMain.has_routes() != bolOwn, "the place is loaded, %s" % ("without roads" if bolOwn else "with its route"))
 	if objPlace == null:
 		return
 	var resLand: NoiseTerrainSettings = nodMain.nodTerrain.settings
@@ -120,18 +195,19 @@ func _check_game(strPath: String, bolOwn: bool) -> void:
 		_check_same(objPlace, resLand)
 	var vc2Half: Vector2 = objPlace.half_size()
 	_expect(resLand.height(vc2Half.x + 900.0, 0.0) <= IslandSettings.FLT_SEA_BED + 0.1 and resLand.height(0.0, -vc2Half.y - 9000.0) <= IslandSettings.FLT_SEA_BED + 0.1, "sea beyond its edges")
-	_expect(not nodMain.nodStart.visible and nodMain._ctlMenu is TitleMenu, "the title card is up, and no start line")
+	_expect(nodMain.nodStart.visible != bolOwn and nodMain._ctlMenu is TitleMenu, "the title card is up, and a start line only if there is a route")
 	await _picture("title")
 	nodMain.look_round()
 	await _ready_again(nodMain)
-	for intKey: Key in [KEY_B, KEY_R, KEY_N, KEY_M, KEY_F, KEY_2]:
+	for intKey: Key in ([KEY_B, KEY_R, KEY_N, KEY_M, KEY_F, KEY_2] if bolOwn else [KEY_2]) as Array[Key]:
 		var evKey: InputEventKey = InputEventKey.new()
 		evKey.physical_keycode = intKey
 		evKey.pressed = true
 		Input.parse_input_event(evKey)
 		await process_frame
 	_expect(nodMain.nodBike.objRoute == null and nodMain.nodRide.objRoute == null, "the riding keys do nothing")
-	_expect(not nodMain.nodMap._ctlYou.visible and not nodMain.nodMap._ctlArrow.visible, "the route map stays empty")
+	if bolOwn:
+		_expect(not nodMain.nodMap._ctlYou.visible and not nodMain.nodMap._ctlArrow.visible, "the route map stays empty")
 	var vc3At: Vector3 = nodMain.nodTerrain.to_world(nodMain.nodCamera.global_position)
 	var vc2View: Vector2 = objPlace.arrViews[1].at if objPlace.arrViews.size() > 1 else Vector2.ZERO
 	_expect(Vector2(vc3At.x, vc3At.z).distance_to(vc2View) < 600.0, "2 goes to its second viewpoint")
@@ -142,7 +218,7 @@ func _check_game(strPath: String, bolOwn: bool) -> void:
 		await _picture("view_%d" % (intView + 1))
 	nodMain.pause()
 	await process_frame
-	_expect(nodMain._ctlMenu is PauseMenu and not nodMain.nodStats._bolReady, "it can be paused, and the island's ride numbers are left alone")
+	_expect(nodMain._ctlMenu is PauseMenu and nodMain.nodStats._bolReady != bolOwn, "it can be paused, with ride numbers only if there is a route")
 	await _picture("pause")
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
 	await _ready_again(nodMain)
@@ -173,7 +249,7 @@ func _check_same(objPlace: PlaceMap, resLand: NoiseTerrainSettings) -> void:
 		@warning_ignore("integer_division") # The row: rounding down is meant.
 		var intZ: int = intAt / objPlace.intWide
 		var fltFile: float = objPlace.fltLowest + float(objPlace.intHeights[intAt]) * objPlace.fltUnit
-		fltWorst = maxf(fltWorst, absf(resLand.height(float(intX) * objPlace.fltStep - vc2Half.x, float(intZ) * objPlace.fltStep - vc2Half.y) - fltFile))
+		fltWorst = maxf(fltWorst, absf((resLand as IslandSettings).natural_height(float(intX) * objPlace.fltStep - vc2Half.x, float(intZ) * objPlace.fltStep - vc2Half.y) - fltFile))
 	_expect(fltWorst < 0.02, "its heights are right (worst %.3f m)" % fltWorst)
 
 

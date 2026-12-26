@@ -23,6 +23,9 @@ var arrPieces: Array[Dictionary] = []
 ## RoadPlanner.plan(), and how far along that whole road this length begins (m).
 var intWhole: int = 0
 var fltBefore: float = 0.0
+## In a real place: the RoadSides.Kind for every RoadSides.FLT_LOOK metres of the whole road, or -1 where the
+## land decides. Empty on an island.
+var intLooks: PackedInt32Array = PackedInt32Array()
 ## At every point, how much further out the tarmac's edges are than RoadNet.FLT_HALF_WIDTH, and how wide the
 ## gravel beside it is on the left and on the right (m). RoadWidths fills them in; empty is none.
 var fltExtra: PackedFloat32Array = PackedFloat32Array()
