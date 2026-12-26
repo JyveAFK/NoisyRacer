@@ -211,22 +211,6 @@ func _check_menus(intOther: int) -> void:
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
 	await _loaded()
 	_expect(nodMain._ctlMenu is TitleMenu and nodMain.nodTitle.current and nodMain.nodBike.objRoute == null and not paused, "back to the title screen")
-	(nodMain._ctlMenu as TitleMenu).look_pressed.emit()
-	await _loaded()
-	_expect(nodMain.nodCamera.current and nodMain.bolPlaying, "looking round with the fly camera")
-	GameSettings.intTouch = 1
-	await _frames(2)
-	_touch(0, _touch_spot(nodMain, TouchControls.Zone.PAUSE), true)
-	await _frames(2)
-	_expect(paused and nodMain._ctlMenu is PauseMenu, "which the pause button on the screen also leaves")
-	_touch(0, Vector2.ZERO, false)
-	GameSettings.intTouch = 2
-	_press(KEY_ESCAPE)
-	await _frames(2)
-	_press(KEY_ESCAPE)
-	await _frames(2)
-	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
-	await _loaded()
 	# The line about saved files.
 	var nodLoading: LoadingScreen = nodMain.nodLoading
 	var resIsland: IslandSettings = nodMain.nodTerrain.settings as IslandSettings
@@ -243,6 +227,22 @@ func _check_menus(intOther: int) -> void:
 	resIsland.bolMapWasSaved = arrWas[0]
 	resIsland.objRoads.bolWasSaved = arrWas[1]
 	nodLoading._lblNote.text = ""
+	(nodMain._ctlMenu as TitleMenu).look_pressed.emit()
+	await _loaded()
+	_expect(nodMain.nodCamera.current and nodMain.bolPlaying, "looking round with the fly camera")
+	GameSettings.intTouch = 1
+	await _frames(2)
+	_touch(0, _touch_spot(nodMain, TouchControls.Zone.PAUSE), true)
+	await _frames(2)
+	_expect(paused and nodMain._ctlMenu is PauseMenu, "which the pause button on the screen also leaves")
+	_touch(0, Vector2.ZERO, false)
+	GameSettings.intTouch = 2
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
+	await _loaded()
 	# Another island.
 	var vc2Bay: Vector2 = (nodMain.nodTerrain.settings as IslandSettings).vc2Bay
 	ctlTitle = nodMain._ctlMenu as TitleMenu
