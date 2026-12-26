@@ -8,8 +8,7 @@ extends Node3D
 ## game/shaders/road_side.gdshader. Call show_sides() once the island is prepared (Main does).
 
 const FLT_PIECE: float = 100.0
-const FLT_NEAR: float = 880.0                   # pieces this near are built (m)
-const FLT_FAR: float = 1050.0                   # and dropped beyond this
+const FLT_KEEP: float = 170.0                   # pieces are dropped this much further than fltNear (m)
 const INT_AT_ONCE: int = 4                      # pieces being built at a time
 const INT_A_FRAME: int = 2                      # finished pieces added in a frame
 ## Pieces are listed by squares this big (m).
@@ -21,6 +20,16 @@ const FLT_WORDS: float = 220.0
 
 @export var nodTerrain: NoiseTerrain
 @export var matSides: ShaderMaterial
+## Pieces this near are built (m). They fade out just before it. Can be changed while running.
+@export var fltNear: float = 880.0:
+	set(fltNew):
+		if fltNew == fltNear:
+			return
+		fltNear = fltNew
+		matSides.set_shader_parameter("fade", Vector2(fltNear - 160.0, fltNear - 20.0))
+		for nodCorners: MeshInstance3D in _arrCorners:
+			nodCorners.visibility_range_end = fltNear
+		_vc2Looked = Vector2(INF, INF) # Look again.
 
 var _objNet: RoadNet = null
 ## Square -> [road, piece, road, piece...].
@@ -81,7 +90,7 @@ func _add_corners(objJunction: RoadJunction) -> void:
 	nodCorners.material_override = matSides
 	if objJunction.arrIslands.is_empty(): # (Kerbs are too low for shadows.)
 		nodCorners.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	nodCorners.visibility_range_end = FLT_NEAR
+	nodCorners.visibility_range_end = fltNear
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	nodCorners.position = objJunction.vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
 	add_child(nodCorners)
@@ -135,7 +144,7 @@ func _middle(vc2iKey: Vector2i) -> Vector2:
 func _choose(vc2At: Vector2) -> void:
 	for vc2iKey: Vector2i in _dicShown.keys():
 		var fltFar: float = _middle(vc2iKey).distance_to(vc2At)
-		if fltFar > FLT_FAR:
+		if fltFar > fltNear + FLT_KEEP:
 			if _dicShown[vc2iKey] != null:
 				(_dicShown[vc2iKey] as Node3D).queue_free()
 			_dicShown.erase(vc2iKey)
@@ -143,7 +152,7 @@ func _choose(vc2At: Vector2) -> void:
 			_set_shadows(_dicShown[vc2iKey] as Node3D, fltFar)
 	_vc2iQueue.clear()
 	var dicFar: Dictionary = {}
-	var intReach: int = ceili(FLT_NEAR / FLT_SQUARE)
+	var intReach: int = ceili(fltNear / FLT_SQUARE)
 	var vc2iHere: Vector2i = Vector2i(floori(vc2At.x / FLT_SQUARE), floori(vc2At.y / FLT_SQUARE))
 	for intU: int in range(-intReach, intReach + 1):
 		for intV: int in range(-intReach, intReach + 1):
@@ -151,7 +160,7 @@ func _choose(vc2At: Vector2) -> void:
 			for intItem: int in range(0, intPieces.size(), 2):
 				var vc2iKey: Vector2i = Vector2i(intPieces[intItem], intPieces[intItem + 1])
 				var fltFar: float = _middle(vc2iKey).distance_to(vc2At)
-				if fltFar < FLT_NEAR and not _dicShown.has(vc2iKey) and not _dicBuilding.has(vc2iKey):
+				if fltFar < fltNear and not _dicShown.has(vc2iKey) and not _dicBuilding.has(vc2iKey):
 					dicFar[vc2iKey] = fltFar
 					_vc2iQueue.append(vc2iKey)
 	_vc2iQueue.sort_custom(func(vc2iA: Vector2i, vc2iB: Vector2i) -> bool: return float(dicFar[vc2iA]) < float(dicFar[vc2iB]))

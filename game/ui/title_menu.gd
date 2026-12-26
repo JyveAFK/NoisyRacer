@@ -119,6 +119,10 @@ func _on_ride() -> void:
 		ride_pressed.emit()
 
 
+func in_options() -> bool:
+	return _nodOptions.visible
+
+
 func _show_options() -> void:
 	_pnlCard.visible = false
 	_nodOptions.open()

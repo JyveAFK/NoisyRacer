@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## Drop it in: nothing to add. Main calls setup() before the terrain starts; later calls do nothing.
 ## setup() also makes the Sound and Music audio buses, for when there is something to play on them.
+## On a phone or tablet everything starts at its fastest (use_phone_settings()); saved choices still win.
 ## apply() does what needs no scene (volume, fullscreen, frame rate limit); Main does the rest.
 
 const STR_PATH: String = "user://settings.cfg"
@@ -21,13 +22,25 @@ const ARR_HELP_NAMES: Array[String] = ["You ride", "Easy: helps you follow the r
 
 const ARR_CAMERA_NAMES: Array[String] = ["Close", "Normal", "Far"]
 const ARR_CAMERA_TIMES: Array[float] = [0.8, 1.0, 1.35]     # times the bike's own distances
-const ARR_DETAIL_NAMES: Array[String] = ["Low: shorter view, faster", "Normal", "High: further view"]
-const ARR_DETAIL_CELLS: Array[int] = [5, 8, 11]             # NoiseTerrain.view_cells
+# New choices go at the end of a table, as the file holds their numbers.
+const ARR_DETAIL_NAMES: Array[String] = ["Low: shorter view, faster", "Normal", "High: further view", "Phone: shortest view, fastest"]
+const ARR_DETAIL_CELLS: Array[int] = [5, 8, 11, 3]          # NoiseTerrain.view_cells
+const ARR_DETAIL_SIDES: Array[float] = [880.0, 880.0, 880.0, 480.0] # RoadSideView.fltNear (m)
+const ARR_DETAIL_CLOUDS: Array[int] = [16, 16, 16, 6]       # NoiseTerrainSky.cloud_steps
 const ARR_SHADOW_NAMES: Array[String] = ["Off: fastest", "Short", "Normal", "Long"]
 const ARR_SHADOW_TIMES: Array[float] = [0.0, 0.5, 1.0, 2.0] # times the Sun's own shadow distance
-const ARR_TREE_NAMES: Array[String] = ["Shorter: thinner woods, faster", "Normal"]
-## For each: NoiseTerrain.tree_detail_boost.
-const ARR_TREE_BOOST: Array[int] = [0, 1]
+const ARR_TREE_NAMES: Array[String] = ["Shorter: thinner woods, faster", "Normal", "Phone: fewest trees, plain sea, fastest"]
+const INT_TREES_PHONE: int = 2
+## For each: what it changes on the NoiseTerrain, from what main.tscn has.
+const ARR_TREE_TERRAIN: Array[Dictionary] = [
+	{"tree_detail_boost": 0},
+	{"tree_detail_boost": 1},
+	{"tree_detail_boost": 0, "tree_grid": 14, "tree_model_cell_size": 64.0, "cell_resolution": 32, "lod_distance": 1.3,
+		"impostor_normal_map": false, "cache_memory_mb": 40.0},
+]
+## How sharp the island is drawn, in shares of the screen's own pixels. Menus are always at full sharpness.
+const ARR_SHARP_NAMES: Array[String] = ["Half: fastest", "Three quarters", "Full"]
+const ARR_SHARP: Array[float] = [0.5, 0.75, 1.0]
 const ARR_SMOOTH_NAMES: Array[String] = ["Off: fastest", "2x", "4x", "8x"]
 const ARR_SMOOTH: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 const ARR_LIMIT_NAMES: Array[String] = ["As the screen", "30", "60", "120", "144"]
@@ -46,6 +59,7 @@ static var intDetail: int = 1
 static var intShadows: int = 2
 static var intTrees: int = 1
 static var intSmooth: int = 1
+static var intSharp: int = 2
 static var intLimit: int = 0
 static var intTouch: int = 0
 static var bolReadout: bool = false
@@ -62,6 +76,8 @@ static func setup() -> void:
 	if _bolSetUp:
 		return
 	_bolSetUp = true
+	if is_handheld():
+		use_phone_settings()
 	load_settings()
 	for strBus: String in ARR_BUSES:
 		if AudioServer.get_bus_index(strBus) < 0:
@@ -71,6 +87,16 @@ static func setup() -> void:
 	apply()
 
 
+## Everything that costs speed at its fastest: what a phone starts with.
+static func use_phone_settings() -> void:
+	intDetail = 3
+	intShadows = 0
+	intTrees = INT_TREES_PHONE
+	intSmooth = 0
+	intSharp = 0
+	intLimit = 2
+
+
 static func apply() -> void:
 	for strBus: String in dicVolume:
 		var intBus: int = AudioServer.get_bus_index(strBus)
@@ -78,7 +104,8 @@ static func apply() -> void:
 			AudioServer.set_bus_volume_db(intBus, linear_to_db(maxf(float(dicVolume[strBus]), 0.0001)))
 			AudioServer.set_bus_mute(intBus, float(dicVolume[strBus]) <= 0.001)
 	Engine.max_fps = ARR_LIMITS[intLimit]
-	if DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor():
+	# (A phone is always fullscreen; asking for a window would bring its system bars back.)
+	if DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor() or OS.has_feature("mobile"):
 		return
 	var intMode: DisplayServer.WindowMode = DisplayServer.window_get_mode()
 	var bolFull: bool = intMode == DisplayServer.WINDOW_MODE_FULLSCREEN or intMode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
@@ -97,6 +124,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "shadows", intShadows)
 	cfgFile.set_value("options", "trees", intTrees)
 	cfgFile.set_value("options", "smooth_edges", intSmooth)
+	cfgFile.set_value("options", "sharpness", intSharp)
 	cfgFile.set_value("options", "frame_limit", intLimit)
 	cfgFile.set_value("options", "touch", intTouch)
 	cfgFile.set_value("options", "map", bolMap)
@@ -123,8 +151,9 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intCamera = _whole(cfgFile, "options", "camera", intCamera, ARR_CAMERA_TIMES.size())
 	intDetail = _whole(cfgFile, "options", "detail", intDetail, ARR_DETAIL_CELLS.size())
 	intShadows = _whole(cfgFile, "options", "shadows", intShadows, ARR_SHADOW_TIMES.size())
-	intTrees = _whole(cfgFile, "options", "trees", intTrees, ARR_TREE_BOOST.size())
+	intTrees = _whole(cfgFile, "options", "trees", intTrees, ARR_TREE_TERRAIN.size())
 	intSmooth = _whole(cfgFile, "options", "smooth_edges", intSmooth, ARR_SMOOTH.size())
+	intSharp = _whole(cfgFile, "options", "sharpness", intSharp, ARR_SHARP.size())
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
 	intTouch = _whole(cfgFile, "options", "touch", intTouch, ARR_TOUCH_NAMES.size())
 	bolReadout = cfgFile.get_value("options", "debug_readout", bolReadout) == true

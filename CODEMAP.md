@@ -26,7 +26,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which easy and auto mode and the cameras use.
 
 - `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
-- `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there.
+- `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there. On a phone or tablet it starts with `use_phone_settings()`: everything that costs speed at its fastest. Project settings ending in `.mobile` (the Compatibility renderer) are only for phones too, so computers keep Forward+.
 
 ## Files
 
@@ -63,6 +63,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/start_area.gd` (`StartArea`), `start_line.tscn` | Stands the start and finish across the first metre of the route; the scene is a placeholder to swap. |
 | `game/roads/race_barriers.gd` (`RaceBarriers`), `road_closed.tscn` | Closes side roads with a row of barriers along the route's edge; the scene is one length of it, a placeholder to swap. |
 | `game/shaders/island_terrain.gdshader` | Ground colours: fields (laid out by the addon's `fields.gdshaderinc`), moor, gorse, rock, beach, road verges, and shade under trees where the Sun's real shadows end. Its `vertex()` is a copy of the addon's `terrain.gdshader`. |
+| `game/shaders/sea_light.gdshader` | A plain sea for phones, instead of the addon's, which has to read depth. Used with the tree setting for phones. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
@@ -99,6 +100,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **A new route:** a line in `RoadNet.ARR_ROUTES`: road numbers, link names, or part of a road as `[road, from, to]`.
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
+- **What a phone starts with:** `use_phone_settings()` in `game_settings.gd`; what its trees and ground are is the last line of `ARR_TREE_TERRAIN`.
+- **The Android app:** the Android preset in `export_presets.cfg` (keys and passwords are never in it).
 - **The touch controls:** sizes and how far out is a full lean at the top of `touch_controls.gd`, where the buttons are in `buttons()`; when they show in `GameSettings.touch_shown()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
 - **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.

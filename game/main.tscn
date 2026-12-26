@@ -81,7 +81,7 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
@@ -95,6 +95,7 @@ nodStart = NodePath("StartArea")
 nodBarriers = NodePath("RaceBarriers")
 nodSun = NodePath("Sun")
 nodSky = NodePath("WorldEnvironment")
+nodClouds = NodePath("NoiseTerrainSky")
 nodTitle = NodePath("TitleCamera")
 nodLoading = NodePath("Loading")
 nodHud = NodePath("HUD")

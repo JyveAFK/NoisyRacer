@@ -1,6 +1,6 @@
 class_name OptionsMenu
 extends PanelContainer
-## The options card: volume, chase camera, how much is drawn, the touch controls, read-out, map, ghost and
+## The options card: volume, chase camera, how much is drawn and how sharp, the touch controls, read-out, map, ghost and
 ## fullscreen. Every
 ## change is used and saved at once, except the tree distance, which needs the island loaded again.
 ##
@@ -14,7 +14,8 @@ var _btnBack: Button
 
 func _ready() -> void:
 	var boxCard: VBoxContainer = Ui.fill_card(self, 620.0)
-	boxCard.add_child(Ui.title("Options", 38))
+	boxCard.add_theme_constant_override("separation", 8) # It only just fits the screen.
+	boxCard.add_child(Ui.title("Options", 34))
 	for strBus: String in GameSettings.dicVolume:
 		var sldVolume: HSlider = HSlider.new()
 		sldVolume.max_value = 1.0
@@ -30,6 +31,7 @@ func _ready() -> void:
 	_add_choice(boxCard, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
 	_add_choice(boxCard, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
 	_add_choice(boxCard, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
+	_add_choice(boxCard, "Sharpness", GameSettings.ARR_SHARP_NAMES, GameSettings.intSharp, func(intPick: int) -> void: GameSettings.intSharp = intPick)
 	_add_choice(boxCard, "Frame limit", GameSettings.ARR_LIMIT_NAMES, GameSettings.intLimit, func(intPick: int) -> void: GameSettings.intLimit = intPick)
 	_add_choice(boxCard, "Touch controls", GameSettings.ARR_TOUCH_NAMES, GameSettings.intTouch, func(intPick: int) -> void: GameSettings.intTouch = intPick)
 	var chkReadout: CheckButton = Ui.tick("Debug read-out (F3)", GameSettings.bolReadout, func(bolOn: bool) -> void:
