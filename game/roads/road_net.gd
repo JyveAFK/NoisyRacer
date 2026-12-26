@@ -48,6 +48,8 @@ var bolWasSaved: bool = false
 ## Square of FLT_NEAR metres (no junction reaches further) -> the junctions that could be near a place there.
 var _dicNear: Dictionary = {}
 const FLT_NEAR: float = 64.0
+## Points of a route over which its line moves aside for an island, before it and after (RoadRoute.FLT_STEP apart).
+const INT_EASE: int = 40
 
 
 static func path_for(intSeed: int) -> String:
@@ -380,13 +382,13 @@ func _make_room(objRoute: RoadRoute) -> void:
 			objRoute.fltLeft[intPoint] = maxf(objRoute.fltLeft[intPoint], float(intLow - 12) * fltMost / 8.0)
 			objRoute.fltRight[intPoint] = minf(objRoute.fltRight[intPoint], float(intHigh - 12) * fltMost / 8.0)
 			intTight.append(intPoint)
-	# It narrows and widens gently, a little early.
+	# It narrows and widens gently, early enough to move over at top speed.
 	var fltHardLeft: PackedFloat32Array = objRoute.fltLeft.duplicate()
 	var fltHardRight: PackedFloat32Array = objRoute.fltRight.duplicate()
 	for intPoint: int in intTight:
-		for intOff: int in range(-22, 23):
+		for intOff: int in range(-INT_EASE, INT_EASE + 1):
 			var intHere: int = posmod(intPoint + intOff, intCount)
-			var fltShare: float = smoothstep(2.0, 22.0, absf(float(intOff)))
+			var fltShare: float = smoothstep(2.0, float(INT_EASE), absf(float(intOff)))
 			objRoute.fltLeft[intHere] = maxf(objRoute.fltLeft[intHere], lerpf(fltHardLeft[intPoint], -fltMost, fltShare))
 			objRoute.fltRight[intHere] = minf(objRoute.fltRight[intHere], lerpf(fltHardRight[intPoint], fltMost, fltShare))
 

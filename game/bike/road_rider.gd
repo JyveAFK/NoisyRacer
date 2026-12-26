@@ -7,6 +7,12 @@ extends RefCounted
 ## ask for the parts: steer(), throttle() and brake().
 
 const FLT_PACE: float = 0.92
+## The bike answers the bars about this late (s), so it steers from where it will be by then. Without this a
+## swerve at top speed turns into a weave that grows until it leaves the road.
+const FLT_ANSWER: float = 0.3
+## Well off its line, it comes back with at most this much sideways pull on top of what the bend takes (m/s2),
+## not with full lean one way and then the other.
+const FLT_BACK: float = 6.0
 
 
 ## Sets the bike's overrides for a rider doing it all, fltLine metres right of the middle. fltPace is
@@ -22,10 +28,17 @@ static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PA
 ## islands leave room for. fltFirm is how
 ## firmly the lean there already is gets corrected.
 static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, fltFirm: float = 0.8) -> float:
-	var fltAim: float = nodBike.fltAlong + 7.0 + nodBike.fltSpeed * 0.45
-	var vc3Aim: Vector3 = objRoute.beside(fltAim, fltLine)
-	var vc3To: Vector3 = vc3Aim - nodBike.nodTerrain.to_world(nodBike.global_position)
-	var vc3Way: Vector3 = nodBike.forward()
+	var fltAhead: float = 7.0 + nodBike.fltSpeed * 0.45
+	var fltAim: float = nodBike.fltAlong + fltAhead
+	var fltOff: float = nodBike.fltAcross - objRoute.aside(nodBike.fltAlong, fltLine)
+	var fltMost: float = FLT_BACK * fltAhead * fltAhead * 0.5 / maxf(nodBike.fltSpeed * nodBike.fltSpeed, 1.0)
+	var vc3Along: Vector3 = objRoute.at(fltAim + 1.0) - objRoute.at(fltAim - 1.0)
+	var vc3Aim: Vector3 = objRoute.beside(fltAim, fltLine) + Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized() * (fltOff - clampf(fltOff, -fltMost, fltMost))
+	var fltGoes: float = nodBike.fltSpeed * FLT_ANSWER
+	var fltTurns: float = nodBike.bend() * fltGoes
+	var vc3Soon: Vector3 = nodBike.nodTerrain.to_world(nodBike.global_position) + nodBike.forward().rotated(Vector3.UP, -fltTurns * 0.5) * fltGoes
+	var vc3To: Vector3 = vc3Aim - vc3Soon
+	var vc3Way: Vector3 = nodBike.forward().rotated(Vector3.UP, -fltTurns)
 	var fltRight: float = vc3To.z * vc3Way.x - vc3To.x * vc3Way.z
 	var fltBend: float = 2.0 * fltRight / maxf(vc3To.x * vc3To.x + vc3To.z * vc3To.z, 1.0)
 	var fltLean: float = atan(nodBike.fltSpeed * nodBike.fltSpeed * fltBend / MotorbikeController.FLT_GRAVITY)
