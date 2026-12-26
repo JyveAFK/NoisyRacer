@@ -30,6 +30,7 @@ uniform vec3 pasture_pale_color : source_color = vec3(0.40, 0.50, 0.19); // Roug
 
 group_uniforms ground;
 uniform vec3 verge_color : source_color = vec3(0.30, 0.38, 0.15);
+uniform float beach_top = 4.2; // Beach below about this height above the sea (m).
 uniform vec3 beach_color : source_color = vec3(0.76, 0.69, 0.52);
 uniform vec3 rock_color : source_color = vec3(0.33, 0.32, 0.31);
 uniform vec3 forest_color : source_color = vec3(0.09, 0.19, 0.07); // Woods seen from afar.
@@ -166,7 +167,7 @@ void fragment() {
 
 	vec3 rock = rock_color * (0.65 + 0.7 * n_fine * n_mid * 2.0);
 	colour = mix(colour, rock, smoothstep(0.16, 0.30, slope + (n_mid - 0.5) * 0.12));
-	colour = mix(colour, beach_color * (0.9 + 0.2 * n_fine), smoothstep(4.2, 2.2, h + (n_mid - 0.5) * 2.0));
+	colour = mix(colour, beach_color * (0.9 + 0.2 * n_fine), smoothstep(beach_top, beach_top - 2.0, h + (n_mid - 0.5) * 2.0));
 	// Mown grass beside the roads, dusty at the tarmac. (Far away the ground is too coarse for it.)
 	float verge = COLOR.b * smoothstep(1500.0, 700.0, dist);
 	vec3 verge_look = mix(mix(verge_color, pasture_pale_color * 0.9, n_mid), mix(moor_grass_color, verge_color, 0.4), moor) * (0.7 + 0.6 * n_fine);

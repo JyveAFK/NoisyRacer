@@ -6,4 +6,4 @@
 - Code style: datatype prefixes (flt, int, bol, vc3...) plus explicit types, e.g. `var intLaps: int = 3`; never `:=`. No integer division warnings: where rounding down is meant, say so in the code.
 - `addons/noise_terrain/` is copied unchanged from JyveAFK/NoisyTerrain: fix things there, not here.
 - Never change `config/version` in `project.godot`: Jyve sets it by hand. PRs changing it kept causing merge conflicts.
-- The island and its roads are invented: no real map data, race names or sponsors.
+- The island and its roads are invented: no real map data, race names or sponsors shipped with the game. Real places are only ever map files the player makes with JyveAFK/NoisyMapMaker and puts in `user://places`: never commit one.

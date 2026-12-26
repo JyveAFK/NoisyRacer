@@ -12,6 +12,8 @@ signal options_changed
 
 ## On the bike, rather than looking round.
 var bolRiding: bool = true
+## Off where there are no roads to ride (a real place).
+var bolRoutes: bool = true
 
 var _pnlCard: PanelContainer
 var _nodOptions: OptionsMenu
@@ -29,7 +31,8 @@ func _ready() -> void:
 	boxCard.add_child(Ui.title("Paused", 54))
 	_btnResume = Ui.button("Keep riding" if bolRiding else "Keep looking", func() -> void: resume_pressed.emit(), 62.0)
 	boxCard.add_child(_btnResume)
-	boxCard.add_child(Ui.button("Back to the start" if bolRiding else "Ride the route", func() -> void: restart_pressed.emit()))
+	if bolRoutes:
+		boxCard.add_child(Ui.button("Back to the start" if bolRiding else "Ride the route", func() -> void: restart_pressed.emit()))
 	boxCard.add_child(Ui.button("Options", _show_options))
 	boxCard.add_child(Ui.button("Title screen", func() -> void: title_pressed.emit()))
 	boxCard.add_child(Ui.button("Quit", func() -> void: get_tree().quit()))

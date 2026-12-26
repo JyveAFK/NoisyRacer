@@ -1,6 +1,6 @@
 class_name TitleMenu
 extends Control
-## The title card: which island (seed), route, time of day and how much help, then Ride. Another seed has to be loaded
+## The title card: which map (an island made from a seed, or the file of a real place), route, time of day and how much help, then Ride. Another seed has to be loaded
 ## before its routes are known, so the main button then loads it and comes back here. The same goes
 ## for the tree distance on the options card. Every choice is saved when it is made.
 ##
@@ -24,6 +24,8 @@ var _btnRide: Button
 var _btnLook: Button
 var _optRoute: OptionButton
 var _lblRoute: Label
+var _arrFiles: Array[String] = [] # The map files, in the order of the choice, after the island.
+var _arrRideRows: Array[Control] = [] # What only an island has.
 var _lblKeys: Label
 var _sldHelp: HSlider
 
@@ -38,6 +40,21 @@ func _ready() -> void:
 	boxCard.add_child(Ui.title(str(ProjectSettings.get_setting("application/config/name")), 62))
 	boxCard.add_child(Ui.title("Closed public roads, against the clock", 20))
 
+	_arrFiles = PlaceMap.files()
+	var arrMaps: Array[String] = ["Island from a seed"]
+	for strFile: String in _arrFiles:
+		arrMaps.append(PlaceMap.title_of(strFile))
+	var optMap: OptionButton = Ui.choice(arrMaps, _arrFiles.find(GameSettings.strPlace) + 1, func(intPick: int) -> void:
+		GameSettings.strPlace = "" if intPick == 0 else _arrFiles[intPick - 1]
+		GameSettings.save_settings()
+		_show_choices())
+	var btnFolder: Button = Ui.button("Folder", _open_folder)
+	btnFolder.tooltip_text = "Where to put map files of real places"
+	btnFolder.size_flags_horizontal = Control.SIZE_FILL
+	btnFolder.visible = not GameSettings.is_handheld()
+	optMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boxCard.add_child(Ui.row("Map", Ui.side_by_side([optMap, btnFolder])))
+
 	_spnSeed = SpinBox.new()
 	_spnSeed.max_value = GameSettings.INT_MOST_SEED
 	_spnSeed.value = GameSettings.intSeed
@@ -50,7 +67,8 @@ func _ready() -> void:
 	_btnFirst = Ui.button("Back to %d" % GameSettings.INT_FIRST_SEED, func() -> void: _spnSeed.value = GameSettings.INT_FIRST_SEED)
 	btnRandom.size_flags_horizontal = Control.SIZE_FILL
 	_btnFirst.size_flags_horizontal = Control.SIZE_FILL
-	boxCard.add_child(Ui.row("Island seed", Ui.side_by_side([_spnSeed, btnRandom, _btnFirst])))
+	_arrRideRows.append(Ui.row("Island seed", Ui.side_by_side([_spnSeed, btnRandom, _btnFirst])))
+	boxCard.add_child(_arrRideRows[-1])
 
 	var arrRoutes: Array[String] = []
 	for arrPlan: Array in RoadNet.ARR_ROUTES:
@@ -60,9 +78,11 @@ func _ready() -> void:
 		GameSettings.save_settings()
 		_show_choices()
 		route_changed.emit())
-	boxCard.add_child(Ui.row("Route", _optRoute))
+	_arrRideRows.append(Ui.row("Route", _optRoute))
+	boxCard.add_child(_arrRideRows[-1])
 	_lblRoute = Ui.text("", 18)
-	boxCard.add_child(Ui.row("", _lblRoute))
+	_arrRideRows.append(Ui.row("", _lblRoute))
+	boxCard.add_child(_arrRideRows[-1])
 	boxCard.add_child(Ui.row("Time of day", Ui.choice(GameSettings.ARR_TIME_NAMES, GameSettings.intTime, func(intPick: int) -> void:
 		GameSettings.intTime = intPick
 		GameSettings.save_settings()
@@ -73,15 +93,18 @@ func _ready() -> void:
 		GameSettings.save_settings()
 		options_changed.emit())
 	_sldHelp = boxHelp.get_child(0) as HSlider
-	boxCard.add_child(Ui.row("Riding help", boxHelp))
+	_arrRideRows.append(Ui.row("Riding help", boxHelp))
+	boxCard.add_child(_arrRideRows[-1])
 
 	_btnRide = Ui.button("", _on_ride, 62.0)
 	_btnRide.add_theme_font_size_override("font_size", 28)
 	boxCard.add_child(_btnRide)
 	_btnLook = Ui.button("Look round the island", func() -> void: look_pressed.emit())
+	_arrRideRows.append(_btnLook)
 	boxCard.add_child(_btnLook)
 	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), Ui.button("Quit", func() -> void: get_tree().quit())]))
 	_lblKeys = Ui.text("", 16)
+	_lblKeys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	boxCard.add_child(_lblKeys)
 	var lblVersion: Label = Ui.text("Version %s" % ProjectSettings.get_setting("application/config/version"), 13)
 	add_child(lblVersion)
@@ -96,14 +119,26 @@ func _ready() -> void:
 	_btnRide.grab_focus.call_deferred()
 
 
+func _open_folder() -> void:
+	DirAccess.make_dir_recursive_absolute(PlaceMap.STR_FOLDER)
+	OS.shell_open(ProjectSettings.globalize_path(PlaceMap.STR_FOLDER))
+
+
 func _show_choices() -> void:
 	var bolLoad: bool = nodMain.needs_loading()
-	var bolSameIsland: bool = nodMain.nodTerrain.settings.seed == GameSettings.intSeed
+	for ctlRow: Control in _arrRideRows:
+		ctlRow.visible = GameSettings.strPlace.is_empty()
+	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)
+	if not GameSettings.strPlace.is_empty():
+		_show_place(bolLoad)
+		return
+	var bolSameIsland: bool = nodMain.has_routes() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
 	_btnFirst.disabled = GameSettings.intSeed == GameSettings.INT_FIRST_SEED
 	_btnLook.disabled = bolLoad
 	_lblKeys.text = "On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause\nGamepad: triggers, left stick, Y, Start"
 	if GameSettings.touch_shown():
 		_lblKeys.text = "On the bike: hold the left or right half of the screen to lean, further out\nfor more. Up arrow: accelerate. Down arrow: brakes."
+	_btnRide.disabled = false
 	_btnRide.text = "Ride"
 	if bolLoad:
 		_btnRide.text = "Load the new tree distance" if bolSameIsland else "Make island %d" % GameSettings.intSeed
@@ -114,10 +149,28 @@ func _show_choices() -> void:
 		_lblRoute.text = "Its length shows once the island is made"
 
 
+## A real place: only to fly over so far, with who its data is from.
+func _show_place(bolLoad: bool) -> void:
+	var strTitle: String = PlaceMap.title_of(GameSettings.strPlace)
+	var objPlace: PlaceMap = nodMain.get_place()
+	if bolLoad or objPlace == null:
+		_btnRide.text = "Load %s" % strTitle
+		_btnRide.disabled = not bolLoad
+		_lblKeys.text = "" if nodMain.strPlaceFault.is_empty() else "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault]
+		return
+	_btnRide.text = "Fly over %s" % objPlace.strName
+	var arrLines: Array[String] = ["No roads to ride yet. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints.", "", "Based on %s" % objPlace.strBasedOn]
+	arrLines.append_array(objPlace.arrCredits)
+	arrLines.append(objPlace.strWarning)
+	_lblKeys.text = "\n".join(arrLines)
+
+
 func _on_ride() -> void:
 	GameSettings.save_settings()
 	if nodMain.needs_loading():
 		load_pressed.emit()
+	elif not nodMain.has_routes():
+		look_pressed.emit()
 	else:
 		ride_pressed.emit()
 

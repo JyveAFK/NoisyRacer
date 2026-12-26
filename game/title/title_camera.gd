@@ -1,7 +1,7 @@
 class_name TitleCamera
 extends Camera3D
 ## The view behind the title screen: drifts slowly along above the mountain road where it comes over
-## the shoulder, looking down to the bay.
+## the shoulder, looking down to the bay. Over a real place, which has no roads yet, it circles the middle.
 ##
 ## Drop it in: a Camera3D with nodTerrain set. Call start() once the island is known, and stop().
 
@@ -12,6 +12,8 @@ extends Camera3D
 @export var fltBehind: float = 230.0                # back from the road, away from the bay (m)
 @export var fltDownDeg: float = 19.0
 @export var fltAsideDeg: float = 9.0                # turned left, so the card doesn't cover the bay
+@export var fltCircle: float = 1500.0               # round the middle of a real place (m)
+@export var fltCircleUp: float = 420.0              # above the ground (m)
 
 var _objRoad: RoadLine = null
 var _fltMiddle: float = 0.0
@@ -25,13 +27,17 @@ func _ready() -> void:
 
 func start() -> void:
 	var resIsland: IslandSettings = nodTerrain.settings as IslandSettings
+	_fltTime = 0.0
+	_objRoad = null
+	make_current()
+	set_process(true)
+	if resIsland.objRoads.arrRoads.is_empty():
+		_look()
+		return
 	_objRoad = RoadNet.whole(resIsland.objRoads.arrRoads, 1) # The road over the mountain.
 	_fltMiddle = resIsland.road_nearest_view(_objRoad)
 	var vc3Middle: Vector3 = _objRoad.at(_fltMiddle)
 	_vc2ToBay = (resIsland.vc2Bay - Vector2(vc3Middle.x, vc3Middle.z)).normalized()
-	_fltTime = 0.0
-	make_current()
-	set_process(true)
 	_look()
 
 
@@ -45,6 +51,9 @@ func _process(fltDelta: float) -> void:
 
 
 func _look() -> void:
+	if _objRoad == null:
+		_circle()
+		return
 	var fltPlace: float = clampf(_fltMiddle + fltReach * sin(TAU * _fltTime / fltThereAndBack), 0.0, _objRoad.length())
 	var vc3Road: Vector3 = _objRoad.at(fltPlace)
 	var fltX: float = vc3Road.x - _vc2ToBay.x * fltBehind
@@ -56,3 +65,12 @@ func _look() -> void:
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	global_position = Vector3(fltX - vc2Origin.x, fltGround + 8.0, fltZ - vc2Origin.y)
 	global_basis = Basis(Vector3.UP, atan2(-_vc2ToBay.x, -_vc2ToBay.y) + deg_to_rad(fltAsideDeg)) * Basis(Vector3.RIGHT, -deg_to_rad(fltDownDeg))
+
+
+func _circle() -> void:
+	var fltTurn: float = TAU * _fltTime / (fltThereAndBack * 3.0)
+	var vc2At: Vector2 = Vector2(sin(fltTurn), cos(fltTurn)) * fltCircle
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	var fltUpHere: float = maxf(nodTerrain.settings.height(vc2At.x, vc2At.y), nodTerrain.settings.sea_level) + fltCircleUp
+	global_position = Vector3(vc2At.x - vc2Origin.x, fltUpHere, vc2At.y - vc2Origin.y)
+	global_basis = Basis(Vector3.UP, fltTurn + deg_to_rad(fltAsideDeg)) * Basis(Vector3.RIGHT, -deg_to_rad(fltDownDeg))

@@ -106,6 +106,8 @@ var vc2View: Vector2 = Vector2.ZERO
 var bolMapWasSaved: bool = false
 ## The public roads. The land is levelled under them by height(); natural_height() is without them.
 var objRoads: RoadNet = null
+## Beach lies below about this height above the sea (m), for the ground's shader.
+var fltBeachTop: float = 4.2
 
 ## The map (see IslandMap). Whole numbers because thread_copy() shares these between threads, but
 ## copies arrays of floats for every cell, which would be far too slow at this size.
@@ -135,6 +137,11 @@ func prepare() -> void:
 	_setup(_nseGlen, 45, 1.0 / 4200.0, 2, FastNoiseLite.FRACTAL_FBM)
 	_setup(_nseWood, 46, 1.0 / fltWoodScale, 3, FastNoiseLite.FRACTAL_FBM)
 	_setup(_nseBumps, 47, 1.0 / 42.0, 2, FastNoiseLite.FRACTAL_FBM)
+	await _load_land()
+
+
+## The heights and then the roads on them. PlaceSettings has its own.
+func _load_land() -> void:
 	_place_landmarks()
 	var objMap: IslandMap = IslandMap.new()
 	objMap.progress.connect(func(fltDone: float) -> void: map_progress.emit(fltDone))
@@ -146,6 +153,11 @@ func prepare() -> void:
 	await objNet.fetch(self, bolSaveMap)
 	objRoads = objNet
 	_objGround = objNet.objGround
+
+
+## What to call it in a sentence.
+func land_name() -> String:
+	return "the island"
 
 
 ## Each thread needs its own look at the roads, or they queue up for it.
