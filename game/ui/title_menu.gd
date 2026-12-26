@@ -26,6 +26,8 @@ var _optRoute: OptionButton
 var _lblRoute: Label
 var _arrFiles: Array[String] = [] # The map files, in the order of the choice, after the island.
 var _arrRideRows: Array[Control] = [] # What only an island has.
+var _rowRoute: Control # These, and _btnLook, a real place with a route has too.
+var _rowHelp: Control
 var _lblKeys: Label
 var _sldHelp: HSlider
 
@@ -81,8 +83,8 @@ func _ready() -> void:
 	_arrRideRows.append(Ui.row("Route", _optRoute))
 	boxCard.add_child(_arrRideRows[-1])
 	_lblRoute = Ui.text("", 18)
-	_arrRideRows.append(Ui.row("", _lblRoute))
-	boxCard.add_child(_arrRideRows[-1])
+	_rowRoute = Ui.row("", _lblRoute)
+	boxCard.add_child(_rowRoute)
 	boxCard.add_child(Ui.row("Time of day", Ui.choice(GameSettings.ARR_TIME_NAMES, GameSettings.intTime, func(intPick: int) -> void:
 		GameSettings.intTime = intPick
 		GameSettings.save_settings()
@@ -93,14 +95,13 @@ func _ready() -> void:
 		GameSettings.save_settings()
 		options_changed.emit())
 	_sldHelp = boxHelp.get_child(0) as HSlider
-	_arrRideRows.append(Ui.row("Riding help", boxHelp))
-	boxCard.add_child(_arrRideRows[-1])
+	_rowHelp = Ui.row("Riding help", boxHelp)
+	boxCard.add_child(_rowHelp)
 
 	_btnRide = Ui.button("", _on_ride, 62.0)
 	_btnRide.add_theme_font_size_override("font_size", 28)
 	boxCard.add_child(_btnRide)
 	_btnLook = Ui.button("Look round the island", func() -> void: look_pressed.emit())
-	_arrRideRows.append(_btnLook)
 	boxCard.add_child(_btnLook)
 	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), Ui.button("Quit", func() -> void: get_tree().quit())]))
 	_lblKeys = Ui.text("", 16)
@@ -128,28 +129,40 @@ func _show_choices() -> void:
 	var bolLoad: bool = nodMain.needs_loading()
 	for ctlRow: Control in _arrRideRows:
 		ctlRow.visible = GameSettings.strPlace.is_empty()
+	var bolRide: bool = GameSettings.strPlace.is_empty() or (not bolLoad and nodMain.get_place() != null and nodMain.has_routes())
+	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
+		ctlRow.visible = bolRide
+	_btnLook.text = "Look round the island"
 	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)
 	if not GameSettings.strPlace.is_empty():
 		_show_place(bolLoad)
 		return
-	var bolSameIsland: bool = nodMain.has_routes() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
 	_btnFirst.disabled = GameSettings.intSeed == GameSettings.INT_FIRST_SEED
+	var bolSameIsland: bool = nodMain.has_routes() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
 	_btnLook.disabled = bolLoad
-	_lblKeys.text = "On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause\nGamepad: triggers, left stick, Y, Start"
-	if GameSettings.touch_shown():
-		_lblKeys.text = "On the bike: hold the left or right half of the screen to lean, further out\nfor more. Up arrow: accelerate. Down arrow: brakes."
+	_lblKeys.text = _riding_keys()
 	_btnRide.disabled = false
 	_btnRide.text = "Ride"
 	if bolLoad:
 		_btnRide.text = "Load the new tree distance" if bolSameIsland else "Make island %d" % GameSettings.intSeed
 	if bolSameIsland:
 		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[GameSettings.intRoute]
-		_lblRoute.text = "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
+		_lblRoute.text = _about_route(objRoute)
 	else:
 		_lblRoute.text = "Its length shows once the island is made"
 
 
-## A real place: only to fly over so far, with who its data is from.
+static func _about_route(objRoute: RoadRoute) -> String:
+	return "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
+
+
+static func _riding_keys() -> String:
+	if GameSettings.touch_shown():
+		return "On the bike: hold the left or right half of the screen to lean, further out\nfor more. Up arrow: accelerate. Down arrow: brakes."
+	return "On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause\nGamepad: triggers, left stick, Y, Start"
+
+
+## A real place, with who its data is from: to ride if its file has a route, or only to fly over.
 func _show_place(bolLoad: bool) -> void:
 	var strTitle: String = PlaceMap.title_of(GameSettings.strPlace)
 	var objPlace: PlaceMap = nodMain.get_place()
@@ -159,7 +172,15 @@ func _show_place(bolLoad: bool) -> void:
 		_lblKeys.text = "" if nodMain.strPlaceFault.is_empty() else "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault]
 		return
 	_btnRide.text = "Fly over %s" % objPlace.strName
-	var arrLines: Array[String] = ["No roads to ride yet. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints.", "", "Based on %s" % objPlace.strBasedOn]
+	var strKeys: String = "This map has no route to ride. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints."
+	if nodMain.has_routes():
+		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+		_btnRide.text = "Ride"
+		_btnLook.text = "Look round %s" % objPlace.strName
+		_btnLook.disabled = false
+		_lblRoute.text = "%s, %s" % [objRoute.strName, _about_route(objRoute)]
+		strKeys = _riding_keys()
+	var arrLines: Array[String] = [strKeys, "", "Based on %s" % objPlace.strBasedOn]
 	arrLines.append_array(objPlace.arrCredits)
 	arrLines.append(objPlace.strWarning)
 	_lblKeys.text = "\n".join(arrLines)

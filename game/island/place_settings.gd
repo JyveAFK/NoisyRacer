@@ -1,7 +1,8 @@
 class_name PlaceSettings
 extends IslandSettings
 ## The land of a real place, from a map file (PlaceMap), in place of an island made from a seed. The
-## heights are the real ones; woods and fields are still invented, by the seed. There are no roads yet.
+## heights are the real ones, and so are the roads if the file has a route (PlacePlanner); woods and fields
+## are still invented, by the seed.
 ## Past the edge of the map the ground sinks into the sea.
 ##
 ## Drop it in: PlaceSettings.make(resIsland, objPlace) gives settings for the NoiseTerrain with
@@ -11,6 +12,9 @@ extends IslandSettings
 const FLT_EDGE: float = 700.0
 ## Real low land is used right down to the beach: fields from this height above the sea (m).
 const FLT_LOWEST_FIELD: float = 2.0
+## How far it is to the sea is kept for squares this big (m), and counted no further than the second.
+const FLT_SEA_SQUARE: float = 40.0
+const FLT_FAR_FROM_SEA: float = 4000.0
 
 var objPlace: PlaceMap = null
 var _intWide: int = 0
@@ -20,6 +24,10 @@ var _fltLowest: float = 0.0
 var _fltUnit: float = 1.0
 var _fltHalfX: float = 0.0
 var _fltHalfZ: float = 0.0
+## Metres to the sea from every square, and how many squares there are from west to east and north to south.
+var _intToSea: PackedInt32Array = PackedInt32Array()
+var _intSeaWide: int = 0
+var _intSeaLong: int = 0
 
 
 static func make(resIsland: IslandSettings, objFrom: PlaceMap) -> PlaceSettings:
@@ -38,6 +46,14 @@ func land_name() -> String:
 	return objPlace.strName
 
 
+func title() -> String:
+	return objPlace.strName
+
+
+func file_key() -> String:
+	return "place_" + objPlace.strName.to_snake_case().validate_filename()
+
+
 func _load_land() -> void:
 	_intMap = objPlace.intHeights
 	_intWide = objPlace.intWide
@@ -48,7 +64,13 @@ func _load_land() -> void:
 	_fltHalfX = objPlace.half_size().x
 	_fltHalfZ = objPlace.half_size().y
 	_bolMapReady = true
-	objRoads = RoadNet.new() # Empty: nothing to ride on yet.
+	_find_sea()
+	vc2View = Vector2.INF # No viewpoint of the island's.
+	var objNet: RoadNet = RoadNet.new() # Empty without a route: nothing to ride on.
+	if not objPlace.dicCourse.is_empty():
+		await objNet.fetch(self, false, PlacePlanner.make(objPlace.dicCourse))
+		_objGround = objNet.objGround
+	objRoads = objNet
 	map_progress.emit(1.0)
 
 
@@ -69,8 +91,41 @@ func natural_height(fltX: float, fltZ: float) -> float:
 	return fltH if fltOut <= 0.0 else lerpf(fltH, minf(fltH, sea_level + FLT_SEA_BED), smoothstep(0.0, FLT_EDGE, fltOut))
 
 
+## Metres to the sea; 0 in it. (IslandSettings has the invented coast.)
+func inland(fltX: float, fltZ: float) -> float:
+	var intU: int = clampi(floori((fltX + _fltHalfX) / FLT_SEA_SQUARE), 0, _intSeaWide - 1)
+	var intV: int = clampi(floori((fltZ + _fltHalfZ) / FLT_SEA_SQUARE), 0, _intSeaLong - 1)
+	return float(_intToSea[intV * _intSeaWide + intU])
+
+
+## Fills in _intToSea: how far the nearest square at sea level is, passed on from square to square, once
+## from the north-west and once back.
+func _find_sea() -> void:
+	_intSeaWide = ceili(_fltHalfX * 2.0 / FLT_SEA_SQUARE)
+	_intSeaLong = ceili(_fltHalfZ * 2.0 / FLT_SEA_SQUARE)
+	_intToSea.resize(_intSeaWide * _intSeaLong)
+	for intAt: int in _intToSea.size():
+		@warning_ignore("integer_division") # The row: rounding down is meant.
+		var intV: int = intAt / _intSeaWide
+		var fltH: float = natural_height((float(intAt % _intSeaWide) + 0.5) * FLT_SEA_SQUARE - _fltHalfX, (float(intV) + 0.5) * FLT_SEA_SQUARE - _fltHalfZ)
+		_intToSea[intAt] = 0 if fltH <= sea_level + 0.1 else roundi(FLT_FAR_FROM_SEA)
+	for intWay: int in [1, -1]:
+		for intStep: int in _intToSea.size():
+			var intAt: int = intStep if intWay > 0 else _intToSea.size() - 1 - intStep
+			var intU: int = intAt % _intSeaWide
+			@warning_ignore("integer_division") # The row: rounding down is meant.
+			var intV: int = intAt / _intSeaWide
+			for vc2iFrom: Vector2i in [Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]:
+				var intFromU: int = intU + vc2iFrom.x * intWay
+				var intFromV: int = intV + vc2iFrom.y * intWay
+				if intFromU >= 0 and intFromU < _intSeaWide and intFromV >= 0 and intFromV < _intSeaLong:
+					_intToSea[intAt] = mini(_intToSea[intAt], _intToSea[intFromV * _intSeaWide + intFromU] + roundi(FLT_SEA_SQUARE * Vector2(vc2iFrom).length()))
+
+
 func field_cover(fltX: float, fltZ: float, fltH: float, fltLevel: float) -> float:
-	return 1.0 if fltH - sea_level > FLT_LOWEST_FIELD and fltLevel >= 0.955 and moisture(fltX, fltZ) <= 0.48 else 0.0
+	if fltH - sea_level <= FLT_LOWEST_FIELD or fltLevel < 0.955 or moisture(fltX, fltZ) > 0.48:
+		return 0.0
+	return 0.0 if _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_HEDGES else 1.0
 
 
 ## The whole map from the south, then the places named in the file, each from a little way off.

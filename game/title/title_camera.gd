@@ -1,7 +1,7 @@
 class_name TitleCamera
 extends Camera3D
 ## The view behind the title screen: drifts slowly along above the mountain road where it comes over
-## the shoulder, looking down to the bay. Over a real place, which has no roads yet, it circles the middle.
+## the shoulder, looking down to the bay. Over a real place it circles the middle.
 ##
 ## Drop it in: a Camera3D with nodTerrain set. Call start() once the island is known, and stop().
 
@@ -31,7 +31,7 @@ func start() -> void:
 	_objRoad = null
 	make_current()
 	set_process(true)
-	if resIsland.objRoads.arrRoads.is_empty():
+	if resIsland is PlaceSettings:
 		_look()
 		return
 	_objRoad = RoadNet.whole(resIsland.objRoads.arrRoads, 1) # The road over the mountain.

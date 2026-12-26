@@ -124,7 +124,7 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 		nodTowns.show_towns(get_net())
 		nodStart.visible = has_routes()
 		if bolShowTitle:
-			if has_routes(): # A real place must not touch the numbers of the island with its seed.
+			if has_routes():
 				nodStats.prepare(get_net())
 			choose_route(GameSettings.intRoute)
 			_to_title()
@@ -145,7 +145,7 @@ func get_place() -> PlaceMap:
 	return resPlace.objPlace if resPlace != null else null
 
 
-## A real place has no roads yet, so there is nothing to ride: only the fly camera.
+## A map file without a route has nothing to ride: only the fly camera.
 func has_routes() -> bool:
 	return get_net() != null and not get_net().arrRoutes.is_empty()
 
@@ -272,7 +272,7 @@ func pause() -> void:
 	ctlPause.bolRiding = nodBike.objRoute != null
 	if has_routes(): # Without, the card has no numbers.
 		ctlPause.nodStats = nodStats
-		ctlPause.intSeed = nodTerrain.settings.seed
+		ctlPause.strLand = (nodTerrain.settings as IslandSettings).title()
 		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName
 		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))

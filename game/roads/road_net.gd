@@ -54,14 +54,18 @@ static func path_for(intSeed: int) -> String:
 	return IslandMap.STR_FOLDER.path_join("roads_%d.map" % intSeed)
 
 
-## Loads or plans the roads. The island must have its map and its view already.
-func fetch(resIsland: IslandSettings, bolSave: bool) -> void:
+## Loads or plans the roads. The island must have its map and its view already. objPlanner is for the
+## roads of a real place, which are never saved.
+func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
+	if objPlanner == null:
+		objPlanner = RoadPlanner.new()
+	else:
+		bolSave = false
 	var intKey: int = hash([resIsland.map_key(), INT_VERSION, RoadLine.FLT_STEP])
 	var strPath: String = path_for(resIsland.seed)
 	var intStart: int = Time.get_ticks_msec()
 	bolWasSaved = bolSave and _load(strPath, intKey)
 	if not bolWasSaved:
-		var objPlanner: RoadPlanner = RoadPlanner.new()
 		var intTask: int = WorkerThreadPool.add_task(objPlanner.plan.bind(resIsland), false, "Roads")
 		var ndeTree: SceneTree = Engine.get_main_loop() as SceneTree
 		while not WorkerThreadPool.is_task_completed(intTask):
@@ -71,7 +75,7 @@ func fetch(resIsland: IslandSettings, bolSave: bool) -> void:
 		arrRoads = objPlanner.arrRoads
 		if bolSave:
 			_save(strPath, intKey)
-	_make_routes()
+	_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes)
 	RoadWidths.widen(arrRoads, arrNodes)
 	objSides.setup(resIsland, arrRoads, arrNodes)
 	objGround.setup(arrRoads, arrNodes)
@@ -151,7 +155,7 @@ static func clear_of(dicNode: Dictionary, objRoad: RoadLine, fltSide: float, flt
 		return maxf(fltPlain, turn_of(dicNode) + 8.0)
 	if int(dicNode.trunk) != objRoad.intWhole and float(dicNode.turn) >= RoadRoute.FLT_TURN: # A race may start there.
 		return fltPlain
-	if int(dicNode.trunk) == objRoad.intWhole and float(dicNode.side) != fltSide:
+	if int(dicNode.trunk) == objRoad.intWhole and float(dicNode.side) == -fltSide: # (0 is a side road on both.)
 		return FLT_GOES_ON
 	return float(dicNode.turn) + 4.0
 
@@ -172,6 +176,7 @@ static func whole(arrAll: Array[RoadLine], intWhole: int) -> RoadLine:
 	objOut.strName = arrAll[intWhole].strName
 	objOut.intWhole = intWhole
 	objOut.fltStep = arrAll[intWhole].fltStep
+	objOut.intLooks = arrAll[intWhole].intLooks
 	objOut.intFrom = arrAll[intWhole].intFrom
 	objOut.intTo = arrAll[intLengths[-1]].intTo
 	for intRoad: int in intLengths:
@@ -201,15 +206,15 @@ static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: fl
 
 # --- Routes ---
 
-func _make_routes() -> void:
+func _make_routes(arrPlans: Array[Array]) -> void:
 	arrRoutes.clear()
-	for arrPlan: Array in ARR_ROUTES:
+	for arrPlan: Array in arrPlans:
 		var objRoute: RoadRoute = RoadRoute.new()
 		objRoute.strName = str(arrPlan[0])
 		var arrWay: Array = arrPlan.slice(1)
 		if not arrWay.all(func(varEntry: Variant) -> bool: return not varEntry is String or _link(str(varEntry)) >= 0):
 			push_warning("[RoadNet] this island has no %s" % objRoute.strName)
-			arrWay = ARR_ROUTES[0].slice(1)
+			arrWay = arrPlans[0].slice(1)
 		for varEntry: Variant in arrWay:
 			_ride_along(objRoute, varEntry)
 		_join(objRoute)
@@ -304,6 +309,11 @@ func _join(objRoute: RoadRoute) -> void:
 		while objRoute.vc3Points.size() < intSteps and fltDone + fltPart >= fltEach * float(objRoute.vc3Points.size()):
 			objRoute.vc3Points.append(vc3Line[intPoint - 1].lerp(vc3Line[intPoint], (fltEach * float(objRoute.vc3Points.size()) - fltDone) / maxf(fltPart, 0.0001)))
 		fltDone += fltPart
+	# After a large roundabout the line is back in the middle of the road only here: the start and finish.
+	var dicStart: Dictionary = arrNodes[arrRoads[objRoute.intRoads[0]].intFrom if objRoute.bolForward[0] else arrRoads[objRoute.intRoads[0]].intTo]
+	if RoadJunction.is_large(dicStart):
+		var intOn: int = ceili((RoadJunction.size_of(dicStart) + 70.0 - turn_of(dicStart)) / RoadRoute.FLT_STEP)
+		objRoute.vc3Points = objRoute.vc3Points.slice(intOn) + objRoute.vc3Points.slice(0, intOn)
 
 
 ## Moves the part of a route's line from point intFirst on over to the left near large roundabouts at its

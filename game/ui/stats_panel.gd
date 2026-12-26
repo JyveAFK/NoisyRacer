@@ -3,20 +3,20 @@ extends VBoxContainer
 ## The right half of the pause card: what the player has done on this island (RideStats). The totals first,
 ## then a table with the laps and times of every route, the chosen one in amber.
 ##
-## Drop it in: PauseMenu makes one. Set nodStats, intSeed and strRoute (the chosen route) first. Another
+## Drop it in: PauseMenu makes one. Set nodStats, strLand (its heading) and strRoute (the chosen route) first. Another
 ## total is a line in totals().
 
 const COL_FAINT: Color = Color(0.66, 0.74, 0.7)
 const INT_TEXT: int = 19
 
 var nodStats: RideStats
-var intSeed: int = 1
+var strLand: String = ""
 var strRoute: String = ""
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 13)
-	add_child(Ui.text("Island %d" % intSeed, 34))
+	add_child(Ui.text(strLand, 34))
 	var grdTotals: GridContainer = _grid(2)
 	for arrTotal: Array in totals():
 		_cell(grdTotals, str(arrTotal[0]), COL_FAINT)

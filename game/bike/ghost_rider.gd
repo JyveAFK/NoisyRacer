@@ -239,7 +239,7 @@ func _on_lapped(fltSeconds: float) -> void:
 # ---------------------------------------------------------------- the file
 
 func _path() -> String:
-	return STR_FOLDER.path_join("best_%d_%s.dat" % [nodTerrain.settings.seed, objRoute.strName.to_snake_case().validate_filename()])
+	return STR_FOLDER.path_join("best_%s_%s.dat" % [(nodTerrain.settings as IslandSettings).file_key(), objRoute.strName.to_snake_case().validate_filename()])
 
 
 ## The same lap on another road is no use.

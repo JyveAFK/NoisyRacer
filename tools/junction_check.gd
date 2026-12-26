@@ -2,11 +2,13 @@ extends SceneTree
 ## Checks the junctions (RoadJunction): that every closed road has barriers right across it, that they and
 ## everything at the start stand clear of the route and of the tarmac, that kerbs and lines are where they
 ## should be, and that the bike finds the pavement there. Works on any seeds.
-## godot --headless --path . -s tools/junction_check.gd [-- --seeds=1,7]
+## godot --headless --path . -s tools/junction_check.gd [-- --seeds=1,7 --place=FILE]
+## --place looks at the map file of a real place instead (and leaves out how much of everything an island has).
 
 const STR_START: String = "res://game/roads/start_line.tscn"
 
 var _intBad: int = 0
+var _bolPlace: bool = false
 
 
 func _init() -> void:
@@ -22,7 +24,10 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 func _run() -> void:
 	await process_frame
 	var intSeeds: PackedInt32Array = PackedInt32Array([1])
+	var strPlace: String = ""
 	for strArg: String in OS.get_cmdline_user_args():
+		if strArg.begins_with("--place="):
+			strPlace = strArg.trim_prefix("--place=")
 		if strArg.begins_with("--seeds="):
 			intSeeds.clear()
 			for strSeed: String in strArg.trim_prefix("--seeds=").split(",", false):
@@ -32,6 +37,11 @@ func _run() -> void:
 		print("[junction_check] seed %d" % intSeed)
 		var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
 		resIsland.seed = intSeed
+		_bolPlace = not strPlace.is_empty()
+		if _bolPlace:
+			var objPlace: PlaceMap = PlaceMap.open(strPlace)
+			_expect(objPlace.strFault.is_empty(), "%s can be used %s" % [strPlace.get_file(), objPlace.strFault])
+			resIsland = PlaceSettings.make(resIsland, objPlace)
 		await resIsland.prepare()
 		_check_shapes(resIsland.objRoads)
 		_check_rounds(resIsland.objRoads)
@@ -154,7 +164,7 @@ func _check_rounds(objNet: RoadNet) -> void:
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		intRounds[objJunction.intRound] += 1
 		intLanes += 1 if objJunction.dicNode.has("lane") else 0
-	_expect(intRounds[RoadJunction.Round.LARGE] == 2 and intRounds[RoadJunction.Round.SMALL] in [2, 4] and intLanes >= 3, "%d large roundabouts, %d small ones (4 where there is room for the pair), %d turning lanes" % [intRounds[RoadJunction.Round.LARGE], intRounds[RoadJunction.Round.SMALL], intLanes])
+	_expect(_bolPlace or intRounds[RoadJunction.Round.LARGE] == 2 and intRounds[RoadJunction.Round.SMALL] in [2, 4] and intLanes >= 3, "%d large roundabouts, %d small ones (4 where there is room for the pair), %d turning lanes" % [intRounds[RoadJunction.Round.LARGE], intRounds[RoadJunction.Round.SMALL], intLanes])
 	for objRoute: RoadRoute in objNet.arrRoutes:
 		var fltNear: float = INF
 		var fltOff: float = 0.0
@@ -197,10 +207,10 @@ func _check_rounds(objNet: RoadNet) -> void:
 				var vc2Way: Vector2 = objJunction.way_out(intEnd).rotated(objJunction.between(intEnd, objJunction.next(intEnd)) * 0.5)
 				var vc3Way: Vector3 = Vector3(vc2Way.x, 0.0, vc2Way.y)
 				intTried += 2
-				intSolid += 1 if objJunction.hit(objJunction.vc3At + vc3Way * 9.0, objJunction.vc3At + vc3Way * 7.6, 0.4) != Vector2.ZERO else 0
+				intSolid += 1 if objJunction.hit(objJunction.vc3At + vc3Way * (objJunction.fltWall + 1.2), objJunction.vc3At + vc3Way * (objJunction.fltWall - 0.2), 0.4) != Vector2.ZERO else 0
 				var bolWall: bool = false
-				for intStep: int in 40:
-					bolWall = bolWall or objJunction.hit(objJunction.vc3At + vc3Way * (20.0 + float(intStep)), objJunction.vc3At + vc3Way * (21.0 + float(intStep)), 0.1) != Vector2.ZERO
+				for intStep: int in 50:
+					bolWall = bolWall or objJunction.hit(objJunction.vc3At + vc3Way * (objJunction.fltSize - 1.0 + float(intStep)), objJunction.vc3At + vc3Way * (objJunction.fltSize + float(intStep)), 0.1) != Vector2.ZERO
 				intSolid += 1 if bolWall else 0
 	_expect(intSolid == intTried, "%d of %d bollards and walls are solid" % [intSolid, intTried])
 	var fltGravel: float = 0.0
@@ -213,7 +223,7 @@ func _check_rounds(objNet: RoadNet) -> void:
 				fltGravel += vc2Part.y - vc2Part.x
 				var intKind: RoadSides.Kind = objNet.objSides.kind_at(intRoad, (vc2Part.x + vc2Part.y) * 0.5)
 				bolWhere = bolWhere and not intKind in [RoadSides.Kind.TOWN, RoadSides.Kind.VILLAGE, RoadSides.Kind.ESTATE, RoadSides.Kind.TUNNEL]
-	_expect(intParts > 60 and bolWhere, "gravel in %d places, %.1f km in all, none of it in towns or woods" % [intParts, fltGravel / 1000.0])
+	_expect((_bolPlace or intParts > 60) and bolWhere, "gravel in %d places, %.1f km in all, none of it in towns or woods" % [intParts, fltGravel / 1000.0])
 
 
 func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
@@ -226,7 +236,7 @@ func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
 		for vc3Line: PackedVector3Array in arrLines:
 			for vc3At: Vector3 in vc3Line:
 				fltNear = minf(fltNear, _from_route(objRoute, vc3At))
-				fltFar = maxf(fltFar, Vector2(vc3At.x - objJunction.vc3At.x, vc3At.z - objJunction.vc3At.z).length())
+				fltFar = maxf(fltFar, Vector2(vc3At.x - objJunction.vc3At.x, vc3At.z - objJunction.vc3At.z).length() - (objJunction.fltSize - RoadJunction.FLT_LARGE if objJunction.intRound == RoadJunction.Round.LARGE else 0.0))
 		for dicEnd: Dictionary in RaceBarriers.closed_ends(objNet, objRoute):
 			var intEnd: int = objJunction.end_of(int(dicEnd.road))
 			if intEnd < 0 or bool(objJunction.arrEnds[intEnd].start) != bool(dicEnd.start):
@@ -237,6 +247,8 @@ func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
 			for vc3Point: Vector3 in objRoute.vc3Points:
 				if vc3Point.distance_squared_to(objJunction.vc3At) < vc3Bend.distance_squared_to(objJunction.vc3At):
 					vc3Bend = vc3Point
+			if objJunction.intRound == RoadJunction.Round.LARGE: # (Taking the first way out, one never gets to the circle.)
+				vc3Bend = objJunction.vc3At
 			for fltAcross: float in [-3.4, 0.0, 3.4]:
 				var vc2Out: Vector2 = objJunction.way_out(intEnd)
 				var vc2Far: Vector2 = Vector2(objJunction.vc3Ways[intEnd].x, objJunction.vc3Ways[intEnd].z) + vc2Out.orthogonal() * fltAcross
@@ -245,6 +257,8 @@ func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
 					for intPoint: int in vc3Line.size() - 1:
 						bolStopped = bolStopped or Geometry2D.segment_intersects_segment(vc2Far, Vector2(vc3Bend.x, vc3Bend.z), Vector2(vc3Line[intPoint].x, vc3Line[intPoint].z), Vector2(vc3Line[intPoint + 1].x, vc3Line[intPoint + 1].z)) != null
 				intOpen += 0 if bolStopped else 1
+				if not bolStopped:
+					print("[junction_check]     open at %s %s, %.1f m across, %d roads" % [objJunction.dicNode.name, objJunction.vc3At, fltAcross, objJunction.arrEnds.size()])
 	_expect(intClosed > 0 and intOpen == 0, "%s: %d closed roads, all barred from kerb to kerb (%d gaps)" % [objRoute.strName, intClosed, intOpen])
 	_expect(fltNear > RoadNet.FLT_HALF_WIDTH + 1.2 and fltFar < 26.0, "%s: barriers at least %.1f m from the route's middle, and at most %.0f m out" % [objRoute.strName, fltNear, fltFar])
 
