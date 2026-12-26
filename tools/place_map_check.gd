@@ -107,7 +107,7 @@ func _check_bad(strPath: String) -> void:
 	_write(strPath, _about(), _heights(), PackedInt32Array([1, 2, 3]))
 	_expect(not PlaceMap.open(strPath).strFault.is_empty(), "half a building is refused")
 	# Roads that lead nowhere, and other nonsense.
-	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
+	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["routes", [{"name": "Lost", "roads": [0, -2], "start": [1.0, "here"]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
 			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:
 		var dicAbout: Dictionary = _about()
 		var dicCourse: Dictionary = _course()
@@ -133,7 +133,7 @@ func _course() -> Dictionary:
 	arrRoads.append(_road("Side lane", 2, 3, PackedVector2Array([Vector2(fltAt, -140.0), Vector2(fltAt, -260.0)])))
 	return {
 		"nodes": [_node(-500.0, {}), _node(500.0, {}), {"name": "Turning", "x": fltAt, "y": 30.0, "z": -140.0, "turn": 14.0, "trunk": 0, "side": -1, "point": intMiddle}, {"name": "End", "x": fltAt, "y": 30.0, "z": -260.0, "end": true}],
-		"roads": arrRoads, "routes": [{"name": "Round the houses", "roads": [0, -2]}],
+		"roads": arrRoads, "routes": [{"name": "Round the houses", "roads": [0, -2]}, {"name": "The other way", "roads": [1, -1], "start": [200.0, 140.0]}, {"name": "round the [houses]", "roads": [0, -2]}],
 	}
 
 
@@ -162,11 +162,18 @@ func _check_ride(strPath: String) -> void:
 	if not nodMain.has_routes():
 		return
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
-	_expect(ctlTitle._btnRide.text == "Ride" and not ctlTitle._btnRide.disabled and ctlTitle._lblRoute.text.begins_with("Round the houses") and not ctlTitle._spnSeed.is_visible_in_tree(), "the title card offers to ride it")
+	_expect(ctlTitle._btnRide.text == "Ride" and not ctlTitle._btnRide.disabled and ctlTitle._optRoute.text == "Round the houses" and ctlTitle._lblRoute.text.contains("miles") and not ctlTitle._spnSeed.is_visible_in_tree(), "the title card offers to ride it")
 	await _picture("ride_title")
 	var objNet: RoadNet = nodMain.get_net()
 	_expect(objNet.objSides.kind_at(0, 100.0) == RoadSides.Kind.ESTATE and objNet.objSides.kind_at(0, 250.0) == RoadSides.Kind.TOWN, "what stands beside the road is as the file says")
 	_expect(nodMain.nodBarriers.get_child_count() > 0, "the lane is closed off")
+	_expect(RaceBarriers.detours(objNet, objNet.arrRoutes[0]).size() == 1 and RaceBarriers.detours(objNet, objNet.arrRoutes[0])[0].turn == 0.0, "with a sign that says to ride straight on")
+	_expect(ctlTitle._optRoute.item_count == 3 and ctlTitle._optRoute.get_item_text(2) == "round the houses 2", "every route of the file is there to pick, each with a name of its own")
+	ctlTitle._on_route(1)
+	var objRoute: RoadRoute = objNet.arrRoutes[1]
+	_expect(nodMain.intRoute == 1 and GameSettings.strPlaceRoute == "The other way" and nodMain.wanted_route() == 1, "another one can be picked, and is kept by its name")
+	_expect(Vector2(objRoute.at(0.0).x, objRoute.at(0.0).z).distance_to(Vector2(200.0, 140.0)) < 4.0, "it starts where the file says")
+	ctlTitle._on_route(0)
 	await _check_houses(nodMain)
 	ctlTitle.ride_pressed.emit()
 	await _ready_again(nodMain)

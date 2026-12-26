@@ -16,6 +16,7 @@
 [ext_resource type="Script" path="res://game/roads/road_view.gd" id="11_roads"]
 [ext_resource type="Script" path="res://game/roads/race_barriers.gd" id="12_barriers"]
 [ext_resource type="PackedScene" path="res://game/roads/road_closed.tscn" id="13_closed"]
+[ext_resource type="PackedScene" path="res://game/roads/detour_sign.tscn" id="30_detour"]
 [ext_resource type="Script" path="res://game/camera/ride_camera.gd" id="14_ride"]
 [ext_resource type="Script" path="res://game/bike/road_bike.gd" id="15_bike"]
 [ext_resource type="Script" path="res://game/bike/motorbike_model.gd" id="16_model"]
@@ -210,6 +211,7 @@ scnLine = ExtResource("24_line")
 script = ExtResource("12_barriers")
 nodTerrain = NodePath("../NoiseTerrain")
 scnClosed = ExtResource("13_closed")
+scnDetour = ExtResource("30_detour")
 
 [node name="Weather" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
 script = ExtResource("29_weather")

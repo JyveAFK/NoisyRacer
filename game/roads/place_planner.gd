@@ -19,12 +19,30 @@ var dicCourse: Dictionary = {}
 static func make(dicFrom: Dictionary) -> PlacePlanner:
 	var objPlanner: PlacePlanner = PlacePlanner.new()
 	objPlanner.dicCourse = dicFrom
+	var strNames: PackedStringArray = PackedStringArray()
 	for dicRoute: Dictionary in dicFrom.routes as Array:
-		var arrWay: Array = [str(dicRoute.name)]
+		var strRoute: String = route_name(str(dicRoute.name), strNames)
+		strNames.append(strRoute.to_lower())
+		var arrWay: Array = [strRoute]
 		for varRoad: Variant in dicRoute.roads as Array:
 			arrWay.append(int(varRoad))
 		objPlanner.arrRoutes.append(arrWay)
+		if dicRoute.get("start") is Array:
+			objPlanner.dicStarts[strRoute] = Vector2(float(dicRoute.start[0]), float(dicRoute.start[1]))
 	return objPlanner
+
+
+## A name that laps can be kept under (RideStats, GhostRider): no other route's, nor what they call something else.
+static func route_name(strWanted: String, strTaken: PackedStringArray) -> String:
+	var strPlain: String = strWanted.replace("[", "").replace("]", "").replace("\"", "").replace("\\", "").strip_escapes().strip_edges()
+	if strPlain.is_empty() or strPlain.to_lower() == "island":
+		strPlain += " route"
+	var strOut: String = strPlain.strip_edges()
+	var intCount: int = 2
+	while strTaken.has(strOut.to_lower()):
+		strOut = "%s %d" % [strPlain, intCount]
+		intCount += 1
+	return strOut
 
 
 func plan(resFrom: IslandSettings) -> void:
@@ -77,7 +95,7 @@ static func fault(varCourse: Variant) -> String:
 		if not varNode is Dictionary or not _node_is_good(varNode as Dictionary, arrPoints):
 			return "one of its junctions is damaged"
 	for varRoute: Variant in dicFrom.routes as Array:
-		if not varRoute is Dictionary or not varRoute.get("roads") is Array or not varRoute.has("name") or not _route_is_good(varRoute.roads as Array, dicFrom.roads as Array):
+		if not varRoute is Dictionary or not varRoute.get("roads") is Array or not varRoute.has("name") or not _route_is_good(varRoute.roads as Array, dicFrom.roads as Array) or not _start_is_good(varRoute.get("start")):
 			return "one of its routes is damaged"
 	return ""
 
@@ -109,6 +127,11 @@ static func _node_is_good(dicNode: Dictionary, arrPoints: Array[int]) -> bool:
 	if not dicNode.has("trunk"):
 		return true
 	return _is_index(dicNode.trunk, arrPoints.size()) and _is_number(dicNode.get("side")) and _is_index(dicNode.get("point"), arrPoints[int(dicNode.trunk)] - 1) and int(dicNode.point) > 0
+
+
+## Where the start and finish stand (x, z), if the file says so.
+static func _start_is_good(varStart: Variant) -> bool:
+	return varStart == null or (varStart is Array and (varStart as Array).size() == 2 and (varStart as Array).all(_is_number))
 
 
 ## Each road begins where the last one ended, all the way round.

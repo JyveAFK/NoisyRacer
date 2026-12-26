@@ -31,7 +31,8 @@ var _optRoute: OptionButton
 var _lblRoute: Label
 var _arrFiles: Array[String] = [] # The map files, in the order of the choice, after the island.
 var _arrRideRows: Array[Control] = [] # What only an island has.
-var _rowRoute: Control # These, and _btnLook, a real place with a route has too.
+var _rowPick: Control # These, and _btnLook, a real place with a route has too.
+var _rowRoute: Control
 var _rowHelp: Control
 var _lblKeys: Label
 var _sldHelp: HSlider
@@ -77,16 +78,9 @@ func _ready() -> void:
 	_arrRideRows.append(Ui.row("Island seed", Ui.side_by_side([_spnSeed, btnRandom, _btnFirst])))
 	boxCard.add_child(_arrRideRows[-1])
 
-	var arrRoutes: Array[String] = []
-	for arrPlan: Array in RoadNet.ARR_ROUTES:
-		arrRoutes.append(str(arrPlan[0]))
-	_optRoute = Ui.choice(arrRoutes, GameSettings.intRoute, func(intPick: int) -> void:
-		GameSettings.intRoute = intPick
-		GameSettings.save_settings()
-		_show_choices()
-		route_changed.emit())
-	_arrRideRows.append(Ui.row("Route", _optRoute))
-	boxCard.add_child(_arrRideRows[-1])
+	_optRoute = Ui.choice([], -1, _on_route)
+	_rowPick = Ui.row("Route", _optRoute)
+	boxCard.add_child(_rowPick)
 	_lblRoute = Ui.text("", 18)
 	_rowRoute = Ui.row("", _lblRoute)
 	boxCard.add_child(_rowRoute)
@@ -150,7 +144,8 @@ func _show_choices() -> void:
 	for ctlRow: Control in _arrRideRows:
 		ctlRow.visible = GameSettings.strPlace.is_empty()
 	var bolRide: bool = GameSettings.strPlace.is_empty() or (not bolLoad and nodMain.get_place() != null and nodMain.has_routes())
-	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
+	_list_routes()
+	for ctlRow: Control in [_rowPick, _rowRoute, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
 	_btnLook.text = "Look round the island"
 	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)
@@ -176,6 +171,33 @@ func _show_choices() -> void:
 		_lblRoute.text = "Its length shows once the island is made"
 
 
+## The island's routes, or those of the real place that is loaded, with the picked one shown.
+func _list_routes() -> void:
+	var arrNames: Array[String] = []
+	var intPicked: int = GameSettings.intRoute
+	if GameSettings.strPlace.is_empty():
+		for arrPlan: Array in RoadNet.ARR_ROUTES:
+			arrNames.append(str(arrPlan[0]))
+	elif nodMain.get_place() != null and nodMain.has_routes():
+		for objRoute: RoadRoute in nodMain.get_net().arrRoutes:
+			arrNames.append(objRoute.strName)
+		intPicked = nodMain.wanted_route()
+	_optRoute.clear()
+	for strRoute: String in arrNames:
+		_optRoute.add_item(strRoute)
+	_optRoute.selected = intPicked if intPicked < arrNames.size() else -1
+
+
+func _on_route(intPick: int) -> void:
+	if GameSettings.strPlace.is_empty():
+		GameSettings.intRoute = intPick
+	else:
+		GameSettings.strPlaceRoute = _optRoute.get_item_text(intPick)
+	GameSettings.save_settings()
+	_show_choices()
+	route_changed.emit()
+
+
 static func _about_route(objRoute: RoadRoute) -> String:
 	return "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
 
@@ -198,11 +220,11 @@ func _show_place(bolLoad: bool) -> void:
 	_btnRide.text = "Fly over %s" % objPlace.strName
 	var strKeys: String = "This map has no route to ride. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints."
 	if nodMain.has_routes():
-		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.wanted_route()]
 		_btnRide.text = "Ride"
 		_btnLook.text = "Look round %s" % objPlace.strName
 		_btnLook.disabled = false
-		_lblRoute.text = "%s, %s" % [objRoute.strName, _about_route(objRoute)]
+		_lblRoute.text = _about_route(objRoute)
 		strKeys = _riding_keys()
 	var arrLines: Array[String] = [strKeys, "", "Based on %s" % objPlace.strBasedOn]
 	arrLines.append_array(objPlace.arrCredits.slice(0, INT_CREDITS))

@@ -75,7 +75,7 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 		arrRoads = objPlanner.arrRoads
 		if bolSave:
 			_save(strPath, intKey)
-	_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes)
+	_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts)
 	RoadWidths.widen(arrRoads, arrNodes)
 	objSides.setup(resIsland, arrRoads, arrNodes)
 	objGround.setup(arrRoads, arrNodes)
@@ -206,7 +206,7 @@ static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: fl
 
 # --- Routes ---
 
-func _make_routes(arrPlans: Array[Array]) -> void:
+func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2]) -> void:
 	arrRoutes.clear()
 	for arrPlan: Array in arrPlans:
 		var objRoute: RoadRoute = RoadRoute.new()
@@ -218,6 +218,8 @@ func _make_routes(arrPlans: Array[Array]) -> void:
 		for varEntry: Variant in arrWay:
 			_ride_along(objRoute, varEntry)
 		_join(objRoute)
+		if dicStarts.has(objRoute.strName):
+			_start_at(objRoute, dicStarts[objRoute.strName])
 		_time(objRoute)
 		arrRoutes.append(objRoute)
 
@@ -314,6 +316,18 @@ func _join(objRoute: RoadRoute) -> void:
 	if RoadJunction.is_large(dicStart):
 		var intOn: int = ceili((RoadJunction.size_of(dicStart) + 70.0 - turn_of(dicStart)) / RoadRoute.FLT_STEP)
 		objRoute.vc3Points = objRoute.vc3Points.slice(intOn) + objRoute.vc3Points.slice(0, intOn)
+
+
+## Makes the point of a route nearest to this place its first: the start and finish.
+func _start_at(objRoute: RoadRoute, vc2Start: Vector2) -> void:
+	var intBest: int = 0
+	var fltBest: float = INF
+	for intPoint: int in objRoute.vc3Points.size():
+		var fltFar: float = Vector2(objRoute.vc3Points[intPoint].x, objRoute.vc3Points[intPoint].z).distance_squared_to(vc2Start)
+		if fltFar < fltBest:
+			fltBest = fltFar
+			intBest = intPoint
+	objRoute.vc3Points = objRoute.vc3Points.slice(intBest) + objRoute.vc3Points.slice(0, intBest)
 
 
 ## Moves the part of a route's line from point intFirst on over to the left near large roundabouts at its

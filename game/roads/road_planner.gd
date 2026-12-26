@@ -78,6 +78,8 @@ var arrNodes: Array[Dictionary] = []
 var arrRoads: Array[RoadLine] = []
 ## The routes on them, as in RoadNet.ARR_ROUTES. Empty: those.
 var arrRoutes: Array[Array] = []
+## Where some of them start, by name (x, z). The others start at their first road.
+var dicStarts: Dictionary[String, Vector2] = {}
 
 var _objStar: AStar3D = AStar3D.new()
 var _rngRoad: RandomNumberGenerator = RandomNumberGenerator.new()
