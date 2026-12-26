@@ -4,7 +4,7 @@ extends Control
 ## the ghost. North is up. Only the route, not the land.
 ##
 ## Drop it in: a Control under a CanvasLayer, with nodMain set. It puts itself in the lower right
-## corner. M hides it.
+## corner, or the upper right with keep_high(), clear of the touch controls. M hides it.
 
 const FLT_SIZE: float = 230.0                   # the longer side (pixels)
 const FLT_EDGE: float = 16.0                    # room round the route
@@ -19,6 +19,7 @@ const COL_YOU: Color = Color(0.96, 0.66, 0.13)
 var _vc2Line: PackedVector2Array = PackedVector2Array()
 var _vc2From: Vector2 = Vector2.ZERO            # the island's position in the map's corner
 var _fltScale: float = 1.0
+var _bolHigh: bool = false
 var _ctlYou: Control
 var _ctlGhost: Control
 
@@ -40,13 +41,23 @@ func show_route(objRoute: RoadRoute) -> void:
 	for intPoint: int in range(0, objRoute.vc3Points.size(), INT_SKIP):
 		_vc2Line.append(on_map(objRoute.vc3Points[intPoint]))
 	_vc2Line.append(_vc2Line[0])
-	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	size = recAll.size * _fltScale + Vector2.ONE * FLT_EDGE * 2.0
-	offset_left = -size.x - FLT_CORNER
-	offset_top = -size.y - FLT_CORNER
-	offset_right = -FLT_CORNER
-	offset_bottom = -FLT_CORNER
+	_place()
 	queue_redraw()
+
+
+func keep_high(bolHigh: bool) -> void:
+	_bolHigh = bolHigh
+	_place()
+
+
+func _place() -> void:
+	var vc2Size: Vector2 = size # (Moving the anchors changes it.)
+	set_anchors_preset(Control.PRESET_TOP_RIGHT if _bolHigh else Control.PRESET_BOTTOM_RIGHT)
+	offset_left = -vc2Size.x - FLT_CORNER
+	offset_top = FLT_CORNER if _bolHigh else -vc2Size.y - FLT_CORNER
+	offset_right = -FLT_CORNER
+	offset_bottom = vc2Size.y + FLT_CORNER if _bolHigh else -FLT_CORNER
 
 
 ## Where a place on the island is on the map.

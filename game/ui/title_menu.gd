@@ -24,6 +24,7 @@ var _btnRide: Button
 var _btnLook: Button
 var _optRoute: OptionButton
 var _lblRoute: Label
+var _lblKeys: Label
 
 
 func _ready() -> void:
@@ -77,7 +78,8 @@ func _ready() -> void:
 	_btnLook = Ui.button("Look round the island", func() -> void: look_pressed.emit())
 	boxCard.add_child(_btnLook)
 	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), Ui.button("Quit", func() -> void: get_tree().quit())]))
-	boxCard.add_child(Ui.text("On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause\nGamepad: triggers, left stick, Y, Start", 16))
+	_lblKeys = Ui.text("", 16)
+	boxCard.add_child(_lblKeys)
 	var lblVersion: Label = Ui.text("Version %s" % ProjectSettings.get_setting("application/config/version"), 13)
 	add_child(lblVersion)
 	lblVersion.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
@@ -96,6 +98,9 @@ func _show_choices() -> void:
 	var bolSameIsland: bool = nodMain.nodTerrain.settings.seed == GameSettings.intSeed
 	_btnFirst.disabled = GameSettings.intSeed == GameSettings.INT_FIRST_SEED
 	_btnLook.disabled = bolLoad
+	_lblKeys.text = "On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause\nGamepad: triggers, left stick, Y, Start"
+	if GameSettings.touch_shown():
+		_lblKeys.text = "On the bike: hold the left or right half of the screen to lean, further out\nfor more. Up arrow: accelerate. Down arrow: brakes."
 	_btnRide.text = "Ride"
 	if bolLoad:
 		_btnRide.text = "Load the new tree distance" if bolSameIsland else "Make island %d" % GameSettings.intSeed

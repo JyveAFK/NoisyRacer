@@ -50,13 +50,15 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 func _check_files() -> void:
 	GameSettings.intSeed = 77
 	GameSettings.intShadows = 1
+	GameSettings.intTouch = 1
 	GameSettings.dicVolume.Music = 0.25
 	GameSettings.save_settings(STR_TEST)
 	GameSettings.intSeed = 1
 	GameSettings.intShadows = 2
+	GameSettings.intTouch = 0
 	GameSettings.dicVolume.Music = 0.6
 	GameSettings.load_settings(STR_TEST)
-	_expect(GameSettings.intSeed == 77 and GameSettings.intShadows == 1 and is_equal_approx(GameSettings.dicVolume.Music, 0.25), "settings are saved and loaded")
+	_expect(GameSettings.intSeed == 77 and GameSettings.intShadows == 1 and GameSettings.intTouch == 1 and is_equal_approx(GameSettings.dicVolume.Music, 0.25), "settings are saved and loaded")
 	var cfgBad: ConfigFile = ConfigFile.new()
 	cfgBad.set_value("race", "seed", "words")
 	cfgBad.set_value("race", "route", 99)
@@ -67,6 +69,7 @@ func _check_files() -> void:
 	DirAccess.remove_absolute(STR_TEST)
 	GameSettings.intSeed = 1
 	GameSettings.intShadows = 2
+	GameSettings.intTouch = 0
 	GameSettings.dicVolume.Music = 0.6
 	# Old islands: eight seeds, of which the current one and the newest others stay.
 	var strFolder: String = "user://menu_check_maps"
@@ -188,6 +191,7 @@ func _check_menus(intOther: int) -> void:
 	await _frames(2)
 	_expect(nodMain.nodBike.intHelp == RoadBike.Help.NONE, "and round to riding alone")
 	await _picture("ride")
+	await _check_touch(nodMain)
 	_press(KEY_ESCAPE)
 	await _frames(2)
 	var fltClock: float = nodMain.nodBike.fltClock
@@ -207,9 +211,34 @@ func _check_menus(intOther: int) -> void:
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
 	await _loaded()
 	_expect(nodMain._ctlMenu is TitleMenu and nodMain.nodTitle.current and nodMain.nodBike.objRoute == null and not paused, "back to the title screen")
+	# The line about saved files.
+	var nodLoading: LoadingScreen = nodMain.nodLoading
+	var resIsland: IslandSettings = nodMain.nodTerrain.settings as IslandSettings
+	var arrWas: Array[bool] = [resIsland.bolMapWasSaved, resIsland.objRoads.bolWasSaved]
+	nodLoading._lblNote.text = ""
+	resIsland.bolMapWasSaved = false
+	resIsland.objRoads.bolWasSaved = false
+	nodLoading._on_stage(2, 3, "")
+	var bolSilent: bool = nodLoading._lblNote.text.is_empty()
+	resIsland.bolMapWasSaved = true
+	resIsland.objRoads.bolWasSaved = true
+	nodLoading._on_stage(2, 3, "")
+	_expect(bolSilent and nodLoading._lblNote.text == "Saved files found and loaded: island 1 and its roads", "a saved island is announced, a new one is not")
+	resIsland.bolMapWasSaved = arrWas[0]
+	resIsland.objRoads.bolWasSaved = arrWas[1]
+	nodLoading._lblNote.text = ""
 	(nodMain._ctlMenu as TitleMenu).look_pressed.emit()
 	await _loaded()
 	_expect(nodMain.nodCamera.current and nodMain.bolPlaying, "looking round with the fly camera")
+	GameSettings.intTouch = 1
+	await _frames(2)
+	_touch(0, _touch_spot(nodMain, TouchControls.Zone.PAUSE), true)
+	await _frames(2)
+	_expect(paused and nodMain._ctlMenu is PauseMenu, "which the pause button on the screen also leaves")
+	_touch(0, Vector2.ZERO, false)
+	GameSettings.intTouch = 2
+	_press(KEY_ESCAPE)
+	await _frames(2)
 	_press(KEY_ESCAPE)
 	await _frames(2)
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
@@ -229,6 +258,71 @@ func _check_menus(intOther: int) -> void:
 	_expect((load("res://game/island/island.tres") as IslandSettings).seed == 1, "the island in the project is untouched")
 	await _picture("other_island")
 	GameSettings.intSeed = GameSettings.INT_FIRST_SEED
+
+
+## The on-screen controls, with two fingers at once.
+func _check_touch(nodMain: Main) -> void:
+	var ctlTouch: TouchControls = nodMain.nodHud.get_node("TouchControls") as TouchControls
+	var nodBike: RoadBike = nodMain.nodBike
+	GameSettings.intTouch = 2
+	await _frames(2)
+	_expect(not ctlTouch.visible, "no touch controls when they are off")
+	GameSettings.intTouch = 1
+	nodMain.use_options()
+	await _frames(2)
+	await _picture("touch")
+	var recMap: Rect2 = nodMain.nodMap.get_global_rect()
+	_expect(ctlTouch.visible and not recMap.has_point(_touch_spot(nodMain, TouchControls.Zone.THROTTLE)) and recMap.position.y < 100.0, "the touch controls, with the map out of their way")
+	_touch(0, _touch_spot(nodMain, TouchControls.Zone.THROTTLE), true)
+	_touch(1, ctlTouch.size * Vector2(0.3, 0.5), true)
+	await _frames(3)
+	var fltSome: float = Input.get_axis("bike_left", "bike_right")
+	_expect(nodBike.fltThrottle == 1.0 and fltSome < -0.3 and fltSome > -0.9, "one finger accelerates while another leans a little to the left (%.2f)" % fltSome)
+	await _picture("touch_held")
+	_slide(1, ctlTouch.size * Vector2(0.95, 0.5))
+	await _frames(2)
+	_expect(Input.get_axis("bike_left", "bike_right") == 1.0 and nodBike.fltThrottle == 1.0, "slid over to the right edge it leans fully right")
+	_touch(0, Vector2.ZERO, false)
+	_touch(1, Vector2.ZERO, false)
+	_touch(0, _touch_spot(nodMain, TouchControls.Zone.BRAKE), true)
+	await _frames(2)
+	_expect(nodBike.fltThrottle == 0.0 and nodBike.fltBrake == 1.0 and Input.get_axis("bike_left", "bike_right") == 0.0, "let go, and the brake")
+	var bolView: bool = nodBike.bolRiderView
+	_touch(2, _touch_spot(nodMain, TouchControls.Zone.VIEW), true)
+	_touch(2, Vector2.ZERO, false)
+	await _frames(3)
+	_expect(nodBike.bolRiderView != bolView, "the rider's view")
+	nodBike.bolRiderView = bolView
+	_touch(3, _touch_spot(nodMain, TouchControls.Zone.PAUSE), true)
+	await _frames(2)
+	_expect(paused and nodMain._ctlMenu is PauseMenu and not ctlTouch.visible and Input.get_action_strength("bike_brake") == 0.0, "pause, which lets go of everything")
+	await _picture("touch_pause")
+	(nodMain._ctlMenu as PauseMenu).resume_pressed.emit()
+	await _frames(3)
+	_expect(not paused and nodBike.fltBrake == 0.0, "and on again")
+	GameSettings.intTouch = 2
+	nodMain.use_options()
+	await _frames(2)
+	_expect(nodMain.nodMap.get_global_rect().position.y > 300.0, "the map goes back down without them")
+
+
+func _touch_spot(nodMain: Main, intZone: TouchControls.Zone) -> Vector2:
+	return (nodMain.nodHud.get_node("TouchControls") as TouchControls).buttons()[intZone][0]
+
+
+func _touch(intFinger: int, vc2At: Vector2, bolDown: bool) -> void:
+	var evTouch: InputEventScreenTouch = InputEventScreenTouch.new()
+	evTouch.index = intFinger
+	evTouch.position = vc2At
+	evTouch.pressed = bolDown
+	root.push_input(evTouch, true)
+
+
+func _slide(intFinger: int, vc2At: Vector2) -> void:
+	var evDrag: InputEventScreenDrag = InputEventScreenDrag.new()
+	evDrag.index = intFinger
+	evDrag.position = vc2At
+	root.push_input(evDrag, true)
 
 
 func _frames(intCount: int) -> void:

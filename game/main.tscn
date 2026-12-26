@@ -28,6 +28,7 @@
 [ext_resource type="Script" path="res://game/roads/start_area.gd" id="23_start"]
 [ext_resource type="PackedScene" path="res://game/roads/start_line.tscn" id="24_line"]
 [ext_resource type="Script" path="res://game/bike/bike_shadow.gd" id="25_bike_shadow"]
+[ext_resource type="Script" path="res://game/ui/touch_controls.gd" id="26_touch"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -208,6 +209,10 @@ nodMain = NodePath("../..")
 
 [node name="RouteMap" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
 script = ExtResource("21_map")
+nodMain = NodePath("../..")
+
+[node name="TouchControls" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
+script = ExtResource("26_touch")
 nodMain = NodePath("../..")
 
 [node name="Menus" type="CanvasLayer" parent="."]
