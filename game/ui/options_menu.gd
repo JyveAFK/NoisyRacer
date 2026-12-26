@@ -29,6 +29,7 @@ func _ready() -> void:
 	_add_choice(boxCard, "Chase camera", GameSettings.ARR_CAMERA_NAMES, GameSettings.intCamera, func(intPick: int) -> void: GameSettings.intCamera = intPick)
 	_add_choice(boxCard, "Detail", GameSettings.ARR_DETAIL_NAMES, GameSettings.intDetail, func(intPick: int) -> void: GameSettings.intDetail = intPick)
 	_add_choice(boxCard, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
+	_add_choice(boxCard, "Far tree shadows", GameSettings.ARR_FAR_NAMES, GameSettings.intFar, func(intPick: int) -> void: GameSettings.intFar = intPick)
 	_add_choice(boxCard, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
 	_add_choice(boxCard, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
 	_add_choice(boxCard, "Sharpness", GameSettings.ARR_SHARP_NAMES, GameSettings.intSharp, func(intPick: int) -> void: GameSettings.intSharp = intPick)

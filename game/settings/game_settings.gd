@@ -29,6 +29,8 @@ const ARR_DETAIL_SIDES: Array[float] = [880.0, 880.0, 880.0, 480.0] # RoadSideVi
 const ARR_DETAIL_CLOUDS: Array[int] = [16, 16, 16, 6]       # NoiseTerrainSky.cloud_steps
 const ARR_SHADOW_NAMES: Array[String] = ["Off: fastest", "Short", "Normal", "Long"]
 const ARR_SHADOW_TIMES: Array[float] = [0.0, 0.5, 1.0, 2.0] # times the Sun's own shadow distance
+## Shadows of trees further off than the real ones: on the ground, on the trees themselves, or both.
+const ARR_FAR_NAMES: Array[String] = ["Off", "On the ground", "On the trees", "Both"]
 const ARR_TREE_NAMES: Array[String] = ["Shorter: thinner woods, faster", "Normal", "Phone: fewest trees, plain sea, fastest"]
 const INT_TREES_PHONE: int = 2
 ## For each: what it changes on the NoiseTerrain, from what main.tscn has.
@@ -57,6 +59,7 @@ static var intHelp: int = 0
 static var intCamera: int = 1
 static var intDetail: int = 1
 static var intShadows: int = 2
+static var intFar: int = 3
 static var intTrees: int = 1
 static var intSmooth: int = 1
 static var intSharp: int = 2
@@ -91,6 +94,7 @@ static func setup() -> void:
 static func use_phone_settings() -> void:
 	intDetail = 3
 	intShadows = 0
+	intFar = 0
 	intTrees = INT_TREES_PHONE
 	intSmooth = 0
 	intSharp = 0
@@ -122,6 +126,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "camera", intCamera)
 	cfgFile.set_value("options", "detail", intDetail)
 	cfgFile.set_value("options", "shadows", intShadows)
+	cfgFile.set_value("options", "far_shadows", intFar)
 	cfgFile.set_value("options", "trees", intTrees)
 	cfgFile.set_value("options", "smooth_edges", intSmooth)
 	cfgFile.set_value("options", "sharpness", intSharp)
@@ -151,6 +156,7 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intCamera = _whole(cfgFile, "options", "camera", intCamera, ARR_CAMERA_TIMES.size())
 	intDetail = _whole(cfgFile, "options", "detail", intDetail, ARR_DETAIL_CELLS.size())
 	intShadows = _whole(cfgFile, "options", "shadows", intShadows, ARR_SHADOW_TIMES.size())
+	intFar = _whole(cfgFile, "options", "far_shadows", intFar, ARR_FAR_NAMES.size())
 	intTrees = _whole(cfgFile, "options", "trees", intTrees, ARR_TREE_TERRAIN.size())
 	intSmooth = _whole(cfgFile, "options", "smooth_edges", intSmooth, ARR_SMOOTH.size())
 	intSharp = _whole(cfgFile, "options", "sharpness", intSharp, ARR_SHARP.size())

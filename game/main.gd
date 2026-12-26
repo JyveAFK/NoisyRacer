@@ -49,6 +49,8 @@ var _cbReady: Callable = Callable()
 ## The tree setting this island was loaded with.
 var _intTrees: int = 0
 var _fltShadows: float = 0.0
+var _fltCast: float = 0.0
+var _fltSunShade: float = 0.0
 var _fltNear: float = 0.0
 var _fltFar: float = 0.0
 
@@ -77,6 +79,8 @@ func _ready() -> void:
 	if not bolShowTitle:
 		return
 	_fltShadows = nodSun.directional_shadow_max_distance
+	_fltCast = nodTerrain.tree_cast_strength
+	_fltSunShade = nodTerrain.tree_sun_shade_strength
 	_fltNear = nodBike.fltChaseNear
 	_fltFar = nodBike.fltChaseFar
 	nodSky.environment = nodSky.environment.duplicate(true) as Environment
@@ -299,6 +303,8 @@ func use_options() -> void:
 	nodSun.shadow_enabled = fltTimes > 0.0
 	if fltTimes > 0.0:
 		nodSun.directional_shadow_max_distance = _fltShadows * fltTimes
+	nodTerrain.tree_cast_strength = _fltCast if GameSettings.intFar in [1, 3] else 0.0
+	nodTerrain.tree_sun_shade_strength = _fltSunShade if GameSettings.intFar >= 2 else 0.0
 	nodBike.fltChaseNear = _fltNear * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	nodBike.fltChaseFar = _fltFar * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]

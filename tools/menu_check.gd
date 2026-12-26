@@ -150,6 +150,12 @@ func _check_menus(intOther: int) -> void:
 	ctlTitle._nodOptions._change()
 	_expect(nodMain.nodTerrain.view_cells == 3 and nodMain.nodSides.fltNear < 500.0 and nodMain.nodClouds.cloud_steps < 16 and root.scaling_3d_scale == 1.0, "the detail for phones, and full sharpness")
 	_expect(not nodMain.nodSun.shadow_enabled, "shadows off")
+	var fltFar: Array[float] = []
+	for intFar: int in GameSettings.ARR_FAR_NAMES.size():
+		GameSettings.intFar = intFar
+		nodMain.use_options()
+		fltFar.append_array([nodMain.nodTerrain.tree_cast_strength, nodMain.nodTerrain.tree_sun_shade_strength])
+	_expect(fltFar[0] + fltFar[1] + fltFar[3] + fltFar[4] == 0.0 and minf(minf(fltFar[2], fltFar[5]), minf(fltFar[6], fltFar[7])) > 0.0, "shadows of far trees: off, on the ground, on the trees, both")
 	GameSettings.intHelp = RoadBike.Help.EASY
 	GameSettings.bolMap = false
 	GameSettings.bolGhost = true
