@@ -1,6 +1,6 @@
 extends SceneTree
-## Checks what rides, or helps to: every amount of riding help, easy and the auto ride round a route, the ghost of the best lap, and the
-## route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|map]
+## Checks what rides, or helps to: every amount of riding help, easy and the auto ride round a route, the ghost of the best lap, what
+## counts as a lap and the numbers kept of them, and the route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|laps|map]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time.
 
 var _intBad: int = 0
@@ -38,6 +38,11 @@ func _run() -> void:
 		_check_auto(nodMain)
 	if strPart in ["", "ghost"]:
 		_check_ghost(nodMain)
+	if strPart in ["", "laps"]:
+		nodMain.nodGhost.objRoute = null # So that it keeps none of these laps.
+		_check_line_crossed(nodMain)
+		_check_stats(nodMain)
+		nodMain.nodGhost.prepare(nodMain.get_net().arrRoutes[nodMain.intRoute])
 	if strPart in ["", "map"]:
 		_check_map(nodMain)
 	print("[help_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
@@ -340,6 +345,112 @@ func _check_ghost(nodMain: Main) -> void:
 		objFile.close()
 
 
+## Puts the bike this many metres round the route, as riding there would, and does one step.
+func _step_at(nodBike: RoadBike, fltPlace: float) -> void:
+	nodBike.fltAlong = fposmod(fltPlace, nodBike.objRoute.length())
+	nodBike.place(nodBike._on_route(nodBike.fltAlong))
+	nodBike.step(1.0 / 60.0)
+
+
+## In steps of 40 m, from one place to another; below 0 is before the line.
+func _walk(nodBike: RoadBike, fltFrom: float, fltTo: float) -> void:
+	for intStep: int in range(1, ceili(absf(fltTo - fltFrom) / 40.0) + 1):
+		_step_at(nodBike, move_toward(fltFrom, fltTo, 40.0 * float(intStep)))
+
+
+func _check_line_crossed(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var fltLap: float = objRoute.length()
+	var arrLaps: Array[int] = [] # RoadBike.intLap at each time over the line.
+	var cbLapped: Callable = func(_fltSeconds: float) -> void: arrLaps.append(nodBike.intLap)
+	nodBike.lapped.connect(cbLapped)
+	nodBike.fltHelp = 0.0
+	nodMain.ride_bike(true)
+	nodBike.set_process(false)
+	for intTime: int in 3:
+		_walk(nodBike, 0.0, -30.0)
+		nodBike.fltClock += 30.0
+		_walk(nodBike, -30.0, 10.0)
+	_expect(arrLaps.is_empty() and nodBike.intLap == 1 and nodBike.fltClock > 90.0, "laps: back over the line and forward again, three times, is none, and the clock runs on")
+	_walk(nodBike, 10.0, fltLap + 10.0)
+	_expect(arrLaps == [1] and nodBike.intLap == 2 and nodBike.fltClock < 1.0, "laps: all the way round is one, and starts the clock again")
+	nodBike.fltClock = 30.0
+	_walk(nodBike, 10.0, -30.0)
+	_walk(nodBike, -30.0, 10.0)
+	_expect(arrLaps == [1] and nodBike.fltClock > 30.0, "laps: nor is rolling back after a whole lap")
+	nodBike.crash("on purpose")
+	for intFrame: int in 240:
+		nodBike._process(1.0 / 60.0)
+	_expect(not nodBike.bolCrashed and nodBike.intLap == 2 and arrLaps == [1], "laps: a crash by the line changes nothing")
+	_walk(nodBike, nodBike.fltAlong, 3000.0)
+	_step_at(nodBike, 6000.0)
+	_expect(nodBike.intLap == 0, "laps: cutting out 3 km leaves the lap without a time")
+	_walk(nodBike, 6000.0, fltLap + 10.0)
+	_expect(arrLaps == [1, 0] and nodBike.intLap == 2 and nodBike.fltClock < 1.0, "laps: the clock starts again at the line")
+	_walk(nodBike, 10.0, -fltLap * 0.6)
+	_expect(nodBike.intLap == 0 and arrLaps == [1, 0], "laps: nor is there one for riding round the wrong way")
+	_walk(nodBike, fltLap * 0.4, fltLap + 10.0)
+	_expect(arrLaps == [1, 0, 0] and nodBike.fltClock < 1.0, "laps: from there too it starts at the line")
+	nodBike.start(objRoute, 20.0)
+	nodBike.set_process(false)
+	_walk(nodBike, 20.0, -30.0)
+	_walk(nodBike, -30.0, 10.0)
+	_expect(arrLaps == [1, 0, 0, 0] and nodBike.intLap == 2, "laps: got on past the line, back and over it starts one")
+	nodBike.lapped.disconnect(cbLapped)
+
+
+func _check_stats(nodMain: Main) -> void:
+	var nodStats: RideStats = nodMain.nodStats
+	var nodBike: RoadBike = nodMain.nodBike
+	var objNet: RoadNet = nodMain.get_net()
+	var objRoute: RoadRoute = objNet.arrRoutes[nodMain.intRoute]
+	var strWas: String = RideStats.strFolder
+	RideStats.strFolder = "user://help_check_stats"
+	var strFile: String = RideStats.path(nodMain.nodTerrain.settings.seed)
+	if FileAccess.file_exists(strFile):
+		DirAccess.remove_absolute(strFile)
+	_expect(RideStats.time_text(0.0) == "0:00.0" and RideStats.time_text(59.99) == "0:59.9" and RideStats.time_text(372.4) == "6:12.4" and RideStats.time_text(3600.0) == "60:00.0" and RideStats.time_text(INF) == "–", "stats: times as text")
+	nodStats.prepare(objNet)
+	_expect(nodStats.dicRoutes.size() == objNet.arrRoutes.size() and nodStats.fltMetres == 0.0 and nodStats.intCrashes == 0, "stats: all from zero at first")
+	var arrTimes: Array[float] = []
+	var cbLapped: Callable = func(fltSeconds: float) -> void: arrTimes.append(fltSeconds)
+	nodBike.lapped.connect(cbLapped)
+	_ride_laps(nodMain, 2, 0.85, 0.0, 20.0)
+	var objAlone: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_ALONE)
+	_expect(arrTimes.size() == 2 and objAlone.intCount == 2 and is_equal_approx(objAlone.fltBest, arrTimes.min()) and is_equal_approx(objAlone.average(), (arrTimes[0] + arrTimes[1]) * 0.5), "stats: two laps, the first with a crash: quickest %s, average %s" % [RideStats.time_text(objAlone.fltBest), RideStats.time_text(objAlone.average())])
+	_expect(nodStats.intCrashes == 1 and absf(nodStats.fltMetres - objRoute.length() * 2.0) < objRoute.length() * 0.02, "stats: 1 crash, %.2f miles for 2 laps of %.2f" % [nodStats.fltMetres / ViewHud.FLT_MILE, objRoute.length() / ViewHud.FLT_MILE])
+	_ride_laps(nodMain, 1, 0.8, 0.3)
+	var objHelped: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_HELPED)
+	_expect(objHelped.intCount == 1 and objAlone.intCount == 2, "stats: a lap with help is kept apart")
+	var fltMetres: float = nodStats.fltMetres
+	_ride_laps(nodMain, 1, 0.92, RoadBike.FLT_AUTO)
+	_expect(objHelped.intCount == 1 and objAlone.intCount == 2 and nodStats.fltMetres == fltMetres, "stats: auto counts for nothing")
+	nodBike.lapped.disconnect(cbLapped)
+	for intLap: int in 6:
+		objAlone.add(1000.0 + float(intLap))
+	_expect(is_equal_approx(objAlone.average(), 1003.0) and objAlone.intCount == 8, "stats: the average is of the last 5")
+	nodStats._bolChanged = true
+	nodStats.save()
+	nodStats.prepare(objNet)
+	var objLoaded: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_ALONE)
+	_expect(objLoaded != objAlone and objLoaded.intCount == 8 and objLoaded.fltBest == objAlone.fltBest and objLoaded.fltLast == objAlone.fltLast and nodStats.laps(objRoute.strName, RideStats.STR_HELPED).intCount == 1 and nodStats.fltMetres == fltMetres and nodStats.intCrashes == 1, "stats: kept on the disk")
+	var cfgFile: ConfigFile = ConfigFile.new()
+	cfgFile.load(strFile)
+	cfgFile.set_value(objRoute.strName, "key", 5)
+	cfgFile.set_value("island", "metres", "far")
+	cfgFile.set_value("island", "crashes", -3)
+	cfgFile.save(strFile)
+	nodStats.prepare(objNet)
+	objLoaded = nodStats.laps(objRoute.strName, RideStats.STR_ALONE)
+	_expect(objLoaded.intCount == 8 and is_inf(objLoaded.fltBest) and is_inf(objLoaded.average()), "stats: on a road that has changed the laps stay, the times go")
+	_expect(nodStats.fltMetres == 0.0 and nodStats.intCrashes == 0, "stats: nonsense in the file is ignored")
+	nodStats._bolReady = false # (So it is not saved again on the way out.)
+	DirAccess.remove_absolute(strFile)
+	DirAccess.remove_absolute(RideStats.strFolder)
+	RideStats.strFolder = strWas
+
+
 func _check_map(nodMain: Main) -> void:
 	var nodMap: RouteMap = nodMain.nodMap
 	var bolInside: bool = true
@@ -347,7 +458,7 @@ func _check_map(nodMain: Main) -> void:
 		nodMap.show_route(nodMain.get_net().arrRoutes[intRoute])
 		for vc3Point: Vector3 in nodMain.get_net().arrRoutes[intRoute].vc3Points:
 			bolInside = bolInside and Rect2(Vector2.ZERO, nodMap.size).has_point(nodMap.on_map(vc3Point))
-		bolInside = bolInside and maxf(nodMap.size.x, nodMap.size.y) < RouteMap.FLT_SIZE + 1.0 and nodMap.get_global_rect().end.x < nodMap.get_viewport_rect().size.x
+		bolInside = bolInside and maxf(nodMap.size.x, nodMap.size.y) < RouteMap.FLT_SIZE + RouteMap.FLT_TIME + 1.0 and nodMap.get_global_rect().end.x < nodMap.get_viewport_rect().size.x
 	_expect(bolInside, "map: every route fits")
 	nodMain.choose_route(nodMain.intRoute)
 	nodMain.ride_bike(true)
@@ -370,7 +481,7 @@ func _check_map(nodMain: Main) -> void:
 		intSlowest = maxi(intSlowest, Time.get_ticks_usec() - intBegan)
 		var vc3You: Vector3 = nodMain.nodTerrain.to_world(nodBike.global_position)
 		var vc3Right: Vector3 = nodBike.forward().cross(Vector3.UP)
-		bolUp = bolUp and nodMap.on_zoomed(vc3You + nodBike.forward() * RouteMap.FLT_MILE).distance_to(Vector2(RouteMap.VC2_ZOOMED.x * 0.5, 0.0)) < 1.0
+		bolUp = bolUp and nodMap.on_zoomed(vc3You + nodBike.forward() * RouteMap.FLT_MILE).distance_to(Vector2(RouteMap.VC2_ZOOMED.x * 0.5, RouteMap.FLT_TIME)) < 1.0
 		bolSides = bolSides and nodMap.on_zoomed(vc3You + vc3Right * 300.0).x > nodMap.on_zoomed(vc3You).x + 20.0
 		bolRoads = bolRoads and not nodMap._arrNearRoute.is_empty()
 		intMost = maxi(intMost, nodMap._arrNearRoute.size() + nodMap._arrNearOther.size())
@@ -379,6 +490,6 @@ func _check_map(nodMain: Main) -> void:
 	_expect(bolRoads, "zoomed map: at most %d pieces of road, %.2f ms to find them" % [intMost, float(intSlowest) / 1000.0])
 	nodMap.fltZoomTimes = 0.5
 	nodMap._process(0.0)
-	_expect(nodMap.on_zoomed(nodMain.nodTerrain.to_world(nodBike.global_position) + nodBike.forward() * RouteMap.FLT_MILE * 0.5).y < 1.0, "zoomed map: half a mile when the options say so")
+	_expect(nodMap.on_zoomed(nodMain.nodTerrain.to_world(nodBike.global_position) + nodBike.forward() * RouteMap.FLT_MILE * 0.5).y < RouteMap.FLT_TIME + 1.0, "zoomed map: half a mile when the options say so")
 	nodMap.fltZoomTimes = 1.0
 	nodMap.show_view(RouteMap.View.FULL)

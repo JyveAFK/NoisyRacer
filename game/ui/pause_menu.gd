@@ -1,9 +1,10 @@
 class_name PauseMenu
 extends Control
-## The pause card (Esc, or Start on a gamepad): carry on, back to the start of the route, options, the
-## title screen or quit. The game stands still behind it.
+## The pause card (Esc, Tab while riding, or Start on a gamepad): carry on, back to the start of the route,
+## options, the title screen or quit; and to the right what the player has done on this island (StatsPanel).
+## The game stands still behind it.
 ##
-## Drop it in: Main makes one in its Menus layer and listens to its signals. Set bolRiding first.
+## Drop it in: Main makes one in its Menus layer and listens to its signals. Set the vars below first.
 
 signal resume_pressed
 signal restart_pressed
@@ -12,6 +13,10 @@ signal options_changed
 
 ## On the bike, rather than looking round.
 var bolRiding: bool = true
+## For the numbers on the right: what is counted, the island's seed and the chosen route's name.
+var nodStats: RideStats
+var intSeed: int = 1
+var strRoute: String = ""
 
 var _pnlCard: PanelContainer
 var _nodOptions: OptionsMenu
@@ -25,7 +30,16 @@ func _ready() -> void:
 	theme = Ui.theme()
 	_pnlCard = PanelContainer.new()
 	add_child(_pnlCard)
-	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, 460.0)
+	var boxCard: VBoxContainer = VBoxContainer.new()
+	boxCard.custom_minimum_size = Vector2(404.0, 0.0)
+	boxCard.add_theme_constant_override("separation", 13)
+	var pnlStats: StatsPanel = StatsPanel.new()
+	pnlStats.nodStats = nodStats
+	pnlStats.intSeed = intSeed
+	pnlStats.strRoute = strRoute
+	var boxBoth: HBoxContainer = Ui.side_by_side([boxCard, VSeparator.new(), pnlStats])
+	boxBoth.add_theme_constant_override("separation", 28)
+	Ui.fill_card(_pnlCard, 460.0).add_child(boxBoth)
 	boxCard.add_child(Ui.title("Paused", 54))
 	_btnResume = Ui.button("Keep riding" if bolRiding else "Keep looking", func() -> void: resume_pressed.emit(), 62.0)
 	boxCard.add_child(_btnResume)
@@ -50,6 +64,13 @@ func _hide_options() -> void:
 	_nodOptions.visible = false
 	_pnlCard.visible = true
 	_btnResume.grab_focus()
+
+
+## Tab again closes the card, before the buttons use it to go to the next one. In the options it does that.
+func _input(evInput: InputEvent) -> void:
+	if Main.is_stats(evInput) and not _nodOptions.visible:
+		get_viewport().set_input_as_handled()
+		resume_pressed.emit()
 
 
 func _unhandled_input(evInput: InputEvent) -> void:

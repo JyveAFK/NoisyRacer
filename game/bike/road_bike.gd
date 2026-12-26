@@ -13,7 +13,8 @@ extends MotorbikeController
 signal got_on(fltFrom: float)
 ## After every step, whether riding or tumbling.
 signal moved
-## Over the line, this long after the last time or the start (s). The clock starts again after it.
+## Round the lap and over the line, this long after the last time or the start (s). The clock starts again after
+## it. When intLap is still 0 it was no whole lap, only the way to the line.
 signal lapped(fltSeconds: float)
 
 ## How much help (fltHelp) is easy riding, the most that leaves the throttle alone, and how much rides by itself.
@@ -40,8 +41,8 @@ const FLT_STRAIGHTEN_LEAST: float = 0.35
 const FLT_LEAD: float = 0.5
 ## How fast full lean shifts auto's line across the road (m/s).
 const FLT_SHIFT: float = 3.5
-## The line crossed again sooner than this is not a new lap (s).
-const FLT_LEAST_LAP: float = 20.0
+## Found again this much further round the route, or back, it has cut across: that lap has no time (m).
+const FLT_CUT: float = 250.0
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
 ## second (m).
 const FLT_CLIP: float = 0.42
@@ -69,8 +70,12 @@ var objRoute: RoadRoute = null
 var fltAlong: float = 0.0
 var fltAcross: float = 0.0
 var fltClock: float = 0.0
+## Metres ridden round this lap, less what was ridden back: below 0 after rolling back over the line. A lap is
+## done when it gets to the length of the route, so the line crossed back and forward again is not one.
+var fltRound: float = 0.0
 var intJumps: int = 0
-## 1 on a lap from a standing start, more on flying ones, 0 after getting on somewhere along the way.
+## 1 on a lap from a standing start, more on flying ones, 0 without a time until the line: after getting on
+## somewhere along the way, cutting across, or riding round the wrong way.
 var intLap: int = 0
 
 ## On the gravel beside the road.
@@ -80,6 +85,7 @@ var fltLine: float = 0.0
 
 var _bolEasing: bool = false                   # straightening up after the player's lean
 
+var _fltWasAlong: float = 0.0
 var _fltCorner: float = 0.0
 var _fltCornerWait: float = 0.0
 var _fltLostWait: float = 0.0
@@ -114,6 +120,8 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	fltLine = 0.0
 	_bolEasing = false
 	fltClock = 0.0
+	fltRound = fltFrom
+	_fltWasAlong = fltFrom
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 else 0
 	_fltCornerWait = 0.0
@@ -249,14 +257,8 @@ func step(fltDelta: float) -> void:
 	if absf(fltAcross) > FLT_LOST and _fltLostWait <= 0.0:
 		_fltLostWait = 1.0
 		fltNow = _nearest(vc3At, _search(vc3At))
-	if fltNow >= objRoute.length():
-		fltNow -= objRoute.length()
-		if intLap == 0 or fltClock > FLT_LEAST_LAP:
-			lapped.emit(fltClock)
-			fltClock = 0.0
-			intJumps = 0
-			intLap = maxi(intLap, 1) + 1
 	fltAlong = fposmod(fltNow, objRoute.length())
+	_count_lap()
 	fltAcross = _across(vc3At, fltAlong)
 	if vc3At.y < nodTerrain.settings.sea_level - 0.4:
 		crash("in the sea")
@@ -265,6 +267,27 @@ func step(fltDelta: float) -> void:
 		_fltCornerWait = 0.1
 		_look_ahead()
 	moved.emit()
+
+
+## Adds this step to the lap, and starts the next one at the line.
+func _count_lap() -> void:
+	var fltLap: float = objRoute.length()
+	var fltWent: float = wrapf(fltAlong - _fltWasAlong, -fltLap * 0.5, fltLap * 0.5)
+	_fltWasAlong = fltAlong
+	fltRound += fltWent
+	if absf(fltWent) > FLT_CUT:
+		fltRound = fltAlong
+		intLap = 0
+	elif fltRound < (0.0 if intLap == 0 else -fltLap * 0.5): # Back over the line without a time, or far round the wrong way.
+		fltRound += fltLap
+		intLap = 0
+	if fltRound < fltLap:
+		return
+	fltRound -= fltLap
+	lapped.emit(fltClock)
+	fltClock = 0.0
+	intJumps = 0
+	intLap = maxi(intLap, 1) + 1
 
 
 ## How much the coming corners need the camera in close: how far a rider at racing speed leans in
