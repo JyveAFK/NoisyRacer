@@ -25,6 +25,8 @@
 [ext_resource type="Script" path="res://game/roads/road_side_view.gd" id="19_sides"]
 [ext_resource type="Script" path="res://game/bike/ghost_rider.gd" id="20_ghost"]
 [ext_resource type="Script" path="res://game/ui/route_map.gd" id="21_map"]
+[ext_resource type="Script" path="res://game/bike/friend_ghost.gd" id="30_friend"]
+[ext_resource type="Script" path="res://game/share/ghost_share.gd" id="31_share"]
 [ext_resource type="Script" path="res://game/roads/town_view.gd" id="22_towns"]
 [ext_resource type="Script" path="res://game/roads/start_area.gd" id="23_start"]
 [ext_resource type="PackedScene" path="res://game/roads/start_line.tscn" id="24_line"]
@@ -84,13 +86,15 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodStats", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodFriend", "nodShare", "nodStats", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
 nodRide = NodePath("RideCamera")
 nodBike = NodePath("Bike")
 nodGhost = NodePath("Ghost")
+nodFriend = NodePath("FriendGhost")
+nodShare = NodePath("GhostShare")
 nodStats = NodePath("Stats")
 nodRoads = NodePath("Roads")
 nodSides = NodePath("RoadSides")
@@ -179,6 +183,18 @@ nodBike = NodePath("../Bike")
 script = ExtResource("20_ghost")
 nodTerrain = NodePath("../NoiseTerrain")
 nodBike = NodePath("../Bike")
+
+[node name="FriendGhost" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
+script = ExtResource("30_friend")
+nodTerrain = NodePath("../NoiseTerrain")
+nodBike = NodePath("../Bike")
+bolOn = true
+
+[node name="GhostShare" type="Node" parent="." node_paths=PackedStringArray("nodTerrain", "nodGhost", "nodFriend")]
+script = ExtResource("31_share")
+nodTerrain = NodePath("../NoiseTerrain")
+nodGhost = NodePath("../Ghost")
+nodFriend = NodePath("../FriendGhost")
 
 [node name="Stats" type="Node" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
 script = ExtResource("28_stats")

@@ -23,6 +23,8 @@ var _pnlCard: PanelContainer
 var _nodOptions: OptionsMenu
 var _nodAbout: AboutMenu
 var _btnAbout: Button
+var _nodShare: ShareMenu
+var _btnShare: Button
 var _spnSeed: SpinBox
 var _btnFirst: Button
 var _btnRide: Button
@@ -119,7 +121,9 @@ func _ready() -> void:
 	_btnLook = Ui.button("Look round the island", func() -> void: look_pressed.emit())
 	boxCard.add_child(_btnLook)
 	_btnAbout = Ui.button("About", _show_about)
-	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), _btnAbout, Ui.button("Quit", func() -> void: get_tree().quit())]))
+	_btnShare = Ui.button("Friends", _show_share)
+	_btnShare.tooltip_text = "Share your best laps, and race the ghosts of friends"
+	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), _btnShare, _btnAbout, Ui.button("Quit", func() -> void: get_tree().quit())]))
 	_lblKeys = Ui.text("", 16)
 	_lblKeys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	boxCard.add_child(_lblKeys)
@@ -136,6 +140,11 @@ func _ready() -> void:
 	_nodAbout.visible = false
 	add_child(_nodAbout)
 	_nodAbout.closed.connect(_hide_about)
+	_nodShare = ShareMenu.new()
+	_nodShare.nodMain = nodMain
+	_nodShare.visible = false
+	add_child(_nodShare)
+	_nodShare.closed.connect(_hide_share)
 	_show_choices()
 	_btnRide.grab_focus.call_deferred()
 
@@ -222,9 +231,20 @@ func _on_ride() -> void:
 		ride_pressed.emit()
 
 
-## The options or the About page are up, in place of the title card.
+## The options, Friends or the About page are up, in place of the title card.
 func in_card() -> bool:
-	return _nodOptions.visible or _nodAbout.visible
+	return _nodOptions.visible or _nodAbout.visible or _nodShare.visible
+
+
+func _show_share() -> void:
+	_pnlCard.visible = false
+	_nodShare.open()
+
+
+func _hide_share() -> void:
+	_nodShare.visible = false
+	_pnlCard.visible = true
+	_btnShare.grab_focus()
 
 
 func _show_about() -> void:
@@ -256,5 +276,7 @@ func _unhandled_input(evInput: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _nodAbout.visible:
 			_hide_about()
+		elif _nodShare.visible:
+			_hide_share()
 		else:
 			_hide_options()
