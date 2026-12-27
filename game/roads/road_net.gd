@@ -428,6 +428,10 @@ func open_route(intRoads: PackedInt32Array, bolForward: Array[bool], strName: St
 	objRoute.bolForward = bolForward
 	_join(objRoute)
 	objRoute.bolDeadEnd = arrNodes[arrRoads[intRoads[-1]].intTo].has("end") and bolForward[-1]
+	if objRoute.bolDeadEnd and not is_inf(shut_at(arrRoads[intRoads[-1]])): # It goes no further than the barrier.
+		var objLast: RoadLine = arrRoads[intRoads[-1]]
+		var intPast: int = ceili((objLast.length() - shut_at(objLast) + FLT_BEFORE_SHUT) / RoadRoute.FLT_STEP)
+		objRoute.vc3Points.resize(maxi(objRoute.vc3Points.size() - intPast, mini(objRoute.vc3Points.size(), 8)))
 	var arrHere: Array[RoadJunction] = []
 	for intItem: int in intRoads.size():
 		for intNode: int in [arrRoads[intRoads[intItem]].intFrom, arrRoads[intRoads[intItem]].intTo]:
@@ -437,6 +441,16 @@ func open_route(intRoads: PackedInt32Array, bolForward: Array[bool], strName: St
 	objRoute.fltSpeeds = objRoute.racing_speeds(1.0)
 	_find_ends(objRoute)
 	return objRoute
+
+
+## The way ahead stops this far before a barrier (m), so that there is room to turn round.
+const FLT_BEFORE_SHUT: float = 3.0
+
+
+## How far along this road a barrier closes it for good, where the map stops (m), or INF.
+func shut_at(objRoad: RoadLine) -> float:
+	var dicEnd: Dictionary = arrNodes[objRoad.intTo]
+	return clampf(objRoad.length() - float(dicEnd.closed), 1.0, objRoad.length() - 1.0) if dicEnd.has("closed") else INF
 
 
 ## Fills in RoadRoute.fltEnds: for each road the point nearest to the junction at its end, looked for near where
@@ -484,6 +498,8 @@ func nearest_road(vc2At: Vector2) -> Dictionary:
 			if vc2On.distance_to(vc2At) < fltBest or dicBest.is_empty():
 				fltBest = vc2On.distance_to(vc2At)
 				dicBest = {"road": intRoad, "along": (float(intPoint) + vc2On.distance_to(vc2A) / maxf(vc2A.distance_to(vc2B), 0.01)) * objRoad.fltStep}
+	if not dicBest.is_empty(): # Nobody starts behind a barrier.
+		dicBest.along = minf(float(dicBest.along), maxf(shut_at(arrRoads[int(dicBest.road)]) - FLT_BEFORE_SHUT * 4.0, 1.0))
 	return dicBest
 
 

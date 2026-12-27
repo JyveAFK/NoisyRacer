@@ -8,6 +8,7 @@ extends Node3D
 ## wide, with a solid body on layer 3 for the bike to hit. A child called Sign shows on every third one).
 ## scnDetour is such a sign (game/roads/detour_sign.tscn, another placeholder: standing on its origin, facing
 ## +z, with a child called Arrow that points up and is turned to the way to go). Call close_for() with the route.
+## On a free ride no road is closed but those that leave the map: close_ends() puts barriers there.
 ##
 ## They stand along the edge of the route itself, across the whole mouth of every closed road.
 
@@ -47,36 +48,68 @@ func open_all() -> void:
 		nodOld.queue_free()
 
 
+## Puts barriers and a sign across every road that goes on out of the map (an "end" with "closed"), a little before
+## its end. Returns how many.
+func close_ends(objNet: RoadNet) -> int:
+	var intClosed: int = 0
+	for objRoad: RoadLine in objNet.arrRoads:
+		var fltStands: float = objNet.shut_at(objRoad)
+		if is_inf(fltStands):
+			continue
+		var vc3At: Vector3 = objRoad.at(fltStands)
+		var vc3On: Vector3 = objRoad.at(fltStands + 1.0) - objRoad.at(fltStands - 1.0)
+		var vc2On: Vector2 = Vector2(vc3On.x, vc3On.z).normalized()
+		var vc3Across: Vector3 = Vector3(-vc2On.y, 0.0, vc2On.x) * (objRoad.half(fltStands) + FLT_MORE)
+		_put_out(PackedVector3Array([vc3At - vc3Across, vc3At + vc3Across]))
+		# Its arrow points back the way the rider came.
+		_put_sign({"at": vc3At + Vector3(vc2On.x, 0.0, vc2On.y) * FLT_BEHIND, "look": atan2(-vc2On.x, -vc2On.y), "turn": PI})
+		intClosed += 1
+	return intClosed
+
+
 ## Puts the barriers out for this route, and takes the last ones in. Returns how many roads closed.
 func close_for(objNet: RoadNet, objRoute: RoadRoute) -> int:
 	open_all()
-	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		for vc3Line: PackedVector3Array in lines(objJunction, objRoute):
-			var fltLong: float = RoadPaint.length(vc3Line)
-			var intCount: int = ceili(fltLong / FLT_LENGTH)
-			for intOne: int in intCount:
-				var fltAt: float = (float(intOne) + 0.5) * fltLong / float(intCount)
-				var vc3Along: Vector3 = RoadPaint.along(vc3Line, fltAt + 0.5) - RoadPaint.along(vc3Line, fltAt - 0.5)
-				var nodClosed: Node3D = scnClosed.instantiate() as Node3D
-				nodClosed.position = RoadPaint.along(vc3Line, fltAt) - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
-				nodClosed.rotation.y = atan2(-vc3Along.z, vc3Along.x) # Facing left of the line, to the route.
-				var nodSign: Node3D = nodClosed.get_node_or_null("Sign") as Node3D
-				if nodSign != null:
-					nodSign.visible = intOne % 3 == 1
-				for nodPart: Node in nodClosed.find_children("*", "GeometryInstance3D", true, false):
-					(nodPart as GeometryInstance3D).visibility_range_end = FLT_READ if nodPart is Label3D else FLT_SEEN
-				add_child(nodClosed)
+			_put_out(vc3Line)
 	if bolDetours:
 		for dicSign: Dictionary in detours(objNet, objRoute):
-			var nodDetour: Node3D = scnDetour.instantiate() as Node3D
-			nodDetour.position = (dicSign.at as Vector3) - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
-			nodDetour.rotation.y = float(dicSign.look)
-			(nodDetour.get_node("Arrow") as Node3D).rotation.z = -float(dicSign.turn)
-			for nodPart: Node in nodDetour.find_children("*", "GeometryInstance3D", true, false):
-				(nodPart as GeometryInstance3D).visibility_range_end = FLT_READ if nodPart is Label3D else FLT_SEEN
-			add_child(nodDetour)
+			_put_sign(dicSign)
 	return closed_ends(objNet, objRoute).size()
+
+
+## A row of barriers along a line, facing left of it.
+func _put_out(vc3Line: PackedVector3Array) -> void:
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	var fltLong: float = RoadPaint.length(vc3Line)
+	var intCount: int = ceili(fltLong / FLT_LENGTH)
+	for intOne: int in intCount:
+		var fltAt: float = (float(intOne) + 0.5) * fltLong / float(intCount)
+		var vc3Along: Vector3 = RoadPaint.along(vc3Line, fltAt + 0.5) - RoadPaint.along(vc3Line, fltAt - 0.5)
+		var nodClosed: Node3D = scnClosed.instantiate() as Node3D
+		nodClosed.position = RoadPaint.along(vc3Line, fltAt) - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
+		nodClosed.rotation.y = atan2(-vc3Along.z, vc3Along.x)
+		var nodSign: Node3D = nodClosed.get_node_or_null("Sign") as Node3D
+		if nodSign != null:
+			nodSign.visible = intOne % 3 == 1
+		_add_seen(nodClosed)
+
+
+## One sign, as detours() describes them.
+func _put_sign(dicSign: Dictionary) -> void:
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	var nodDetour: Node3D = scnDetour.instantiate() as Node3D
+	nodDetour.position = (dicSign.at as Vector3) - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
+	nodDetour.rotation.y = float(dicSign.look)
+	(nodDetour.get_node("Arrow") as Node3D).rotation.z = -float(dicSign.turn)
+	_add_seen(nodDetour)
+
+
+func _add_seen(nodNew: Node3D) -> void:
+	for nodPart: Node in nodNew.find_children("*", "GeometryInstance3D", true, false):
+		(nodPart as GeometryInstance3D).visibility_range_end = FLT_READ if nodPart is Label3D else FLT_SEEN
+	add_child(nodNew)
 
 
 ## Where barriers stand at a junction: lines from kerb to kerb, with the route on their left.

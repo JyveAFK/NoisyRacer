@@ -11,6 +11,8 @@ const STR_STATS: String = "user://free-check"
 const INT_WIDE: int = 401
 const INT_LONG: int = 301
 const FLT_STEP: float = 5.0
+## The road out of the made-up town is shut this far before its end (m).
+const FLT_CLOSED: float = 120.0
 const FLT_TICK: float = 1.0 / 60.0
 
 var _intBad: int = 0
@@ -99,9 +101,9 @@ static func _road(strName: String, intFrom: int, intTo: int, arrCorners: Array[V
 ## Four streets round a block, a long one west that ends by itself, and a lane north that does too.
 func _streets(intPoints: PackedInt32Array) -> Dictionary:
 	var arrNodes: Array[Dictionary] = [_node(Vector2(0.0, 0.0), 12.0), _node(Vector2(400.0, 0.0), 12.0), _node(Vector2(400.0, 300.0), 12.0), _node(Vector2(0.0, 300.0), 12.0),
-			_node(Vector2(-500.0, 0.0), 0.0), _node(Vector2(400.0, -200.0), 0.0)]
+			_node(Vector2(-500.0, 0.0), 0.0), _node(Vector2(400.0, -200.0), 0.0), _node(Vector2(400.0, 700.0), 0.0).merged({"closed": FLT_CLOSED})]
 	var arrRoads: Array[Dictionary] = []
-	for arrPlan: Array in [["North street", 0, 1], ["East street", 1, 2], ["South street", 2, 3], ["West street", 3, 0], ["Long road", 0, 4], ["The lane", 1, 5]]:
+	for arrPlan: Array in [["North street", 0, 1], ["East street", 1, 2], ["South street", 2, 3], ["West street", 3, 0], ["Long road", 0, 4], ["The lane", 1, 5], ["Out of town", 2, 6]]:
 		var dicFrom: Dictionary = arrNodes[arrPlan[1]]
 		var dicTo: Dictionary = arrNodes[arrPlan[2]]
 		var dicRoad: Dictionary = _road(arrPlan[0], arrPlan[1], arrPlan[2], [Vector2(dicFrom.x, dicFrom.z), Vector2(dicTo.x, dicTo.z)])
@@ -166,10 +168,13 @@ func _check_streets(nodRace: Main) -> void:
 	var nodMain: Main = await _loaded()
 	var objNet: RoadNet = nodMain.get_net()
 	ctlTitle = nodMain._ctlMenu as TitleMenu
-	_expect(objNet.bolStreets and objNet.arrRoads.size() == 6 and not nodMain.needs_loading(), "and then they are there")
+	_expect(objNet.bolStreets and objNet.arrRoads.size() == 7 and not nodMain.needs_loading(), "and then they are there")
 	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start", "with its starts to choose from")
 	_expect(ctlTitle._pnlCard.size.y < 900.0, "the card fits on a screen 900 high (%.0f)" % ctlTitle._pnlCard.size.y) # (Without a display the window is another shape.)
-	_expect(nodMain.nodBarriers.get_child_count() == 0 and not nodMain.nodStart.visible, "no barriers and no start line")
+	_expect(nodMain.nodBarriers.get_child_count() == 5 and not nodMain.nodStart.visible, "no start line, and barriers only across the road out of the map (%d parts)" % nodMain.nodBarriers.get_child_count())
+	var fltShut: float = 300.0 + 400.0 - FLT_CLOSED
+	_expect(nodMain.nodBarriers.get_children().all(func(nodPart: Node) -> bool: return absf(nodMain.nodTerrain.to_world((nodPart as Node3D).global_position).z - fltShut) < 2.0), "which stand where the file says")
+	_expect(absf(float(objNet.nearest_road(Vector2(400.0, 690.0)).along) - (400.0 - FLT_CLOSED - 12.0)) < 1.0, "and nobody gets on behind them")
 	var nodStreets: StreetView = nodMain.nodRoads._nodStreets
 	while nodStreets.is_building():
 		await process_frame
@@ -197,6 +202,20 @@ func _check_streets(nodRace: Main) -> void:
 	_expect(bolOnLane[0] and _intCrashes == 0, "and it turns off there")
 	await _go(nodMain, 25.0)
 	_expect(nodMain.nodFree.road_name() != "The lane" and _intCrashes == 0, "turns round where the lane ends and comes back (now on %s)" % nodMain.nodFree.road_name())
+	# Up to the barriers, and back.
+	_start_on(nodMain, Vector2(400.0, 500.0), Vector2.DOWN)
+	var fltFurthest: Array[float] = [0.0]
+	await _go(nodMain, 30.0, func() -> void: fltFurthest[0] = maxf(fltFurthest[0], nodMain.nodTerrain.to_world(nodBike.global_position).z))
+	_expect(fltFurthest[0] > fltShut - 30.0 and fltFurthest[0] < fltShut and _intCrashes == 0, "it turns round before the barriers (%.0f m from them)" % (fltShut - fltFurthest[0]))
+	nodBike.fltHelp = 0.0
+	_start_on(nodMain, Vector2(400.0, 500.0), Vector2.DOWN)
+	fltFurthest[0] = 0.0
+	Input.action_press("bike_throttle")
+	await _go(nodMain, 6.0, func() -> void: fltFurthest[0] = maxf(fltFurthest[0], nodMain.nodTerrain.to_world(nodBike.global_position).z))
+	Input.action_release("bike_throttle")
+	_expect(fltFurthest[0] > fltShut - 5.0 and fltFurthest[0] < fltShut + 1.0 and _intCrashes == 1, "and nobody rides through them")
+	_intCrashes = 0
+	await _go(nodMain, 5.0)
 	# Without help: put on another road, or facing back, the way ahead follows.
 	nodBike.fltHelp = 0.0
 	_start_on(nodMain, Vector2(100.0, 0.0), Vector2.RIGHT)
@@ -211,11 +230,11 @@ func _check_streets(nodRace: Main) -> void:
 	nodBike.crash("the check says so")
 	await _go(nodMain, 6.0)
 	_expect(not nodBike.bolCrashed and absf(nodBike.fltAcross) < 4.0, "after a crash far off it is back on a road (%s)" % nodMain.nodFree.road_name())
-	_expect(nodMain.nodStats.intCrashes == 1, "which is counted")
+	_expect(nodMain.nodStats.intCrashes == 2, "which is counted, as the one into the barriers is")
 	nodMain.nodStats.save()
 	var cfgFile: ConfigFile = ConfigFile.new()
 	cfgFile.load(RideStats.path((nodMain.nodTerrain.settings as IslandSettings).file_key()))
-	_expect(cfgFile.get_value("The lap", "alone_best", 0.0) == 61.5 and cfgFile.get_value("island", "crashes", 0) == 1, "and the lap times from racing are still in the file")
+	_expect(cfgFile.get_value("The lap", "alone_best", 0.0) == 61.5 and cfgFile.get_value("island", "crashes", 0) == 2, "and the lap times from racing are still in the file")
 	nodMain.pause()
 	await process_frame
 	_expect(nodMain._ctlMenu is PauseMenu, "it can be paused")

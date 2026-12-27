@@ -103,6 +103,8 @@ func _plan_streets() -> void:
 		var dicNode: Dictionary = {"name": str(dicFrom.name), "at": Vector3(float(dicFrom.x), float(dicFrom.y), float(dicFrom.z)), "street": true}
 		if dicFrom.has("end"):
 			dicNode["end"] = true
+			if dicFrom.has("closed"):
+				dicNode["closed"] = float(dicFrom.closed)
 		else:
 			dicNode["turn"] = float(dicFrom.turn)
 		if dicFrom.has("round"):
@@ -152,7 +154,7 @@ static func streets_fault(varStreets: Variant, intNumbers: int) -> String:
 	for intNode: int in intMet.size():
 		var varNode: Variant = dicFrom.nodes[intNode]
 		if not varNode is Dictionary or varNode.has("trunk") or not _node_is_good(varNode as Dictionary, [] as Array[int]) or intMet[intNode] < (1 if varNode.has("end") else 2) \
-				or not (varNode.has("end") or (float(varNode.turn) > 1.0 and float(varNode.turn) < 200.0)):
+				or (varNode.has("closed") and not _is_number(varNode.closed)) or not (varNode.has("end") or (float(varNode.turn) > 1.0 and float(varNode.turn) < 200.0)):
 			return "one of its junctions is damaged"
 	return ""
 

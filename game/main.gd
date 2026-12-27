@@ -239,6 +239,7 @@ func _choose_start(intWanted: int) -> void:
 	var arrStarts: Array[Dictionary] = get_net().starts()
 	intRoute = posmod(intWanted, arrStarts.size())
 	nodBarriers.open_all()
+	nodBarriers.close_ends(get_net())
 	nodRide.stop()
 	route_changed.emit(nodFree.start_at(get_net(), arrStarts[intRoute]), 0)
 	if nodBike.objRoute != null:
