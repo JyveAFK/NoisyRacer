@@ -167,14 +167,24 @@ func _build(vc3iKey: Vector3i) -> void:
 		for intV: int in intEach:
 			for intBox: int in objHouses.boxes_in(Vector2i(vc3iKey.x * intEach + intU, vc3iKey.y * intEach + intV)):
 				var objHouse: RoadPlaces.House = objHouses.house(intBox, resLand.height)
+				if vc3iKey.z == 1 and objHouse.intKind == RealHouses.Kind.CANOPY: # As a block it would be a hall.
+					continue
 				arrAll.append(objHouse)
-				if vc3iKey.z == 0 and objHouses.kind(intBox) == RealHouses.Kind.HOUSE and not objHouses.is_wing(intBox) and objHouse.intWindows >= 2 and objGround.distance(objHouse.trnAt.origin.x, objHouse.trnAt.origin.z) < FLT_TRIMMED:
+				var objTower: RoadPlaces.House = RoadKindMesh.far_tower(objHouse) if vc3iKey.z == 1 else null
+				if objTower != null:
+					arrAll.append(objTower)
+				if RoadKindMesh.is_special(objHouse.intKind):
+					if vc3iKey.z == 0 and (objHouse.bolMain or objHouse.intKind == RealHouses.Kind.CHURCH):
+						arrTrimmed.append(objHouse)
+				elif vc3iKey.z == 0 and objHouses.kind(intBox) == RealHouses.Kind.HOUSE and not objHouses.is_wing(intBox) and objHouse.intWindows >= 2 and objGround.distance(objHouse.trnAt.origin.x, objHouse.trnAt.origin.z) < FLT_TRIMMED:
 					arrTrimmed.append(objHouse)
 	var dicDone: Dictionary = {"key": vc3iKey, "middle": vc3Middle}
 	if vc3iKey.z == 1:
 		dicDone["buffers"] = [_blocks(arrAll, vc3Middle, true), _blocks(arrAll, vc3Middle, false)]
 	else:
-		dicDone["arrays"] = [RoadPlaceMesh.new().shells(arrAll, vc3Middle), RoadPlaceMesh.new().trimmings(arrTrimmed, vc3Middle)]
+		var objTrimmings: RoadKindMesh = RoadKindMesh.new()
+		dicDone["arrays"] = [RoadKindMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
+		dicDone["words"] = objTrimmings.arrWords
 	_mtxDone.lock()
 	_arrDone.append(dicDone)
 	_mtxDone.unlock()
@@ -213,6 +223,8 @@ func _add_finished() -> void:
 	else:
 		for intPart: int in 2:
 			_add_mesh(nodSquare, dicDone.arrays[intPart] as Array, _matNear if intPart == 0 else _matTrimmings)
+		for dicWords: Dictionary in dicDone.words as Array[Dictionary]:
+			nodSquare.add_child(RoadSideView.make_words(dicWords))
 		_set_shadows(nodSquare, _far_from(vc3iKey))
 	add_child(nodSquare)
 	_dicShown[vc3iKey] = nodSquare
@@ -247,6 +259,9 @@ func _add_blocks(nodSquare: Node3D, fltBuffer: PackedFloat32Array, mshBlock: Arr
 
 func _set_shadows(nodSquare: Node3D, fltOff: float) -> void:
 	for nodPart: Node in nodSquare.get_children():
+		if nodPart is Label3D:
+			(nodPart as Label3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
 		(nodPart as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fltOff < FLT_SHADOWS else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 

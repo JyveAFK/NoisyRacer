@@ -110,6 +110,23 @@ static func _sand() -> PackedByteArray:
 	return bytOut
 
 
+## A petrol station with its roof, a pub, and names of boxes that are not there.
+func _check_places(strPath: String) -> void:
+	var intSize: int = 1000 << 16 | 800 # (cm)
+	var intHigh: int = 540 << 16
+	var intBoxes: PackedInt32Array = PackedInt32Array([1000, 1000, intSize, intHigh, RealHouses.Kind.PETROL, 1000, 3000, intSize, intHigh, RealHouses.Kind.CANOPY, 4000, 1000, intSize, intHigh, RealHouses.Kind.PUB])
+	var dicAbout: Dictionary = _about()
+	dicAbout["places"] = [{"kind": "petrol", "name": "Fuel", "box": 0}, {"kind": "pub", "name": "The Test", "box": 2}, {"name": "Nowhere", "box": 7}, 3]
+	_write(strPath, dicAbout, _heights(), intBoxes)
+	var objMap: PlaceMap = PlaceMap.open(strPath)
+	var objReal: RealHouses = RealHouses.new()
+	objReal.setup(objMap.intBuildings)
+	objReal.set_places(objMap.arrPlaces)
+	_expect(objReal.dicNames == {0: "Fuel", 1: "Fuel", 2: "The Test"}, "pubs and petrol stations have their names, and the roof over the pumps has its shop's")
+	var objPub: RoadPlaces.House = objReal.house(2, func(_fltX: float, _fltZ: float) -> float: return 0.0)
+	_expect(objPub.intKind == RealHouses.Kind.PUB and objPub.bolMain and objPub.strName == "The Test", "the pub is one, with its sign")
+
+
 func _check_bad(strPath: String) -> void:
 	_expect(not PlaceMap.open("user://places/not-there.nrmap").strFault.is_empty(), "a file that is not there is refused")
 	var intFew: PackedInt32Array = PackedInt32Array([1, 2, 3])
@@ -157,6 +174,7 @@ func _check_bad(strPath: String) -> void:
 		var objWith: PlaceMap = PlaceMap.open(strPath)
 		_expect(objWith.strFault.is_empty() == bool(arrBridges[1]), "bridges %s are %s" % [arrBridges[0], "read" if bool(arrBridges[1]) else "refused"])
 		_expect(not bool(arrBridges[1]) or (objWith.arrLandmarks.size() == 1 and objWith.arrLandmarks[0].at == Vector2(5.0, 6.0)), "and the one landmark")
+	_check_places(strPath)
 	# How big a road is and where one gives way: what is no number, or not true, is as if it were missing.
 	for arrPriority: Array in [[{}, [-1, -1], [false, false]], [{"rank_from": 1, "rank_to": 3, "gives_to": true}, [1, 3], [false, true]], [{"rank_from": "big", "gives_from": 1, "gives_to": []}, [-1, -1], [false, false]]]:
 		var dicAbout: Dictionary = _about()

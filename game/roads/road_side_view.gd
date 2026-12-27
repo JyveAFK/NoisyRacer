@@ -206,7 +206,7 @@ func _build(vc2iKey: Vector2i) -> void:
 	var arrRuns: Array[RoadSides.Run] = []
 	for intRun: int in objSides.runs_in(vc2iKey.x, vc2iKey.y):
 		arrRuns.append(objSides.arrRuns[intRun])
-	var objMesh: RoadPlaceMesh = RoadPlaceMesh.new()
+	var objMesh: RoadPlaceMesh = RoadKindMesh.new()
 	for intPlace: int in _objNet.objPlaces.places_in(vc2iKey.x, vc2iKey.y):
 		objMesh.arrPlaces.append(_objNet.objPlaces.arrPlaces[intPlace])
 	var fltFrom: float = float(vc2iKey.y) * FLT_PIECE
@@ -251,7 +251,7 @@ func _add_piece(vc2iKey: Vector2i, arrMesh: Array, vc3Middle: Vector3, objTrees:
 		nodMesh.material_override = matSides
 		nodPiece.add_child(nodMesh)
 	for dicWords: Dictionary in arrWords:
-		nodPiece.add_child(_make_words(dicWords))
+		nodPiece.add_child(make_words(dicWords))
 	add_child(nodPiece)
 	_set_shadows(nodPiece, _middle(vc2iKey).distance_to(_vc2Looked))
 	return nodPiece
@@ -271,7 +271,7 @@ func _set_shadows(nodPiece: Node3D, fltFar: float) -> void:
 
 
 ## The writing on a sign, made to fit its board.
-static func _make_words(dicWords: Dictionary) -> Label3D:
+static func make_words(dicWords: Dictionary) -> Label3D:
 	var lblWords: Label3D = Label3D.new()
 	lblWords.name = "Words"
 	lblWords.text = str(dicWords.text)

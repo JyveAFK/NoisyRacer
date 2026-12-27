@@ -486,6 +486,19 @@ func _keep(objRun: Run) -> void:
 	arrRuns.append(objRun)
 
 
+## Leaves a way in: no wall, hedge, fence or railing on one side of a road between two distances along it.
+func open_up(intRoad: int, fltSide: float, fltFrom: float, fltTo: float) -> void:
+	for intRun: int in arrRuns.size():
+		var objRun: Run = arrRuns[intRun]
+		if objRun.intRoad != intRoad or objRun.fltSide != fltSide or not objRun.intPart in [Part.WALL, Part.HEDGE, Part.FENCE, Part.RAILING] or objRun.fltTo <= fltFrom or objRun.fltFrom >= fltTo:
+			continue
+		var fltEnd: float = objRun.fltTo
+		# (It stays in the lists of where it was: nobody finds it there any more.)
+		objRun.fltTo = maxf(fltFrom, objRun.fltFrom)
+		if fltEnd > fltTo:
+			_keep(_part_of(objRun, fltTo, fltEnd))
+
+
 static func _right(objRoad: RoadLine, fltAlong: float) -> Vector2:
 	var vc3Way: Vector3 = objRoad.at(fltAlong + 2.0) - objRoad.at(fltAlong - 2.0)
 	return Vector2(-vc3Way.z, vc3Way.x).normalized()

@@ -164,6 +164,7 @@ func _find_town() -> void:
 	_objHouses = RealHouses.new()
 	_objHouses.setup(objPlace.intBuildings)
 	_objHouses.arrLandmarks = objPlace.arrLandmarks
+	_objHouses.set_places(objPlace.arrPlaces)
 	_intTownWide = ceili(_fltHalfX * 2.0 / RealHouses.FLT_TOWN)
 	_intTownLong = ceili(_fltHalfZ * 2.0 / RealHouses.FLT_TOWN)
 	_intTown = _objHouses.town_grid(Vector2(-_fltHalfX, -_fltHalfZ), _intTownWide, _intTownLong)
