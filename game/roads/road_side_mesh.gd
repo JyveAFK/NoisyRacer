@@ -13,6 +13,11 @@ enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE,
 const FLT_GATE_EVERY: float = 280.0
 const FLT_GATE: float = 4.4
 
+## A rail of the barrier in the middle of a dual carriageway, from its foot up its folded front and down its back:
+## metres towards the road, and up. And its colour, galvanised steel.
+const ARR_RAIL: Array[Vector2] = [Vector2(-0.01, 0.46), Vector2(0.06, 0.51), Vector2(0.06, 0.56), Vector2(0.0, 0.62), Vector2(0.06, 0.68), Vector2(0.06, 0.73), Vector2(-0.01, 0.78), Vector2(-0.01, 0.46)]
+const COL_RAIL: Color = Color(0.52, 0.54, 0.55)
+
 var vc3Middle: Vector3 = Vector3.ZERO           # world position of the mesh
 var _objRoad: RoadLine
 ## The colour of what is built next, for the kinds of Stuff that have one of their own.
@@ -130,6 +135,65 @@ func _reserve(fltA: float, fltB: float, vc2Part: Vector2, intNoses: int) -> void
 		vc3Lefts.append(vc3At - vc3Right * _objRoad.reserve(fltAt))
 		vc3Rights.append(vc3At + vc3Right * _objRoad.reserve(fltAt))
 	_kerbed_grass(vc3Lefts, vc3Rights, fltA)
+	_rails_on_reserve(fltA, fltB, vc2Part)
+
+
+## The barrier on that grass, between two distances along the road.
+func _rails_on_reserve(fltA: float, fltB: float, vc2Part: Vector2) -> void:
+	var fltCuts: PackedFloat32Array = _cuts(fltA, fltB, _objRoad.fltStep)
+	for fltTip: float in [vc2Part.x + RoadWidths.FLT_RAIL_CLEAR + 0.01, vc2Part.y - RoadWidths.FLT_RAIL_CLEAR - 0.01]: # Where it comes out of the ground.
+		if fltTip > fltA + 0.01 and fltTip < fltB - 0.01:
+			fltCuts.append(fltTip)
+	fltCuts.sort()
+	var vc3Line: PackedVector3Array = PackedVector3Array()
+	var vc3Rights: PackedVector3Array = PackedVector3Array()
+	var vc2Rails: PackedVector2Array = PackedVector2Array()
+	for fltAt: float in fltCuts:
+		var vc3On: Vector3 = _place(1.0, fltAt, -_objRoad.edge(1.0, fltAt), 0.0)
+		vc3Line.append(vc3On)
+		vc3Rights.append(_place(1.0, fltAt, 1.0 - _objRoad.edge(1.0, fltAt), 0.0) - vc3On)
+		vc2Rails.append(_objRoad.barrier(fltAt))
+	_rails(vc3Line, vc3Rights, vc2Rails, fltA)
+
+
+## A low steel barrier along the middle of this line: a rail on posts towards each side. vc2Rails is what
+## RoadLine.barrier() gives at each point; where its height is 0 there is none.
+func _rails(vc3Line: PackedVector3Array, vc3Rights: PackedVector3Array, vc2Rails: PackedVector2Array, fltAlong: float) -> void:
+	for intPoint: int in vc3Line.size() - 1:
+		var fltNext: float = fltAlong + vc3Line[intPoint].distance_to(vc3Line[intPoint + 1])
+		if vc2Rails[intPoint].y <= 0.0 and vc2Rails[intPoint + 1].y <= 0.0:
+			fltAlong = fltNext
+			continue
+		_colTint = COL_RAIL
+		for fltSide: float in [-1.0, 1.0]:
+			var arrRows: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
+			for intEnd: int in 2:
+				var intHere: int = intPoint + intEnd
+				var vc2Here: Vector2 = vc2Rails[intHere] if vc2Rails[intHere].y > 0.0 else Vector2(vc2Rails[intPoint + 1 - intEnd].x, 0.0)
+				for vc2Corner: Vector2 in ARR_RAIL: # It sinks in as a whole where it begins.
+					arrRows[intEnd].append(vc3Line[intHere] + vc3Rights[intHere] * fltSide * (vc2Here.x + vc2Corner.x) + Vector3(0.0, vc2Corner.y - (1.0 - vc2Here.y) * RoadWidths.FLT_RAIL_HIGH, 0.0))
+			var fltRound: float = 0.0
+			for intCorner: int in ARR_RAIL.size() - 1:
+				var vc2Face: Vector2 = ARR_RAIL[intCorner + 1] - ARR_RAIL[intCorner]
+				_quad(arrRows[0][intCorner], arrRows[1][intCorner], arrRows[1][intCorner + 1], arrRows[0][intCorner + 1], Vector2(fltAlong, fltRound), Vector2(fltNext, fltRound + vc2Face.length()), Stuff.RENDER, false,
+						Vector3.ZERO, vc3Rights[intPoint] * fltSide * vc2Face.y - Vector3.UP * vc2Face.x)
+				fltRound += vc2Face.length()
+			var bolBoth: bool = vc2Rails[intPoint].x > RoadWidths.FLT_RAIL_LEAST + 0.05
+			if vc2Rails[intPoint].y > 0.3 and (bolBoth or fltSide > 0.0): # (One post holds two rails back to back.)
+				_rail_post(vc3Line[intPoint] + vc3Rights[intPoint] * fltSide * (vc2Rails[intPoint].x - 0.06 if bolBoth else 0.0), vc3Rights[intPoint], vc2Rails[intPoint].y * RoadWidths.FLT_RAIL_HIGH - 0.06)
+		fltAlong = fltNext
+	_colTint = Color.BLACK
+
+
+func _rail_post(vc3At: Vector3, vc3Right: Vector3, fltHigh: float) -> void:
+	var vc3Along: Vector3 = Vector3(vc3Right.z, 0.0, -vc3Right.x) * 0.06
+	var vc3Across: Vector3 = vc3Right * 0.05
+	var vc3Up: Vector3 = Vector3(0.0, fltHigh, 0.0)
+	var vc3Base: PackedVector3Array = PackedVector3Array([vc3At - vc3Across - vc3Along, vc3At + vc3Across - vc3Along, vc3At + vc3Across + vc3Along, vc3At - vc3Across + vc3Along])
+	for intFace: int in 4:
+		var vc3P: Vector3 = vc3Base[intFace]
+		var vc3Q: Vector3 = vc3Base[(intFace + 1) % 4]
+		_quad(vc3P, vc3Q, vc3Q + vc3Up, vc3P + vc3Up, Vector2.ZERO, Vector2(0.1, fltHigh), Stuff.RENDER, false, Vector3.ZERO, (vc3P + vc3Q) * 0.5 - vc3At)
 
 
 ## Grass between two lines on the tarmac, with a kerb along both. fltAlong is how far along the first point is.

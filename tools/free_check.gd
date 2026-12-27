@@ -176,6 +176,8 @@ func _check_dual(strPath: String) -> void:
 	var objNorth: RoadLine = objNet.arrRoads[0]
 	_expect(objJunction.goes_on() and objJunction.on_reserve(0.0, 0.0) and objJunction.on_reserve(0.0, 2.9) and not objJunction.on_reserve(0.0, 3.1), "a dual carriageway's grass goes on past a junction without a gap")
 	_expect(objNorth.reserve(100.0) == 3.0 and is_equal_approx(objNorth.half(100.0), 10.5) and is_equal_approx(objNorth.own_side(100.0), 6.75) and objNorth.reserve(objNorth.length() - 20.0) == 0.0 and objNorth.vc2Reserves.size() == 1 and objNorth.intNoses[0] == 2, "it is as wide as the file says, up to where the sides come together")
+	_expect(objNorth.barrier(100.0).is_equal_approx(Vector2(3.0 - RoadWidths.FLT_RAIL_IN, 1.0)) and objNorth.barrier(objNorth.vc2Reserves[0].x + 0.1).y == 1.0 and objNorth.barrier(objNorth.vc2Reserves[0].y - 1.0).y == 0.0, "its barrier goes on past that junction, and stops before the sides come together")
+	_expect(objJunction.hit(Vector3(0.0, 0.0, 2.5), Vector3(0.0, 0.0, 2.0), 0.1).y > 0.9 and objJunction.hit(Vector3(0.0, 0.0, -2.5), Vector3(0.0, 0.0, 2.5), 0.1).y < -0.9 and objJunction.hit(Vector3(0.0, 0.0, 3.5), Vector3(0.0, 0.0, 3.0), 0.1) == Vector2.ZERO, "a bike can't cross it there")
 	var nodFree: FreeRide = FreeRide.new()
 	nodFree._objNet = objNet
 	var arrGoes: Array[String] = []

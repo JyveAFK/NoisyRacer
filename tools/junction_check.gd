@@ -49,6 +49,7 @@ func _run() -> void:
 			resIsland = PlaceSettings.make(resIsland, objPlace)
 		await resIsland.prepare()
 		_check_lights(resIsland.objRoads)
+		_check_middles(resIsland.objRoads)
 		_check_main_roads(resIsland.objRoads)
 		_check_bridges(resIsland.objRoads, resIsland)
 		if resIsland.objRoads.bolStreets:
@@ -62,6 +63,7 @@ func _run() -> void:
 				_check_detours(resIsland.objRoads, objRoute)
 		_check_paint(resIsland.objRoads)
 		_check_duals(resIsland.objRoads)
+		_check_middles(resIsland.objRoads)
 	print("[junction_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
 
@@ -456,6 +458,69 @@ func _check_duals(objNet: RoadNet) -> void:
 		_expect(fltTight < 1.0 / 4.5, "%s: no corner tighter than %.0f m, at %.0f m %s" % [objRoute.strName, 1.0 / maxf(fltTight, 0.0001), fltWhere, objRoute.at(fltWhere)])
 	if fltLong > 0.0:
 		_expect(strBad.is_empty() and (intOn == 0 or fltNear > 1.0 and fltEdge > 1.3), "%.1f km of dual carriageway, %d junctions with a gap and %d without; routes ride %.1f km of it on the left, %.1f m from the grass and %.1f from the edge %s" % [fltLong * 0.001, intGaps, intPast, float(intOn) * RoadRoute.FLT_STEP * 0.001, fltNear, fltEdge, strBad.slice(0, 5)])
+
+
+## The barrier on the grass of dual carriageways: it stands on it, stops a bike from both sides and is open where one can
+## cross; and the signs before large roundabouts, on grass or beside the road, and those who come see them.
+func _check_middles(objNet: RoadNet) -> void:
+	var fltLong: float = 0.0
+	var strBad: PackedStringArray = PackedStringArray()
+	for intRoad: int in objNet.arrRoads.size():
+		var objRoad: RoadLine = objNet.arrRoads[intRoad]
+		for vc2Part: Vector2 in objRoad.vc2Reserves:
+			var fltAlong: float = vc2Part.x + 0.5
+			while fltAlong < vc2Part.y:
+				var vc2Rails: Vector2 = objRoad.barrier(fltAlong)
+				if vc2Rails.y >= 1.0:
+					fltLong += 5.0
+					var vc3At: Vector3 = objRoad.at(fltAlong)
+					var vc2Right: Vector2 = RoadSides._right(objRoad, fltAlong)
+					var vc3Right: Vector3 = Vector3(vc2Right.x, 0.0, vc2Right.y)
+					var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+					objSpot.intRoad = intRoad
+					objSpot.fltAlong = fltAlong
+					objSpot.vc2Middle = Vector2(vc3At.x, vc3At.z)
+					objSpot.vc2Right = vc2Right
+					for fltSide: float in [-1.0, 1.0]:
+						var vc3From: Vector3 = vc3At + vc3Right * fltSide * (vc2Rails.x + 0.5)
+						if objNet.objSides.hit(objSpot, vc3From, vc3At + vc3Right * fltSide * (vc2Rails.x + 0.1), 0.1).dot(vc2Right * fltSide) < 0.9 or objNet.objSides.hit(objSpot, vc3From, vc3From, 0.1) != Vector2.ZERO:
+							strBad.append("%s at %s lets a bike through" % [objRoad.strName, vc3At.round()])
+					if vc2Rails.x + 0.06 > objRoad.apart(fltAlong) - 0.3:
+						strBad.append("%s at %s is too near the road" % [objRoad.strName, vc3At.round()])
+				fltAlong += 5.0
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		var fltA: float = objJunction.fltReserves[objJunction.intMainA]
+		var fltB: float = objJunction.fltReserves[objJunction.intMainB]
+		if objJunction.intRound == RoadJunction.Round.NONE and objJunction.arrEnds.size() > 2 and fltA > 0.0 and fltB > 0.0:
+			if not objJunction.goes_on():
+				if not objJunction.arrReserves.is_empty():
+					strBad.append("no gap at %s" % objJunction.vc3At.round())
+				continue
+			var vc3Line: PackedVector3Array = objJunction.arrReserves[0].line
+			var intPoint: int = vc3Line.size() >> 1
+			var vc3Way: Vector3 = (vc3Line[intPoint] - vc3Line[intPoint - 1]).normalized()
+			var fltRail: float = RoadWidths.rail((objJunction.arrReserves[0].halves as PackedFloat32Array)[intPoint])
+			for fltSide: float in [-1.0, 1.0]:
+				var vc3Off: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
+				if objJunction.hit(vc3Line[intPoint] + vc3Off * (fltRail + 0.5), vc3Line[intPoint] + vc3Off * (fltRail + 0.1), 0.1).dot(Vector2(vc3Off.x, vc3Off.z)) < 0.9:
+					strBad.append("open at %s" % objJunction.vc3At.round())
+	var intMiddle: int = 0
+	var intLeft: int = 0
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort != RoadPlaces.Sort.ROUNDABOUT:
+			continue
+		var objRoad: RoadLine = objNet.arrRoads[objPlace.intRoad]
+		var fltNear: float = objRoad.edge(objPlace.fltSide, objPlace.fltAlong) + objPlace.fltOut
+		if objPlace.fltOut > 0.0:
+			intLeft += 1
+		else:
+			intMiddle += 1
+			if absf(fltNear + objPlace.vc3Size.z * 0.5) > 0.01 or objRoad.reserve(objPlace.fltAlong) < RoadPlaces.VC3_ROUNDABOUT.x * 0.5:
+				strBad.append("the sign on %s at %.0f m" % [objRoad.strName, objPlace.fltAlong])
+		if objPlace.fltSide != -float(objPlace.intFacing):
+			strBad.append("the sign on %s at %.0f m is on the right" % [objRoad.strName, objPlace.fltAlong])
+	if fltLong > 0.0:
+		_expect(strBad.is_empty() and intLeft <= intMiddle, "%.1f km of barrier on them, %d signs of roundabouts in the middle and %d on the left %s" % [fltLong * 0.001, intMiddle, intLeft, strBad.slice(0, 5)])
 
 
 ## Traffic lights: a place to stop on every road, poles off the tarmac, and never two turns green at once.

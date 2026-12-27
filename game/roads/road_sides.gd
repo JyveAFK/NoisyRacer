@@ -566,9 +566,15 @@ func hit(objSpot: Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vecto
 		return Vector2.ZERO
 	var fltTo: float = objSpot.across(vc3To.x, vc3To.z)
 	var fltSide: float = 1.0 if fltTo >= 0.0 else -1.0
-	var fltEdge: float = _arrRoads[objSpot.intRoad].edge(fltSide, objSpot.fltAlong)
+	var objRoad: RoadLine = _arrRoads[objSpot.intRoad]
+	var vc2Rails: Vector2 = objRoad.barrier(objSpot.fltAlong) if not objRoad.vc2Reserves.is_empty() else Vector2.ZERO
+	if vc2Rails.y > 0.0 and fltUp < vc2Rails.y * RoadWidths.FLT_RAIL_HIGH: # (Whoever is between its rails gets out again.)
+		var fltFrom: float = objSpot.across(vc3From.x, vc3From.z)
+		if absf(fltFrom) > vc2Rails.x and (absf(fltTo) < vc2Rails.x + FLT_BIKE or fltFrom * fltTo < 0.0):
+			return objSpot.vc2Right * signf(fltFrom)
+	var fltEdge: float = objRoad.edge(fltSide, objSpot.fltAlong)
 	var fltNow: float = absf(fltTo) - fltEdge
-	if fltNow < 0.0: # On the tarmac nothing is in the way.
+	if fltNow < 0.0: # On the tarmac nothing else is in the way.
 		return Vector2.ZERO
 	var fltBefore: float = objSpot.across(vc3From.x, vc3From.z) * fltSide - fltEdge
 	for intRun: int in runs_in(objSpot.intRoad, floori(objSpot.fltAlong / FLT_LIST)):
