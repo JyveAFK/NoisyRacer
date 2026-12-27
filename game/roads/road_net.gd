@@ -70,7 +70,8 @@ static func path_for(intSeed: int) -> String:
 ## Loads or plans the roads. The island must have its map and its view already. objPlanner is for the
 ## roads of a real place, which are never saved.
 func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
-	if objPlanner == null:
+	var bolIsland: bool = objPlanner == null
+	if bolIsland:
 		objPlanner = RoadPlanner.new()
 	else:
 		bolSave = false
@@ -90,6 +91,8 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 		_arrStarts = objPlanner.arrStarts
 		if bolSave:
 			_save(strPath, intKey)
+	if bolIsland:
+		IslandRoads.add(resIsland, arrRoads, arrNodes) # (After saving: it is no part of the saved file.)
 	if not bolStreets:
 		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts)
 	RoadWidths.widen(arrRoads, arrNodes)
@@ -326,6 +329,8 @@ func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2]
 			arrWay = arrPlans[0].slice(1)
 		for varEntry: Variant in arrWay:
 			_ride_along(objRoute, varEntry)
+		for intRoad: int in objRoute.intRoads:
+			objRoute.bolDual = objRoute.bolDual or not arrRoads[intRoad].fltApart.is_empty()
 		_join(objRoute)
 		if dicStarts.has(objRoute.strName):
 			_start_at(objRoute, dicStarts[objRoute.strName])

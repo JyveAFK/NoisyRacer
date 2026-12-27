@@ -57,6 +57,12 @@ const FLT_STOP_OUT: float = 0.25
 const FLT_SHELTER_OUT: float = 0.75
 const FLT_STOP_BEFORE: float = 2.6
 const FLT_STOP_MOVED: float = 16.0
+## The island's own: how far from the middle of a town they may be, looked for every so many metres, how far apart the
+## two of a pair are along the road, at least and at most, and how far from where a ride starts (m).
+const FLT_STOPS_FAR: float = 600.0
+const FLT_STOPS_STEP: float = 3.0
+const VC2_STOPS_APART: Vector2 = Vector2(12.0, 90.0)
+const FLT_STOPS_START: float = 60.0
 ## The lights and barrier of a level crossing: metres along the road, up, and across it; how far off the tarmac they
 ## stand, and how far before the place that is left free for the railway (m).
 const VC3_CROSSING: Vector3 = Vector3(0.9, 3.0, 0.7)
@@ -202,6 +208,8 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		for dicStretch: Dictionary in objSides.arrStretches[intRoad]:
 			_add_streets(intRoad, dicStretch)
 	_name_corners()
+	if objReal == null:
+		_add_island_stops() # (Last, to keep clear of every sign.)
 
 
 ## The places that touch the FLT_LIST metres of road starting at intList times that.
@@ -454,24 +462,98 @@ func _add_stops() -> void:
 		var fltSame: float = Vector2(sin(float(dicStop.way)), cos(float(dicStop.way))).dot(objSpot.vc2Right.orthogonal())
 		if absf(fltSame) < 0.6: # That is another road, across its own.
 			continue
-		var intFacing: int = 1 if fltSame > 0.0 else -1
-		var fltSide: float = -float(intFacing)
 		var fltFirst: float = RoadNet.turn_of(_arrNodes[objRoad.intFrom]) + 6.0
 		var fltLast: float = objRoad.length() - RoadNet.turn_of(_arrNodes[objRoad.intTo]) - 6.0
 		var fltAlong: float = clampf(objSpot.fltAlong, fltFirst, fltLast)
 		if fltLast < fltFirst or absf(fltAlong - objSpot.fltAlong) > FLT_STOP_MOVED or objRoad.on_bridge(fltAlong, RoadSides.FLT_PARAPET_MORE + 4.0):
 			continue
-		if bool(dicStop.shelter):
-			var fltLamp: float = roundf(fltAlong / FLT_LAMPS) * FLT_LAMPS
-			if absf(fltAlong - fltLamp) < FLT_LAMP_CLEAR:
-				fltAlong = fltLamp + FLT_LAMP_CLEAR * (1.0 if fltAlong >= fltLamp else -1.0)
-			_place(Sort.SHELTER, intRoad, fltAlong, fltSide, FLT_SHELTER_OUT, VC3_SHELTER).intFacing = intFacing
-			if not _objSides.kind_at(intRoad, fltAlong) in [RoadSides.Kind.TOWN, RoadSides.Kind.ESTATE]: # There what stands behind the path is further back.
-				_objSides.open_up(intRoad, fltSide, fltAlong - VC3_SHELTER.x * 0.5 - 0.2, fltAlong + VC3_SHELTER.x * 0.5 + 0.2)
-			fltAlong += FLT_STOP_BEFORE * float(intFacing)
-		var objStop: Place = _place(Sort.STOP, intRoad, fltAlong, fltSide, FLT_STOP_OUT, VC3_STOP)
-		objStop.intFacing = intFacing
-		objStop.strText = str(dicStop.name)
+		_put_stop(intRoad, fltAlong, 1 if fltSame > 0.0 else -1, bool(dicStop.shelter), str(dicStop.name))
+
+
+## A stop for buses going up the road's numbers (1) or down (-1), with a shelter just before its sign or without.
+func _put_stop(intRoad: int, fltAlong: float, intFacing: int, bolShelter: bool, strName: String) -> void:
+	var fltSide: float = -float(intFacing)
+	if bolShelter:
+		var fltLamp: float = roundf(fltAlong / FLT_LAMPS) * FLT_LAMPS
+		if absf(fltAlong - fltLamp) < FLT_LAMP_CLEAR:
+			fltAlong = fltLamp + FLT_LAMP_CLEAR * (1.0 if fltAlong >= fltLamp else -1.0)
+		_place(Sort.SHELTER, intRoad, fltAlong, fltSide, FLT_SHELTER_OUT, VC3_SHELTER).intFacing = intFacing
+		if not _objSides.kind_at(intRoad, fltAlong) in [RoadSides.Kind.TOWN, RoadSides.Kind.ESTATE]: # There what stands behind the path is further back.
+			_objSides.open_up(intRoad, fltSide, fltAlong - VC3_SHELTER.x * 0.5 - 0.2, fltAlong + VC3_SHELTER.x * 0.5 + 0.2)
+		fltAlong += FLT_STOP_BEFORE * float(intFacing)
+	var objStop: Place = _place(Sort.STOP, intRoad, fltAlong, fltSide, FLT_STOP_OUT, VC3_STOP)
+	objStop.intFacing = intFacing
+	objStop.strText = strName
+
+
+## The bus stops of the island: a pair in every town and village, one on each side of the same road and as near to its
+## middle as there is room. In towns they have shelters.
+func _add_island_stops() -> void:
+	for intNode: int in _arrNodes.size():
+		var strName: String = str(_arrNodes[intNode].name)
+		var bolVillage: bool = strName.contains("village")
+		if _arrNodes[intNode].has("trunk") or _arrNodes[intNode].has("end") or not (bolVillage or strName.contains("town") or strName.contains("port")):
+			continue
+		var intBest: int = -1
+		var vc2Best: Vector2 = Vector2(INF, INF) # On the left (-1) and on the right (1), metres along.
+		var fltBest: float = INF
+		for intRoad: int in _arrRoads.size():
+			if _arrRoads[intRoad].intFrom != intNode and _arrRoads[intRoad].intTo != intNode:
+				continue
+			var vc2Here: Vector2 = Vector2(_stop_spot(intRoad, intNode, -1.0, INF, not bolVillage), INF)
+			if is_finite(vc2Here.x):
+				vc2Here.y = _stop_spot(intRoad, intNode, 1.0, vc2Here.x, not bolVillage)
+			if not is_finite(vc2Here.y):
+				continue
+			var fltFar: float = vc2Here.x + vc2Here.y if _arrRoads[intRoad].intFrom == intNode else _arrRoads[intRoad].length() * 2.0 - vc2Here.x - vc2Here.y
+			if fltFar < fltBest:
+				fltBest = fltFar
+				vc2Best = vc2Here
+				intBest = intRoad
+		if intBest < 0:
+			push_warning("[RoadPlaces] no room for bus stops in %s" % strName)
+			continue
+		_put_stop(intBest, vc2Best.x, 1, not bolVillage, strName)
+		_put_stop(intBest, vc2Best.y, -1, not bolVillage, strName)
+
+
+## The first spot for a bus stop on this side of a road, coming from a town's middle, or INF. fltOther is where the one
+## across the road is: not right opposite it, nor far from it.
+func _stop_spot(intRoad: int, intNode: int, fltSide: float, fltOther: float, bolShelter: bool) -> float:
+	var objRoad: RoadLine = _arrRoads[intRoad]
+	var bolStart: bool = objRoad.intFrom == intNode
+	var fltHalf: float = (VC3_SHELTER.x * 0.5 + FLT_LAMP_CLEAR if bolShelter else 0.0) + FLT_STOP_BEFORE + VC3_STOP.x
+	for intStep: int in ceili(FLT_STOPS_FAR / FLT_STOPS_STEP):
+		var fltOut: float = float(intStep) * FLT_STOPS_STEP
+		var fltAlong: float = fltOut if bolStart else objRoad.length() - fltOut
+		if fltAlong < 0.0 or fltAlong > objRoad.length():
+			break
+		if is_finite(fltOther) and (absf(fltAlong - fltOther) < VC2_STOPS_APART.x or absf(fltAlong - fltOther) > VC2_STOPS_APART.y):
+			continue
+		if _is_stop_free(intRoad, fltSide, fltAlong, fltHalf):
+			return fltAlong
+	return INF
+
+
+func _is_stop_free(intRoad: int, fltSide: float, fltAlong: float, fltHalf: float) -> bool:
+	var objRoad: RoadLine = _arrRoads[intRoad]
+	var bolIn: bool = false
+	for dicStretch: Dictionary in _objSides.arrStretches[intRoad]:
+		if dicStretch.kind in [RoadSides.Kind.TOWN, RoadSides.Kind.VILLAGE]:
+			var vc2Reach: Vector2 = _reach(objRoad, dicStretch, fltSide)
+			bolIn = bolIn or (fltAlong - fltHalf > vc2Reach.x and fltAlong + fltHalf < vc2Reach.y)
+	if not bolIn or absf(objRoad.half(fltAlong) - RoadNet.FLT_HALF_WIDTH) > 0.05: # (Nor where the road widens for something.)
+		return false
+	var vc3At: Vector3 = objRoad.at(fltAlong)
+	for vc2Start: Vector2 in vc2Starts:
+		if vc2Start.distance_to(Vector2(vc3At.x, vc3At.z)) < FLT_STOPS_START:
+			return false
+	for objPlace: Place in arrPlaces:
+		if objPlace.intRoad != intRoad or objPlace.fltSide != fltSide or (objPlace.intSort == Sort.HOUSE and objPlace.objHouse.intKind == RealHouses.Kind.HOUSE):
+			continue
+		if absf(objPlace.fltAlong - fltAlong) < fltHalf + objPlace.vc3Size.x * 0.5 + 1.0:
+			return false
+	return true
 
 
 ## The level crossings: lights and a raised barrier on the left of whoever comes, either way, and something to ride on

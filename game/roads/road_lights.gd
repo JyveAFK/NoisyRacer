@@ -3,7 +3,7 @@ extends RefCounted
 ## The traffic lights of one junction: which roads are green together and for how long, how far out one stops on each
 ## road, and where the poles stand. Only to look at: nobody has to stop, and they are on in races too.
 ##
-## Drop it in: you don't; RoadJunction makes one (objLights) for a node with "lights". RoadPaint paints the stop lines,
+## Drop it in: you don't; RoadJunction makes one (objLights) for a node with "lights" (from a map file, or IslandRoads). RoadPaint paints the stop lines,
 ## RoadIslandMesh builds the poles, and shaders/traffic_lights.gdshader lights the lamps by RoadSideView's clock.
 
 ## What a road is shown, in the UK's order.

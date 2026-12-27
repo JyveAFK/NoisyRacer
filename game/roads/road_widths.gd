@@ -194,6 +194,12 @@ static func side_middle(fltApart: float) -> float:
 	return fltApart + FLT_SIDE * 0.5
 
 
+## The other way round: how much is between the sides when their middles are this far from the middle of the road (m).
+static func apart_for(fltMiddle: float) -> float:
+	var fltKerbed: float = FLT_SIDE * 0.5 + FLT_LEAST_RESERVE
+	return fltMiddle - FLT_SIDE * 0.5 if fltMiddle > fltKerbed else FLT_LEAST_RESERVE * fltMiddle / fltKerbed
+
+
 ## How far from the middle of such grass the rails of its barrier are, where it is twice so wide (m).
 static func rail(fltHalf: float) -> float:
 	return maxf(fltHalf - FLT_RAIL_IN, FLT_RAIL_LEAST)

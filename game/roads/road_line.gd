@@ -43,8 +43,8 @@ var intLooks: PackedInt32Array = PackedInt32Array()
 var fltExtra: PackedFloat32Array = PackedFloat32Array()
 var fltGravelLeft: PackedFloat32Array = PackedFloat32Array()
 var fltGravelRight: PackedFloat32Array = PackedFloat32Array()
-## A dual carriageway in a real place: at every point half the width of the grass between its two sides (m), below
-## RoadWidths.FLT_LEAST_RESERVE where they come together. From the map file; empty is an ordinary road.
+## A dual carriageway: at every point half the width of the grass between its two sides (m), below
+## RoadWidths.FLT_LEAST_RESERVE where they come together. From the map file, or from IslandRoads; empty is an ordinary road.
 var fltApart: PackedFloat32Array = PackedFloat32Array()
 ## Where that grass is, with a kerb round it: from and to (m along the road), and whether it has a round end there (1 at
 ## the start, 2 at the end) or goes on into the junction. RoadWidths.lay_reserves() fills them in.
