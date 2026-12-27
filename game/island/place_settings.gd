@@ -174,6 +174,10 @@ func real_houses() -> RealHouses:
 	return _objHouses
 
 
+func real_stops() -> Array[Dictionary]:
+	return objPlace.arrStops
+
+
 ## How sandy the ground is here, 0 to 1.
 func sand(fltX: float, fltZ: float) -> float:
 	if _bytSand.is_empty():

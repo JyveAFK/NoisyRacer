@@ -271,8 +271,12 @@ func _check_ride(strPath: String) -> void:
 	var dicAbout: Dictionary = _about()
 	dicAbout["course"] = _course()
 	DirAccess.remove_absolute(strPath)
-	# One house too near the north road, one right on it, and one far off.
-	_write(strPath, dicAbout, _heights(), PackedInt32Array(_box(-150.0, -150.0, 8.0, 8.0) + _box(100.0, -140.0, 20.0, 20.0) + _box(-900.0, 700.0, 9.0, 7.0)))
+	# Bus stops: two beside the north road, one of a road that goes another way, and one far from any.
+	dicAbout["stops"] = [{"name": "Test Lane", "x": -120.0, "z": -145.0, "way": 90.0, "shelter": true}, {"name": "Test Lane", "x": -80.0, "z": -135.0, "way": 270.0, "shelter": false}, {"name": "Across", "x": 60.0, "z": -145.0, "way": 0.0, "shelter": false}, {"name": "Far", "x": 0.0, "z": 0.0, "way": 90.0}, 3]
+	# One house too near the north road, one right on it, one far off, and a cottage that belongs right against the path.
+	var arrCottage: Array[int] = _box(-50.0, -158.0, 5.0, 8.0)
+	arrCottage[4] = 0x200 + RealHouses.Kind.COTTAGE
+	_write(strPath, dicAbout, _heights(), PackedInt32Array(_box(-150.0, -150.0, 8.0, 8.0) + _box(100.0, -140.0, 20.0, 20.0) + _box(-900.0, 700.0, 9.0, 7.0) + arrCottage))
 	GameSettings.strPlace = STR_FILE
 	((current_scene as Main)._ctlMenu as TitleMenu).load_pressed.emit()
 	await process_frame
@@ -314,15 +318,44 @@ static func _box(fltX: float, fltZ: float, fltWide: float, fltDeep: float) -> Ar
 	return [roundi(fltX * 100.0), roundi(fltZ * 100.0), (roundi(fltWide * 100.0) << 16) + roundi(fltDeep * 100.0), (520 << 16) + 250, 0]
 
 
+## Bus stops stand on the left of their buses, and only beside their own road.
+func _check_stops(objNet: RoadNet) -> void:
+	var arrStops: Array[RoadPlaces.Place] = []
+	var arrShelters: Array[RoadPlaces.Place] = []
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort == RoadPlaces.Sort.STOP:
+			arrStops.append(objPlace)
+		elif objPlace.intSort == RoadPlaces.Sort.SHELTER:
+			arrShelters.append(objPlace)
+	_expect(arrStops.size() == 2 and arrShelters.size() == 1, "two bus stops, one with a shelter, and none where their road isn't")
+	if arrStops.size() != 2 or arrShelters.size() != 1:
+		return
+	var bolLeft: bool = arrStops[0].fltSide == -float(arrStops[0].intFacing) and arrStops[1].fltSide == -float(arrStops[1].intFacing)
+	_expect(bolLeft and arrStops[0].intFacing == -arrStops[1].intFacing and arrStops[0].strText == "Test Lane", "one each way, on the left, with its name")
+	var objRoad: RoadLine = objNet.arrRoads[arrShelters[0].intRoad]
+	var vc3Way: Vector3 = RoadPlaces.way(objRoad, arrShelters[0].fltAlong)
+	var vc3In: Vector3 = objRoad.at(arrShelters[0].fltAlong) + Vector3(-vc3Way.z, 0.0, vc3Way.x) * arrShelters[0].fltSide * (objRoad.edge(arrShelters[0].fltSide, arrShelters[0].fltAlong) + 1.3)
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	objNet.objSides.find(vc3In, objSpot)
+	_expect(vc3In.z < -140.0 and objNet.objPlaces.blocked(objSpot, vc3In, vc3In, 0.0, 0.35) != Vector2.ZERO, "the shelter is solid")
+
+
 ## The buildings of the file stand clear of the road, are solid, and are only there while the player is near.
 func _check_houses(nodMain: Main) -> void:
 	var objNet: RoadNet = nodMain.get_net()
 	var objReal: RealHouses = objNet.objPlaces.objReal
-	_expect(objReal != null and objReal.count() == 3 and objNet.objPlaces.arrHouses.is_empty(), "the file's buildings are there, and no invented ones")
+	_expect(objReal != null and objReal.count() == 4 and objNet.objPlaces.arrHouses.is_empty(), "the file's buildings are there, and no invented ones")
 	if objReal == null:
 		return
-	_expect(objReal.intMoved == 1 and objReal.intLeftOut == 1, "one is moved back from the road, one left out")
+	_expect(objReal.intMoved == 2 and objReal.intLeftOut == 1, "one is moved back from the road, one left out")
 	_expect(objReal.size(1) == Vector2.ZERO and objReal.boxes_in(Vector2i(1, -2)).is_empty(), "the one on the road is gone")
+	var vc2Cottage: Vector2 = objReal.middle(3)
+	var fltFront: float = objNet.objGround.distance(vc2Cottage.x, vc2Cottage.y + 4.0)
+	_expect(absf(fltFront - RealHouses.FLT_CLOSE_ROAD) < 0.1 and absf(vc2Cottage.x + 50.0) < 0.1, "the cottage has come forward to the path")
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	_expect(objNet.objSides.find(Vector3(vc2Cottage.x, 0.0, vc2Cottage.y + 4.0), objSpot) and objNet.objSides.part_at(objSpot, signf(objSpot.fltAcross), RoadSides.Part.WALL) == null, "with no garden wall before it")
+	_expect(objReal.house(3, func(_fltX: float, _fltZ: float) -> float: return 0.0).intKind == RealHouses.Kind.COTTAGE, "and it is one")
+	_check_stops(objNet)
 	var vc2At: Vector2 = objReal.middle(0)
 	_expect(vc2At.y < -151.0 and objNet.objGround.distance(vc2At.x, vc2At.y + 4.0) >= RealHouses.FLT_FROM_ROAD - 0.05, "the other is behind the garden wall")
 	var vc3Front: Vector3 = Vector3(vc2At.x, 30.0, vc2At.y + 4.2)
