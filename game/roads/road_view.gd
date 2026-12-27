@@ -141,7 +141,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 		var colNext: Color = colLast
 		if intCut < fltCuts.size() - 1:
 			var intHere: int = floori((fltAt + fltCuts[intCut + 1]) * 0.5 / objRoad.fltStep)
-			colNext = Color(0.0, float(bytMiddles[intHere]) * 0.5, float(bytBuiltUp[intHere]))
+			colNext = Color(0.0, float(bytMiddles[intHere]) / float(RoadPaint.INT_MIDDLES), float(bytBuiltUp[intHere]))
 		var arrRows: Array[Color] = [colNext]
 		if intCut > 0 and colNext != colLast:
 			arrRows = [colLast, colNext]

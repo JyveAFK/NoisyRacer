@@ -113,7 +113,7 @@ func _enter_tree() -> void:
 
 
 func _use_season() -> void:
-	Seasons.dress(enmSeason, nodTerrain, nodSides.matSides)
+	Seasons.dress(enmSeason, nodTerrain, nodSides.matSides, nodRoads.matRoad)
 	nodWeather.enmSeason = enmSeason
 
 
@@ -227,7 +227,7 @@ func choose_route(intWanted: int) -> void:
 		objRoute.prepare_slower()
 	nodBarriers.bolDetours = get_place() != null
 	route_changed.emit(objRoute, nodBarriers.close_for(objNet, objRoute))
-	nodStart.stand_at(objRoute)
+	nodStart.stand_at(objRoute, get_net().is_dual_at(objRoute.at(0.0)))
 	nodGhost.prepare(objRoute)
 	if bolShowTitle: # (The tools send and load nothing.)
 		nodShare.prepare(objRoute)

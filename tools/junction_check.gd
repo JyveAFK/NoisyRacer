@@ -51,6 +51,7 @@ func _run() -> void:
 			if _bolPlace:
 				_check_detours(resIsland.objRoads, objRoute)
 		_check_paint(resIsland.objRoads)
+		_check_duals(resIsland.objRoads)
 	print("[junction_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
 
@@ -262,7 +263,7 @@ func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
 				if not bolStopped:
 					print("[junction_check]     open at %s %s, %.1f m across, %d roads" % [objJunction.dicNode.name, objJunction.vc3At, fltAcross, objJunction.arrEnds.size()])
 	_expect(intClosed > 0 and intOpen == 0, "%s: %d closed roads, all barred from kerb to kerb (%d gaps)" % [objRoute.strName, intClosed, intOpen])
-	_expect(fltNear > RoadNet.FLT_HALF_WIDTH + 1.2 and fltFar < 26.0, "%s: barriers at least %.1f m from the route's middle, and at most %.0f m out" % [objRoute.strName, fltNear, fltFar])
+	_expect(fltNear > RoadNet.FLT_HALF_WIDTH + (1.0 if _bolPlace else 1.2) and fltFar < (32.0 if _bolPlace else 26.0), "%s: barriers at least %.1f m from the route's middle, and at most %.0f m out" % [objRoute.strName, fltNear, fltFar])
 
 
 ## The yellow signs of a real place: one for every closed road that riders come past, off the route, facing them.
@@ -299,8 +300,54 @@ func _check_start(objNet: RoadNet, objRoute: RoadRoute) -> void:
 	_expect(strBad.is_empty(), "%s: nothing at the start is on the tarmac, the nearest is %.1f m off it %s" % [objRoute.strName, fltNear, strBad])
 
 
+## Dual carriageways: every route keeps to the middle of its own side, clear of the grass.
+func _check_duals(objNet: RoadNet) -> void:
+	var fltLong: float = 0.0
+	var intPast: int = 0
+	var intGaps: int = 0
+	for objRoad: RoadLine in objNet.arrRoads:
+		for vc2Part: Vector2 in objRoad.vc2Reserves:
+			fltLong += vc2Part.y - vc2Part.x
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		if objJunction.intRound == RoadJunction.Round.NONE and objJunction.arrEnds.size() > 2 and objJunction.fltReserves[objJunction.intMainA] > 0.0 and objJunction.fltReserves[objJunction.intMainB] > 0.0:
+			intPast += 1 if objJunction.goes_on() else 0
+			intGaps += 0 if objJunction.goes_on() else 1
+	var strBad: PackedStringArray = PackedStringArray()
+	var intOn: int = 0
+	var fltNear: float = INF
+	var fltEdge: float = INF
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	for objRoute: RoadRoute in objNet.arrRoutes:
+		var fltTight: float = 0.0
+		var fltWhere: float = 0.0
+		for intPoint: int in objRoute.vc3Points.size():
+			var fltAlong: float = float(intPoint) * RoadRoute.FLT_STEP
+			var fltBend: float = absf(RoadPlanner.bend(objRoute.at(fltAlong - 6.0), objRoute.at(fltAlong), objRoute.at(fltAlong + 6.0)))
+			if fltBend > fltTight:
+				fltTight = fltBend
+				fltWhere = fltAlong
+			var vc3Ride: Vector3 = objRoute.beside(fltAlong)
+			objNet.objSides.find(vc3Ride, objSpot)
+			if objSpot.intRoad < 0 or not objRoute.uses(objSpot.intRoad):
+				continue
+			var objRoad: RoadLine = objNet.arrRoads[objSpot.intRoad]
+			var fltHalf: float = objRoad.reserve(objSpot.fltAlong)
+			if fltHalf == 0.0:
+				continue
+			var fltAcross: float = objSpot.across(vc3Ride.x, vc3Ride.z)
+			var vc3On: Vector3 = objRoute.at(fltAlong + 2.0) - objRoute.at(fltAlong - 2.0)
+			intOn += 1
+			fltNear = minf(fltNear, absf(fltAcross) - fltHalf)
+			fltEdge = minf(fltEdge, objRoad.half(objSpot.fltAlong) - absf(fltAcross))
+			if objSpot.vc2Right.orthogonal().dot(Vector2(vc3On.x, vc3On.z)) * fltAcross > 0.0 or absf(fltAcross) < fltHalf:
+				strBad.append("%s at %.0f m, on %s" % [objRoute.strName, fltAlong, objRoad.strName])
+		_expect(fltTight < 1.0 / 4.5, "%s: no corner tighter than %.0f m, at %.0f m %s" % [objRoute.strName, 1.0 / maxf(fltTight, 0.0001), fltWhere, objRoute.at(fltWhere)])
+	if fltLong > 0.0:
+		_expect(strBad.is_empty() and (intOn == 0 or fltNear > 1.0 and fltEdge > 1.3), "%.1f km of dual carriageway, %d junctions with a gap and %d without; routes ride %.1f km of it on the left, %.1f m from the grass and %.1f from the edge %s" % [fltLong * 0.001, intGaps, intPast, float(intOn) * RoadRoute.FLT_STEP * 0.001, fltNear, fltEdge, strBad.slice(0, 5)])
+
+
 func _check_paint(objNet: RoadNet) -> void:
-	var intKinds: PackedInt32Array = PackedInt32Array([0, 0, 0])
+	var intKinds: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0]) # As RoadPaint.Middle.
 	var intSharp: int = 0
 	var intSharpDouble: int = 0
 	var intStart: int = Time.get_ticks_msec()
@@ -309,7 +356,7 @@ func _check_paint(objNet: RoadNet) -> void:
 		var bytMiddles: PackedByteArray = RoadPaint.middles(objRoad, RoadView.built_up(objNet, intRoad), true, true)
 		for intPoint: int in range(20, bytMiddles.size() - 20):
 			intKinds[bytMiddles[intPoint]] += 1
-			if absf(RoadSides._bend(objRoad, float(intPoint) * objRoad.fltStep)) > 1.0 / 60.0:
+			if bytMiddles[intPoint] < RoadPaint.Middle.DUAL and absf(RoadSides._bend(objRoad, float(intPoint) * objRoad.fltStep)) > 1.0 / 60.0:
 				intSharp += 1
 				intSharpDouble += 1 if bytMiddles[intPoint] == RoadPaint.Middle.DOUBLE else 0
 	var fltAll: float = float(intKinds[0] + intKinds[1] + intKinds[2]) * 0.01

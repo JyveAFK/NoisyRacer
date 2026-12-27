@@ -1014,6 +1014,8 @@ func _cut() -> void:
 			objLength.intTo = int(arrCuts[intLength][1]) if intLength < arrCuts.size() else objWhole.intTo
 			objLength.vc3Points = objWhole.vc3Points.slice(intA, intB + 1)
 			objLength.intLooks = objWhole.intLooks
+			if not objWhole.fltApart.is_empty():
+				objLength.fltApart = objWhole.fltApart.slice(intA, intB + 1)
 			for dicPiece: Dictionary in objWhole.arrPieces:
 				if float(dicPiece.at) >= objLength.fltBefore and float(dicPiece.at) < float(intB) * objWhole.fltStep:
 					objLength.arrPieces.append({"kind": dicPiece.kind, "at": float(dicPiece.at) - objLength.fltBefore, "size": dicPiece.size})

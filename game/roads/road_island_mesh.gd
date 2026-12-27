@@ -17,6 +17,8 @@ const INT_ROUND: int = 40
 func _islands(objJunction: RoadJunction) -> void:
 	for intIsland: int in objJunction.arrIslands.size():
 		_island(objJunction.arrIslands[intIsland])
+	for dicReserve: Dictionary in objJunction.arrReserves:
+		_reserve_here(dicReserve)
 	if objJunction.intRound == RoadJunction.Round.LARGE:
 		_middle(objJunction)
 		for vc3Wall: PackedVector3Array in objJunction.arrWalls:
@@ -24,6 +26,28 @@ func _islands(objJunction: RoadJunction) -> void:
 		for intEnd: int in objJunction.arrEnds.size():
 			_board(objJunction, intEnd)
 	_colTint = Color.BLACK
+
+
+## The grass in the middle of a dual carriageway, up to the circle with a round end and a bollard there.
+func _reserve_here(dicReserve: Dictionary) -> void:
+	var vc3Lefts: PackedVector3Array = PackedVector3Array()
+	var vc3Rights: PackedVector3Array = PackedVector3Array()
+	var vc3Line: PackedVector3Array = dicReserve.line
+	if bool(dicReserve.post):
+		var vc3Way: Vector3 = (vc3Line[1] - vc3Line[0]).normalized()
+		var vc3Side: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x)
+		var fltHalf: float = (dicReserve.halves as PackedFloat32Array)[0]
+		for intTurn: int in 6:
+			var fltTurn: float = PI * 0.5 * float(intTurn) / 6.0
+			var vc3Tip: Vector3 = vc3Line[0] - vc3Middle - vc3Way * cos(fltTurn) * fltHalf
+			vc3Lefts.append(vc3Tip - vc3Side * sin(fltTurn) * fltHalf)
+			vc3Rights.append(vc3Tip + vc3Side * sin(fltTurn) * fltHalf)
+		_bollard(vc3Line[0] - vc3Middle, -vc3Way)
+	for vc3At: Vector3 in RoadJunction.beside_reserve(dicReserve, -1.0, 0.0):
+		vc3Lefts.append(vc3At - vc3Middle)
+	for vc3At: Vector3 in RoadJunction.beside_reserve(dicReserve, 1.0, 0.0):
+		vc3Rights.append(vc3At - vc3Middle)
+	_kerbed_grass(vc3Lefts, vc3Rights, 0.0)
 
 
 ## A kerb with rounded ends, paved on top.

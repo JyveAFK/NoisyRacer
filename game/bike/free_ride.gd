@@ -243,19 +243,24 @@ func _end_of(intRoad: int, bolForward: bool) -> int:
 
 
 ## The roads one can go on with from the end of this one: {"key": its number * 2, + 1 forwards, "turn": how far to
-## the right it turns off (radians), "road", "forward"}. Not back along the same one.
+## the right it turns off (radians), "road", "forward"}. Not back along the same one, nor across the grass of a dual
+## carriageway.
 func _ways_on(intNode: int, intRoad: int, bolForward: bool) -> Array[Dictionary]:
 	var arrOut: Array[Dictionary] = []
 	var objJunction: RoadJunction = _objNet.junction_of(intNode)
 	if objJunction == null:
 		return arrOut
 	var vc2In: Vector2 = Vector2.ZERO
+	var intInto: int = -1
 	for intEnd: int in objJunction.arrEnds.size():
 		if int(objJunction.arrEnds[intEnd].road) == intRoad and bool(objJunction.arrEnds[intEnd].start) != bolForward:
 			vc2In = -objJunction.way_out(intEnd)
+			intInto = intEnd
 	for intEnd: int in objJunction.arrEnds.size():
 		var dicEnd: Dictionary = objJunction.arrEnds[intEnd]
 		if int(dicEnd.road) == intRoad and bool(dicEnd.start) != bolForward:
+			continue
+		if intInto >= 0 and not objJunction.can_turn(intInto, intEnd):
 			continue
 		arrOut.append({"key": int(dicEnd.road) * 2 + int(bool(dicEnd.start)), "turn": vc2In.angle_to(objJunction.way_out(intEnd)), "road": int(dicEnd.road), "forward": bool(dicEnd.start)})
 	return arrOut

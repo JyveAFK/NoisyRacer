@@ -11,6 +11,9 @@ extends Node3D
 @export var nodTerrain: NoiseTerrain
 @export var scnLine: PackedScene
 
+## Anything further right than this (m) is beyond the gantry.
+const FLT_RIGHT: float = 6.0
+
 var _nodLine: Node3D = null
 
 
@@ -20,11 +23,17 @@ func _ready() -> void:
 			_nodLine.position -= vc3Offset)
 
 
-func stand_at(objRoute: RoadRoute) -> void:
+## On a dual carriageway (bolDual) it only spans the side one rides on, and what stands on its right past that is left out.
+func stand_at(objRoute: RoadRoute, bolDual: bool = false) -> void:
 	if _nodLine == null:
 		_nodLine = scnLine.instantiate() as Node3D
 		add_child(_nodLine)
 	var vc3At: Vector3 = objRoute.at(0.0)
 	var vc3Way: Vector3 = objRoute.at(3.0) - vc3At
+	for nodPart: Node in _nodLine.find_children("*", "Node3D", true, false):
+		if (nodPart as Node3D).position.x > FLT_RIGHT and nodPart.get_parent() in [_nodLine, _nodLine.get_node_or_null("Solid")]:
+			(nodPart as Node3D).visible = not bolDual
+			if nodPart is CollisionShape3D:
+				(nodPart as CollisionShape3D).set_deferred("disabled", bolDual)
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	_nodLine.transform = Transform3D(Basis.looking_at(Vector3(vc3Way.x, 0.0, vc3Way.z)), vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y))

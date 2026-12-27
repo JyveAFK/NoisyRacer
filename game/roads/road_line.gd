@@ -39,6 +39,13 @@ var intLooks: PackedInt32Array = PackedInt32Array()
 var fltExtra: PackedFloat32Array = PackedFloat32Array()
 var fltGravelLeft: PackedFloat32Array = PackedFloat32Array()
 var fltGravelRight: PackedFloat32Array = PackedFloat32Array()
+## A dual carriageway in a real place: at every point half the width of the grass between its two sides (m), below
+## RoadWidths.FLT_LEAST_RESERVE where they come together. From the map file; empty is an ordinary road.
+var fltApart: PackedFloat32Array = PackedFloat32Array()
+## Where that grass is, with a kerb round it: from and to (m along the road), and whether it has a round end there (1 at
+## the start, 2 at the end) or goes on into the junction. RoadWidths.lay_reserves() fills them in.
+var vc2Reserves: PackedVector2Array = PackedVector2Array()
+var intNoses: PackedInt32Array = PackedInt32Array()
 ## Where the strip begins and ends at the junctions' tarmac (m along the road), and which way is right there: across
 ## the way out of the junction, which is not quite across this road when it bends that near. Zero is as the road goes.
 ## See set_mouth().
@@ -83,6 +90,35 @@ func swing(vc3Right: Vector3, fltAlong: float) -> Vector3:
 	if fltShare <= 0.0 or vc3Mouths[intEnd] == Vector3.ZERO:
 		return vc3Right
 	return vc3Right.lerp(vc3Mouths[intEnd], fltShare).normalized()
+
+
+## Half the width of the kerbed grass in the middle here, 0 where there is none (m).
+func reserve(fltAlong: float) -> float:
+	for intPart: int in vc2Reserves.size():
+		var vc2Part: Vector2 = vc2Reserves[intPart]
+		if fltAlong < vc2Part.x or fltAlong > vc2Part.y:
+			continue
+		var fltHere: float = _between(fltApart, fltAlong)
+		var fltFar: float = INF
+		if intNoses[intPart] & 1:
+			fltFar = fltAlong - vc2Part.x
+		if intNoses[intPart] & 2:
+			fltFar = minf(fltFar, vc2Part.y - fltAlong)
+		if fltFar < fltHere: # A round end.
+			var fltIn: float = 1.0 - fltFar / fltHere
+			return fltHere * sqrt(maxf(1.0 - fltIn * fltIn, 0.0))
+		return fltHere
+	return 0.0
+
+
+## Half of what is between the two sides here, whether there is a kerb round it or not (m).
+func apart(fltAlong: float) -> float:
+	return _between(fltApart, fltAlong)
+
+
+## How far left of the middle of the road one rides here (m): in the middle of one's own side of a dual carriageway.
+func own_side(fltAlong: float) -> float:
+	return RoadWidths.side_middle(_between(fltApart, fltAlong))
 
 
 ## From the middle to the edge of the tarmac here (m).
