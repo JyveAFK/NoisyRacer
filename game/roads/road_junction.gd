@@ -673,7 +673,8 @@ func is_wrong_side(fltX: float, fltZ: float, vc3Way: Vector3) -> bool:
 
 
 ## What a bike going from one place to another runs into here: bollards, traffic lights, and the walls
-## of a large roundabout. As RoadSides.hit(): which way pushes it back off, or zero.
+## of a large roundabout; and the barrier of a dual carriageway that goes on past here. As RoadSides.hit(): which way
+## pushes it back off, or zero.
 func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vector2:
 	var vc2To: Vector2 = Vector2(vc3To.x, vc3To.z)
 	if fltUp < FLT_BOLLARD_HIGH:
@@ -687,6 +688,15 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vector2:
 			var vc3Post: Vector3 = (dicReserve.line as PackedVector3Array)[0]
 			if bool(dicReserve.post) and _off_line(Vector2(vc3Post.x, vc3Post.z), vc3From, vc3To).length() < FLT_BOLLARD:
 				return (Vector2(vc3From.x, vc3From.z) - Vector2(vc3Post.x, vc3Post.z)).normalized()
+	if goes_on() and fltUp < RoadWidths.FLT_RAIL_HIGH:
+		for dicReserve: Dictionary in arrReserves:
+			var vc3Line: PackedVector3Array = dicReserve.line
+			for intPoint: int in vc3Line.size() - 1:
+				var vc2Off: Vector2 = _off_line(vc2To, vc3Line[intPoint], vc3Line[intPoint + 1])
+				var vc2Before: Vector2 = _off_line(Vector2(vc3From.x, vc3From.z), vc3Line[intPoint], vc3Line[intPoint + 1])
+				var fltRail: float = RoadWidths.rail((dicReserve.halves as PackedFloat32Array)[intPoint])
+				if vc2Before.length() > fltRail and (vc2Off.length() < fltRail + RoadSides.FLT_BIKE or (vc2Off.dot(vc2Before) < 0.0 and vc2Off.length() < 3.0)):
+					return vc2Before.normalized()
 	if objLights != null:
 		return objLights.hit(vc3From, vc3To, fltUp)
 	if intRound != Round.LARGE or fltUp > FLT_WALL_HIGH:

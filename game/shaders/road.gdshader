@@ -60,14 +60,19 @@ void fragment() {
 	float built_up = step(0.5, COLOR.b);
 	// White along the edges, or two yellow lines where people live. The sizes are RoadPaint's.
 	pixel = max(pixel, UV2.y > 0.0 ? fwidth(UV2.y) : 0.0);
-	float white = line(abs(from_edge - 0.28), 0.06, pixel) * (1.0 - built_up);
-	float yellow = max(line(abs(from_edge - 0.2), 0.04, pixel), line(abs(from_edge - 0.37), 0.04, pixel)) * built_up;
+	// A dual carriageway has white ones everywhere, a little thicker.
+	bool sides = dual || taper;
+	float yellows = sides ? 0.0 : built_up;
+	float white = line(abs(from_edge - 0.28), sides ? 0.075 : 0.06, pixel) * (1.0 - yellows);
+	float yellow = max(line(abs(from_edge - 0.2), 0.04, pixel), line(abs(from_edge - 0.37), 0.04, pixel)) * yellows;
 	// The middle: 3 m dashes and 6 m gaps, the other way round before a hazard, both shorter where
 	// people live; or two whole lines.
 	float middle = 0.0;
-	if (dual || taper) {
-		// Between the two lanes of each side: 2 m dashes and 7 m gaps (RoadPaint.FLT_LANE_DASH).
-		float dash = mix(step(fract(UV.y / 9.0), 2.0 / 9.0), 2.0 / 9.0, smoothstep(2.0, 6.0, fwidth(UV.y)));
+	if (sides) {
+		// Between the two lanes of each side: 2 m dashes and 7 m gaps, or 1 m and 5 m where people live
+		// (RoadPaint.VC2_LANE_DASH).
+		float share = mix(2.0 / 9.0, 1.0 / 6.0, built_up);
+		float dash = mix(step(fract(UV.y / mix(9.0, 6.0, built_up)), share), share, smoothstep(2.0, 6.0, fwidth(UV.y)));
 		float lane = dual ? from_grass - half_width : abs(across) - (half_width + UV2.x) * 0.5;
 		middle = line(abs(lane), 0.055, pixel) * dash * smoothstep(1.4, 1.6, UV2.x);
 		middle = taper ? max(middle, line(abs(abs(across) - 0.1475), 0.06, pixel)) : middle;
@@ -79,7 +84,7 @@ void fragment() {
 		dash = mix(dash, share, smoothstep(2.0, 6.0, fwidth(UV.y)));
 		middle = line(abs(across), 0.055, pixel) * dash;
 	}
-	middle *= (dual || taper ? 1.0 : step(UV2.x, 0.02)) * step(1.5, to_end);
+	middle *= (sides ? 1.0 : step(UV2.x, 0.02)) * step(1.5, to_end);
 	float shown = COLOR.a * (0.75 + 0.25 * grain);
 	colour = mix(colour, paint_color, max(white, middle) * shown);
 	colour = mix(colour, yellow_color, yellow * shown);

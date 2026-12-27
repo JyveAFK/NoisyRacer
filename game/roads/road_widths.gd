@@ -18,6 +18,15 @@ const FLT_SIDE: float = 7.5
 const FLT_LEAST_RESERVE: float = 0.75
 ## Shorter than this there is none (m).
 const FLT_SHORTEST_RESERVE: float = 5.0
+## The low steel barrier on that grass: a rail along each side, this far in from the kerb, or back to back where the
+## grass is narrow. How high it is, how far from where it stops the grass goes on, over how many metres it comes up out
+## of the ground there, and the least that is as high as it gets (m).
+const FLT_RAIL_IN: float = 1.1
+const FLT_RAIL_LEAST: float = 0.1
+const FLT_RAIL_HIGH: float = 0.78
+const FLT_RAIL_CLEAR: float = 2.5
+const FLT_RAIL_EASE: float = 6.0
+const FLT_RAIL_SHORTEST: float = 6.0
 ## The end of a road that stops is this much wider on each side, to turn round in, over so many metres, and widens
 ## over so many more before; if the road is long enough, and no other road nearer to its end than the last (m).
 const FLT_END_WIDER: float = 2.5
@@ -185,11 +194,17 @@ static func side_middle(fltApart: float) -> float:
 	return fltApart + FLT_SIDE * 0.5
 
 
+## How far from the middle of such grass the rails of its barrier are, where it is twice so wide (m).
+static func rail(fltHalf: float) -> float:
+	return maxf(fltHalf - FLT_RAIL_IN, FLT_RAIL_LEAST)
+
+
 ## Finds where the grass in the middle of a dual carriageway is. At its two ends the junctions say whether it goes on
-## into them: then it has no round end there.
-static func lay_reserves(objRoad: RoadLine, bolOnFrom: bool, bolOnTo: bool) -> void:
+## into them: then it has no round end there. And whether it goes on past them, as its barrier then does too.
+static func lay_reserves(objRoad: RoadLine, bolOnFrom: bool, bolOnTo: bool, bolPastFrom: bool, bolPastTo: bool) -> void:
 	objRoad.vc2Reserves.clear()
 	objRoad.intNoses.clear()
+	objRoad.intStops.clear()
 	var intLast: int = objRoad.fltApart.size() - 1
 	var fltFrom: float = -1.0
 	for intPoint: int in intLast + 1:
@@ -208,6 +223,11 @@ static func lay_reserves(objRoad: RoadLine, bolOnFrom: bool, bolOnTo: bool) -> v
 				intEnds += 2
 			objRoad.vc2Reserves.append(vc2Part)
 			objRoad.intNoses.append(intEnds)
+			if not bolPastFrom:
+				intEnds |= 1
+			if not bolPastTo:
+				intEnds |= 2
+			objRoad.intStops.append(intEnds)
 
 
 ## How far along its whole road a turning is (m).

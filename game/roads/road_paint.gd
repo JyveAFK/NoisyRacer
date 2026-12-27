@@ -41,9 +41,12 @@ const FLT_TRIANGLE: float = 3.1
 const FLT_EDGE: float = 0.28
 const VC2_YELLOW: Vector2 = Vector2(0.2, 0.37)
 const FLT_YELLOW: float = 0.08
-## Between lanes that go the same way: how long the dashes are, and from one to the next.
-const FLT_LANE_DASH: float = 2.0
-const FLT_LANE_EVERY: float = 9.0
+## Between lanes that go the same way: how long the dashes are, and from one to the next; then the same where people
+## live, for up to 40 mph.
+const VC2_LANE_DASH: Vector2 = Vector2(2.0, 9.0)
+const VC2_LANE_DASH_BUILT_UP: Vector2 = Vector2(1.0, 6.0)
+## The solid white lines along both edges of each side of a dual carriageway, in towns too.
+const FLT_EDGE_DUAL: float = 0.15
 ## The same on a large roundabout's circle; a lane into one is painted where there is room for this much of it (m).
 const FLT_RING_EVERY: float = 5.0
 const FLT_LEAST_LANE: float = 2.7
@@ -162,16 +165,12 @@ func build(objJunction: RoadJunction, objNet: RoadNet) -> Array:
 		_main_road(objJunction)
 	for dicReserve: Dictionary in objJunction.arrReserves:
 		for fltSide: float in [-1.0, 1.0]:
-			if objJunction.bolBuiltUp:
-				_colPaint = Color.BLACK
-				_line(RoadJunction.beside_reserve(dicReserve, fltSide, VC2_YELLOW.x), 0.0, INF, FLT_YELLOW)
-				_line(RoadJunction.beside_reserve(dicReserve, fltSide, VC2_YELLOW.y), 0.0, INF, FLT_YELLOW)
-				_colPaint = Color.WHITE
-			else:
-				_line(RoadJunction.beside_reserve(dicReserve, fltSide, FLT_EDGE), 0.0, INF, 0.12)
+			_line(RoadJunction.beside_reserve(dicReserve, fltSide, FLT_EDGE), 0.0, INF, FLT_EDGE_DUAL)
 	for intEnd: int in objJunction.arrEnds.size():
 		var intNext: int = objJunction.next(intEnd)
-		if objJunction.bolBuiltUp:
+		if objJunction.fltReserves[intEnd] > 0.0 or objJunction.fltReserves[intNext] > 0.0:
+			_line(objJunction.edge(intEnd, intNext, -FLT_EDGE), 0.0, INF, FLT_EDGE_DUAL)
+		elif objJunction.bolBuiltUp:
 			_colPaint = Color.BLACK # Yellow, to the shader.
 			_line(objJunction.edge(intEnd, intNext, -VC2_YELLOW.x), 0.0, INF, FLT_YELLOW)
 			_line(objJunction.edge(intEnd, intNext, -VC2_YELLOW.y), 0.0, INF, FLT_YELLOW)
@@ -199,7 +198,7 @@ func _main_road(objJunction: RoadJunction) -> void:
 	var fltB: float = objJunction.fltReserves[objJunction.intMainB]
 	if fltA > 0.0 and fltB > 0.0: # Between the two lanes of each side.
 		for fltSide: float in [-1.0, 1.0]:
-			_lane_dashes(objJunction.line_between(objJunction.intMainA, objJunction.intMainB, (fltA + RoadWidths.FLT_SIDE * 0.5) * fltSide, (fltB + RoadWidths.FLT_SIDE * 0.5) * fltSide, 48))
+			_lane_dashes(objJunction.line_between(objJunction.intMainA, objJunction.intMainB, (fltA + RoadWidths.FLT_SIDE * 0.5) * fltSide, (fltB + RoadWidths.FLT_SIDE * 0.5) * fltSide, 48), objJunction.bolBuiltUp)
 		return
 	var vc3Line: PackedVector3Array = objJunction.line_between(objJunction.intMainA, objJunction.intMainB, 0.0, 0.0, 48)
 	if objJunction.arrEnds.size() < 3 and objJunction.has_lane(): # Where a street becomes a small lane.
@@ -217,13 +216,14 @@ func _main_road(objJunction: RoadJunction) -> void:
 
 
 ## The line between two lanes that go the same way: short dashes, far apart, as road.gdshader has them.
-func _lane_dashes(vc3Line: PackedVector3Array) -> void:
+func _lane_dashes(vc3Line: PackedVector3Array, bolBuiltUp: bool) -> void:
+	var vc2Dash: Vector2 = VC2_LANE_DASH_BUILT_UP if bolBuiltUp else VC2_LANE_DASH
 	var fltLong: float = length(vc3Line)
-	var intDashes: int = maxi(roundi(fltLong / FLT_LANE_EVERY), 1)
+	var intDashes: int = maxi(roundi(fltLong / vc2Dash.y), 1)
 	var fltEach: float = fltLong / float(intDashes)
 	for intDash: int in intDashes:
 		var fltAt: float = (float(intDash) + 0.5) * fltEach
-		_line(vc3Line, fltAt - FLT_LANE_DASH * 0.5, fltAt + FLT_LANE_DASH * 0.5, FLT_LINE)
+		_line(vc3Line, fltAt - vc2Dash.x * 0.5, fltAt + vc2Dash.x * 0.5, FLT_LINE)
 
 
 # ---------------------------------------------------------------- turning lanes and roundabouts
@@ -391,7 +391,7 @@ func _ring_lanes(objJunction: RoadJunction) -> void:
 		for intDash: int in intDashes:
 			var vc3Arc: PackedVector3Array = PackedVector3Array()
 			for intStep: int in 4:
-				vc3Arc.append(objJunction.vc3At + _out((float(intDash) + float(intStep) / 3.0 * FLT_LANE_DASH / FLT_RING_EVERY) * TAU / float(intDashes)) * fltFar)
+				vc3Arc.append(objJunction.vc3At + _out((float(intDash) + float(intStep) / 3.0 * VC2_LANE_DASH.x / FLT_RING_EVERY) * TAU / float(intDashes)) * fltFar)
 			_line(vc3Arc, 0.0, INF, FLT_LINE)
 
 
@@ -437,7 +437,7 @@ func _way_in(objJunction: RoadJunction, objNet: RoadNet, intEnd: int) -> void:
 				fltAway -= 3.0
 			vc3Line.append(_in_lane(objJunction, objNet, intEnd, bolIn, fltNear, float(intLine) / float(intLanes)))
 			if vc3Line.size() > 2:
-				_lane_dashes(vc3Line)
+				_lane_dashes(vc3Line, objJunction.bolBuiltUp)
 		if not bolIn or intLanes < 2:
 			continue
 		var strArrows: PackedStringArray = objJunction.arrows(intEnd)
@@ -592,7 +592,7 @@ func _give_way(objJunction: RoadJunction, intEnd: int) -> void:
 	if objJunction.fltReserves[intEnd] > 0.0: # Its two sides end here: a line between their lanes.
 		for fltSide: float in [-1.0, 1.0]:
 			var vc3Lane: Vector3 = Vector3(vc2Left.x, 0.0, vc2Left.y) * (objJunction.fltReserves[intEnd] + RoadWidths.FLT_SIDE * 0.5) * fltSide
-			_lane_dashes(PackedVector3Array([vc3Mouth + vc3Lane, objJunction.vc3At + vc3Way * objJunction.fltTurn + vc3Lane]))
+			_lane_dashes(PackedVector3Array([vc3Mouth + vc3Lane, objJunction.vc3At + vc3Way * objJunction.fltTurn + vc3Lane]), objJunction.bolBuiltUp)
 		return
 	_line(vc3Straight, 0.0, fltDash, FLT_LINE)
 	var fltDashAt: float = fltDash * 1.5

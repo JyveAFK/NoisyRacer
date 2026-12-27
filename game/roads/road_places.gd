@@ -9,7 +9,7 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT }
 
 ## Nothing is built nearer than this to a junction of whole roads (m), or to the corners of a turning.
 const FLT_JUNCTION: float = 54.0
@@ -37,6 +37,15 @@ const FLT_NAMED: float = 130.0
 const FLT_BETWEEN: float = 1100.0
 ## Its board stands this far before it, either way (m).
 const FLT_WARNING: float = 95.0
+
+## The signs that warn of a large roundabout on a dual carriageway stand this far from it (m): the first in the middle,
+## the second on the left; then the same where people live. On a shorter one they are nearer, but not nearer than the
+## third.
+const VC2_ROUNDABOUT: Vector2 = Vector2(500.0, 450.0)
+const VC2_ROUNDABOUT_BUILT_UP: Vector2 = Vector2(200.0, 150.0)
+const FLT_ROUNDABOUT_LEAST: float = 60.0
+## Such a board: how wide it is, how high with the plate under it, and how far its foot is above the road (m).
+const VC3_ROUNDABOUT: Vector3 = Vector3(1.4, 2.05, 1.05)
 
 const ARR_WALLS: Array[Color] = [Color(0.93, 0.92, 0.88), Color(0.9, 0.86, 0.76), Color(0.95, 0.94, 0.92), Color(0.83, 0.74, 0.6), Color(0.72, 0.8, 0.84), Color(0.9, 0.76, 0.7), Color(0.62, 0.36, 0.28), Color(0.66, 0.4, 0.3)]
 const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35), Color(0.55, 0.25, 0.17), Color(0.6, 0.31, 0.2), Color(0.38, 0.27, 0.22)]
@@ -795,6 +804,85 @@ func _sign(intSort: Sort, intRoad: int, fltAlong: float, intFacing: int) -> Plac
 	var objSign: Place = _place(intSort, intRoad, fltAlong, fltSide, _behind(intRoad, fltAlong, fltSide), Vector3(0.25, 2.6, 0.4))
 	objSign.intFacing = intFacing
 	return objSign
+
+
+## Yellow boards on every dual carriageway that leads to a large roundabout. RoadNet calls this once the junctions are
+## there.
+func warn_of_roundabouts(objNet: RoadNet) -> void:
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		if objJunction.intRound != RoadJunction.Round.LARGE:
+			continue
+		for intEnd: int in objJunction.arrEnds.size():
+			if objJunction.fltReserves[intEnd] <= 0.0:
+				continue
+			var dicEnd: Dictionary = objJunction.arrEnds[intEnd]
+			var fltNear: float = objJunction.fltTurn + FLT_ROUNDABOUT_LEAST * 0.5
+			var intRoad: int = int(dicEnd.road)
+			var bolTown: bool = RoadSides.is_built_up(_objSides.kind_at(intRoad, fltNear if bool(dicEnd.start) else _arrRoads[intRoad].length() - fltNear))
+			var vc2Away: Vector2 = VC2_ROUNDABOUT_BUILT_UP if bolTown else VC2_ROUNDABOUT
+			var arrBack: Array[Vector3] = _back_from(objNet, dicEnd, vc2Away.x)
+			if arrBack.is_empty():
+				continue
+			var vc3First: Vector3 = arrBack[-1]
+			_warn_here(vc3First, false)
+			var vc3Second: Vector3 = Vector3.ZERO # As much nearer than the first as it should be.
+			for vc3Place: Vector3 in arrBack:
+				if vc3Place.z <= vc3First.z * vc2Away.y / vc2Away.x:
+					vc3Second = vc3Place
+			if vc3Second != Vector3.ZERO:
+				_warn_here(vc3Second, true)
+
+
+## Where such a sign can stand, from a roundabout back along the dual carriageway that leads to it and on past the
+## junctions on its way, up to so many metres from it. Each is (road, metres along it, metres from the roundabout); a
+## road ridden against its numbers is -1 - road.
+func _back_from(objNet: RoadNet, dicEnd: Dictionary, fltMost: float) -> Array[Vector3]:
+	var arrOut: Array[Vector3] = []
+	var fltGone: float = 0.0
+	for intStep: int in 40:
+		var intRoad: int = int(dicEnd.road)
+		var bolStart: bool = bool(dicEnd.start)
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		var fltAway: float = 0.0
+		while fltAway <= objRoad.length():
+			var fltAlong: float = fltAway if bolStart else objRoad.length() - fltAway
+			if fltGone + fltAway > fltMost + 0.01:
+				return arrOut
+			var bolMouth: bool = fltAlong < objRoad.fltMouths[0] or fltAlong > objRoad.fltMouths[1]
+			if not bolMouth and objRoad.apart(fltAlong) < RoadWidths.FLT_LEAST_RESERVE - 0.001: # It is an ordinary road before.
+				return arrOut
+			if not bolMouth and fltGone + fltAway >= FLT_ROUNDABOUT_LEAST and objRoad.barrier(fltAlong).y >= 1.0 and not objRoad.on_bridge(fltAlong, RoadSides.FLT_PARAPET_MORE):
+				arrOut.append(Vector3(float(intRoad if not bolStart else -1 - intRoad), fltAlong, fltGone + fltAway))
+			fltAway += 5.0
+		fltGone += objRoad.length()
+		# On past the next junction, if the dual carriageway does.
+		var intNode: int = objRoad.intTo if bolStart else objRoad.intFrom
+		if _arrNodes[intNode].has("end"):
+			return arrOut
+		var objNext: RoadJunction = objNet.junction_of(intNode)
+		var intHere: int = -1
+		for intEnd: int in objNext.arrEnds.size():
+			if int(objNext.arrEnds[intEnd].road) == intRoad and bool(objNext.arrEnds[intEnd].start) != bolStart:
+				intHere = intEnd
+		if objNext.intRound != RoadJunction.Round.NONE or (intHere != objNext.intMainA and intHere != objNext.intMainB):
+			return arrOut
+		var intOn: int = objNext.intMainB if intHere == objNext.intMainA else objNext.intMainA
+		if intOn == intHere or objNext.fltReserves[intOn] <= 0.0:
+			return arrOut
+		dicEnd = objNext.arrEnds[intOn]
+	return arrOut
+
+
+## One of them, in the middle or on the left of those who ride to the roundabout. vc3Place is as _back_from() has it.
+func _warn_here(vc3Place: Vector3, bolLeft: bool) -> void:
+	var intFacing: int = 1 if vc3Place.x >= 0.0 else -1
+	var intRoad: int = int(vc3Place.x) if intFacing > 0 else -1 - int(vc3Place.x)
+	var fltSide: float = -float(intFacing)
+	var vc3Size: Vector3 = Vector3(0.3, VC3_ROUNDABOUT.y + VC3_ROUNDABOUT.z, VC3_ROUNDABOUT.x - 0.4) # (Between its posts.)
+	var objSign: Place = _place(Sort.ROUNDABOUT, intRoad, vc3Place.y, fltSide, _behind(intRoad, vc3Place.y, fltSide) + 0.2 if bolLeft else -_arrRoads[intRoad].edge(fltSide, vc3Place.y) - vc3Size.z * 0.5, vc3Size)
+	objSign.intFacing = intFacing
+	objSign.fltUp = maxf(_over(intRoad, vc3Place.y, fltSide) + 0.1 - VC3_ROUNDABOUT.z, 0.0) if bolLeft else 0.0
+	objSign.vc3Size.y += objSign.fltUp
 
 
 ## Just outside the walls, hedges and banks here (m from the tarmac's edge).
