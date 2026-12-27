@@ -4,6 +4,7 @@ render_mode cull_back;
 // RoadSideMesh.Stuff over 32. UV is metres along the road and metres round the shape, except on
 // grass blades, where UV.y runs from 0 at the ground to 1 at the tips.
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://game/shaders/season.gdshaderinc"
 
@@ -96,18 +97,19 @@ vec3 house_front(vec2 at, vec3 wall, inout float rough, inout float lit_window) 
 void fragment() {
 	vec3 tint = pow(tint_raw, vec3(2.2));
 	float lit_window = 0.0;
+	vec3 glow = vec3(0.0);
 	vec2 world_xz = world_pos.xz + world_origin;
 	float fine = texture(detail_noise, UV / 2.2).r;
 	float mid = texture(detail_noise, world_pos.xz / 9.0).r;
 	float broad = texture(detail_noise, world_pos.xz / 90.0).r;
 	float moor = smoothstep(moor_height - 30.0, moor_height + 40.0, world_pos.y);
-	vec3 grass = mix(mix(grass_color, long_grass_color, clamp(mid * 0.6 + broad * 0.6 - 0.2, 0.0, 1.0)), moor_grass_color, moor * 0.8);
+	vec3 grass = mix(mix(source_light(grass_color), source_light(long_grass_color), clamp(mid * 0.6 + broad * 0.6 - 0.2, 0.0, 1.0)), source_light(moor_grass_color), moor * 0.8);
 	vec3 colour = vec3(1.0, 0.0, 1.0);
 	float rough = 0.95;
 	if (stuff == 0) {
 		colour = grass * (0.65 + 0.6 * fine);
 	} else if (stuff == 1) {
-		colour = kerb_color * (0.8 + 0.35 * fine) * (1.0 - 0.45 * smoothstep(0.97, 1.0, abs(fract(UV.x / 0.9) - 0.5) * 2.0));
+		colour = source_light(kerb_color) * (0.8 + 0.35 * fine) * (1.0 - 0.45 * smoothstep(0.97, 1.0, abs(fract(UV.x / 0.9) - 0.5) * 2.0));
 		if (tint_raw.r > 0.5) { // Painted: one stone white, the next black. Far off the two run together.
 			float at = UV.x / 1.8;
 			float pixel = fwidth(at);
@@ -116,23 +118,23 @@ void fragment() {
 			rough = 0.7;
 		}
 	} else if (stuff == 2) {
-		colour = path_color * (0.8 + 0.4 * fine) * (0.9 + 0.2 * broad);
+		colour = source_light(path_color) * (0.8 + 0.4 * fine) * (0.9 + 0.2 * broad);
 	} else if (stuff == 3) {
 		float leaves = texture(detail_noise, UV / 0.8).r * 0.6 + fine * 0.4;
-		colour = mix(leaf_color, leaf_light_color, smoothstep(0.3, 0.7, leaves + (broad - 0.5) * 0.5)) * (0.75 + 0.8 * leaves);
+		colour = mix(source_light(leaf_color), source_light(leaf_light_color), smoothstep(0.3, 0.7, leaves + (broad - 0.5) * 0.5)) * (0.75 + 0.8 * leaves);
 	} else if (stuff == 4) {
 		vec2 stone = stones(UV + vec2(0.0, fine * 0.05), vec2(0.44, 0.21));
-		colour = stone_color * (0.7 + 0.5 * stone.y) * (0.8 + 0.4 * fine);
-		colour = mix(colour, lichen_color, smoothstep(0.62, 0.8, mid * 0.6 + fine * 0.4) * 0.5);
+		colour = source_light(stone_color) * (0.7 + 0.5 * stone.y) * (0.8 + 0.4 * fine);
+		colour = mix(colour, source_light(lichen_color), smoothstep(0.62, 0.8, mid * 0.6 + fine * 0.4) * 0.5);
 		colour *= 1.0 - 0.6 * stone.x;
 	} else if (stuff == 5) {
 		float spots = texture(detail_noise, UV / 1.3 + 0.37).r;
-		colour = mix(stone_color * 0.75, lichen_color, smoothstep(0.45, 0.62, spots * 0.7 + mid * 0.3)) * (0.7 + 0.5 * fine);
+		colour = mix(source_light(stone_color) * 0.75, source_light(lichen_color), smoothstep(0.45, 0.62, spots * 0.7 + mid * 0.3)) * (0.7 + 0.5 * fine);
 	} else if (stuff == 6) {
-		colour = metal_color * (0.7 + 0.6 * fine);
+		colour = source_light(metal_color) * (0.7 + 0.6 * fine);
 		rough = 0.7;
 	} else if (stuff == 7) {
-		colour = wood_color * (0.75 + 0.5 * fine);
+		colour = source_light(wood_color) * (0.75 + 0.5 * fine);
 	} else if (stuff == 8 || stuff == 11) { // Blades: pointed, each its own height and lean.
 		float across = UV.x * (stuff == 8 ? 26.0 : 9.0);
 		float pixel = fwidth(across);
@@ -145,13 +147,13 @@ void fragment() {
 		if (mix(cover, tall * 0.6 - UV.y, smoothstep(0.5, 1.2, pixel)) < 0.0) {
 			discard;
 		}
-		colour = (stuff == 8 ? grass * (0.55 + 0.75 * UV.y) : mix(leaf_color, leaf_light_color, UV.y) * 1.2) * (0.8 + 0.4 * hash_at(vec2(blade, 7.0)));
+		colour = (stuff == 8 ? grass * (0.55 + 0.75 * UV.y) : mix(source_light(leaf_color), source_light(leaf_light_color), UV.y) * 1.2) * (0.8 + 0.4 * hash_at(vec2(blade, 7.0)));
 		// A few flowers at the tips.
 		float flower = stuff == 11 ? 0.0 : step(1.0 - 0.035 * flowers, hash_at(vec2(blade, 11.0))) * step(tall * 0.68, UV.y);
 		colour = mix(colour, hash_at(vec2(blade, 13.0)) > 0.4 ? vec3(0.85, 0.72, 0.12) : vec3(0.88, 0.88, 0.84), flower * (1.0 - moor));
 	} else if (stuff == 9) {
 		float bloom = texture(detail_noise, world_xz / 2.7 + world_pos.y * 0.31).r * 0.4 + texture(detail_noise, world_xz / 0.35 + world_pos.y * 2.3).r * 0.6;
-		colour = mix(gorse_green_color, gorse_color, smoothstep(0.34, 0.62, bloom)) * (0.7 + 0.5 * fine);
+		colour = mix(source_light(gorse_green_color), source_light(gorse_color), smoothstep(0.34, 0.62, bloom)) * (0.7 + 0.5 * fine);
 	} else if (stuff == 12) { // Plaster and paint.
 		colour = tint * (0.88 + 0.2 * fine);
 		rough = 0.8;
@@ -185,7 +187,7 @@ void fragment() {
 		if (!bloom && fract(UV.x * 23.0) > 1.15 - UV.y * 0.8 && fwidth(UV.x) < 0.03) {
 			discard;
 		}
-		colour = bloom ? tint * (0.75 + 0.4 * hash_at(number + 5.0)) : mix(leaf_color, leaf_light_color, UV.y) * (0.6 + 0.8 * fine);
+		colour = bloom ? tint * (0.75 + 0.4 * hash_at(number + 5.0)) : mix(source_light(leaf_color), source_light(leaf_light_color), UV.y) * (0.6 + 0.8 * fine);
 	} else if (stuff == 17) { // Gravel: small stones, scattered where UV.y nears 0.
 		vec2 at = world_xz / 0.075;
 		float pixel = max(length(dFdx(at)), length(dFdy(at)));
@@ -209,7 +211,7 @@ void fragment() {
 		if (UV.y < 0.995 && UV.y < 0.15 + 0.85 * mix(mix(stone, clumps, 0.55), clumps, distant)) {
 			discard;
 		}
-		colour = gravel_color * mix((0.72 + 0.6 * stone) * (1.0 - 0.45 * gap), 0.92, distant) * (0.7 + 0.35 * mid + 0.3 * clumps);
+		colour = source_light(gravel_color) * mix((0.72 + 0.6 * stone) * (1.0 - 0.45 * gap), 0.92, distant) * (0.7 + 0.35 * mid + 0.3 * clumps);
 	} else if (stuff == 18) { // Blocks of paving, laid in a ring.
 		vec2 stone = stones(UV, vec2(0.62, 0.42));
 		colour = mix(vec3(0.42, 0.25, 0.19), vec3(0.45, 0.40, 0.34), stone.y) * (0.75 + 0.45 * fine) * (1.0 - 0.45 * stone.x);
@@ -220,9 +222,9 @@ void fragment() {
 		colour = mix(colour, vec3(0.42, 0.38, 0.33), 0.45 * brick.x);
 	} else {
 		colour = vec3(0.8, 0.78, 0.7);
-		EMISSION = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;
+		glow = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;
 	}
-	EMISSION += vec3(1.0, 0.72, 0.38) * 0.9 * lit_window * lamps_lit;
+	EMISSION = scene_colour(glow + vec3(1.0, 0.72, 0.38) * 0.9 * lit_window * lamps_lit);
 	bool hard = stuff == 1 || stuff == 2 || stuff == 17 || stuff == 18; // Kerbs, paths, gravel and paving.
 	if (hard || stuff == 14) {
 		colour *= mix(1.0, 0.7, road_wet);
@@ -246,7 +248,7 @@ void fragment() {
 	if (fade_in.y > 0.0 && dots >= smoothstep(fade_in.x, fade_in.y, length(VERTEX))) {
 		discard;
 	}
-	ALBEDO = colour;
+	ALBEDO = scene_colour(colour);
 	ROUGHNESS = rough;
 	SPECULAR = 0.2;
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);

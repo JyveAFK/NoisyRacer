@@ -28,7 +28,7 @@ var _nodRider: Decal = null
 
 
 func _ready() -> void:
-	texture_albedo = _make_patch()
+	texture_albedo = make_patch()
 	modulate = Color.BLACK
 	cull_mask = 0xFFFFF & ~(1 << (INT_LAYER - 1))
 	upper_fade = 0.2
@@ -83,7 +83,7 @@ func _lay(nodPatch: Decal, vc3Ground: Vector3, fltUp: float, vc2Wide: Vector2) -
 
 
 ## An oval that is darkest along the middle, where the tyres are, and gone at its edge.
-static func _make_patch() -> ImageTexture:
+static func make_patch() -> ImageTexture:
 	var intWide: int = 64
 	var imgPatch: Image = Image.create_empty(intWide, intWide, true, Image.FORMAT_RGBA8)
 	for intY: int in intWide:

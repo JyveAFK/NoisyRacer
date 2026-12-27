@@ -4,6 +4,8 @@ render_mode cull_back;
 // amber and 8 for green. UV2 is when its red and amber begins and how long its green is, and COLOR.r how long it all
 // takes over 255 (s). The times are RoadLights'.
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
+
 uniform float clock = 0.0; // In seconds; RoadSideView moves it on.
 uniform float red_amber = 2.0;
 uniform float amber = 3.0;
@@ -33,8 +35,8 @@ void fragment() {
 		discard;
 	}
 	vec3 colour = lamp == 0 ? vec3(1.0, 0.03, 0.015) : (lamp == 1 ? vec3(1.0, 0.36, 0.0) : vec3(0.0, 0.85, 0.2));
-	ALBEDO = colour * 0.05 + 0.01;
+	ALBEDO = scene_colour(colour * 0.05 + 0.01);
 	ROUGHNESS = 0.35;
 	// Brightest in the middle, as behind a lens.
-	EMISSION = colour * lit * glow * mix(1.0, 0.55, smoothstep(0.2, 1.0, length(at)));
+	EMISSION = scene_colour(colour * lit * glow * mix(1.0, 0.55, smoothstep(0.2, 1.0, length(at))));
 }

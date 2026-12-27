@@ -84,10 +84,14 @@ var _fltFairFog: float = 0.0
 ## Frames until the roads copy the light from the ground, and whether the street lamps are lit in it (use_time()).
 var _intShareIn: int = 0
 var _fltLamps: float = 0.0
+## Web and phones only: gets the shaders made behind the loading screen.
+var _nodWarmup: ShaderWarmup = null
+var _nodTimings: LoadTimings = LoadTimings.new()
 
 
 ## Before the terrain starts: the island and the settings that shape it.
 func _enter_tree() -> void:
+	LoadTimings.begin("Loading")
 	_fltFairClouds = nodClouds.cloud_coverage
 	_fltFairFog = nodSky.environment.fog_density
 	if not bolShowTitle:
@@ -140,8 +144,13 @@ func _ready() -> void:
 	nodCamera.set_active(true)
 	nodLoading.finished.connect(_on_loaded)
 	nodWeather.sky_changed.connect(use_time)
+	add_child(_nodTimings)
 	if not bolShowTitle:
 		return
+	if ShaderWarmup.is_needed():
+		_nodWarmup = ShaderWarmup.new()
+		add_child(_nodWarmup)
+		nodLoading.nodWarmup = _nodWarmup
 	_fltShadows = nodSun.directional_shadow_max_distance
 	_fltCast = nodTerrain.tree_cast_strength
 	_fltSunShade = nodTerrain.tree_sun_shade_strength
@@ -156,6 +165,8 @@ func _ready() -> void:
 
 
 func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
+	if intStep > 1:
+		LoadTimings.step_done("Land and roads" if intStep == 2 else "Trees")
 	if intStep == 3: # The island is prepared; the ground comes next.
 		nodRoads.show_roads(get_net())
 		nodSides.show_sides(get_net())
@@ -166,6 +177,8 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 				nodStats.prepare(get_net())
 			choose_route(wanted_route())
 			_to_title()
+			_warm_up(false)
+			LoadTimings.step_done("Roads and towns put in the scene")
 			if get_place() == null:
 				IslandMap.tidy(nodTerrain.settings.seed)
 		else:
@@ -324,6 +337,7 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 
 ## Back to the slow camera; the menu comes once the ground there is ready.
 func _to_title() -> void:
+	_nodTimings.stop()
 	bolPlaying = false
 	nodHud.visible = false
 	nodBike.stop()
@@ -352,8 +366,17 @@ func start_ride() -> void:
 	nodRide.stop()
 	ride_bike(true)
 	nodBike.set_process(false)
-	_cbReady = func() -> void: nodBike.set_process(true)
+	_cbReady = func() -> void:
+		nodBike.set_process(true)
+		_nodTimings.watch()
 	nodLoading.cover()
+	_warm_up(true)
+
+
+## Has everything that was not drawn yet drawn once behind the loading screen, on the web and phones.
+func _warm_up(bolRide: bool) -> void:
+	if _nodWarmup != null:
+		_nodWarmup.start(self, bolRide, nodBike.nodModel.bolHeadlight)
 
 
 func look_round() -> void:
@@ -361,9 +384,11 @@ func look_round() -> void:
 	nodCamera.set_active(true)
 	nodCamera.go_to_view(0)
 	nodLoading.cover()
+	_warm_up(false)
 
 
 func _start_playing() -> void:
+	LoadTimings.begin("Leaving the title")
 	_show_menu(null)
 	nodTitle.stop()
 	bolPlaying = true
@@ -465,7 +490,7 @@ func use_options() -> void:
 	nodTerrain.view_cells = GameSettings.ARR_DETAIL_CELLS[GameSettings.intDetail]
 	nodSides.fltNear = GameSettings.ARR_DETAIL_SIDES[GameSettings.intDetail]
 	nodClouds.cloud_steps = GameSettings.ARR_DETAIL_CLOUDS[GameSettings.intDetail]
-	var fltTimes: float = GameSettings.ARR_SHADOW_TIMES[GameSettings.intShadows]
+	var fltTimes: float = GameSettings.ARR_SHADOW_TIMES[GameSettings.intShadows] if GameSettings.can_shadow() else 0.0
 	nodSun.shadow_enabled = fltTimes > 0.0
 	if fltTimes > 0.0:
 		nodSun.directional_shadow_max_distance = _fltShadows * fltTimes

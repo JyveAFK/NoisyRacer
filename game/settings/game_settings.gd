@@ -5,7 +5,8 @@ extends RefCounted
 ##
 ## Drop it in: nothing to add. Main calls setup() before the terrain starts; later calls do nothing.
 ## setup() also makes the Sound and Music audio buses, for when there is something to play on them.
-## On a phone or tablet everything starts at its fastest (use_phone_settings()); saved choices still win.
+## On a phone or tablet everything starts at its fastest (use_phone_settings()), and in a computer's browser lighter than
+## in the game itself (use_browser_settings()); saved choices still win.
 ## apply() does what needs no scene (volume, fullscreen, frame rate limit); Main does the rest.
 
 const STR_PATH: String = "user://settings.cfg"
@@ -110,6 +111,8 @@ static func setup() -> void:
 	_bolSetUp = true
 	if is_handheld():
 		use_phone_settings()
+	elif OS.has_feature("web"):
+		use_browser_settings()
 	load_settings()
 	for strBus: String in ARR_BUSES:
 		if AudioServer.get_bus_index(strBus) < 0:
@@ -129,6 +132,23 @@ static func use_phone_settings() -> void:
 	intSharp = 0
 	intLimit = 2
 	intFalling = 1
+
+
+## What a computer's browser starts with: between a phone and the game itself.
+static func use_browser_settings() -> void:
+	intDetail = 0
+	intShadows = 0
+	intFar = 1
+	intTrees = INT_TREES_PHONE
+	intSmooth = 1
+	intSharp = 1
+	intFalling = 1
+
+
+## Whether the Sun can throw real shadows. The web's and phones' renderer adds the light of a sun with shadows on top of the
+## finished picture, which makes everything in the sun far too bright.
+static func can_shadow() -> bool:
+	return not NoiseTerrain.is_compatibility_renderer()
 
 
 static func apply() -> void:

@@ -49,6 +49,8 @@ A gamepad works too: triggers, left stick, and Y for the view.
 
 On a phone or tablet, also in its browser, the controls are on the screen. Hold the left or right half to lean: a little near the middle, fully towards the edge, and slide to change it. Brake is the down arrow in the bottom left corner, accelerate the up arrow in the bottom right. Pause and the rider's view are at the top, and the route map and the dials move up out of the way. **Touch controls** in the options shows them always or never; with **Always** the mouse works as one finger, to try them on a computer. Flying round the island still needs keys and a mouse. Going back (button or swipe) pauses on Android.
 
+In a computer's browser the game starts with lighter settings than on the desktop, which the options can change. The web and phones have no real sun shadows, as their renderer makes sunlit things far too bright with them. Loading takes longer there, because everything is drawn once first to avoid freezes while riding. For the exact times, open the browser's developer tools (F12), pick Console and type `Timing` in its filter box.
+
 ## On a phone
 
 A phone or tablet uses the Compatibility renderer and starts with everything at its fastest: the shortest view, no shadows, the fewest trees, a plain sea, half sharpness and at most 60 frames a second. If yours has speed to spare, turn things up in the options; Sharpness makes the biggest difference to the look. The first start takes longer than on a computer, as the island is worked out on the phone. The Android preset in `export_presets.cfg` makes an app for 64-bit phones with Android 7 or later; signing keys are not in the project.
