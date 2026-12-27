@@ -102,6 +102,7 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 		await _wait_for(WorkerThreadPool.add_task(objPlaces.setup.bind(resIsland, arrRoads, arrNodes, objSides, objGround), false, "Beside the streets"))
 	else:
 		objPlaces.setup(resIsland, arrRoads, arrNodes, objSides, objGround)
+	objPlaces.warn_of_roundabouts(self)
 	objSides.objPlaces = objPlaces
 	for objRoute: RoadRoute in arrRoutes:
 		_make_room(objRoute, arrJunctions)
@@ -125,6 +126,7 @@ func _lay_out(resIsland: IslandSettings) -> void:
 	_arrOfNode.resize(arrNodes.size())
 	var intOnward: PackedInt32Array = PackedInt32Array() # At which ends of a road its grass goes on into the junction: 1, 2 or both.
 	intOnward.resize(arrRoads.size())
+	var intPast: PackedInt32Array = intOnward.duplicate() # And at which it goes on past the junction, in the same way.
 	for intNode: int in arrNodes.size():
 		if arrNodes[intNode].has("end"): # A lane that ends by itself.
 			continue
@@ -137,6 +139,8 @@ func _lay_out(resIsland: IslandSettings) -> void:
 			arrRoads[int(dicEnd.road)].set_mouth(bool(dicEnd.start), objJunction.fltTurn, objJunction.way_out(intEnd))
 			if not objJunction.arrReserves.is_empty() and objJunction.fltReserves[intEnd] > 0.0:
 				intOnward[int(dicEnd.road)] += 1 if bool(dicEnd.start) else 2
+				if objJunction.goes_on():
+					intPast[int(dicEnd.road)] += 1 if bool(dicEnd.start) else 2
 		var vc2iSquare: Vector2i = _near_square(objJunction.vc3At.x, objJunction.vc3At.z)
 		for intSquare: int in 9:
 			@warning_ignore("integer_division") # A row of three: rounding down is meant.
@@ -146,7 +150,7 @@ func _lay_out(resIsland: IslandSettings) -> void:
 			(_dicNear[vc2iHere] as Array).append(objJunction)
 	for intRoad: int in arrRoads.size():
 		if not arrRoads[intRoad].fltApart.is_empty():
-			RoadWidths.lay_reserves(arrRoads[intRoad], (intOnward[intRoad] & 1) != 0, (intOnward[intRoad] & 2) != 0)
+			RoadWidths.lay_reserves(arrRoads[intRoad], (intOnward[intRoad] & 1) != 0, (intOnward[intRoad] & 2) != 0, (intPast[intRoad] & 1) != 0, (intPast[intRoad] & 2) != 0)
 
 
 ## Is this place on a dual carriageway?

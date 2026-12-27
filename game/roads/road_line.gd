@@ -50,6 +50,9 @@ var fltApart: PackedFloat32Array = PackedFloat32Array()
 ## the start, 2 at the end) or goes on into the junction. RoadWidths.lay_reserves() fills them in.
 var vc2Reserves: PackedVector2Array = PackedVector2Array()
 var intNoses: PackedInt32Array = PackedInt32Array()
+## For each of them, where the steel barrier on it stops (1 at the start, 2 at the end) and does not go on past the
+## junction there. See barrier().
+var intStops: PackedInt32Array = PackedInt32Array()
 ## In a real place: where it is on a bridge, from and to (m along the road). The land below is left as it is there. From
 ## the map file; empty is none.
 var vc2Bridges: PackedVector2Array = PackedVector2Array()
@@ -133,6 +136,27 @@ func reserve(fltAlong: float) -> float:
 			return fltHere * sqrt(maxf(1.0 - fltIn * fltIn, 0.0))
 		return fltHere
 	return 0.0
+
+
+## The steel barrier on that grass: how far from the middle its two rails are (x, m), and how much of its height it has
+## here (y, 0 to 1), as it comes up out of the ground where it begins. 0 is none.
+func barrier(fltAlong: float) -> Vector2:
+	for intPart: int in vc2Reserves.size():
+		var vc2Part: Vector2 = vc2Reserves[intPart]
+		if fltAlong < vc2Part.x or fltAlong > vc2Part.y:
+			continue
+		var fltShare: float = 1.0
+		var fltLong: float = vc2Part.y - vc2Part.x
+		if intStops[intPart] & 1:
+			fltShare = (fltAlong - vc2Part.x - RoadWidths.FLT_RAIL_CLEAR) / RoadWidths.FLT_RAIL_EASE
+			fltLong -= RoadWidths.FLT_RAIL_CLEAR + RoadWidths.FLT_RAIL_EASE
+		if intStops[intPart] & 2:
+			fltShare = minf(fltShare, (vc2Part.y - fltAlong - RoadWidths.FLT_RAIL_CLEAR) / RoadWidths.FLT_RAIL_EASE)
+			fltLong -= RoadWidths.FLT_RAIL_CLEAR + RoadWidths.FLT_RAIL_EASE
+		if fltShare <= 0.0 or (intStops[intPart] != 0 and fltLong < RoadWidths.FLT_RAIL_SHORTEST):
+			return Vector2.ZERO
+		return Vector2(RoadWidths.rail(_between(fltApart, fltAlong)), minf(fltShare, 1.0))
+	return Vector2.ZERO
 
 
 ## Half of what is between the two sides here, whether there is a kerb round it or not (m).

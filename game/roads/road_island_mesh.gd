@@ -56,6 +56,16 @@ func _reserve_here(dicReserve: Dictionary) -> void:
 	for vc3At: Vector3 in RoadJunction.beside_reserve(dicReserve, 1.0, 0.0):
 		vc3Rights.append(vc3At - vc3Middle)
 	_kerbed_grass(vc3Lefts, vc3Rights, 0.0)
+	if bool(dicReserve.post): # The barrier stops before a roundabout.
+		return
+	var vc3Across: PackedVector3Array = PackedVector3Array()
+	var vc3Middles: PackedVector3Array = PackedVector3Array()
+	var vc2Rails: PackedVector2Array = PackedVector2Array()
+	for intPoint: int in vc3Line.size():
+		vc3Middles.append(vc3Line[intPoint] - vc3Middle)
+		vc3Across.append((vc3Rights[intPoint] - vc3Lefts[intPoint]).normalized())
+		vc2Rails.append(Vector2(RoadWidths.rail((dicReserve.halves as PackedFloat32Array)[intPoint]), 1.0))
+	_rails(vc3Middles, vc3Across, vc2Rails, 0.0)
 
 
 ## A kerb with rounded ends, paved on top.

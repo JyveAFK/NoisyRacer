@@ -11,6 +11,7 @@ const COL_FRAME: Color = Color(0.93, 0.93, 0.9)
 const COL_BLACK: Color = Color(0.05, 0.05, 0.055)
 const COL_BOARD: Color = Color(0.92, 0.92, 0.89)
 const COL_RED: Color = Color(0.72, 0.05, 0.04)
+const COL_WARNING: Color = Color(0.98, 0.8, 0.05)
 const COL_POLE: Color = Color(0.55, 0.56, 0.57)
 const ARR_DOORS: Array[Color] = [Color(0.5, 0.09, 0.08), Color(0.1, 0.24, 0.4), Color(0.1, 0.3, 0.18), Color(0.12, 0.12, 0.13), Color(0.85, 0.65, 0.18), Color(0.35, 0.2, 0.12)]
 const ARR_FLOWERS: Array[Color] = [Color(0.85, 0.12, 0.2), Color(0.95, 0.5, 0.65), Color(0.95, 0.75, 0.12), Color(0.55, 0.3, 0.75), Color(0.95, 0.93, 0.88), Color(0.95, 0.4, 0.12)]
@@ -45,6 +46,8 @@ func _extras(fltFrom: float, fltTo: float) -> void:
 				_street_name(objPlace)
 			RoadPlaces.Sort.CAR:
 				_car(objPlace)
+			RoadPlaces.Sort.ROUNDABOUT:
+				_roundabout_sign(objPlace)
 	_colTint = Color.BLACK
 
 
@@ -314,6 +317,57 @@ func _arrows(objPlace: RoadPlaces.Place) -> void:
 	var fltEnd: float = 1.5 * float(objPlace.intPoints)
 	_quad(trnAt * Vector3(-0.8, 0.02, 0.032), trnAt * Vector3(0.8, 0.02, 0.032), trnAt * Vector3(0.8, 0.58, 0.032), trnAt * Vector3(-0.8, 0.58, 0.032),
 			Vector2(-fltEnd, 0.0), Vector2(fltEnd, 1.0), Stuff.ARROWS, false, Vector3.ZERO, trnAt.basis.z)
+
+
+## A yellow board on two posts: the red triangle with three arrows going round, and under it to reduce speed now.
+func _roundabout_sign(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	var vc3Board: Vector3 = RoadPlaces.VC3_ROUNDABOUT # Its width, its height, and its foot above the road.
+	var fltFoot: float = -0.4 - objPlace.fltUp
+	for fltLeg: float in [-0.4, 0.4]:
+		_block(trnAt, Vector3(fltLeg, (vc3Board.z + 1.9 + fltFoot) * 0.5, -0.08), Vector3(0.09, vc3Board.z + 1.9 - fltFoot, 0.09), Stuff.RENDER, COL_POLE)
+	var fltMid: float = vc3Board.z + vc3Board.y * 0.5
+	_block(trnAt, Vector3(0.0, fltMid, -0.02), Vector3(vc3Board.x, vc3Board.y, 0.03), Stuff.RENDER, COL_POLE) # (Bare metal behind.)
+	_block(trnAt, Vector3(0.0, fltMid, 0.0), Vector3(vc3Board.x, vc3Board.y, 0.03), Stuff.RENDER, COL_WARNING)
+	var fltPlate: float = vc3Board.z + 0.42
+	_block(trnAt, Vector3(0.0, fltPlate, 0.015), Vector3(1.24, 0.7, 0.02), Stuff.RENDER, COL_BOARD)
+	_block(trnAt, Vector3(0.0, fltPlate, 0.02), Vector3(1.2, 0.66, 0.02), Stuff.RENDER, COL_RED)
+	for intLine: int in 3:
+		_words(["REDUCE", "SPEED", "NOW"][intLine], trnAt, Vector3(0.0, fltPlate + 0.2 * float(1 - intLine), 0.045), 1.05, 0.15, COL_BOARD)
+	var vc3Centre: Vector3 = Vector3(0.0, vc3Board.z + 1.24, 0.0) # The triangle's, a third of the way up it.
+	_flat_triangle(trnAt, vc3Centre + Vector3(0.0, 0.0, 0.022), 0.7, COL_RED)
+	_flat_triangle(trnAt, vc3Centre + Vector3(0.0, 0.0, 0.028), 0.47, COL_BOARD)
+	_colTint = COL_BLACK
+	for intArrow: int in 3: # They go round to the left of the middle, as one rides: clockwise.
+		var fltFrom: float = PI * 0.5 + 0.25 - TAU * float(intArrow) / 3.0
+		for intStep: int in 4:
+			var fltA: float = fltFrom - 0.32 * float(intStep)
+			_flat(trnAt, vc3Centre, [Vector2.from_angle(fltA) * 0.1, Vector2.from_angle(fltA) * 0.165, Vector2.from_angle(fltA - 0.32) * 0.165, Vector2.from_angle(fltA - 0.32) * 0.1])
+		var fltTip: float = fltFrom - 1.28
+		_flat(trnAt, vc3Centre, [Vector2.from_angle(fltTip) * 0.065, Vector2.from_angle(fltTip) * 0.2, Vector2.from_angle(fltTip - 0.55) * 0.14, Vector2.from_angle(fltTip - 0.55) * 0.13])
+
+
+## A triangle that stands on its base, with cut corners, so far from its middle to a corner, on the front of a board.
+func _flat_triangle(trnAt: Transform3D, vc3Centre: Vector3, fltFar: float, colTint: Color) -> void:
+	_colTint = colTint
+	var vc2Corners: PackedVector2Array = PackedVector2Array()
+	for intCorner: int in 3:
+		for fltCut: float in [0.07, -0.07]:
+			vc2Corners.append(Vector2.from_angle(PI * 0.5 - TAU * float(intCorner) / 3.0 + fltCut) * fltFar * 0.95)
+	var vc3Out: Vector3 = trnAt.basis.z
+	for intCorner: int in [1, 3]:
+		var arrAt: Array[Vector3] = []
+		for vc2At: Vector2 in [vc2Corners[0], vc2Corners[intCorner], vc2Corners[intCorner + 1], vc2Corners[intCorner + 2]] as Array[Vector2]:
+			arrAt.append(trnAt * (vc3Centre + Vector3(vc2At.x, vc2At.y, 0.0)))
+		_quad(arrAt[0], arrAt[1], arrAt[2], arrAt[3], Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, vc3Out)
+
+
+## Four corners painted on that board, round a place on it.
+func _flat(trnAt: Transform3D, vc3Centre: Vector3, vc2Corners: Array[Vector2]) -> void:
+	var arrAt: Array[Vector3] = []
+	for vc2At: Vector2 in vc2Corners:
+		arrAt.append(trnAt * (vc3Centre + Vector3(vc2At.x, vc2At.y, 0.034)))
+	_quad(arrAt[0], arrAt[1], arrAt[2], arrAt[3], Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, trnAt.basis.z)
 
 
 ## Little flags on a line over the road.
