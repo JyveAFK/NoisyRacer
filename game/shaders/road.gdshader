@@ -1,6 +1,6 @@
 shader_type spatial;
 // The tarmac and its paint. UV.x is metres across from the middle, UV.y metres along the road;
-// COLOR says what is there: r how worn it is, g the middle line (RoadPaint.Middle over 2), b 1 where people
+// COLOR says what is there: r how worn it is, g the middle line (RoadPaint.Middle over 4), b 1 where people
 // live, a 1 where it is painted at all (junctions have their lines on top: road_marks.gdshader).
 
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
@@ -18,6 +18,8 @@ uniform vec3 sun_direction = vec3(0.3, 0.8, 0.3);
 uniform float cloud_shadow_strength : hint_range(0.0, 1.0) = 0.6;
 uniform float half_width = 3.75;
 uniform float ending = 8.0;
+// The grass in the middle of a dual carriageway: its colour from afar, where its kerbs and blades are not drawn.
+uniform vec3 grass_color : source_color = vec3(0.27, 0.37, 0.12);
 // Drawn this share nearer than it is once it is far off, so that the coarser ground there does not
 // hide it. It stays at the same spot on the screen.
 uniform float nearer : hint_range(0.0, 0.1) = 0.02;
@@ -44,10 +46,17 @@ void fragment() {
 	float patches = texture(detail_noise, vec2(UV.x / 40.0, UV.y / 260.0)).r;
 	// Two worn wheel tracks in each lane.
 	float track = smoothstep(0.55, 0.15, abs(abs(abs(across) - UV2.x - half_width * 0.5) - 0.75));
+	bool dual = COLOR.g > 0.625 && COLOR.g < 0.875;
+	bool taper = COLOR.g >= 0.875;
+	float from_grass = abs(across) - (UV2.x - half_width); // Each side of a dual carriageway is two half_widths wide.
+	if (dual) {
+		track = smoothstep(0.55, 0.15, abs(abs(abs(from_grass - half_width) - half_width * 0.5) - 0.75));
+	}
 	vec3 colour = mix(tarmac_color, worn_color, clamp(0.15 + (track * 0.45 + (patches - 0.5) * 1.3) * COLOR.r, 0.0, 1.0));
 	colour *= 0.82 + 0.36 * grain;
 	float to_end = UV2.y > 0.0 ? ending - UV2.y : 1000.0;
 	float from_edge = min(half_width + UV2.x - abs(across), to_end); // So the lines go round its end.
+	from_edge = dual ? min(from_edge, max(from_grass, 0.0)) : from_edge;
 	float built_up = step(0.5, COLOR.b);
 	// White along the edges, or two yellow lines where people live. The sizes are RoadPaint's.
 	pixel = max(pixel, UV2.y > 0.0 ? fwidth(UV2.y) : 0.0);
@@ -56,18 +65,27 @@ void fragment() {
 	// The middle: 3 m dashes and 6 m gaps, the other way round before a hazard, both shorter where
 	// people live; or two whole lines.
 	float middle = 0.0;
-	if (COLOR.g > 0.75) {
+	if (dual || taper) {
+		// Between the two lanes of each side: 2 m dashes and 7 m gaps (RoadPaint.FLT_LANE_DASH).
+		float dash = mix(step(fract(UV.y / 9.0), 2.0 / 9.0), 2.0 / 9.0, smoothstep(2.0, 6.0, fwidth(UV.y)));
+		float lane = dual ? from_grass - half_width : abs(across) - (half_width + UV2.x) * 0.5;
+		middle = line(abs(lane), 0.055, pixel) * dash * smoothstep(1.4, 1.6, UV2.x);
+		middle = taper ? max(middle, line(abs(abs(across) - 0.1475), 0.06, pixel)) : middle;
+	} else if (COLOR.g > 0.375) {
 		middle = line(abs(abs(across) - 0.1475), 0.06, pixel);
 	} else {
-		float share = COLOR.g > 0.25 ? 2.0 / 3.0 : 1.0 / 3.0;
+		float share = COLOR.g > 0.125 ? 2.0 / 3.0 : 1.0 / 3.0;
 		float dash = step(fract(UV.y / mix(9.0, 6.0, built_up)), share);
 		dash = mix(dash, share, smoothstep(2.0, 6.0, fwidth(UV.y)));
 		middle = line(abs(across), 0.055, pixel) * dash;
 	}
-	middle *= step(UV2.x, 0.02) * step(1.5, to_end);
+	middle *= (dual || taper ? 1.0 : step(UV2.x, 0.02)) * step(1.5, to_end);
 	float shown = COLOR.a * (0.75 + 0.25 * grain);
 	colour = mix(colour, paint_color, max(white, middle) * shown);
 	colour = mix(colour, yellow_color, yellow * shown);
+	if (dual) {
+		colour = mix(colour, grass_color * (0.65 + 0.6 * grain), step(from_grass, 0.0) * smoothstep(250.0, 400.0, length(VERTEX)));
+	}
 	float rough = 0.9;
 	float shine = 0.25;
 	if (road_wet > 0.0) {

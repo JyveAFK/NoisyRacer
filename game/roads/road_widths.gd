@@ -12,6 +12,18 @@ extends RefCounted
 
 ## Half the width of a small lane in a real place (RoadLine.bolLane; NoisyMapMaker's streets.py has the same).
 const FLT_LANE_HALF: float = 2.5
+## A dual carriageway (NoisyMapMaker's duals.py has the same): how wide each of its sides is, two lanes, and half
+## the width of the narrowest grass with a kerb round it between them (m).
+const FLT_SIDE: float = 7.5
+const FLT_LEAST_RESERVE: float = 0.75
+## Shorter than this there is none (m).
+const FLT_SHORTEST_RESERVE: float = 5.0
+## The end of a road that stops is this much wider on each side, to turn round in, over so many metres, and widens
+## over so many more before; if the road is long enough, and no other road nearer to its end than the last (m).
+const FLT_END_WIDER: float = 2.5
+const FLT_END_LONG: float = 7.0
+const FLT_END_EASE: float = 9.0
+const FLT_END_ROOM: float = 15.0
 ## Half the width of the strip: a lane of 3.2 m fits in it.
 const FLT_STRIP: float = 1.6
 ## With a turning lane: where the strip begins, is whole, is painted as a lane, and then has the island;
@@ -66,6 +78,8 @@ static func widen(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> voi
 		objRoad.fltExtra.resize(objRoad.vc3Points.size())
 		if objRoad.bolLane:
 			objRoad.fltExtra.fill(FLT_LANE_HALF - RoadNet.FLT_HALF_WIDTH)
+		for intPoint: int in objRoad.fltApart.size():
+			objRoad.fltExtra[intPoint] = side_middle(objRoad.fltApart[intPoint])
 		objRoad.fltGravelLeft.resize(objRoad.vc3Points.size())
 		objRoad.fltGravelRight.resize(objRoad.vc3Points.size())
 	for intNode: int in arrNodes.size():
@@ -78,6 +92,74 @@ static func widen(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> voi
 			for intPoint: int in objRoad.vc3Points.size():
 				var fltPast: float = (objRoad.fltBefore + float(intPoint) * objRoad.fltStep - fltNode) * float(dicNode.side)
 				objRoad.fltExtra[intPoint] = maxf(objRoad.fltExtra[intPoint], strip(dicNode, fltPast))
+	_widen_ends(arrRoads, arrNodes)
+
+
+## Room to turn round where a road just ends. Not on a small lane, nor where the map stops.
+static func _widen_ends(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
+	var dicSquares: Dictionary[Vector2i, PackedInt32Array] = {}
+	var intEnds: PackedInt32Array = PackedInt32Array()
+	for intRoad: int in arrRoads.size():
+		var objRoad: RoadLine = arrRoads[intRoad]
+		var dicEnd: Dictionary = arrNodes[objRoad.intTo]
+		if not dicEnd.has("end") or dicEnd.has("closed") or objRoad.bolLane:
+			continue
+		if objRoad.length() < RoadNet.turn_of(arrNodes[objRoad.intFrom]) + FLT_END_LONG + FLT_END_EASE + 4.0:
+			continue
+		intEnds.append(intRoad)
+		var vc3End: Vector3 = objRoad.vc3Points[-1]
+		var vc2iMiddle: Vector2i = Vector2i(floori(vc3End.x / FLT_END_ROOM), floori(vc3End.z / FLT_END_ROOM))
+		for intU: int in range(-1, 2):
+			for intV: int in range(-1, 2):
+				var vc2iHere: Vector2i = vc2iMiddle + Vector2i(intU, intV)
+				if not dicSquares.has(vc2iHere):
+					dicSquares[vc2iHere] = PackedInt32Array()
+				dicSquares[vc2iHere].append(intRoad)
+	var dicTight: Dictionary[int, bool] = {}
+	for intRoad: int in arrRoads.size():
+		for vc3Point: Vector3 in arrRoads[intRoad].vc3Points:
+			for intOther: int in dicSquares.get(Vector2i(floori(vc3Point.x / FLT_END_ROOM), floori(vc3Point.z / FLT_END_ROOM)), PackedInt32Array()):
+				var vc3End: Vector3 = arrRoads[intOther].vc3Points[-1]
+				if intOther != intRoad and Vector2(vc3Point.x - vc3End.x, vc3Point.z - vc3End.z).length() < FLT_END_ROOM:
+					dicTight[intOther] = true
+	for intRoad: int in intEnds:
+		var objRoad: RoadLine = arrRoads[intRoad]
+		for intPoint: int in objRoad.vc3Points.size() if not dicTight.has(intRoad) else 0:
+			var fltLeft: float = objRoad.length() - float(intPoint) * objRoad.fltStep
+			objRoad.fltExtra[intPoint] += FLT_END_WIDER * (1.0 - smoothstep(FLT_END_LONG, FLT_END_LONG + FLT_END_EASE, fltLeft))
+
+
+## From the middle of a dual carriageway to the middle of each of its sides, where so much is between them (half its
+## width, m). Below FLT_LEAST_RESERVE the sides come together, to an ordinary road at 0.
+static func side_middle(fltApart: float) -> float:
+	if fltApart < FLT_LEAST_RESERVE:
+		return (FLT_SIDE * 0.5 + FLT_LEAST_RESERVE) * fltApart / FLT_LEAST_RESERVE
+	return fltApart + FLT_SIDE * 0.5
+
+
+## Finds where the grass in the middle of a dual carriageway is. At its two ends the junctions say whether it goes on
+## into them: then it has no round end there.
+static func lay_reserves(objRoad: RoadLine, bolOnFrom: bool, bolOnTo: bool) -> void:
+	objRoad.vc2Reserves.clear()
+	objRoad.intNoses.clear()
+	var intLast: int = objRoad.fltApart.size() - 1
+	var fltFrom: float = -1.0
+	for intPoint: int in intLast + 1:
+		var bolHere: bool = objRoad.fltApart[intPoint] >= FLT_LEAST_RESERVE - 0.001
+		if bolHere and fltFrom < 0.0:
+			fltFrom = float(intPoint) * objRoad.fltStep
+		if fltFrom >= 0.0 and (not bolHere or intPoint == intLast):
+			var vc2Part: Vector2 = Vector2(maxf(fltFrom, objRoad.fltMouths[0]), minf(float(intPoint if bolHere else intPoint - 1) * objRoad.fltStep, objRoad.fltMouths[1] if objRoad.fltMouths[1] > 0.0 else INF))
+			fltFrom = -1.0
+			if vc2Part.y - vc2Part.x < FLT_SHORTEST_RESERVE:
+				continue
+			var intEnds: int = 0
+			if not bolOnFrom or vc2Part.x > objRoad.fltMouths[0] + 0.01:
+				intEnds += 1
+			if not bolOnTo or vc2Part.y < objRoad.fltMouths[1] - 0.01:
+				intEnds += 2
+			objRoad.vc2Reserves.append(vc2Part)
+			objRoad.intNoses.append(intEnds)
 
 
 ## How far along its whole road a turning is (m).

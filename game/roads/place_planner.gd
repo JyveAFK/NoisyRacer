@@ -75,6 +75,8 @@ func plan(resFrom: IslandSettings) -> void:
 				dicNode[strKey] = float(dicFrom[strKey])
 		if dicFrom.has("round"):
 			dicNode["round"] = str(dicFrom.round)
+		if dicFrom.get("gap") is bool:
+			dicNode["gap"] = dicFrom.gap
 		if dicFrom.has("trunk"):
 			dicNode["trunk"] = int(dicFrom.trunk)
 			if not _dicCuts.has(int(dicFrom.trunk)):
@@ -92,8 +94,21 @@ func plan(resFrom: IslandSettings) -> void:
 			objRoad.vc3Points.append(Vector3(float(arrLine[intAt]), float(arrLine[intAt + 1]), float(arrLine[intAt + 2])))
 		for varBeside: Variant in dicFrom.beside as Array:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
+		objRoad.fltApart = _apart(dicFrom)
 		arrRoads.append(objRoad)
 	_cut()
+
+
+## What is between the two sides of a dual carriageway, at every point. (Not in older files, nor for other roads.)
+static func _apart(dicRoad: Dictionary) -> PackedFloat32Array:
+	return PackedFloat32Array(dicRoad.apart as Array) if dicRoad.has("apart") else PackedFloat32Array()
+
+
+static func _apart_is_good(dicRoad: Dictionary, intCount: int) -> bool:
+	if not dicRoad.has("apart"):
+		return true
+	return dicRoad.apart is Array and (dicRoad.apart as Array).size() == intCount \
+			and (dicRoad.apart as Array).all(func(varOne: Variant) -> bool: return _is_number(varOne) and float(varOne) >= 0.0 and float(varOne) <= 20.0)
 
 
 ## Every street is a whole road of its own here, and no junction has a main road that goes straight on.
@@ -107,6 +122,8 @@ func _plan_streets() -> void:
 				dicNode["closed"] = float(dicFrom.closed)
 		else:
 			dicNode["turn"] = float(dicFrom.turn)
+			if dicFrom.get("gap") is bool:
+				dicNode["gap"] = dicFrom.gap
 		if dicFrom.has("round"):
 			dicNode["round"] = str(dicFrom.round)
 			if dicFrom.has("size"):
@@ -129,6 +146,7 @@ func _plan_streets() -> void:
 			objRoad.vc3Points[intPoint] = Vector3(float(intPoints[intAt]), float(intPoints[intAt + 1]), float(intPoints[intAt + 2])) * 0.001
 		for varBeside: Variant in dicFrom.beside as Array:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
+		objRoad.fltApart = _apart(dicFrom)
 		if objRoad.intLooks.is_empty():
 			objRoad.intLooks.append(-1)
 		arrRoads.append(objRoad)
@@ -169,7 +187,7 @@ static func _street_is_good(dicRoad: Dictionary, arrNodesIn: Array, intNumbers: 
 	return _is_index(dicRoad.from, arrNodesIn.size()) and _is_index(dicRoad.to, arrNodesIn.size()) and int(dicRoad.from) != int(dicRoad.to) \
 			and arrNodesIn[int(dicRoad.from)] is Dictionary and not (arrNodesIn[int(dicRoad.from)] as Dictionary).has("end") \
 			and float(dicRoad.step) > 0.5 and int(dicRoad.first) >= 0 and int(dicRoad.count) >= INT_LEAST_POINTS and int(dicRoad.count) <= INT_MOST \
-			and (int(dicRoad.first) + int(dicRoad.count)) * 3 <= intNumbers
+			and (int(dicRoad.first) + int(dicRoad.count)) * 3 <= intNumbers and _apart_is_good(dicRoad, int(dicRoad.count))
 
 
 ## Why a course can't be used, or "".
@@ -208,7 +226,8 @@ static func _road_is_good(dicRoad: Dictionary, intNodes: int) -> bool:
 		return false
 	var arrLine: Array = dicRoad.line
 	return _is_index(dicRoad.get("from"), intNodes) and _is_index(dicRoad.get("to"), intNodes) and int(dicRoad.from) != int(dicRoad.to) \
-			and float(dicRoad.step) > 0.5 and arrLine.size() % 3 == 0 and arrLine.size() >= INT_LEAST_POINTS * 3 and arrLine.size() <= INT_MOST * 3 and arrLine.all(_is_number)
+			and float(dicRoad.step) > 0.5 and arrLine.size() % 3 == 0 and arrLine.size() >= INT_LEAST_POINTS * 3 and arrLine.size() <= INT_MOST * 3 and arrLine.all(_is_number) \
+			and _apart_is_good(dicRoad, floori(float(arrLine.size()) / 3.0))
 
 
 static func _node_is_good(dicNode: Dictionary, arrPoints: Array[int]) -> bool:

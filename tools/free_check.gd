@@ -125,6 +125,7 @@ func _check_place() -> void:
 	for dicWrong: Dictionary in [{"starts": "none"}, {"starts": [{"name": "Lost"}]}, {"nodes": [{"name": "One"}]}, {"roads": [{"name": "Nowhere", "from": 0, "to": 9}]}] as Array[Dictionary]:
 		_write(strPath, true, dicWrong)
 		_expect(not PlaceMap.open(strPath, true).strFault.is_empty() and PlaceMap.open(strPath).strFault.is_empty(), "streets with wrong %s are refused, and only then" % dicWrong.keys()[0])
+	await _check_dual(strPath)
 	_write(strPath, true)
 	var bolHad: bool = FileAccess.file_exists(GameSettings.STR_PATH)
 	var bytHad: PackedByteArray = FileAccess.get_file_as_bytes(GameSettings.STR_PATH) if bolHad else PackedByteArray()
@@ -152,6 +153,52 @@ func _check_place() -> void:
 		FileAccess.open(GameSettings.STR_PATH, FileAccess.WRITE).store_buffer(bytHad)
 	elif FileAccess.file_exists(GameSettings.STR_PATH):
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
+
+
+## North street and Long road as one dual carriageway past West street, without a gap there: which ways one can go, and
+## that one keeps to the left of the grass. Long road's end is wide enough to turn round in.
+func _check_dual(strPath: String) -> void:
+	await process_frame
+	_write(strPath, true)
+	var objPlace: PlaceMap = PlaceMap.open(strPath, true)
+	for intRoad: int in [0, 4]:
+		var dicRoad: Dictionary = objPlace.dicStreets.roads[intRoad]
+		var arrApart: Array = []
+		for intPoint: int in int(dicRoad.count): # The sides come together towards the far ends.
+			arrApart.append(minf(3.0, float(int(dicRoad.count) - 1 - intPoint) * 0.1))
+		dicRoad["apart"] = arrApart
+	objPlace.dicStreets.nodes[0]["turn"] = 20.0
+	objPlace.dicStreets.nodes[0]["gap"] = false
+	var resLand: PlaceSettings = PlaceSettings.make(IslandSettings.new(), objPlace)
+	await resLand.prepare()
+	var objNet: RoadNet = resLand.objRoads
+	var objJunction: RoadJunction = objNet.junction_of(0)
+	var objNorth: RoadLine = objNet.arrRoads[0]
+	_expect(objJunction.goes_on() and objJunction.on_reserve(0.0, 0.0) and objJunction.on_reserve(0.0, 2.9) and not objJunction.on_reserve(0.0, 3.1), "a dual carriageway's grass goes on past a junction without a gap")
+	_expect(objNorth.reserve(100.0) == 3.0 and is_equal_approx(objNorth.half(100.0), 10.5) and is_equal_approx(objNorth.own_side(100.0), 6.75) and objNorth.reserve(objNorth.length() - 20.0) == 0.0 and objNorth.vc2Reserves.size() == 1 and objNorth.intNoses[0] == 2, "it is as wide as the file says, up to where the sides come together")
+	var nodFree: FreeRide = FreeRide.new()
+	nodFree._objNet = objNet
+	var arrGoes: Array[String] = []
+	for arrFrom: Array in [[0, false], [4, false], [3, true]]:
+		arrGoes.append(",".join(nodFree._ways_on(0, arrFrom[0], arrFrom[1]).map(func(dicWay: Dictionary) -> String: return str(dicWay.road))))
+	_expect(arrGoes == ["3,4", "0", "4"] or arrGoes == ["4,3", "0", "4"], "nobody turns across it: only left in and left out (%s)" % " / ".join(arrGoes))
+	nodFree.free()
+	for arrWay: Array in [[4, false, 0, true], [0, false, 4, true], [3, true, 4, true], [0, false, 3, false]]:
+		var bolForward: Array[bool] = [arrWay[1], arrWay[3]]
+		var objRoute: RoadRoute = objNet.open_route(PackedInt32Array([arrWay[0], arrWay[2]]), bolForward, "Dual")
+		var strBad: String = ""
+		var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+		for intPoint: int in range(2, objRoute.vc3Points.size() - 2):
+			var fltAlong: float = float(intPoint) * RoadRoute.FLT_STEP
+			var vc3At: Vector3 = objRoute.beside(fltAlong)
+			var vc3On: Vector3 = objRoute.at(fltAlong + 1.0) - objRoute.at(fltAlong - 1.0)
+			objNet.objSides.find(vc3At, objSpot)
+			var fltHalf: float = objNet.arrRoads[objSpot.intRoad].reserve(objSpot.fltAlong)
+			var fltAcross: float = objSpot.across(vc3At.x, vc3At.z) * signf(objSpot.vc2Right.orthogonal().dot(Vector2(vc3On.x, vc3On.z)))
+			if fltHalf > 0.0 and fltAcross > -fltHalf - 1.0 or objJunction.room_at(vc3At.x, vc3At.z) < 1.0 or RoadPlanner.bend(objRoute.at(fltAlong - 4.0), objRoute.at(fltAlong), objRoute.at(fltAlong + 4.0)) > 0.2:
+				strBad = "%.0f m along, %.1f m across" % [fltAlong, fltAcross]
+		_expect(strBad.is_empty(), "from road %d to %d one keeps left of the grass %s" % [arrWay[0], arrWay[2], strBad])
+	_expect(is_equal_approx(objNet.arrRoads[4].half(objNet.arrRoads[4].length()), RoadNet.FLT_HALF_WIDTH + RoadWidths.FLT_END_WIDER) and objNet.arrRoads[5].fltExtra[-1] < 0.0 and objNet.arrRoads[6].fltExtra[-1] == 0.0, "a dead end is wider, but not a lane's or one that is shut")
 
 
 func _check_streets(nodRace: Main) -> void:

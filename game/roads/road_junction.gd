@@ -82,6 +82,12 @@ var dicNode: Dictionary = {}
 ## Kerbed islands with a bollard at each end: {"a", "b": Vector3, "half": its half width}.
 var arrIslands: Array[Dictionary] = []
 
+## The kerbed grass in the middle of a dual carriageway, as far as it is in this junction: {"line":
+## PackedVector3Array along its middle, "halves": half its width at each of those, "post": with a bollard at the first}.
+var arrReserves: Array[Dictionary] = []
+## For each end, half the width of that grass where the road's own strip stops, or 0.
+var fltReserves: PackedFloat32Array = PackedFloat32Array()
+
 ## Its corners are drawn in so many steps. Small ones, of which the streets of a town have thousands, in fewer.
 var intCurve: int = 24
 const INT_CURVE_STREETS: int = 10
@@ -113,13 +119,18 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 	for dicEnd: Dictionary in arrEnds:
 		vc3Ways.append(objNet.out_of(dicEnd, fltTurn))
 		var objHere: RoadLine = objNet.arrRoads[int(dicEnd.road)]
-		fltHalves.append(objHere.half(fltTurn if bool(dicEnd.start) else objHere.length() - fltTurn))
+		var fltMouth: float = fltTurn if bool(dicEnd.start) else objHere.length() - fltTurn
+		fltHalves.append(objHere.half(fltMouth))
+		var fltApart: float = objHere.apart(fltMouth)
+		fltReserves.append(fltApart if fltApart >= RoadWidths.FLT_LEAST_RESERVE - 0.001 else 0.0)
 	var fltBest: float = -1.0
 	for intA: int in vc3Ways.size():
 		for intB: int in range(intA + 1, vc3Ways.size()):
 			var fltBetween: float = absf(angle_difference(_angle(vc3Ways[intA]), _angle(vc3Ways[intB])))
 			if next(intA) == intB or next(intB) == intA: # Of two as good, the one with every side road on one side.
 				fltBetween += 0.1
+			if fltReserves[intA] > 0.0 and fltReserves[intB] > 0.0: # The dual carriageway goes on.
+				fltBetween += PI
 			if fltBetween > fltBest:
 				fltBest = fltBetween
 				intMainA = intA
@@ -160,7 +171,12 @@ static func closest_ways(fltHere: float) -> float:
 func _put_islands(objNet: RoadNet) -> void:
 	if intRound == Round.LARGE:
 		for intEnd: int in arrEnds.size():
-			_add_island(intEnd, fltSize + 4.5, island_end(), 0.75)
+			if fltReserves[intEnd] > 0.0: # The grass in the middle of the road comes all the way.
+				var vc2Way: Vector2 = way_out(intEnd)
+				arrReserves.append({"line": PackedVector3Array([vc3At + _flat(vc2Way) * (fltSize + 4.5), vc3At + _flat(vc2Way) * minf(fltSize + 16.0, fltTurn - 1.0), vc3Ways[intEnd]]),
+						"halves": PackedFloat32Array([0.75, 0.85, fltReserves[intEnd]]), "post": true})
+			else:
+				_add_island(intEnd, fltSize + 4.5, island_end(), 0.75)
 			var vc3Edge: PackedVector3Array = edge(intEnd, next(intEnd), FLT_OUTER_WALL)
 			arrWalls.append(vc3Edge.slice(3, vc3Edge.size() - 3))
 		fltGiveWay = fltSize
@@ -171,6 +187,14 @@ func _put_islands(objNet: RoadNet) -> void:
 				_add_island(intEnd, RoadWidths.VC2_ROUND_ISLAND.x, RoadWidths.VC2_ROUND_ISLAND.y, 0.6)
 	elif intRound == Round.SMALL:
 		fltGiveWay = FLT_SMALL # (Its islands are only painted: a race takes the short way across.)
+	elif goes_on():
+		var fltA: float = fltReserves[intMainA]
+		var fltB: float = fltReserves[intMainB]
+		var vc3Line: PackedVector3Array = line_between(intMainA, intMainB, 0.0, 0.0, 8)
+		var fltHalf: PackedFloat32Array = PackedFloat32Array()
+		for intPoint: int in vc3Line.size():
+			fltHalf.append(lerpf(fltA, fltB, float(intPoint) / float(vc3Line.size() - 1)))
+		arrReserves.append({"line": vc3Line, "halves": fltHalf, "post": false})
 	elif dicNode.has("lane"):
 		for intEnd: int in arrEnds.size(): # Past the turning, for those who turn right into it.
 			var dicEnd: Dictionary = arrEnds[intEnd]
@@ -179,6 +203,24 @@ func _put_islands(objNet: RoadNet) -> void:
 				var vc3A: Vector3 = objNet.out_of(dicEnd, RoadWidths.VC2_ISLAND.x)
 				var vc3B: Vector3 = objNet.out_of(dicEnd, RoadWidths.VC2_ISLAND.y)
 				arrIslands.append({"a": vc3A, "b": vc3B, "half": 0.65})
+
+
+## Does the grass in the middle of a dual carriageway go on past this junction, without a gap to cross it?
+func goes_on() -> bool:
+	return intRound == Round.NONE and intMainA != intMainB and fltReserves[intMainA] > 0.0 and fltReserves[intMainB] > 0.0 and (arrEnds.size() < 3 or not bool(dicNode.get("gap", true)))
+
+
+## Can one ride from one road to another here? Not across that grass: only the way in on the left and out on the left.
+func can_turn(intInto: int, intOut: int) -> bool:
+	if not goes_on():
+		return true
+	if intInto in [intMainA, intMainB] and intOut in [intMainA, intMainB]:
+		return true
+	# (The ends are listed clockwise seen from above, so the next one round is on the left of who comes in.)
+	for intMain: int in [intMainA, intMainB]:
+		if intMain != intInto and intMain != intOut and between(intInto, intMain) < between(intInto, intOut):
+			return false
+	return true
 
 
 ## A large roundabout: how far out the islands on its roads go (m), less where the next junction is close.
@@ -263,9 +305,10 @@ func _round_edge(intA: int, intB: int, fltOut: float, intSteps: int) -> PackedVe
 		var vc2Way: Vector2 = way_out(intA if intHalf == 0 else intB)
 		var vc2Side: Vector2 = vc2Way.rotated(PI * 0.5 if intHalf == 0 else -PI * 0.5)
 		var vc3Half: PackedVector3Array = PackedVector3Array()
+		var fltMouth: float = Vector2(vc3Ways[intA if intHalf == 0 else intB].x - vc3At.x, vc3Ways[intA if intHalf == 0 else intB].z - vc3At.z).length() # (Nearer than fltTurn if the road bends at all.)
 		for intStep: int in 6:
 			var fltPart: float = float(intStep) / 5.0
-			vc3Half.append(vc3At + _flat(vc2Way * lerpf(fltTurn, fltReach, fltPart) + vc2Side * (lerpf(minf(fltHalves[intA if intHalf == 0 else intB], RoadNet.FLT_HALF_WIDTH), FLT_FLARE, smoothstep(0.0, 1.0, fltPart)) + fltOut)))
+			vc3Half.append(vc3At + _flat(vc2Way * lerpf(fltMouth, fltReach, fltPart) + vc2Side * (lerpf(fltHalves[intA if intHalf == 0 else intB], FLT_FLARE, smoothstep(0.0, 1.0, fltPart)) + fltOut)))
 		var vc2Middle: Vector2 = vc2Way * fltReach + vc2Side * (FLT_FLARE + fltInto)
 		var vc2From: Vector2 = -vc2Side * fltCurve
 		var fltSweep: float = vc2From.angle_to(-vc2Middle)
@@ -284,15 +327,16 @@ func _round_edge(intA: int, intB: int, fltOut: float, intSteps: int) -> PackedVe
 
 
 ## How far left of the middle of the road one rides, this far from the middle of a large roundabout of this size (m).
-## By fltMost it is back in the middle.
-static func keeps_left(fltAway: float, fltHere: float, fltMost: float = INF) -> float:
+## By fltMost it is back in the middle, or as far left (fltFar) as one rides on the dual carriageway that comes in there.
+static func keeps_left(fltAway: float, fltHere: float, fltMost: float = INF, fltFar: float = 0.0) -> float:
 	var fltBack: float = minf(fltHere + 65.0, fltMost)
-	return FLT_LEFT * (1.0 - smoothstep(minf(fltHere + 15.0, fltBack - 4.0), fltBack, fltAway))
+	return lerpf(FLT_LEFT, fltFar, smoothstep(minf(fltHere + 15.0, fltBack - 4.0), fltBack, fltAway))
 
 
 ## The way round a large roundabout, clockwise as in the UK, from fltFrom (turn_for(), or less in a tight street) out
-## on one road to the same on another (vc2In and vc2Out point outwards along them). Both ends are left out. vc2Most: see keeps_left(), for both.
-static func way_round(vc3Node: Vector3, vc2In: Vector2, vc2Out: Vector2, fltHere: float, fltFrom: float, vc2Most: Vector2 = Vector2(INF, INF)) -> PackedVector3Array:
+## on one road to the same on another (vc2In and vc2Out point outwards along them). Both ends are left out. vc2Most: see keeps_left(), for both,
+## as is vc2Far.
+static func way_round(vc3Node: Vector3, vc2In: Vector2, vc2Out: Vector2, fltHere: float, fltFrom: float, vc2Most: Vector2 = Vector2(INF, INF), vc2Far: Vector2 = Vector2.ZERO) -> PackedVector3Array:
 	var fltRing: float = fltHere - FLT_IN_TO_RING
 	var vc3Line: PackedVector3Array = PackedVector3Array()
 	var fltRound: float = fposmod(vc2In.angle_to(vc2Out), TAU)
@@ -309,7 +353,7 @@ static func way_round(vc3Node: Vector3, vc2In: Vector2, vc2Out: Vector2, fltHere
 		var vc2Side: Vector2 = vc2Way.rotated(PI * 0.5 if intHalf == 0 else -PI * 0.5)
 		var fltAway: float = fltFrom - 4.0
 		while fltAway > fltReach + 1.0:
-			vc2Curves[intHalf].append(vc2Way * fltAway + vc2Side * keeps_left(fltAway, fltHere, vc2Most[intHalf]))
+			vc2Curves[intHalf].append(vc2Way * fltAway + vc2Side * keeps_left(fltAway, fltHere, vc2Most[intHalf], vc2Far[intHalf]))
 			fltAway -= 4.0
 		if not bolPast:
 			var vc2Middle: Vector2 = vc2Way * fltReach + vc2Side * (FLT_LEFT + FLT_RING_INTO)
@@ -428,7 +472,45 @@ func on_island(fltX: float, fltZ: float) -> bool:
 	for dicIsland: Dictionary in arrIslands:
 		if _off_line(Vector2(fltX, fltZ), dicIsland.a as Vector3, dicIsland.b as Vector3).length() < float(dicIsland.half):
 			return true
+	return on_reserve(fltX, fltZ)
+
+
+## Is this on the grass in the middle of a dual carriageway?
+func on_reserve(fltX: float, fltZ: float) -> bool:
+	for dicReserve: Dictionary in arrReserves:
+		if _off_reserve(dicReserve, Vector2(fltX, fltZ)).x < 0.0:
+			return true
 	return false
+
+
+## The edge of such grass on one side of its line (-1 or 1), moved fltMore metres further out.
+static func beside_reserve(dicReserve: Dictionary, fltSide: float, fltMore: float) -> PackedVector3Array:
+	var vc3Line: PackedVector3Array = dicReserve.line
+	var fltHalf: PackedFloat32Array = dicReserve.halves
+	var vc3Out: PackedVector3Array = PackedVector3Array()
+	for intPoint: int in vc3Line.size():
+		var vc3Way: Vector3 = vc3Line[mini(intPoint + 1, vc3Line.size() - 1)] - vc3Line[maxi(intPoint - 1, 0)]
+		vc3Out.append(vc3Line[intPoint] + Vector3(-vc3Way.z, 0.0, vc3Way.x).normalized() * fltSide * (fltHalf[intPoint] + fltMore))
+	return vc3Out
+
+
+## How far a place is from the edge of such grass (below 0 on it), and the number of the nearest stretch of its line.
+static func _off_reserve(dicReserve: Dictionary, vc2At: Vector2) -> Vector2:
+	var vc3Line: PackedVector3Array = dicReserve.line
+	var fltHalf: PackedFloat32Array = dicReserve.halves
+	var vc2Best: Vector2 = Vector2(INF, 0.0)
+	for intEnd: int in [vc3Line.size() - 1] if bool(dicReserve.post) else [vc3Line.size() - 1, 0]: # Past there it is the road's.
+		var vc3Past: Vector3 = vc3Line[intEnd] - vc3Line[intEnd - 1 if intEnd > 0 else 1]
+		if (vc2At.x - vc3Line[intEnd].x) * vc3Past.x + (vc2At.y - vc3Line[intEnd].z) * vc3Past.z > 0.0:
+			return vc2Best
+	for intPoint: int in vc3Line.size() - 1:
+		var vc2A: Vector2 = Vector2(vc3Line[intPoint].x, vc3Line[intPoint].z)
+		var vc2B: Vector2 = Vector2(vc3Line[intPoint + 1].x, vc3Line[intPoint + 1].z)
+		var vc2On: Vector2 = Geometry2D.get_closest_point_to_segment(vc2At, vc2A, vc2B)
+		var fltOff: float = vc2On.distance_to(vc2At) - lerpf(fltHalf[intPoint], fltHalf[intPoint + 1], vc2On.distance_to(vc2A) / maxf(vc2A.distance_to(vc2B), 0.01))
+		if fltOff < vc2Best.x:
+			vc2Best = Vector2(fltOff, float(intPoint))
+	return vc2Best
 
 
 ## How far a place is from the nearest thing that is solid here, or from the edge of an island (m).
@@ -436,6 +518,8 @@ func room_at(fltX: float, fltZ: float) -> float:
 	var fltRoom: float = INF
 	for dicIsland: Dictionary in arrIslands:
 		fltRoom = minf(fltRoom, _off_line(Vector2(fltX, fltZ), dicIsland.a as Vector3, dicIsland.b as Vector3).length() - float(dicIsland.half))
+	for dicReserve: Dictionary in arrReserves:
+		fltRoom = minf(fltRoom, _off_reserve(dicReserve, Vector2(fltX, fltZ)).x)
 	if intRound == Round.LARGE:
 		fltRoom = minf(fltRoom, _from_middle(fltX, fltZ) - fltMiddle)
 	return fltRoom
@@ -454,6 +538,17 @@ func is_wrong_side(fltX: float, fltZ: float, vc3Way: Vector3) -> bool:
 		var fltRight: float = vc2Off.dot(Vector2(-vc2Along.y, vc2Along.x)) * signf(fltSame)
 		if fltRight > 0.0 and fltRight < 9.0:
 			return true
+	for dicReserve: Dictionary in arrReserves:
+		var vc2Off: Vector2 = _off_reserve(dicReserve, Vector2(fltX, fltZ))
+		if vc2Off.x > 9.0:
+			continue
+		var vc3Line: PackedVector3Array = dicReserve.line
+		var vc3Along: Vector3 = vc3Line[int(vc2Off.y) + 1] - vc3Line[int(vc2Off.y)]
+		var vc2Along: Vector2 = Vector2(vc3Along.x, vc3Along.z).normalized()
+		var fltSame: float = vc2Along.dot(Vector2(vc3Way.x, vc3Way.z).normalized())
+		var vc2From: Vector2 = Vector2(fltX - vc3Line[int(vc2Off.y)].x, fltZ - vc3Line[int(vc2Off.y)].z)
+		if absf(fltSame) > 0.6 and vc2From.dot(vc2Along) > -1.5 and vc2From.dot(Vector2(-vc2Along.y, vc2Along.x)) * signf(fltSame) > 0.0:
+			return true
 	return false
 
 
@@ -468,6 +563,10 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vector2:
 				var vc2Off: Vector2 = -_off_line(Vector2(vc3Post.x, vc3Post.z), vc3From, vc3To)
 				if vc2Off.length() < FLT_BOLLARD:
 					return (Vector2(vc3From.x, vc3From.z) - Vector2(vc3Post.x, vc3Post.z)).normalized()
+		for dicReserve: Dictionary in arrReserves:
+			var vc3Post: Vector3 = (dicReserve.line as PackedVector3Array)[0]
+			if bool(dicReserve.post) and _off_line(Vector2(vc3Post.x, vc3Post.z), vc3From, vc3To).length() < FLT_BOLLARD:
+				return (Vector2(vc3From.x, vc3From.z) - Vector2(vc3Post.x, vc3Post.z)).normalized()
 	if intRound != Round.LARGE or fltUp > FLT_WALL_HIGH:
 		return Vector2.ZERO
 	if _from_middle(vc3To.x, vc3To.z) < fltWall + RoadSides.FLT_BIKE:

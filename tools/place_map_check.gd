@@ -130,6 +130,16 @@ func _check_bad(strPath: String) -> void:
 	var resPlace: PlaceSettings = PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath))
 	resPlace._load_land()
 	_expect(resPlace.sand(-1200.0, 0.0) == 1.0 and resPlace.sand(0.0, 0.0) == 0.0 and resPlace.sand(-9000.0, 0.0) == 0.0 and resPlace.field_cover(-1200.0, 0.0, 30.0, 1.0) == 0.0, "a beach is sand, where the file says, without fields")
+	for varWrong: Variant in ["wide", [1.0, 2.0], -1.0] as Array[Variant]:
+		var dicAbout: Dictionary = _about()
+		var dicCourse: Dictionary = _course()
+		var arrApart: Array = []
+		arrApart.resize(floori(float((dicCourse.roads[0].line as Array).size()) / 3.0))
+		arrApart.fill(varWrong)
+		dicCourse.roads[0]["apart"] = arrApart if varWrong is float else varWrong
+		dicAbout["course"] = dicCourse
+		_write(strPath, dicAbout, _heights())
+		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "a dual carriageway %s apart is refused" % [varWrong])
 	# Roads that lead nowhere, and other nonsense.
 	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["routes", [{"name": "Lost", "roads": [0, -2], "start": [1.0, "here"]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
 			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:

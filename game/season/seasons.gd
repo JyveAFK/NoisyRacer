@@ -111,10 +111,12 @@ static func from_date() -> Season:
 
 
 ## Gives the terrain (before it starts) and the roadside the colours of a season.
-static func dress(enmSeason: Season, nodTerrain: NoiseTerrain, matSides: ShaderMaterial) -> void:
+static func dress(enmSeason: Season, nodTerrain: NoiseTerrain, matSides: ShaderMaterial, matRoad: ShaderMaterial = null) -> void:
 	var dicSeason: Dictionary = look(enmSeason)
 	_paint(nodTerrain.terrain_material, "ground", dicSeason)
 	_paint(matSides, "sides", dicSeason)
+	if matRoad != null and (dicSeason.sides as Dictionary).has("grass_color"): # In the middle of a dual carriageway.
+		matRoad.set_shader_parameter("grass_color", dicSeason.sides.grass_color)
 	RenderingServer.global_shader_parameter_set("snow_lie", dicSeason.snow)
 	nodTerrain.terrain_material.set_shader_parameter("forest_color", dicSeason.get("canopy")) # (Null: the terrain reads it from the trees.)
 	if dicSeason.has("floor"):

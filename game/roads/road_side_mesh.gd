@@ -53,6 +53,8 @@ func build(objRoad: RoadLine, arrRuns: Array[RoadSides.Run], fltFrom: float, flt
 				_lamps(objRun, fltA, fltB)
 			RoadSides.Part.GRAVEL:
 				_gravel(objRun, fltA, fltB)
+	for intPart: int in objRoad.vc2Reserves.size():
+		_reserve(maxf(fltFrom, objRoad.vc2Reserves[intPart].x), minf(fltTo, objRoad.vc2Reserves[intPart].y), objRoad.vc2Reserves[intPart], objRoad.intNoses[intPart])
 	if objRoad.fltEndPath > 0.0 and fltTo > objRoad.length() - 0.01:
 		_end_path(objRoad.fltEndPath)
 	_extras(fltFrom, fltTo)
@@ -101,6 +103,58 @@ func _kerb_and_path(objRun: RoadSides.Run, fltA: float, fltB: float, bolPainted:
 	_strip(objRun, fltA, fltB, [[0.0, -0.2], [0.02, fltHigh], [fltTop, fltHigh]], Stuff.KERB, 0.0, 0.0)
 	_colTint = Color.BLACK
 	_strip(objRun, fltA, fltB, [[fltTop, fltHigh], [objRun.fltWide, fltHigh], [objRun.fltWide + 0.05, -0.3]], Stuff.PATH, 0.0, 0.0)
+
+
+## The grass in the middle of a dual carriageway, with a kerb round it, between two distances along vc2Part, all of it.
+func _reserve(fltA: float, fltB: float, vc2Part: Vector2, intNoses: int) -> void:
+	if fltB - fltA < 0.01:
+		return
+	var fltCuts: PackedFloat32Array = _cuts(fltA, fltB, _objRoad.fltStep)
+	for intEnd: int in 2: # Closer together round its ends.
+		if intNoses & (intEnd + 1) == 0:
+			continue
+		var fltTip: float = vc2Part.x if intEnd == 0 else vc2Part.y
+		var fltWay: float = 1.0 if intEnd == 0 else -1.0
+		for fltIn: float in [0.03, 0.12, 0.3, 0.6, 1.0]:
+			var fltAt: float = fltTip + fltIn * _objRoad.apart(fltTip) * fltWay
+			if fltAt > fltA + 0.01 and fltAt < fltB - 0.01:
+				fltCuts.append(fltAt)
+	fltCuts.sort()
+	var vc3Lefts: PackedVector3Array = PackedVector3Array()
+	var vc3Rights: PackedVector3Array = PackedVector3Array()
+	for fltAt: float in fltCuts:
+		var fltPoint: float = clampf(fltAt / _objRoad.fltStep, 0.0, float(_objRoad.vc3Points.size() - 1))
+		var intPoint: int = mini(floori(fltPoint), _objRoad.vc3Points.size() - 2)
+		var vc3Right: Vector3 = _objRoad.swing(_right_at(intPoint).lerp(_right_at(intPoint + 1), fltPoint - float(intPoint)), fltAt)
+		var vc3At: Vector3 = _objRoad.at(fltAt) - vc3Middle
+		vc3Lefts.append(vc3At - vc3Right * _objRoad.reserve(fltAt))
+		vc3Rights.append(vc3At + vc3Right * _objRoad.reserve(fltAt))
+	_kerbed_grass(vc3Lefts, vc3Rights, fltA)
+
+
+## Grass between two lines on the tarmac, with a kerb along both. fltAlong is how far along the first point is.
+func _kerbed_grass(vc3Lefts: PackedVector3Array, vc3Rights: PackedVector3Array, fltAlong: float) -> void:
+	_colTint = Color.BLACK
+	var vc3Up: Vector3 = Vector3(0.0, RoadSides.FLT_PATH_HIGH, 0.0)
+	var vc3Down: Vector3 = Vector3(0.0, -0.05, 0.0)
+	var arrLines: Array[PackedVector3Array] = [vc3Lefts, vc3Rights]
+	var arrIn: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()] # The kerbs' inner edges.
+	for intPoint: int in vc3Lefts.size():
+		var vc3Across: Vector3 = vc3Rights[intPoint] - vc3Lefts[intPoint]
+		var vc3Kerb: Vector3 = vc3Across * minf(0.16 / maxf(vc3Across.length(), 0.01), 0.5)
+		arrIn[0].append(vc3Lefts[intPoint] + vc3Kerb)
+		arrIn[1].append(vc3Rights[intPoint] - vc3Kerb)
+	for intPoint: int in vc3Lefts.size() - 1:
+		var fltNext: float = fltAlong + ((vc3Lefts[intPoint + 1] + vc3Rights[intPoint + 1]) * 0.5).distance_to((vc3Lefts[intPoint] + vc3Rights[intPoint]) * 0.5)
+		for intSide: int in 2:
+			var vc3P: Vector3 = arrLines[intSide][intPoint]
+			var vc3Q: Vector3 = arrLines[intSide][intPoint + 1]
+			var vc3Out: Vector3 = Vector3(vc3P.z - vc3Q.z, 0.0, vc3Q.x - vc3P.x) * (-1.0 if intSide == 0 else 1.0)
+			_quad(vc3P + vc3Down, vc3Q + vc3Down, vc3Q + vc3Up, vc3P + vc3Up, Vector2(fltAlong, 0.0), Vector2(fltNext, 0.17), Stuff.KERB, false, Vector3.ZERO, vc3Out)
+			_quad(vc3P + vc3Up, vc3Q + vc3Up, arrIn[intSide][intPoint + 1] + vc3Up, arrIn[intSide][intPoint] + vc3Up, Vector2(fltAlong, 0.17), Vector2(fltNext, 0.33), Stuff.KERB, false, Vector3.UP, Vector3.UP)
+		_quad(arrIn[0][intPoint] + vc3Up, arrIn[0][intPoint + 1] + vc3Up, arrIn[1][intPoint + 1] + vc3Up, arrIn[1][intPoint] + vc3Up,
+				Vector2(fltAlong, 0.0), Vector2(fltNext, vc3Lefts[intPoint].distance_to(vc3Rights[intPoint])), Stuff.GRASS, false, Vector3.UP, Vector3.UP)
+		fltAlong = fltNext
 
 
 ## The kerb and pavement right across the end of a road that ends by itself, joining those along its sides.
