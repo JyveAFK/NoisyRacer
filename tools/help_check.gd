@@ -498,10 +498,10 @@ func _check_map(nodMain: Main) -> void:
 		bolUp = bolUp and nodMap.on_zoomed(vc3You + nodBike.forward() * RouteMap.FLT_MILE).distance_to(Vector2(RouteMap.VC2_ZOOMED.x * 0.5, RouteMap.FLT_TIME)) < 1.0
 		bolSides = bolSides and nodMap.on_zoomed(vc3You + vc3Right * 300.0).x > nodMap.on_zoomed(vc3You).x + 20.0
 		bolRoads = bolRoads and not nodMap._arrNearRoute.is_empty()
-		intMost = maxi(intMost, nodMap._arrNearRoute.size() + (nodMap._vc2NearOther.size() >> 1))
+		intMost = maxi(intMost, nodMap._arrNearRoute.size())
 	_expect(bolUp, "zoomed map: a mile ahead is the middle of its top edge, all round the route")
 	_expect(bolSides, "zoomed map: right is right")
-	_expect(bolRoads, "zoomed map: at most %d pieces of route and lines of road, %.2f ms to find them" % [intMost, float(intSlowest) / 1000.0])
+	_expect(bolRoads, "zoomed map: at most %d pieces of route, %.2f ms to find them" % [intMost, float(intSlowest) / 1000.0])
 	nodMap.fltZoomTimes = 0.5
 	nodMap._process(0.0)
 	_expect(nodMap.on_zoomed(nodMain.nodTerrain.to_world(nodBike.global_position) + nodBike.forward() * RouteMap.FLT_MILE * 0.5).y < RouteMap.FLT_TIME + 1.0, "zoomed map: half a mile when the options say so")

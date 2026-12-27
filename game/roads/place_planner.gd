@@ -119,6 +119,7 @@ func _plan_streets() -> void:
 		objRoad.intTo = int(dicFrom.to)
 		objRoad.fltStep = float(dicFrom.step)
 		objRoad.bolLane = bool(dicFrom.lane)
+		objRoad.intRank = int(dicFrom.rank) if _is_number(dicFrom.get("rank")) else -1 # (Not in older files.)
 		objRoad.intWhole = arrRoads.size()
 		var intCount: int = int(dicFrom.count)
 		var intFirst: int = int(dicFrom.first) * 3

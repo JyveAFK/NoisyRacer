@@ -58,7 +58,7 @@ func _process(_fltDelta: float) -> void:
 		ProjectSettings.get_setting("application/config/version"), strLand, Engine.get_frames_per_second(), strBuilding, _strRoute]
 	var nodBike: RoadBike = nodMain.nodBike
 	if nodBike.objRoute != null and nodBike.objRoute.bolOpen:
-		text = "%s\ntyres %.0f%% warm   road %.0f%% wet\n%.0f mph   gear %d   %s%s\nW S throttle, brakes   A D lean, held before a junction with riding help: turn off there   C rider's view   B get off   N next start   F help   M map   F3 hide   Tab or Esc pause" % [
+		text = "%s\ntyres %.0f%% warm   road %.0f%% wet\n%.0f mph   gear %d   %s%s\nW S throttle, brakes   A D lean, held while braking for a junction with riding help: turn off there   C rider's view   B get off   N next start   F help   M map   F3 hide   Tab or Esc pause" % [
 			strTop, (nodBike.fltTyreHeat if nodBike.bolTyreWarmth else 1.0) * 100.0, nodMain.nodWeather.fltRoadWet * 100.0, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodMain.nodFree.road_name(), _state(nodBike) + _gap()]
 		return
 	if nodBike.objRoute != null:

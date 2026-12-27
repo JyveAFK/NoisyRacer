@@ -42,6 +42,8 @@ const FLT_WOOD: float = 0.45
 ## A corner tighter than this (radius, m) gets rocks and gorse on its inside.
 const FLT_TIGHT: float = 75.0
 const FLT_PATH_HIGH: float = 0.1
+## How wide the pavement is across a road's end where people live, as along its sides (m).
+const DIC_END_PATH: Dictionary[Kind, float] = {Kind.TOWN: 2.0, Kind.VILLAGE: 1.6, Kind.ESTATE: 1.8}
 ## In towns and villages, a bend tighter than this (radius, m) for at least so long (m) has its kerbs
 ## painted black and white, from this far before it to this far after.
 const FLT_CURVE: float = 300.0
@@ -147,6 +149,10 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 			var objWhole: RoadLine = objRoad if _bolStreets else RoadNet.whole(arrRoads, objRoad.intWhole) # (Streets are never cut.)
 			dicWhole[objRoad.intWhole] = _split(resIsland, objWhole, objRoad.intWhole, arrNodes)
 		arrStretches.append(_part_of_whole(dicWhole[objRoad.intWhole] as Array[Dictionary], objRoad))
+		var dicEnd: Dictionary = arrNodes[objRoad.intTo]
+		objRoad.bolDeadEnd = dicEnd.has("end") and not dicEnd.has("closed")
+		if objRoad.bolDeadEnd and not objRoad.bolLane:
+			objRoad.fltEndPath = DIC_END_PATH.get(arrStretches[intRoad][-1].kind, 0.0)
 	RoadWidths.lay_gravel(resIsland, arrRoads, arrNodes, self)
 	for intRoad: int in arrRoads.size():
 		var objRoad: RoadLine = arrRoads[intRoad]
@@ -325,12 +331,14 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 				if bolPath:
 					arrNew.append(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false))
 				else: # A kerb alone round the long curves, and a path as far as the junctions' own.
+					var fltPathDone: float = fltPathFrom # On a short street the paths of its two ends meet.
 					for vc2Curve: Vector2 in vc2Curves:
 						_keep(_whole(_run(Part.PATH, 0.0, 0.4, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, vc2Curve.x, vc2Curve.y, vc2Curves))
 					if float(dicStretch.from) <= 0.0 and not _arrNodes[objRoad.intFrom].has("end"):
-						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, fltPathFrom, maxf(fltFrom, fltPathFrom + FLT_PATH_ON), vc2Curves))
-					if float(dicStretch.to) >= objRoad.length() and not _arrNodes[objRoad.intTo].has("end"):
-						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, minf(fltTo, fltPathTo - FLT_PATH_ON), fltPathTo, vc2Curves))
+						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, fltPathFrom, minf(maxf(fltFrom, fltPathFrom + FLT_PATH_ON), fltPathTo), vc2Curves))
+						fltPathDone = minf(maxf(fltFrom, fltPathFrom + FLT_PATH_ON), fltPathTo)
+					if float(dicStretch.to) >= objRoad.length() and (not _arrNodes[objRoad.intTo].has("end") or objRoad.fltEndPath > 0.0):
+						_keep(_whole(_run(Part.PATH, 0.0, 1.6, FLT_PATH_HIGH, false), intKind, intRoad, fltSide, maxf(minf(fltTo, fltPathTo - FLT_PATH_ON), fltPathDone), fltPathTo, vc2Curves))
 				arrNew.append(_run(Part.WALL, 1.7, 0.45, 1.15) if bolPath or bolOther else _run(Part.HEDGE, 1.0, 1.1, 1.5))
 			Kind.TUNNEL:
 				if bolPath:

@@ -9,6 +9,9 @@ const STR_FILE: String = "place-map-check.nrmap"
 const INT_WIDE: int = 501
 const INT_LONG: int = 401
 const FLT_STEP: float = 5.0
+const INT_WIDE_SAND: int = 251
+const INT_LONG_SAND: int = 201
+const FLT_STEP_SAND: float = 10.0
 
 var _intBad: int = 0
 var _strOut: String = ""
@@ -78,7 +81,7 @@ func _heights() -> PackedInt32Array:
 	return intHeights
 
 
-func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array, intBuildings: PackedInt32Array = PackedInt32Array()) -> void:
+func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array, intBuildings: PackedInt32Array = PackedInt32Array(), bytSand: PackedByteArray = PackedByteArray()) -> void:
 	var zipFile: ZIPPacker = ZIPPacker.new()
 	zipFile.open(strPath)
 	zipFile.start_file("map.json")
@@ -91,7 +94,20 @@ func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array,
 		zipFile.start_file("buildings")
 		zipFile.write_file(intBuildings.to_byte_array())
 		zipFile.close_file()
+	if not bytSand.is_empty():
+		zipFile.start_file("sand")
+		zipFile.write_file(bytSand)
+		zipFile.close_file()
 	zipFile.close()
+
+
+## A beach along the west of the land, a tenth of it wide.
+static func _sand() -> PackedByteArray:
+	var bytOut: PackedByteArray = PackedByteArray()
+	for intZ: int in INT_LONG_SAND:
+		for intX: int in INT_WIDE_SAND:
+			bytOut.append(255 if intX < INT_WIDE_SAND * 0.1 else 0)
+	return bytOut
 
 
 func _check_bad(strPath: String) -> void:
@@ -106,6 +122,14 @@ func _check_bad(strPath: String) -> void:
 		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "%s of %s is refused" % arrWrong)
 	_write(strPath, _about(), _heights(), PackedInt32Array([1, 2, 3]))
 	_expect(not PlaceMap.open(strPath).strFault.is_empty(), "half a building is refused")
+	var dicBeach: Dictionary = _about().merged({"sand": {"wide": INT_WIDE_SAND, "long": INT_LONG_SAND, "step": FLT_STEP_SAND}})
+	for arrWrong: Array in [[_about(), _sand()], [dicBeach, PackedByteArray([1, 2])], [dicBeach.merged({"sand": {"wide": 1.0e18, "long": 0}}, true), _sand()]]:
+		_write(strPath, arrWrong[0] as Dictionary, _heights(), PackedInt32Array(), arrWrong[1] as PackedByteArray)
+		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "sand that isn't as big as it says is refused")
+	_write(strPath, dicBeach, _heights(), PackedInt32Array(), _sand())
+	var resPlace: PlaceSettings = PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath))
+	resPlace._load_land()
+	_expect(resPlace.sand(-1200.0, 0.0) == 1.0 and resPlace.sand(0.0, 0.0) == 0.0 and resPlace.sand(-9000.0, 0.0) == 0.0 and resPlace.field_cover(-1200.0, 0.0, 30.0, 1.0) == 0.0, "a beach is sand, where the file says, without fields")
 	# Roads that lead nowhere, and other nonsense.
 	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["routes", [{"name": "Lost", "roads": [0, -2], "start": [1.0, "here"]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
 			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:

@@ -1,7 +1,7 @@
 class_name PlaceSettings
 extends IslandSettings
 ## The land of a real place, from a map file (PlaceMap), in place of an island made from a seed. The
-## heights are the real ones, and so are the roads if the file has a route (PlacePlanner) and its
+## heights and beaches are the real ones, and so are the roads if the file has a route (PlacePlanner) and its
 ## buildings (RealHouses), or for free riding every street there is (PlaceMap.dicStreets); woods and fields are still invented, by the seed, but not where it is built up.
 ## Past the edge of the map the ground sinks into the sea.
 ##
@@ -33,6 +33,11 @@ var _objHouses: RealHouses = null
 var _intTown: PackedInt32Array = PackedInt32Array()
 var _intTownWide: int = 0
 var _intTownLong: int = 0
+## Where there is sand: see PlaceMap.
+var _bytSand: PackedByteArray = PackedByteArray()
+var _intSandWide: int = 0
+var _intSandLong: int = 0
+var _fltSandStep: float = 1.0
 
 
 static func make(resIsland: IslandSettings, objFrom: PlaceMap) -> PlaceSettings:
@@ -68,6 +73,10 @@ func _load_land() -> void:
 	_fltUnit = objPlace.fltUnit
 	_fltHalfX = objPlace.half_size().x
 	_fltHalfZ = objPlace.half_size().y
+	_bytSand = objPlace.bytSand
+	_intSandWide = objPlace.intSandWide
+	_intSandLong = objPlace.intSandLong
+	_fltSandStep = objPlace.fltSandStep
 	_bolMapReady = true
 	_find_sea()
 	_find_town()
@@ -163,9 +172,37 @@ func real_houses() -> RealHouses:
 	return _objHouses
 
 
-## The invented woods stay out of the real town.
+## How sandy the ground is here, 0 to 1.
+func sand(fltX: float, fltZ: float) -> float:
+	if _bytSand.is_empty():
+		return 0.0
+	var fltU: float = (fltX + _fltHalfX) / _fltSandStep
+	var fltV: float = (fltZ + _fltHalfZ) / _fltSandStep
+	var intU: int = floori(fltU)
+	var intV: int = floori(fltV)
+	if intU < 0 or intV < 0 or intU >= _intSandWide - 1 or intV >= _intSandLong - 1:
+		return 0.0
+	fltU -= float(intU)
+	fltV -= float(intV)
+	var intAt: int = intV * _intSandWide + intU
+	return lerpf(lerpf(float(_bytSand[intAt]), float(_bytSand[intAt + 1]), fltU), lerpf(float(_bytSand[intAt + _intSandWide]), float(_bytSand[intAt + _intSandWide + 1]), fltU), fltV) / 255.0
+
+
+## Gives the ground's shader the same as a picture, with where that begins (x, z) and how big it is (m).
+func show_sand(matGround: ShaderMaterial) -> void:
+	if objPlace.bytSand.is_empty():
+		return
+	var imgSand: Image = Image.create_from_data(objPlace.intSandWide, objPlace.intSandLong, false, Image.FORMAT_R8, objPlace.bytSand)
+	matGround.set_shader_parameter("sand_map", ImageTexture.create_from_image(imgSand))
+	# (The middle of its first pixel is on the corner of the map.)
+	var vc2Size: Vector2 = Vector2(float(objPlace.intSandWide), float(objPlace.intSandLong)) * objPlace.fltSandStep
+	var vc2From: Vector2 = -objPlace.half_size() - Vector2.ONE * objPlace.fltSandStep * 0.5
+	matGround.set_shader_parameter("sand_place", Vector4(vc2From.x, vc2From.y, vc2Size.x, vc2Size.y))
+
+
+## The invented woods stay out of the real town, and off the beach.
 func moisture(fltX: float, fltZ: float) -> float:
-	return lerpf(super.moisture(fltX, fltZ), 0.3, town(fltX, fltZ))
+	return lerpf(super.moisture(fltX, fltZ), 0.3, maxf(town(fltX, fltZ), sand(fltX, fltZ)))
 
 
 ## Gardens and greens in the town: the grass of the roads' verges, not fields of corn.
@@ -174,7 +211,7 @@ func ground_extra(fltX: float, fltZ: float) -> float:
 
 
 func field_cover(fltX: float, fltZ: float, fltH: float, fltLevel: float) -> float:
-	if fltH - sea_level <= FLT_LOWEST_FIELD or fltLevel < 0.955 or town(fltX, fltZ) > 0.2 or moisture(fltX, fltZ) > 0.48:
+	if fltH - sea_level <= FLT_LOWEST_FIELD or fltLevel < 0.955 or town(fltX, fltZ) > 0.2 or sand(fltX, fltZ) > 0.05 or moisture(fltX, fltZ) > 0.48:
 		return 0.0
 	return 0.0 if _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_HEDGES else 1.0
 
