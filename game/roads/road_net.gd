@@ -44,6 +44,8 @@ var objSides: RoadSides = RoadSides.new()
 var objPlaces: RoadPlaces = RoadPlaces.new()
 ## The shape of every junction, one for each of arrNodes.
 var arrJunctions: Array[RoadJunction] = []
+## The railway of a real place, or null.
+var objRails: RailNet = null
 var bolWasSaved: bool = false
 ## These are all the streets of a real place, for free riding: far more roads, and no routes. What stands on them
 ## and the tarmac itself are then built near the player only (StreetView).
@@ -103,6 +105,8 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 	else:
 		objPlaces.setup(resIsland, arrRoads, arrNodes, objSides, objGround)
 	objPlaces.warn_of_roundabouts(self)
+	if objRails != null:
+		objPlaces.add_crossings(objRails)
 	objSides.objPlaces = objPlaces
 	for objRoute: RoadRoute in arrRoutes:
 		_make_room(objRoute, arrJunctions)
@@ -118,6 +122,10 @@ func _wait_for(intTask: int) -> void:
 
 ## What follows from the roads: what is beside them, the ground under them and their junctions.
 func _lay_out(resIsland: IslandSettings) -> void:
+	if not resIsland.real_rails().is_empty():
+		objRails = RailNet.new()
+		objRails.setup(resIsland.real_rails())
+		objRails.cross(arrRoads)
 	objSides.setup(resIsland, arrRoads, arrNodes)
 	objGround.setup(arrRoads, arrNodes)
 	arrJunctions.clear()

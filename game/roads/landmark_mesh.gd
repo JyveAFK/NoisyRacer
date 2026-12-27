@@ -56,14 +56,15 @@ func bridge(objRoad: RoadLine, vc2Bridge: Vector2) -> Array:
 	for fltSide: float in [-1.0, 1.0]:
 		var objRun: RoadSides.Run = RoadSides.Run.new()
 		objRun.fltSide = fltSide
-		objRun.fltFrom = fltFrom
-		objRun.fltTo = fltTo
+		var vc2Stands: Vector2 = objRoad.parapet(vc2Bridge, fltSide)
+		objRun.fltFrom = vc2Stands.x
+		objRun.fltTo = vc2Stands.y
 		_colTint = COL_CONCRETE
 		# From the tarmac out, over the wall, and down the outside to the underside of the beam.
-		_strip(objRun, fltFrom, fltTo, [[-0.05, -0.12], [0.0, 0.05], [fltIn, 0.05], [fltIn, 0.72], [fltOut, 0.72], [fltOut, -0.35], [fltOut + 0.12, -0.35], [fltOut + 0.12, -FLT_BEAM], [fltOut - 0.6, -FLT_BEAM], [fltOut - 0.6, -FLT_SLAB]], Stuff.RENDER, 0.0, 0.0)
+		_strip(objRun, vc2Stands.x, vc2Stands.y, [[-0.05, -0.12], [0.0, 0.05], [fltIn, 0.05], [fltIn, 0.72], [fltOut, 0.72], [fltOut, -0.35], [fltOut + 0.12, -0.35], [fltOut + 0.12, -FLT_BEAM], [fltOut - 0.6, -FLT_BEAM], [fltOut - 0.6, -FLT_SLAB]], Stuff.RENDER, 0.0, 0.0)
 		_colTint = Color.BLACK
-		_rail(objRun, fltFrom, fltTo, fltIn + 0.1, RoadSides.FLT_PARAPET_HIGH - 0.08, 0.08, Stuff.METAL)
-		for fltAt: float in _every(objRun, fltFrom, fltTo, 2.5):
+		_rail(objRun, vc2Stands.x, vc2Stands.y, fltIn + 0.1, RoadSides.FLT_PARAPET_HIGH - 0.08, 0.08, Stuff.METAL)
+		for fltAt: float in _every(objRun, vc2Stands.x, vc2Stands.y, 2.5):
 			_box(objRun, fltAt, fltIn + 0.14, 0.7, Vector3(0.07, 0.4, 0.07), Stuff.METAL)
 	_underside(fltFrom, fltTo, fltOut - 0.6)
 	var intSpans: int = maxi(roundi((vc2Bridge.y - vc2Bridge.x) / FLT_PIERS), 2)

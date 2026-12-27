@@ -273,6 +273,12 @@ func _check_ride(strPath: String) -> void:
 	DirAccess.remove_absolute(strPath)
 	# Bus stops: two beside the north road, one of a road that goes another way, and one far from any.
 	dicAbout["stops"] = [{"name": "Test Lane", "x": -120.0, "z": -145.0, "way": 90.0, "shelter": true}, {"name": "Test Lane", "x": -80.0, "z": -135.0, "way": 270.0, "shelter": false}, {"name": "Across", "x": 60.0, "z": -145.0, "way": 0.0, "shelter": false}, {"name": "Far", "x": 0.0, "z": 0.0, "way": 90.0}, 3]
+	# A railway over both roads, that ends south of them at a platform, a bit of a garden railway, and nonsense.
+	dicAbout["rails"] = {
+		"lines": [{"line": [-200.0, -390.0, -200.0, 0.0, -200.0, 390.0]}, {"line": [-250.0, 120.0, -250.0, 160.0], "narrow": true}, {"line": [1.0, "here"]}, 3],
+		"buffers": [{"x": -200.0, "z": 390.0, "way": 0.0}], "platforms": [{"name": "Test Halt", "ref": "1", "outline": [-198.3, 200.0, -194.0, 200.0, -194.0, 320.0, -198.3, 320.0]}, {"outline": [1.0, 2.0]}],
+		"sheds": [{"x": -200.0, "z": 230.0, "wide": 40.0, "deep": 16.0, "turn": 90.0, "high": 6.0}, "none"],
+	}
 	# One house too near the north road, one right on it, one far off, and a cottage that belongs right against the path.
 	var arrCottage: Array[int] = _box(-50.0, -158.0, 5.0, 8.0)
 	arrCottage[4] = 0x200 + RealHouses.Kind.COTTAGE
@@ -340,6 +346,49 @@ func _check_stops(objNet: RoadNet) -> void:
 	_expect(vc3In.z < -140.0 and objNet.objPlaces.blocked(objSpot, vc3In, vc3In, 0.0, 0.35) != Vector2.ZERO, "the shelter is solid")
 
 
+## The railway lies on the ground, crosses the roads on the level with nothing in its way, and has lights there.
+func _check_rails(objNet: RoadNet, resPlace: PlaceSettings) -> void:
+	var objRails: RailNet = objNet.objRails
+	_expect(objRails != null and objRails.arrTracks.size() == 2 and objRails.arrPlatforms.size() == 1 and objRails.arrSheds.size() == 1 and objRails.arrBuffers.size() == 1, "the railway is read, without the nonsense")
+	if objRails == null or objRails.arrTracks.size() != 2:
+		return
+	var intFull: int = 0
+	var bolFree: bool = true
+	for objCrossing: RailNet.Crossing in objRails.arrCrossings:
+		intFull += 0 if objCrossing.bolNarrow else 1
+		for objRun: RoadSides.Run in objNet.objSides.arrRuns:
+			if objRun.intRoad == objCrossing.intRoad and objRun.fltFrom < objCrossing.fltTo and objRun.fltTo > objCrossing.fltFrom:
+				bolFree = false
+	_expect(objRails.arrCrossings.size() == 3 and intFull == 2, "it crosses both roads, and the garden railway one")
+	_expect(bolFree, "no wall, hedge or path stands in its way")
+	var intSorts: Array[int] = [0, 0]
+	var bolLeft: bool = true
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort == RoadPlaces.Sort.CROSSING:
+			intSorts[0] += 1
+			bolLeft = bolLeft and objPlace.fltSide == -float(objPlace.intFacing)
+		elif objPlace.intSort == RoadPlaces.Sort.BOARDS:
+			intSorts[1] += 1
+	_expect(intSorts == [4, 6] and bolLeft, "with lights each way on the left, none for the garden railway")
+	objRails.settle(resPlace)
+	var objTrack: RailNet.Track = objRails.arrTracks[0]
+	var fltWorst: float = 0.0
+	var intIn: int = 0
+	var intAtRoad: int = 0
+	for intPoint: int in objTrack.vc2Points.size():
+		var vc2At: Vector2 = objTrack.vc2Points[intPoint]
+		if is_nan(objTrack.fltRoads[intPoint]):
+			intIn += 1 if objTrack.fltBeds[intPoint] < resPlace.height(vc2At.x, vc2At.y) else 0
+		else:
+			intAtRoad += 1
+			fltWorst = maxf(fltWorst, absf(objTrack.fltBeds[intPoint] + RailNet.FLT_RAIL - 30.0))
+	_expect(intIn == 0 and intAtRoad >= 6 and fltWorst < 0.05, "it lies on the ground, and level with the roads")
+	_expect(resPlace.town(-200.0, 300.0) > 0.9 and objRails.distance(-203.0, 5.0) < 3.4 and objRails.distance(-150.0, 5.0) == RailNet.FLT_SQUARE, "no woods on it")
+	var objMesh: RailMesh = RailMesh.new()
+	objMesh.platform(objRails.arrPlatforms[0], func(vc2At: Vector2) -> float: return objRails.bed(vc2At) + RailMesh.FLT_PLATFORM, objRails)
+	_expect(not objMesh.arrays().is_empty() and not objMesh.arrWords.is_empty() and str(objMesh.arrWords[0].text) == "Test Halt", "the platform has the station's name on it")
+
+
 ## The buildings of the file stand clear of the road, are solid, and are only there while the player is near.
 func _check_houses(nodMain: Main) -> void:
 	var objNet: RoadNet = nodMain.get_net()
@@ -356,6 +405,7 @@ func _check_houses(nodMain: Main) -> void:
 	_expect(objNet.objSides.find(Vector3(vc2Cottage.x, 0.0, vc2Cottage.y + 4.0), objSpot) and objNet.objSides.part_at(objSpot, signf(objSpot.fltAcross), RoadSides.Part.WALL) == null, "with no garden wall before it")
 	_expect(objReal.house(3, func(_fltX: float, _fltZ: float) -> float: return 0.0).intKind == RealHouses.Kind.COTTAGE, "and it is one")
 	_check_stops(objNet)
+	_check_rails(objNet, nodMain.nodTerrain.settings as PlaceSettings)
 	var vc2At: Vector2 = objReal.middle(0)
 	_expect(vc2At.y < -151.0 and objNet.objGround.distance(vc2At.x, vc2At.y + 4.0) >= RealHouses.FLT_FROM_ROAD - 0.05, "the other is behind the garden wall")
 	var vc3Front: Vector3 = Vector3(vc2At.x, 30.0, vc2At.y + 4.2)
@@ -376,12 +426,14 @@ func _check_houses(nodMain: Main) -> void:
 		nodEye.global_position = vc3Step - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
 		await process_frame
 		await process_frame
-		while nodReal.is_building():
+		while nodMain.nodTowns.is_building():
 			await process_frame
 		if vc3Step.x == 0.0:
 			_expect(nodReal._dicShown.has(Vector3i(floori(vc2At.x / RealTownView.FLT_NEAR_SQUARE), -1, 0)), "whole houses near the camera")
 		else:
 			_expect(nodReal.count_shown().x == 0 and nodReal.count_shown().y > 0, "from afar only blocks, the houses are freed")
+		var nodRails: RailView = nodMain.nodTowns.get_node("Rails") as RailView
+		_expect(nodRails.count_shown().x > 0 and (nodRails.count_shown().y > 0) == (vc3Step.x == 0.0), "the railway is there, with its sleepers only from close by")
 	nodBefore.make_current()
 	nodEye.queue_free()
 

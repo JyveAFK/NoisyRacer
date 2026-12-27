@@ -170,7 +170,8 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		for fltSide: float in [-1.0, 1.0]:
 			for vc2Bridge: Vector2 in objRoad.vc2Bridges:
 				var objParapet: Run = _run(Part.PARAPET, FLT_PARAPET, FLT_PARAPET_WIDE, FLT_PARAPET_HIGH)
-				_keep(_whole(objParapet, kind_at(intRoad, vc2Bridge.x), intRoad, fltSide, maxf(vc2Bridge.x - FLT_PARAPET_MORE, 0.0), minf(vc2Bridge.y + FLT_PARAPET_MORE, objRoad.length()), PackedVector2Array()))
+				var vc2Stands: Vector2 = objRoad.parapet(vc2Bridge, fltSide)
+				_keep(_whole(objParapet, kind_at(intRoad, vc2Bridge.x), intRoad, fltSide, vc2Stands.x, vc2Stands.y, PackedVector2Array()))
 			for vc2Part: Vector2 in RoadWidths.gravel_parts(objRoad, fltSide):
 				_keep(_whole(_run(Part.GRAVEL, 0.0, 1.0, 0.0, false), kind_at(intRoad, vc2Part.x), intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
 
@@ -473,6 +474,12 @@ func _keep(objRun: Run) -> void:
 			var vc2Clear: Vector2 = Vector2(vc2Bridge.x - FLT_PARAPET_MORE, vc2Bridge.y + FLT_PARAPET_MORE)
 			if objRun.fltFrom < vc2Clear.y - 0.01 and objRun.fltTo > vc2Clear.x + 0.01:
 				for vc2Left: Vector2 in [Vector2(objRun.fltFrom, vc2Clear.x), Vector2(vc2Clear.y, objRun.fltTo)]:
+					if vc2Left.y > vc2Left.x:
+						_keep(_whole(_part_of(objRun, vc2Left.x, vc2Left.y), objRun.intKind, objRun.intRoad, objRun.fltSide, vc2Left.x, vc2Left.y, objRun.vc2Painted))
+				return
+		for vc2Rails: Vector2 in _arrRoads[objRun.intRoad].vc2Rails[1 if objRun.fltSide > 0.0 else 0]: # Nor on a railway.
+			if objRun.fltFrom < vc2Rails.y - 0.01 and objRun.fltTo > vc2Rails.x + 0.01:
+				for vc2Left: Vector2 in [Vector2(objRun.fltFrom, vc2Rails.x), Vector2(vc2Rails.y, objRun.fltTo)]:
 					if vc2Left.y > vc2Left.x:
 						_keep(_whole(_part_of(objRun, vc2Left.x, vc2Left.y), objRun.intKind, objRun.intRoad, objRun.fltSide, vc2Left.x, vc2Left.y, objRun.vc2Painted))
 				return
