@@ -169,7 +169,8 @@ func _check_streets(nodRace: Main) -> void:
 	var objNet: RoadNet = nodMain.get_net()
 	ctlTitle = nodMain._ctlMenu as TitleMenu
 	_expect(objNet.bolStreets and objNet.arrRoads.size() == 7 and not nodMain.needs_loading(), "and then they are there")
-	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start at", "with its starts to choose from")
+	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start", "with its starts to choose from")
+	_expect(ctlTitle._pnlCard.size.y < 900.0, "the card fits on a screen 900 high (%.0f)" % ctlTitle._pnlCard.size.y) # (Without a display the window is another shape.)
 	_expect(nodMain.nodBarriers.get_child_count() == 5 and not nodMain.nodStart.visible, "no start line, and barriers only across the road out of the map (%d parts)" % nodMain.nodBarriers.get_child_count())
 	var fltShut: float = 300.0 + 400.0 - FLT_CLOSED
 	_expect(nodMain.nodBarriers.get_children().all(func(nodPart: Node) -> bool: return absf(nodMain.nodTerrain.to_world((nodPart as Node3D).global_position).z - fltShut) < 2.0), "which stand where the file says")

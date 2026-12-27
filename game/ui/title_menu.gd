@@ -40,7 +40,6 @@ var _optRoute: OptionButton
 var _lblRoute: Label
 var _arrFiles: Array[String] = [] # The map files, in the order of the choice, after the island.
 var _arrRideRows: Array[Control] = [] # What only an island has.
-var _rowFree: Control
 var _lblPick: Label
 var _rowPick: Control # These, and _btnLook, a real place with a route has too.
 var _rowRoute: Control
@@ -89,15 +88,18 @@ func _ready() -> void:
 	_arrRideRows.append(Ui.row("Island seed", Ui.side_by_side([_spnSeed, btnRandom, _btnFirst])))
 	boxCard.add_child(_arrRideRows[-1])
 
-	_optFree = Ui.choice(["Race round a route", "Free ride, every road open"], int(GameSettings.bolFree), func(intPick: int) -> void:
+	_optFree = Ui.choice(["Race", "Free ride"], int(GameSettings.bolFree), func(intPick: int) -> void:
 		GameSettings.bolFree = intPick == 1
 		GameSettings.save_settings()
 		free_changed.emit()
 		_show_choices())
-	_rowFree = Ui.row("Ride", _optFree)
-	boxCard.add_child(_rowFree)
+	_optFree.tooltip_text = "Race round a closed route, or ride anywhere with every road open"
+	_optFree.size_flags_horizontal = Control.SIZE_FILL
 	_optRoute = Ui.choice([], -1, _on_route)
-	_rowPick = Ui.row("Route", _optRoute)
+	_optRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_optRoute.fit_to_longest_item = false # (Real places have long names.)
+	_optRoute.clip_text = true
+	_rowPick = Ui.row("Route", Ui.side_by_side([_optFree, _optRoute])) # (In one row: the card just fits on the screen.)
 	_lblPick = _rowPick.get_child(0) as Label
 	boxCard.add_child(_rowPick)
 	_lblRoute = Ui.text("", 18)
@@ -171,9 +173,11 @@ func _show_choices() -> void:
 		ctlRow.visible = GameSettings.strPlace.is_empty()
 	var bolRide: bool = GameSettings.strPlace.is_empty() or (not bolLoad and nodMain.get_place() != null and nodMain.can_ride())
 	_list_routes()
-	_lblPick.text = "Start at" if GameSettings.bolFree else "Route"
-	_rowFree.visible = bolRide or (nodMain.get_place() != null and nodMain.get_place().bolHasStreets) # (Picked wrongly it can be put back.)
-	for ctlRow: Control in [_rowPick, _rowRoute, _rowHelp, _btnLook]:
+	_lblPick.text = "Start" if GameSettings.bolFree else "Route"
+	# (With streets to load, or the routes again, it can be put back.)
+	_rowPick.visible = bolRide or (not GameSettings.strPlace.is_empty() and nodMain.get_place() != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and nodMain.get_place().bolHasStreets)
+	_optRoute.visible = bolRide
+	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
 	_btnLook.text = "Look round the island"
 	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)
