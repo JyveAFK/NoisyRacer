@@ -2,8 +2,9 @@ extends SceneTree
 ## Checks the junctions (RoadJunction): that every closed road has barriers right across it, that they and
 ## everything at the start stand clear of the route and of the tarmac, that kerbs and lines are where they
 ## should be, and that the bike finds the pavement there. Works on any seeds.
-## godot --headless --path . -s tools/junction_check.gd [-- --seeds=1,7 --place=FILE]
-## --place looks at the map file of a real place instead (and leaves out how much of everything an island has).
+## godot --headless --path . -s tools/junction_check.gd [-- --seeds=1,7 --place=FILE --streets]
+## --place looks at the map file of a real place instead (and leaves out how much of everything an island has);
+## with --streets only at the traffic lights of all its streets, as on a free ride.
 
 const STR_START: String = "res://game/roads/start_line.tscn"
 
@@ -25,9 +26,12 @@ func _run() -> void:
 	await process_frame
 	var intSeeds: PackedInt32Array = PackedInt32Array([1])
 	var strPlace: String = ""
+	var bolStreets: bool = false
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--place="):
 			strPlace = strArg.trim_prefix("--place=")
+		if strArg == "--streets":
+			bolStreets = true
 		if strArg.begins_with("--seeds="):
 			intSeeds.clear()
 			for strSeed: String in strArg.trim_prefix("--seeds=").split(",", false):
@@ -39,10 +43,13 @@ func _run() -> void:
 		resIsland.seed = intSeed
 		_bolPlace = not strPlace.is_empty()
 		if _bolPlace:
-			var objPlace: PlaceMap = PlaceMap.open(strPlace)
+			var objPlace: PlaceMap = PlaceMap.open(strPlace, bolStreets)
 			_expect(objPlace.strFault.is_empty(), "%s can be used %s" % [strPlace.get_file(), objPlace.strFault])
 			resIsland = PlaceSettings.make(resIsland, objPlace)
 		await resIsland.prepare()
+		_check_lights(resIsland.objRoads)
+		if resIsland.objRoads.bolStreets:
+			continue
 		_check_shapes(resIsland.objRoads)
 		_check_rounds(resIsland.objRoads)
 		for objRoute: RoadRoute in resIsland.objRoads.arrRoutes:
@@ -377,6 +384,62 @@ func _check_duals(objNet: RoadNet) -> void:
 		_expect(fltTight < 1.0 / 4.5, "%s: no corner tighter than %.0f m, at %.0f m %s" % [objRoute.strName, 1.0 / maxf(fltTight, 0.0001), fltWhere, objRoute.at(fltWhere)])
 	if fltLong > 0.0:
 		_expect(strBad.is_empty() and (intOn == 0 or fltNear > 1.0 and fltEdge > 1.3), "%.1f km of dual carriageway, %d junctions with a gap and %d without; routes ride %.1f km of it on the left, %.1f m from the grass and %.1f from the edge %s" % [fltLong * 0.001, intGaps, intPast, float(intOn) * RoadRoute.FLT_STEP * 0.001, fltNear, fltEdge, strBad.slice(0, 5)])
+
+
+## Traffic lights: a place to stop on every road, poles off the tarmac, and never two turns green at once.
+func _check_lights(objNet: RoadNet) -> void:
+	var intLit: int = 0
+	var intPoles: int = 0
+	var fltNear: float = INF
+	var strBad: PackedStringArray = PackedStringArray()
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		if objJunction.objLights == null:
+			if bool(objJunction.dicNode.get("lights", false)):
+				strBad.append("%s has none after all" % objJunction.vc3At)
+			continue
+		var objLights: RoadLights = objJunction.objLights
+		intLit += 1
+		intPoles += objLights.arrPoles.size()
+		var intSeen: int = 0 # Ends with a pole to look at.
+		for objPole: RoadLights.Pole in objLights.arrPoles:
+			intSeen |= 1 << objPole.intEnd
+			for intSide: int in 32:
+				for fltOff: float in [0.1, 0.2, 0.3, 0.4, 0.6, 0.8] as Array[float]:
+					var vc3Near: Vector3 = objPole.vc3At + Vector3(fltOff, 0.0, 0.0).rotated(Vector3.UP, float(intSide) * TAU / 32.0)
+					if objJunction.surface(vc3Near.x, vc3Near.z) == RoadJunction.Surface.TARMAC:
+						fltNear = minf(fltNear, fltOff)
+			for objRoad: RoadLine in objNet.arrRoads:
+				if objRoad.vc3Points[0].distance_to(objPole.vc3At) > objRoad.length() + 50.0:
+					continue
+				for intPoint: int in objRoad.vc3Points.size():
+					var fltAlong: float = float(intPoint) * objRoad.fltStep
+					if objRoad.vc3Points[intPoint].distance_to(objPole.vc3At) < objRoad.half(fltAlong) and objNet.junction_of(objRoad.intFrom) != objJunction and objNet.junction_of(objRoad.intTo) != objJunction:
+						strBad.append("%s: a pole on %s" % [objJunction.vc3At, objRoad.strName])
+						break
+			var vc3Back: Vector3 = objPole.vc3At + objPole.vc3Facing * 0.5 # (Another may stand 1 m away.)
+			if objJunction.hit(vc3Back, objPole.vc3At - objPole.vc3Facing * 0.5, 0.0).dot(Vector2(objPole.vc3Facing.x, objPole.vc3Facing.z)) < 0.9:
+				strBad.append("%s: one rides through a pole" % objJunction.vc3At)
+		for intEnd: int in objJunction.arrEnds.size():
+			if intSeen & (1 << intEnd) == 0:
+				strBad.append("%s: nothing to look at from end %d" % [objJunction.vc3At, intEnd])
+			if objLights.fltStops[intEnd] < 4.0 or objLights.fltStops[intEnd] > objJunction.mouth(intEnd):
+				strBad.append("%s: stops at %.1f m" % [objJunction.vc3At, objLights.fltStops[intEnd]])
+		var intWas: PackedInt32Array = PackedInt32Array()
+		for intTick: int in ceili(objLights.fltRound * 2.0) + 1:
+			var intOpen: int = -1
+			for intEnd: int in objJunction.arrEnds.size():
+				var enmNow: RoadLights.Lamps = objLights.shown(intEnd, float(intTick) * 0.5)
+				if enmNow != RoadLights.Lamps.RED:
+					if intOpen >= 0 and intOpen != objLights.intTurns[intEnd]:
+						strBad.append("%s: two turns at once" % objJunction.vc3At)
+					intOpen = objLights.intTurns[intEnd]
+				if intTick > 0 and enmNow != intWas[intEnd] and enmNow != posmod(intWas[intEnd] + 1, 4):
+					strBad.append("%s: %d after %d" % [objJunction.vc3At, enmNow, intWas[intEnd]])
+				if intTick == 0:
+					intWas.append(enmNow)
+				intWas[intEnd] = enmNow
+	if intLit > 0:
+		_expect(strBad.is_empty() and fltNear > 0.35, "%d junctions with traffic lights, %d poles, %.1f m from the tarmac or more %s" % [intLit, intPoles, fltNear, strBad.slice(0, 8)])
 
 
 func _check_paint(objNet: RoadNet) -> void:

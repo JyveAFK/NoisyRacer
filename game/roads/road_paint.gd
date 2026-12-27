@@ -155,6 +155,9 @@ func build(objJunction: RoadJunction, objNet: RoadNet) -> Array:
 		_roundabout(objJunction, objNet)
 	elif objJunction.dicNode.has("lane"):
 		_turning_lane(objJunction, objNet)
+	elif objJunction.objLights != null:
+		for intEnd: int in objJunction.arrEnds.size():
+			_stop_line(objJunction, intEnd)
 	else:
 		_main_road(objJunction)
 	for dicReserve: Dictionary in objJunction.arrReserves:
@@ -175,7 +178,7 @@ func build(objJunction: RoadJunction, objNet: RoadNet) -> Array:
 			_colPaint = Color.WHITE
 		else:
 			_line(objJunction.edge(intEnd, intNext, -FLT_EDGE), 0.0, INF, 0.12)
-		if objJunction.gives_way(intEnd):
+		if objJunction.gives_way(intEnd) and objJunction.objLights == null:
 			_give_way(objJunction, intEnd)
 	var arrMesh: Array = []
 	arrMesh.resize(Mesh.ARRAY_MAX)
@@ -520,6 +523,36 @@ func _give_way_round(objJunction: RoadJunction, intEnd: int) -> void:
 		while fltAt < length(vc3Arc) - 0.2:
 			_line(vc3Arc, fltAt, fltAt + FLT_MARK, FLT_GIVE_WAY)
 			fltAt += FLT_MARK + FLT_MARK_GAP
+
+
+## A road up to traffic lights: a thick line across the half that comes in, and a whole line down the middle from there on.
+func _stop_line(objJunction: RoadJunction, intEnd: int) -> void:
+	var vc2Out: Vector2 = objJunction.way_out(intEnd)
+	var vc3Way: Vector3 = Vector3(vc2Out.x, 0.0, vc2Out.y)
+	var vc3Left: Vector3 = Vector3(-vc2Out.y, 0.0, vc2Out.x)
+	var fltStop: float = objJunction.objLights.fltStops[intEnd]
+	var fltReserve: float = objJunction.fltReserves[intEnd]
+	var vc3Stop: Vector3 = objJunction.vc3At + vc3Way * fltStop
+	_line(PackedVector3Array([vc3Stop + vc3Left * (fltReserve + 0.05), vc3Stop + vc3Left * (objJunction.objLights.fltKerbs[intEnd] - 0.5)]), 0.0, INF, RoadLights.FLT_STOP_LINE)
+	if objJunction.fltHalves[intEnd] < RoadNet.FLT_HALF_WIDTH - 0.5: # A small lane has no lines of its own.
+		return
+	var fltLong: float = objJunction.mouth(intEnd) - fltStop
+	if fltReserve <= 0.0:
+		_line(PackedVector3Array([vc3Stop, vc3Stop + vc3Way * fltLong]), 0.0, INF, FLT_LINE)
+		return
+	# From where the grass between its two sides ends: lines on from its kerbs, with stripes between them, and the lines
+	# between the lanes.
+	for fltSide: float in [-1.0, 1.0]:
+		var vc3Edge: Vector3 = vc3Stop + vc3Left * fltReserve * fltSide
+		_line(PackedVector3Array([vc3Edge, vc3Edge + vc3Way * fltLong]), 0.0, INF, FLT_LINE)
+		var vc3Lane: Vector3 = vc3Stop + vc3Left * (fltReserve + RoadWidths.FLT_SIDE * 0.5) * fltSide
+		_line(PackedVector3Array([vc3Lane, vc3Lane + vc3Way * fltLong]), 0.0, INF, FLT_LINE)
+	var fltHalf: float = fltReserve - 0.2
+	var fltSlant: float = minf(fltHalf, 1.2)
+	var fltAt: float = fltSlant + 0.4
+	while fltAt + fltSlant < fltLong and fltHalf > 0.15:
+		_line(PackedVector3Array([vc3Stop + vc3Way * (fltAt + fltSlant) - vc3Left * fltHalf, vc3Stop + vc3Way * (fltAt - fltSlant) + vc3Left * fltHalf]), 0.0, INF, 0.2)
+		fltAt += 2.6
 
 
 ## A side road's end: two rows of marks across the half that comes up to the main road, a thin one across
