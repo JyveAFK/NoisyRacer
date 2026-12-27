@@ -24,6 +24,14 @@ const FLT_END_WIDER: float = 2.5
 const FLT_END_LONG: float = 7.0
 const FLT_END_EASE: float = 9.0
 const FLT_END_ROOM: float = 15.0
+## On the way into a large roundabout: how wide each lane is, over how many metres beyond the roundabout's corners the
+## road is wider for them, at least and at most, for which share of that it is as wide as it gets, and how much of it
+## stays as it is before the next junction (m).
+const FLT_WAY_LANE: float = 3.5
+const FLT_WAY_LEAST: float = 24.0
+const FLT_WAY_LONG: float = 80.0
+const FLT_WAY_FULL: float = 0.45
+const FLT_WAY_CLEAR: float = 8.0
 ## Half the width of the strip: a lane of 3.2 m fits in it.
 const FLT_STRIP: float = 1.6
 ## With a turning lane: where the strip begins, is whole, is painted as a lane, and then has the island;
@@ -92,7 +100,47 @@ static func widen(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> voi
 			for intPoint: int in objRoad.vc3Points.size():
 				var fltPast: float = (objRoad.fltBefore + float(intPoint) * objRoad.fltStep - fltNode) * float(dicNode.side)
 				objRoad.fltExtra[intPoint] = maxf(objRoad.fltExtra[intPoint], strip(dicNode, fltPast))
+	for objRoad: RoadLine in arrRoads:
+		for bolStart: bool in [true, false]:
+			_widen_way(objRoad, bolStart, arrNodes)
 	_widen_ends(arrRoads, arrNodes)
+
+
+## More lanes on the way into a large roundabout and out of it, if there is room before the next junction. (A dual
+## carriageway has them already, and small lanes stay as they are.)
+static func _widen_way(objRoad: RoadLine, bolStart: bool, arrNodes: Array[Dictionary]) -> void:
+	objRoad.vc2Ways[0 if bolStart else 1] = Vector2.ZERO
+	var dicNode: Dictionary = arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
+	var dicOther: Dictionary = arrNodes[objRoad.intTo if bolStart else objRoad.intFrom]
+	var fltMore: float = way_more(objRoad.lanes(bolStart))
+	if not RoadJunction.is_large(dicNode) or objRoad.bolLane or not objRoad.fltApart.is_empty() or fltMore <= 0.0:
+		return
+	var fltRoom: float = objRoad.length() - RoadNet.turn_of(dicNode) - RoadNet.turn_of(dicOther) - FLT_WAY_CLEAR
+	if RoadJunction.is_large(dicOther):
+		fltRoom *= 0.5
+	elif dicOther.has("end"):
+		fltRoom -= FLT_END_LONG + FLT_END_EASE
+	var fltLong: float = minf(fltRoom, FLT_WAY_LONG)
+	if fltLong < FLT_WAY_LEAST:
+		return
+	var fltTurn: float = RoadNet.turn_of(dicNode)
+	var intTo: int = ceili((fltTurn + fltLong) / objRoad.fltStep)
+	for intPoint: int in intTo + 1: # Not where it is wider for something else.
+		if objRoad.fltExtra[intPoint if bolStart else objRoad.fltExtra.size() - 1 - intPoint] > 0.01:
+			return
+	for intPoint: int in intTo + 1:
+		objRoad.fltExtra[intPoint if bolStart else objRoad.fltExtra.size() - 1 - intPoint] = fltMore * way_share(Vector2(fltLong * FLT_WAY_FULL, fltLong), float(intPoint) * objRoad.fltStep - fltTurn)
+	objRoad.vc2Ways[0 if bolStart else 1] = Vector2(fltLong * FLT_WAY_FULL, fltLong)
+
+
+## How much further out the edges are where a road has so many lanes in and out (m).
+static func way_more(vc2iLanes: Vector2i) -> float:
+	return maxf(float(vc2iLanes.x + vc2iLanes.y) * FLT_WAY_LANE * 0.5 - RoadNet.FLT_HALF_WIDTH, 0.0)
+
+
+## How far it has widened, 1 to 0, so far (m) out of the roundabout's corners; vc2Way is one of RoadLine.vc2Ways.
+static func way_share(vc2Way: Vector2, fltPast: float) -> float:
+	return 1.0 - smoothstep(vc2Way.x, vc2Way.y, fltPast) if vc2Way.y > 0.0 else 0.0
 
 
 ## Room to turn round where a road just ends. Not on a small lane, nor where the map stops.

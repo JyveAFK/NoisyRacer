@@ -46,11 +46,20 @@ var fltApart: PackedFloat32Array = PackedFloat32Array()
 ## the start, 2 at the end) or goes on into the junction. RoadWidths.lay_reserves() fills them in.
 var vc2Reserves: PackedVector2Array = PackedVector2Array()
 var intNoses: PackedInt32Array = PackedInt32Array()
+## Its lanes where it starts or ends at a large roundabout, as far as the map file knows them: x go in there, y come
+## out (0 is not known), and the arrows in those that go in ("LA|R", from the left), or "". See lanes().
+var vc2iLanes: Array[Vector2i] = [Vector2i.ZERO, Vector2i.ZERO]
+var strArrows: PackedStringArray = PackedStringArray(["", ""])
+## There it is wider for them: from the roundabout's corners as wide as it gets for x metres, and an ordinary road again
+## after y. RoadWidths fills them in; zero is not.
+var vc2Ways: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
 ## Where the strip begins and ends at the junctions' tarmac (m along the road), and which way is right there: across
 ## the way out of the junction, which is not quite across this road when it bends that near. Zero is as the road goes.
 ## See set_mouth().
 var fltMouths: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
 var vc3Mouths: PackedVector3Array = PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+## From this rank on a street is small: people live on it.
+const INT_SMALL_RANK: int = 5
 ## From a junction's edge to where across is only the road's own again (m).
 const FLT_SWING: float = 6.0
 
@@ -119,6 +128,19 @@ func apart(fltAlong: float) -> float:
 ## How far left of the middle of the road one rides here (m): in the middle of one's own side of a dual carriageway.
 func own_side(fltAlong: float) -> float:
 	return RoadWidths.side_middle(_between(fltApart, fltAlong))
+
+
+## How many lanes go into a large roundabout at this end (x) and how many come out (y). Where the map does not say, a
+## road has two in and one out, a small street one each.
+func lanes(bolStart: bool) -> Vector2i:
+	var vc2iKnown: Vector2i = vc2iLanes[0 if bolStart else 1]
+	var bolDual: bool = apart(0.0 if bolStart else length()) >= RoadWidths.FLT_LEAST_RESERVE - 0.001
+	var vc2iOut: Vector2i = Vector2i(1, 1) if bolLane or intRank >= INT_SMALL_RANK else Vector2i(2, 1)
+	if vc2iKnown.x > 0:
+		vc2iOut.x = vc2iKnown.x
+	if vc2iKnown.y > 0:
+		vc2iOut.y = vc2iKnown.y
+	return vc2iOut.max(Vector2i(2, 2)) if bolDual else vc2iOut
 
 
 ## From the middle to the edge of the tarmac here (m).

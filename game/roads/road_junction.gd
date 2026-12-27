@@ -19,6 +19,9 @@ const FLT_LARGE: float = 21.0
 const FLT_LARGE_WAYS: float = 39.0
 const FLT_FLARE: float = 7.5
 const FLT_INTO: float = 14.0
+## That is with two lanes in, or out; with only one, and what a third adds.
+const FLT_FLARE_ONE: float = 6.2
+const FLT_FLARE_MORE: float = 3.3
 const FLT_LEAST_INTO: float = 4.6
 ## Its middle: from the outer edge in to the kerb, and to the foot of the wall behind the sloping paving, and
 ## how high that is there.
@@ -88,6 +91,12 @@ var arrReserves: Array[Dictionary] = []
 ## For each end, half the width of that grass where the road's own strip stops, or 0.
 var fltReserves: PackedFloat32Array = PackedFloat32Array()
 
+## A large roundabout: for each end how many lanes go in (x) and out (y), and how many there are side by side on the circle.
+var vc2iLanes: Array[Vector2i] = []
+var intRing: int = 1
+var _strArrows: PackedStringArray = PackedStringArray()
+var _arrCorners: Array[RoundCorner] = []
+
 ## Its corners are drawn in so many steps. Small ones, of which the streets of a town have thousands, in fewer.
 var intCurve: int = 24
 const INT_CURVE_STREETS: int = 10
@@ -122,6 +131,9 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 		var fltMouth: float = fltTurn if bool(dicEnd.start) else objHere.length() - fltTurn
 		fltHalves.append(objHere.half(fltMouth))
 		var fltApart: float = objHere.apart(fltMouth)
+		vc2iLanes.append(objHere.lanes(bool(dicEnd.start)))
+		_strArrows.append(objHere.strArrows[0 if bool(dicEnd.start) else 1])
+		intRing = maxi(intRing, vc2iLanes[-1].x)
 		fltReserves.append(fltApart if fltApart >= RoadWidths.FLT_LEAST_RESERVE - 0.001 else 0.0)
 	var fltBest: float = -1.0
 	for intA: int in vc3Ways.size():
@@ -141,6 +153,8 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 	bolPaved = bolBuiltUp or intRound == Round.LARGE
 	if bolPaved:
 		fltPath = FLT_PATH_TOWN if intKind == RoadSides.Kind.TOWN else FLT_PATH_VILLAGE
+	if intRound == Round.LARGE:
+		_make_corners()
 	_vc2Tarmac = outline(0.0)
 	_vc2Path = outline(fltPath)
 	_vc2Slope = outline(fltPath + FLT_DOWN)
@@ -295,35 +309,108 @@ static func _flat(vc2Way: Vector2) -> Vector3:
 func _round_edge(intA: int, intB: int, fltOut: float, intSteps: int) -> PackedVector3Array:
 	var vc3Line: PackedVector3Array = PackedVector3Array()
 	var fltBetween: float = between(intA, intB)
-	var fltInto: float = FLT_INTO
-	while fltInto > FLT_LEAST_INTO and asin((FLT_FLARE + fltInto) / (fltSize + fltInto)) * 2.0 > fltBetween - 0.02:
-		fltInto -= 0.5
-	var fltCurve: float = maxf(fltInto - fltOut, 0.05)
-	var fltTurnTo: float = asin((FLT_FLARE + fltInto) / (fltSize + fltInto))
-	var fltReach: float = cos(fltTurnTo) * (fltSize + fltInto)
+	var objCorner: RoundCorner = _arrCorners[intA]
+	var fltCurve: float = maxf(objCorner.fltInto - fltOut, 0.05)
 	for intHalf: int in 2:
-		var vc2Way: Vector2 = way_out(intA if intHalf == 0 else intB)
+		var intEnd: int = intA if intHalf == 0 else intB
+		var vc2Way: Vector2 = way_out(intEnd)
 		var vc2Side: Vector2 = vc2Way.rotated(PI * 0.5 if intHalf == 0 else -PI * 0.5)
 		var vc3Half: PackedVector3Array = PackedVector3Array()
-		var fltMouth: float = Vector2(vc3Ways[intA if intHalf == 0 else intB].x - vc3At.x, vc3Ways[intA if intHalf == 0 else intB].z - vc3At.z).length() # (Nearer than fltTurn if the road bends at all.)
+		var fltFlare: float = objCorner.fltFlares[intHalf]
+		var fltReach: float = objCorner.fltReaches[intHalf]
 		for intStep: int in 6:
-			var fltPart: float = float(intStep) / 5.0
-			vc3Half.append(vc3At + _flat(vc2Way * lerpf(fltMouth, fltReach, fltPart) + vc2Side * (lerpf(fltHalves[intA if intHalf == 0 else intB], FLT_FLARE, smoothstep(0.0, 1.0, fltPart)) + fltOut)))
-		var vc2Middle: Vector2 = vc2Way * fltReach + vc2Side * (FLT_FLARE + fltInto)
+			var fltAway: float = lerpf(mouth(intEnd), fltReach, float(intStep) / 5.0)
+			vc3Half.append(vc3At + _flat(vc2Way * fltAway + vc2Side * (edge_at(intEnd, intHalf == 0, fltAway) + fltOut)))
+		var vc2Middle: Vector2 = vc2Way * fltReach + vc2Side * (fltFlare + objCorner.fltInto)
 		var vc2From: Vector2 = -vc2Side * fltCurve
 		var fltSweep: float = vc2From.angle_to(-vc2Middle)
 		for intStep: int in range(1, intSteps + 1):
 			vc3Half.append(vc3At + _flat(vc2Middle + vc2From.rotated(fltSweep * float(intStep) / float(intSteps))))
 		if intHalf == 0:
 			vc3Line = vc3Half
-			var fltStart: float = way_out(intA).angle() + fltTurnTo
-			var fltRound: float = fltBetween - fltTurnTo * 2.0
+			var fltStart: float = way_out(intA).angle() + objCorner.fltTurns[0]
+			var fltRound: float = fltBetween - objCorner.fltTurns[0] - objCorner.fltTurns[1]
 			for intStep: int in range(1, intSteps * 2):
 				vc3Line.append(vc3At + _flat(Vector2.from_angle(fltStart + fltRound * float(intStep) / float(intSteps * 2)) * (fltSize + fltOut)))
 		else:
 			vc3Half.reverse()
 			vc3Line.append_array(vc3Half)
 	return vc3Line
+
+
+## Half a road's width where it meets the circle, for so many lanes on that side of its island (m).
+static func flare_for(intLanes: int) -> float:
+	return FLT_FLARE_ONE if intLanes < 2 else FLT_FLARE + FLT_FLARE_MORE * float(intLanes - 2)
+
+
+## One corner of a large roundabout, from an end (0) to the next one round (1): how wide the way in and the way out get
+## from the middle of their roads, the curve from there into the circle, how far out on each road that begins (all m),
+## and how far round the circle from each road it ends (radians).
+class RoundCorner:
+	var fltFlares: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
+	var fltInto: float = FLT_INTO
+	var fltReaches: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
+	var fltTurns: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
+
+
+	func measure(fltHere: float) -> void:
+		for intHalf: int in 2:
+			fltTurns[intHalf] = asin((fltFlares[intHalf] + fltInto) / (fltHere + fltInto))
+			fltReaches[intHalf] = cos(fltTurns[intHalf]) * (fltHere + fltInto)
+
+
+## As wide as the lanes ask for, with as easy a curve as there is room for between two roads.
+func _make_corners() -> void:
+	_arrCorners.clear()
+	for intEnd: int in arrEnds.size():
+		var objCorner: RoundCorner = RoundCorner.new()
+		objCorner.fltFlares = PackedFloat32Array([flare_for(vc2iLanes[intEnd].x), flare_for(vc2iLanes[next(intEnd)].y)])
+		objCorner.measure(fltSize)
+		while objCorner.fltTurns[0] + objCorner.fltTurns[1] > between(intEnd, next(intEnd)) - 0.02:
+			var intWide: int = 0 if objCorner.fltFlares[0] > objCorner.fltFlares[1] else 1
+			if objCorner.fltInto > FLT_LEAST_INTO:
+				objCorner.fltInto = maxf(objCorner.fltInto - 0.5, FLT_LEAST_INTO)
+			elif objCorner.fltFlares[intWide] > FLT_FLARE:
+				objCorner.fltFlares[intWide] = maxf(objCorner.fltFlares[intWide] - 0.5, FLT_FLARE)
+			else:
+				break
+			objCorner.measure(fltSize)
+		_arrCorners.append(objCorner)
+
+
+## How far from the middle a road's own strip stops (m). (Nearer than fltTurn if the road bends at all.)
+func mouth(intEnd: int) -> float:
+	return Vector2(vc3Ways[intEnd].x - vc3At.x, vc3Ways[intEnd].z - vc3At.z).length()
+
+
+## A large roundabout: from the middle of a road to the edge of its tarmac, this far from the circle's middle, on the
+## side that goes in or the one that comes out (m).
+func edge_at(intEnd: int, bolIn: bool, fltAway: float) -> float:
+	var objCorner: RoundCorner = _arrCorners[intEnd if bolIn else (intEnd + arrEnds.size() - 1) % arrEnds.size()]
+	var intHalf: int = 0 if bolIn else 1
+	return lerpf(fltHalves[intEnd], objCorner.fltFlares[intHalf], smoothstep(mouth(intEnd), objCorner.fltReaches[intHalf], fltAway))
+
+
+## The arrows in the lanes that go in from here, from the left: from the map, or else so that every lane goes somewhere.
+func arrows(intEnd: int) -> PackedStringArray:
+	var intLanes: int = vc2iLanes[intEnd].x
+	if _strArrows[intEnd] != "" and _strArrows[intEnd].split("|").size() == intLanes:
+		return _strArrows[intEnd].split("|")
+	var strWays: String = "" # Which ways one can go on from here.
+	for strWay: String in ["L", "A", "R"]:
+		for intOther: int in arrEnds.size():
+			var fltRound: float = rad_to_deg(between(intEnd, intOther))
+			if intOther != intEnd and not strWays.contains(strWay) and strWay == ("L" if fltRound < 135.0 else ("A" if fltRound < 225.0 else "R")):
+				strWays += strWay
+	var strOut: PackedStringArray = PackedStringArray()
+	for intLane: int in intLanes:
+		if intLanes >= strWays.length(): # One way each, and the last one again.
+			strOut.append(strWays[mini(intLane, strWays.length() - 1)])
+		elif intLanes == 1:
+			strOut.append("")
+		else: # Three ways in two lanes.
+			strOut.append("LA" if intLane == 0 else "R")
+	return strOut
 
 
 ## How far left of the middle of the road one rides, this far from the middle of a large roundabout of this size (m).

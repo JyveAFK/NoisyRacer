@@ -140,6 +140,13 @@ func _check_bad(strPath: String) -> void:
 		dicAbout["course"] = dicCourse
 		_write(strPath, dicAbout, _heights())
 		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "a dual carriageway %s apart is refused" % [varWrong])
+	for arrLanes: Array in [[[2, 1, "LA|R"], true], [[0, 2, ""], true], [[2, 1, "L"], false], [[4, 1, ""], false], [[2, "one", ""], false], [[1, 1, "X"], false], [[2, 1], false], ["two", false]]:
+		var dicAbout: Dictionary = _about()
+		var dicCourse: Dictionary = _course()
+		dicCourse.roads[0]["lanes_to"] = arrLanes[0]
+		dicAbout["course"] = dicCourse
+		_write(strPath, dicAbout, _heights())
+		_expect(PlaceMap.open(strPath).strFault.is_empty() == bool(arrLanes[1]), "lanes %s are %s" % [arrLanes[0], "read" if bool(arrLanes[1]) else "refused"])
 	# Roads that lead nowhere, and other nonsense.
 	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["routes", [{"name": "Lost", "roads": [0, -2], "start": [1.0, "here"]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
 			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:

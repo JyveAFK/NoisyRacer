@@ -57,7 +57,7 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 		for bolStart: bool in [true, false]:
 			var dicNode: Dictionary = arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
 			if RoadJunction.is_large(dicNode):
-				_add(dicNode.at, objRoad.at(RoadNet.turn_of(dicNode) if bolStart else objRoad.length() - RoadNet.turn_of(dicNode)), RoadJunction.FLT_FLARE + 4.0, dicSquares)
+				_add(dicNode.at, objRoad.at(RoadNet.turn_of(dicNode) if bolStart else objRoad.length() - RoadNet.turn_of(dicNode)), maxf(RoadJunction.flare_for(objRoad.lanes(bolStart).x), RoadJunction.flare_for(objRoad.lanes(bolStart).y)) + 4.0, dicSquares)
 	for intSquare: int in dicSquares:
 		var intList: PackedInt32Array = dicSquares[intSquare]
 		_intSquares[intSquare] = _intLists.size()

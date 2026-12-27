@@ -122,6 +122,7 @@ func _check_any_shape() -> void:
 					var objRoad: RoadLine = RoadLine.new()
 					objRoad.intTo = intWay + 1
 					objRoad.intWhole = intWay
+					objRoad.vc2iLanes[0] = Vector2i(rngWays.randi_range(1, 3), rngWays.randi_range(1, 3))
 					for intPoint: int in 60:
 						objRoad.vc3Points.append(Vector3(cos(fltAngle), 0.0, sin(fltAngle)) * float(intPoint) * objRoad.fltStep)
 					objNet.arrNodes.append({"at": objRoad.vc3Points[-1], "end": true})
@@ -159,6 +160,37 @@ func _look_at(objNet: RoadNet, fltSize: float) -> String:
 	return ""
 
 
+## The lanes into and out of every large roundabout: on tarmac, wide enough, each with its own arrow, and the road is
+## wider for them if it is long enough.
+func _check_ways_in(objNet: RoadNet) -> void:
+	var intLanes: int = 0
+	var intWider: int = 0
+	var fltLeast: float = INF
+	var strBad: PackedStringArray = PackedStringArray()
+	var objPaint: RoadPaint = RoadPaint.new()
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		for intEnd: int in objJunction.arrEnds.size() if objJunction.intRound == RoadJunction.Round.LARGE else 0:
+			var dicEnd: Dictionary = objJunction.arrEnds[intEnd]
+			var objRoad: RoadLine = objNet.arrRoads[int(dicEnd.road)]
+			var vc2Way: Vector2 = objRoad.vc2Ways[0 if bool(dicEnd.start) else 1]
+			intWider += 1 if vc2Way.y > 0.0 else 0
+			var strArrows: PackedStringArray = objJunction.arrows(intEnd)
+			if strArrows.size() != objJunction.vc2iLanes[intEnd].x or (strArrows.size() > 1 and strArrows.has("") and not objRoad.strArrows.has("|".join(strArrows))):
+				strBad.append("arrows %s at %s" % [strArrows, objJunction.vc3At])
+			for bolIn: bool in [true, false]:
+				var intHere: int = objJunction.vc2iLanes[intEnd].x if bolIn else objJunction.vc2iLanes[intEnd].y
+				intLanes += intHere
+				for fltAway: float in [objJunction.fltSize + 4.0, objJunction.fltSize + 12.0, objJunction.fltTurn + vc2Way.x * 0.5]:
+					var vc2Sides: Vector2 = objPaint._lane_sides(objJunction, objNet, intEnd, bolIn, fltAway)
+					if fltAway < objJunction.fltTurn or vc2Way.y > 0.0:
+						fltLeast = minf(fltLeast, (vc2Sides.y - vc2Sides.x) / float(intHere))
+					for intLane: int in intHere if fltAway < objJunction.fltTurn else 0:
+						var vc3In: Vector3 = objPaint._in_lane(objJunction, objNet, intEnd, bolIn, fltAway, (float(intLane) + 0.5) / float(intHere))
+						if objJunction.surface(vc3In.x, vc3In.z) != RoadJunction.Surface.TARMAC or objJunction.on_island(vc3In.x, vc3In.z):
+							strBad.append("a lane off the tarmac at %s" % vc3In)
+	_expect(strBad.is_empty() and fltLeast > 2.4 and intWider > 0, "%d lanes in and out of large roundabouts, at least %.2f m wide, on %d roads that are wider for them %s" % [intLanes, fltLeast, intWider, strBad.slice(0, 5)])
+
+
 ## Roundabouts and turning lanes: how many, that the helpers' line keeps clear of every island and wall and
 ## goes round clockwise, and that they are solid. Then the gravel.
 func _check_rounds(objNet: RoadNet) -> void:
@@ -168,6 +200,7 @@ func _check_rounds(objNet: RoadNet) -> void:
 		intRounds[objJunction.intRound] += 1
 		intLanes += 1 if objJunction.dicNode.has("lane") else 0
 	_expect(_bolPlace or intRounds[RoadJunction.Round.LARGE] == 2 and intRounds[RoadJunction.Round.SMALL] in [2, 4] and intLanes >= 3, "%d large roundabouts, %d small ones (4 where there is room for the pair), %d turning lanes" % [intRounds[RoadJunction.Round.LARGE], intRounds[RoadJunction.Round.SMALL], intLanes])
+	_check_ways_in(objNet)
 	for objRoute: RoadRoute in objNet.arrRoutes:
 		var fltNear: float = INF
 		var fltOff: float = 0.0
