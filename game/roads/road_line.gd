@@ -46,6 +46,9 @@ var fltApart: PackedFloat32Array = PackedFloat32Array()
 ## the start, 2 at the end) or goes on into the junction. RoadWidths.lay_reserves() fills them in.
 var vc2Reserves: PackedVector2Array = PackedVector2Array()
 var intNoses: PackedInt32Array = PackedInt32Array()
+## In a real place: where it is on a bridge, from and to (m along the road). The land below is left as it is there. From
+## the map file; empty is none.
+var vc2Bridges: PackedVector2Array = PackedVector2Array()
 ## Its lanes where it starts or ends at a large roundabout, as far as the map file knows them: x go in there, y come
 ## out (0 is not known), and the arrows in those that go in ("LA|R", from the left), or "". See lanes().
 var vc2iLanes: Array[Vector2i] = [Vector2i.ZERO, Vector2i.ZERO]
@@ -99,6 +102,14 @@ func swing(vc3Right: Vector3, fltAlong: float) -> Vector3:
 	if fltShare <= 0.0 or vc3Mouths[intEnd] == Vector3.ZERO:
 		return vc3Right
 	return vc3Right.lerp(vc3Mouths[intEnd], fltShare).normalized()
+
+
+## Is this place on a bridge, or within this many metres of one?
+func on_bridge(fltAlong: float, fltMore: float = 0.0) -> bool:
+	for vc2Bridge: Vector2 in vc2Bridges:
+		if fltAlong > vc2Bridge.x - fltMore and fltAlong < vc2Bridge.y + fltMore:
+			return true
+	return false
 
 
 ## Half the width of the kerbed grass in the middle here, 0 where there is none (m).

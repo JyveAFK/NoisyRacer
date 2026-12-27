@@ -1016,6 +1016,10 @@ func _cut() -> void:
 			objLength.intLooks = objWhole.intLooks
 			if not objWhole.fltApart.is_empty():
 				objLength.fltApart = objWhole.fltApart.slice(intA, intB + 1)
+			for vc2Bridge: Vector2 in objWhole.vc2Bridges:
+				var vc2Here: Vector2 = Vector2(maxf(vc2Bridge.x - objLength.fltBefore, 0.0), minf(vc2Bridge.y, float(intB) * objWhole.fltStep) - objLength.fltBefore)
+				if vc2Here.y - vc2Here.x > 1.0:
+					objLength.vc2Bridges.append(vc2Here)
 			if intLength == 0:
 				objLength.vc2iLanes[0] = objWhole.vc2iLanes[0]
 				objLength.strArrows[0] = objWhole.strArrows[0]

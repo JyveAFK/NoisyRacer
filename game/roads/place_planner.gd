@@ -101,6 +101,7 @@ func plan(resFrom: IslandSettings) -> void:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
 		objRoad.fltApart = _apart(dicFrom)
 		_read_lanes(objRoad, dicFrom)
+		_read_bridges(objRoad, dicFrom)
 		arrRoads.append(objRoad)
 	_cut()
 
@@ -117,6 +118,18 @@ static func _read_lanes(objRoad: RoadLine, dicRoad: Dictionary) -> void:
 		if varLanes is Array:
 			objRoad.vc2iLanes[intEnd] = Vector2i(int(varLanes[0]), int(varLanes[1]))
 			objRoad.strArrows[intEnd] = str(varLanes[2])
+
+
+## Where it is on a bridge, if the file says so.
+static func _read_bridges(objRoad: RoadLine, dicRoad: Dictionary) -> void:
+	for varBridge: Variant in dicRoad.get("bridges", []) as Array:
+		objRoad.vc2Bridges.append(Vector2(float(varBridge[0]), float(varBridge[1])))
+
+
+static func _bridges_are_good(dicRoad: Dictionary) -> bool:
+	var varBridges: Variant = dicRoad.get("bridges", [])
+	return varBridges is Array and (varBridges as Array).size() <= 100 and (varBridges as Array).all(func(varOne: Variant) -> bool:
+		return varOne is Array and (varOne as Array).size() == 2 and _is_number(varOne[0]) and _is_number(varOne[1]) and float(varOne[0]) >= 0.0 and float(varOne[1]) > float(varOne[0]))
 
 
 static func _lanes_are_good(dicRoad: Dictionary) -> bool:
@@ -180,6 +193,7 @@ func _plan_streets() -> void:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
 		objRoad.fltApart = _apart(dicFrom)
 		_read_lanes(objRoad, dicFrom)
+		_read_bridges(objRoad, dicFrom)
 		if objRoad.intLooks.is_empty():
 			objRoad.intLooks.append(-1)
 		arrRoads.append(objRoad)
@@ -220,7 +234,7 @@ static func _street_is_good(dicRoad: Dictionary, arrNodesIn: Array, intNumbers: 
 	return _is_index(dicRoad.from, arrNodesIn.size()) and _is_index(dicRoad.to, arrNodesIn.size()) and int(dicRoad.from) != int(dicRoad.to) \
 			and arrNodesIn[int(dicRoad.from)] is Dictionary and not (arrNodesIn[int(dicRoad.from)] as Dictionary).has("end") \
 			and float(dicRoad.step) > 0.5 and int(dicRoad.first) >= 0 and int(dicRoad.count) >= INT_LEAST_POINTS and int(dicRoad.count) <= INT_MOST \
-			and (int(dicRoad.first) + int(dicRoad.count)) * 3 <= intNumbers and _apart_is_good(dicRoad, int(dicRoad.count)) and _lanes_are_good(dicRoad)
+			and (int(dicRoad.first) + int(dicRoad.count)) * 3 <= intNumbers and _apart_is_good(dicRoad, int(dicRoad.count)) and _lanes_are_good(dicRoad) and _bridges_are_good(dicRoad)
 
 
 ## Why a course can't be used, or "".
@@ -260,7 +274,7 @@ static func _road_is_good(dicRoad: Dictionary, intNodes: int) -> bool:
 	var arrLine: Array = dicRoad.line
 	return _is_index(dicRoad.get("from"), intNodes) and _is_index(dicRoad.get("to"), intNodes) and int(dicRoad.from) != int(dicRoad.to) \
 			and float(dicRoad.step) > 0.5 and arrLine.size() % 3 == 0 and arrLine.size() >= INT_LEAST_POINTS * 3 and arrLine.size() <= INT_MOST * 3 and arrLine.all(_is_number) \
-			and _apart_is_good(dicRoad, floori(float(arrLine.size()) / 3.0)) and _lanes_are_good(dicRoad)
+			and _apart_is_good(dicRoad, floori(float(arrLine.size()) / 3.0)) and _lanes_are_good(dicRoad) and _bridges_are_good(dicRoad)
 
 
 static func _node_is_good(dicNode: Dictionary, arrPoints: Array[int]) -> bool:

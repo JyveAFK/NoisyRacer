@@ -274,6 +274,8 @@ static func whole(arrAll: Array[RoadLine], intWhole: int) -> RoadLine:
 	objOut.intFrom = arrAll[intWhole].intFrom
 	objOut.intTo = arrAll[intLengths[-1]].intTo
 	for intRoad: int in intLengths:
+		for vc2Bridge: Vector2 in arrAll[intRoad].vc2Bridges:
+			objOut.vc2Bridges.append(vc2Bridge + Vector2.ONE * arrAll[intRoad].fltBefore)
 		objOut.vc3Points.append_array(arrAll[intRoad].vc3Points.slice(0 if intRoad == intWhole else 1))
 	return objOut
 

@@ -1,0 +1,239 @@
+class_name LandmarkMesh
+extends RoadSideMesh
+## Builds what a real place is known by from far off: the bridges its roads go over (RoadLine.vc2Bridges), and the
+## models of famous buildings, such as the Grimsby Dock Tower. Same material as the rest of the roadside.
+##
+## Drop it in: you don't; LandmarkView uses it. For another building: a name for it in NoisyMapMaker's landmarks.py,
+## and here its sort in Sort and ARR_SIZES and a part of _build_landmark().
+
+## In the order of ARR_KINDS, what the map file calls them.
+enum Sort { DOCK_TOWER }
+const ARR_KINDS: Array[String] = ["dock_tower"]
+## Half as wide as it is solid for the bike (m).
+const ARR_SOLID: Array[float] = [4.7]
+
+const COL_CONCRETE: Color = Color(0.6, 0.59, 0.55)
+const COL_SHADED: Color = Color(0.42, 0.41, 0.39)
+const COL_DARK: Color = Color(0.09, 0.075, 0.07)
+const COL_IRON: Color = Color(0.1, 0.12, 0.13)
+const COL_BRICK: Color = Color(0.66, 0.33, 0.24)
+const COL_BRICK_DARK: Color = Color(0.45, 0.2, 0.15)
+
+## A bridge: from the road down to the underside of its edge beams, and of what is between them (m).
+const FLT_BEAM: float = 1.35
+const FLT_SLAB: float = 0.95
+## Its piers are about so far apart, and so far from its ends, which rest on banks (m). They go down into the ground.
+const FLT_PIERS: float = 24.0
+const FLT_PIER_DEEP: float = 11.0
+const FLT_PIER: float = 0.55
+
+## Heights of the Dock Tower over the quay, measured off a photo of its 94 metres; its width is from the plans (m).
+const FLT_TOWER_FOOT: float = 8.0
+const FLT_TOWER_HALF: float = 4.27
+const FLT_TOWER_HALF_TOP: float = 3.96
+const FLT_TOWER_SHAFT: float = 62.0
+
+
+# ---------------------------------------------------------------- bridges
+
+## One bridge of a road: parapets with a rail, beams, the slab and its piers. vc3Middle says where the mesh belongs.
+func bridge(objRoad: RoadLine, vc2Bridge: Vector2) -> Array:
+	_objRoad = objRoad
+	vc3Middle = objRoad.at((vc2Bridge.x + vc2Bridge.y) * 0.5).round()
+	var fltFrom: float = maxf(vc2Bridge.x - RoadSides.FLT_PARAPET_MORE, 0.0)
+	var fltTo: float = minf(vc2Bridge.y + RoadSides.FLT_PARAPET_MORE, objRoad.length())
+	var fltIn: float = RoadSides.FLT_PARAPET
+	var fltOut: float = fltIn + RoadSides.FLT_PARAPET_WIDE
+	for fltSide: float in [-1.0, 1.0]:
+		var objRun: RoadSides.Run = RoadSides.Run.new()
+		objRun.fltSide = fltSide
+		objRun.fltFrom = fltFrom
+		objRun.fltTo = fltTo
+		_colTint = COL_CONCRETE
+		# From the tarmac out, over the wall, and down the outside to the underside of the beam.
+		_strip(objRun, fltFrom, fltTo, [[-0.05, -0.12], [0.0, 0.05], [fltIn, 0.05], [fltIn, 0.72], [fltOut, 0.72], [fltOut, -0.35], [fltOut + 0.12, -0.35], [fltOut + 0.12, -FLT_BEAM], [fltOut - 0.6, -FLT_BEAM], [fltOut - 0.6, -FLT_SLAB]], Stuff.RENDER, 0.0, 0.0)
+		_colTint = Color.BLACK
+		_rail(objRun, fltFrom, fltTo, fltIn + 0.1, RoadSides.FLT_PARAPET_HIGH - 0.08, 0.08, Stuff.METAL)
+		for fltAt: float in _every(objRun, fltFrom, fltTo, 2.5):
+			_box(objRun, fltAt, fltIn + 0.14, 0.7, Vector3(0.07, 0.4, 0.07), Stuff.METAL)
+	_underside(fltFrom, fltTo, fltOut - 0.6)
+	var intSpans: int = maxi(roundi((vc2Bridge.y - vc2Bridge.x) / FLT_PIERS), 2)
+	for intPier: int in range(1, intSpans):
+		_pier(lerpf(vc2Bridge.x, vc2Bridge.y, float(intPier) / float(intSpans)))
+	_colTint = Color.BLACK
+	return _arrays()
+
+
+## The slab as seen from below.
+func _underside(fltFrom: float, fltTo: float, fltOut: float) -> void:
+	_colTint = COL_SHADED
+	var fltCuts: PackedFloat32Array = _cuts(fltFrom, fltTo, _objRoad.fltStep)
+	for intCut: int in fltCuts.size() - 1:
+		var fltA: float = fltCuts[intCut]
+		var fltB: float = fltCuts[intCut + 1]
+		var vc3A: Vector3 = _place(-1.0, fltA, fltOut, -FLT_SLAB)
+		_quad(vc3A, _place(-1.0, fltB, fltOut, -FLT_SLAB), _place(1.0, fltB, fltOut, -FLT_SLAB), _place(1.0, fltA, fltOut, -FLT_SLAB),
+				Vector2(fltA, 0.0), Vector2(fltB, 10.0), Stuff.RENDER, false, Vector3.ZERO, Vector3.DOWN)
+
+
+## A row of columns under a beam right across.
+func _pier(fltAlong: float) -> void:
+	var vc3Left: Vector3 = _place(-1.0, fltAlong, 0.0, 0.0)
+	var vc3Right: Vector3 = _place(1.0, fltAlong, 0.0, 0.0)
+	var vc3Across: Vector3 = (vc3Right - vc3Left).normalized()
+	var fltWide: float = vc3Left.distance_to(vc3Right)
+	var trnPier: Transform3D = Transform3D(Basis(vc3Across, Vector3.UP, vc3Across.cross(Vector3.UP)), (vc3Left + vc3Right) * 0.5)
+	_colTint = COL_CONCRETE
+	_block(trnPier, Vector3(0.0, -FLT_BEAM - 0.75, 0.0), Vector3(fltWide * 0.5 + 0.2, 0.85, FLT_PIER + 0.15), Vector3(fltWide * 0.5 + 0.2, 0.0, FLT_PIER + 0.15), Stuff.RENDER)
+	var intColumns: int = maxi(roundi(fltWide / 5.0), 2)
+	for intColumn: int in intColumns:
+		var fltX: float = ((float(intColumn) + 0.5) / float(intColumns) - 0.5) * fltWide
+		_block(trnPier, Vector3(fltX, -FLT_PIER_DEEP, 0.0), Vector3(FLT_PIER, FLT_PIER_DEEP - FLT_BEAM - 0.7, FLT_PIER), Vector3(FLT_PIER, 0.0, FLT_PIER), Stuff.RENDER)
+
+
+# ---------------------------------------------------------------- buildings
+
+## A famous building, with its foot on the ground at vc3At, turned as houses are. Empty for one that is not known.
+func landmark(strKind: String, vc3At: Vector3, fltTurn: float) -> Array:
+	vc3Middle = vc3At
+	var trnAt: Transform3D = Transform3D(Basis(Vector3.UP, fltTurn), Vector3.ZERO)
+	match ARR_KINDS.find(strKind):
+		Sort.DOCK_TOWER:
+			_dock_tower(trnAt)
+	_colTint = Color.BLACK
+	return _arrays()
+
+
+## Grimsby Dock Tower, 1852: a brick shaft 94 m high, after the Torre del Mangia in Siena.
+func _dock_tower(trnAt: Transform3D) -> void:
+	# The quay under it.
+	_colTint = Color.BLACK
+	_block(trnAt, Vector3(0.0, -FLT_TOWER_FOOT, 0.0), Vector3(6.2, FLT_TOWER_FOOT + 0.3, 6.2), Vector3(6.0, 0.0, 6.0), Stuff.STONE)
+	_colTint = COL_BRICK
+	_block(trnAt, Vector3(0.0, 0.3, 0.0), Vector3(FLT_TOWER_HALF + 0.25, 1.2, FLT_TOWER_HALF + 0.25), Vector3(FLT_TOWER_HALF + 0.12, 0.0, FLT_TOWER_HALF + 0.12), Stuff.BRICK)
+	_block(trnAt, Vector3(0.0, 1.5, 0.0), Vector3(FLT_TOWER_HALF, FLT_TOWER_SHAFT - 1.5, FLT_TOWER_HALF), Vector3(FLT_TOWER_HALF_TOP, 0.0, FLT_TOWER_HALF_TOP), Stuff.BRICK)
+	for intFace: int in 4:
+		var trnFace: Transform3D = trnAt * Transform3D(Basis(Vector3.UP, float(intFace) * PI * 0.5), Vector3.ZERO)
+		for fltUp: float in [8.6, 18.7, 28.5, 38.3, 47.9, 57.3]:
+			for fltAcross: float in [-2.05, 0.0, 2.05]:
+				_slit(trnFace, fltAcross, fltUp, Vector2(0.62, 2.2), _shaft_half(fltUp + 1.1))
+	# The door, in a tall frame.
+	_colTint = COL_BRICK_DARK
+	_block(trnAt, Vector3(1.7, 0.3, FLT_TOWER_HALF + 0.1), Vector3(1.55, 7.0, 0.3), Vector3(1.55, 0.0, 0.3), Stuff.BRICK)
+	_colTint = COL_DARK
+	_block(trnAt, Vector3(1.7, 0.3, FLT_TOWER_HALF + 0.3), Vector3(0.95, 3.4, 0.14), Vector3(0.95, 0.0, 0.14), Stuff.RENDER)
+	# The big gallery, 200 feet up, then the small stage with one of its own.
+	_gallery(trnAt, FLT_TOWER_SHAFT, FLT_TOWER_HALF_TOP, 4.95, 5.0, 4.7)
+	_colTint = COL_BRICK
+	_block(trnAt, Vector3(0.0, 70.6, 0.0), Vector3(2.35, 6.7, 2.35), Vector3(2.2, 0.0, 2.2), Stuff.BRICK)
+	for intFace: int in 4:
+		var trnFace: Transform3D = trnAt * Transform3D(Basis(Vector3.UP, float(intFace) * PI * 0.5), Vector3.ZERO)
+		for fltAcross: float in [-0.8, 0.8]:
+			_slit(trnFace, fltAcross, 73.2, Vector2(0.5, 1.9), 2.3)
+	_gallery(trnAt, 77.3, 2.2, 2.85, 2.5, 2.4)
+	_colTint = COL_BRICK
+	_block(trnAt, Vector3(0.0, 81.4, 0.0), Vector3(1.6, 2.9, 1.6), Vector3(1.45, 0.0, 1.45), Stuff.BRICK)
+	# The iron lantern and its spire.
+	_colTint = COL_IRON
+	_ring(trnAt, 84.3, 1.75, 84.6, 1.75)
+	_ring(trnAt, 84.6, 1.75, 84.6, 0.0)
+	_ring(trnAt, 84.3, 0.0, 84.3, 1.75)
+	for intPost: int in 8:
+		var fltTurn: float = TAU * float(intPost) / 8.0
+		_block(trnAt, Vector3(cos(fltTurn) * 1.45, 84.6, sin(fltTurn) * 1.45), Vector3(0.11, 3.6, 0.11), Vector3(0.11, 0.0, 0.11), Stuff.RENDER)
+	_ring(trnAt, 84.6, 0.7, 88.2, 0.7) # What is inside it.
+	_ring(trnAt, 88.2, 1.75, 88.5, 1.8)
+	_ring(trnAt, 88.2, 0.0, 88.2, 1.75)
+	_ring(trnAt, 88.5, 1.8, 93.2, 0.14)
+	_ring(trnAt, 93.2, 0.14, 94.8, 0.05)
+	_ring(trnAt, 93.0, 0.3, 93.4, 0.3)
+
+
+## Half the width of the Dock Tower's shaft this high up (m).
+static func _shaft_half(fltUp: float) -> float:
+	return lerpf(FLT_TOWER_HALF, FLT_TOWER_HALF_TOP, clampf((fltUp - 1.5) / (FLT_TOWER_SHAFT - 1.5), 0.0, 1.0))
+
+
+## A narrow window: dark, in a frame of darker brick. trnFace has the wall in front (+z).
+func _slit(trnFace: Transform3D, fltAcross: float, fltUp: float, vc2Size: Vector2, fltWall: float) -> void:
+	_colTint = COL_BRICK_DARK
+	_block(trnFace, Vector3(fltAcross, fltUp - 0.2, fltWall), Vector3(vc2Size.x * 0.5 + 0.12, 0.2, 0.16), Vector3(vc2Size.x * 0.5 + 0.12, 0.0, 0.16), Stuff.BRICK)
+	_colTint = COL_DARK
+	_block(trnFace, Vector3(fltAcross, fltUp, fltWall), Vector3(vc2Size.x * 0.5, vc2Size.y, 0.05), Vector3(vc2Size.x * 0.5, 0.0, 0.05), Stuff.RENDER)
+
+
+## A gallery that stands out from the shaft on corbels, with arches between them, up to fltWall over those.
+func _gallery(trnAt: Transform3D, fltUp: float, fltFrom: float, fltTo: float, fltCorbels: float, fltWall: float) -> void:
+	var intCorbels: int = 6
+	var fltThick: float = fltTo * 2.0 / 15.0
+	_colTint = COL_DARK # In the shade behind the arches.
+	_block(trnAt, Vector3(0.0, fltUp, 0.0), Vector3(fltFrom, fltCorbels, fltFrom), Vector3(fltFrom, 0.0, fltFrom), Stuff.RENDER)
+	_colTint = COL_BRICK
+	for intFace: int in 4:
+		var trnFace: Transform3D = trnAt * Transform3D(Basis(Vector3.UP, float(intFace) * PI * 0.5), Vector3.ZERO)
+		for intCorbel: int in intCorbels:
+			var fltAcross: float = (float(intCorbel) / float(intCorbels - 1) * 2.0 - 1.0) * (fltFrom - fltThick * 0.5)
+			var fltOver: float = (float(intCorbel) / float(intCorbels - 1) * 2.0 - 1.0) * (fltTo - fltThick * 0.5)
+			_corbel(trnFace, Vector2(fltAcross, fltOver), fltThick * 0.5, Vector2(fltUp, fltUp + fltCorbels), Vector2(fltFrom, fltTo))
+			if intCorbel == 0:
+				continue
+			# The arch from the last one to this.
+			var fltLast: float = (float(intCorbel - 1) / float(intCorbels - 1) * 2.0 - 1.0) * (fltTo - fltThick * 0.5) + fltThick * 0.5
+			var fltNext: float = fltOver - fltThick * 0.5
+			var fltRound: float = (fltNext - fltLast) * 0.5
+			for intPart: int in 6:
+				var vc2A: Vector2 = Vector2(fltLast + fltRound - cos(PI * float(intPart) / 6.0) * fltRound, sin(PI * float(intPart) / 6.0) * fltRound)
+				var vc2B: Vector2 = Vector2(fltLast + fltRound - cos(PI * float(intPart + 1) / 6.0) * fltRound, sin(PI * float(intPart + 1) / 6.0) * fltRound)
+				var fltTop: float = fltUp + fltCorbels
+				var fltSpring: float = fltTop - fltRound - 0.1
+				_quad(trnFace * Vector3(vc2A.x, fltSpring + vc2A.y, fltTo), trnFace * Vector3(vc2B.x, fltSpring + vc2B.y, fltTo), trnFace * Vector3(vc2B.x, fltTop, fltTo), trnFace * Vector3(vc2A.x, fltTop, fltTo),
+						Vector2(vc2A.x, fltTop - 1.0), Vector2(vc2B.x, fltTop), Stuff.BRICK, false, Vector3.ZERO, trnFace.basis.z)
+				_quad(trnFace * Vector3(vc2A.x, fltSpring + vc2A.y, fltTo), trnFace * Vector3(vc2B.x, fltSpring + vc2B.y, fltTo), trnFace * Vector3(vc2B.x, fltSpring + vc2B.y, fltFrom), trnFace * Vector3(vc2A.x, fltSpring + vc2A.y, fltFrom),
+						Vector2(vc2A.x, 0.0), Vector2(vc2B.x, 1.0), Stuff.BRICK, false, Vector3.ZERO, Vector3.DOWN)
+	# The wall on top, with a ledge, and higher at its corners.
+	var fltFoot: float = fltUp + fltCorbels
+	_block(trnAt, Vector3(0.0, fltFoot, 0.0), Vector3(fltTo, fltWall, fltTo), Vector3(fltTo * 1.01, 0.0, fltTo * 1.01), Stuff.BRICK)
+	_block(trnAt, Vector3(0.0, fltFoot + fltWall - 0.55, 0.0), Vector3(fltTo + 0.14, 0.3, fltTo + 0.14), Vector3(fltTo + 0.14, 0.0, fltTo + 0.14), Stuff.BRICK)
+	var fltCorner: float = fltTo * 0.12
+	for vc2Corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		_block(trnAt, Vector3(vc2Corner.x * (fltTo - fltCorner), fltFoot + fltWall, vc2Corner.y * (fltTo - fltCorner)), Vector3(fltCorner, fltTo * 0.13, fltCorner), Vector3(fltCorner * 0.8, 0.0, fltCorner * 0.8), Stuff.BRICK)
+
+
+## One of the stones that carry a gallery: it leans out as it goes up. vc2Across is where it stands at its foot and top.
+func _corbel(trnFace: Transform3D, vc2Across: Vector2, fltHalf: float, vc2Up: Vector2, vc2Out: Vector2) -> void:
+	var vc3Foot: Vector3 = Vector3(vc2Across.x, vc2Up.x, vc2Out.x)
+	var vc3Top: Vector3 = Vector3(vc2Across.y, vc2Up.y, vc2Out.y)
+	var vc3Back: Vector3 = Vector3(vc2Across.y, vc2Up.y, vc2Out.x)
+	var vc3Half: Vector3 = Vector3(fltHalf, 0.0, 0.0)
+	var fltLong: float = vc2Up.y - vc2Up.x
+	_quad(trnFace * (vc3Foot - vc3Half), trnFace * (vc3Foot + vc3Half), trnFace * (vc3Top + vc3Half), trnFace * (vc3Top - vc3Half), Vector2(0.0, vc2Up.x), Vector2(fltHalf * 2.0, vc2Up.y), Stuff.BRICK, false, Vector3.ZERO, trnFace.basis.z)
+	for fltSide: float in [-1.0, 1.0]:
+		_quad(trnFace * (vc3Foot + vc3Half * fltSide), trnFace * (vc3Foot + vc3Half * fltSide), trnFace * (vc3Top + vc3Half * fltSide), trnFace * (vc3Back + vc3Half * fltSide), Vector2(0.0, 0.0), Vector2(1.0, fltLong), Stuff.BRICK, false, Vector3.ZERO, trnFace.basis.x * fltSide)
+
+
+## A block standing on vc3Foot: half as wide and deep, and as high, as vc3Size; at its top half as wide and deep as vc3Top.
+func _block(trnAt: Transform3D, vc3Foot: Vector3, vc3Size: Vector3, vc3Top: Vector3, intStuff: Stuff) -> void:
+	var vc3Corners: PackedVector3Array = PackedVector3Array()
+	for vc2Corner: Vector2 in [Vector2(-1.0, 1.0), Vector2(1.0, 1.0), Vector2(1.0, -1.0), Vector2(-1.0, -1.0)]:
+		vc3Corners.append(trnAt * (vc3Foot + Vector3(vc2Corner.x * vc3Size.x, 0.0, vc2Corner.y * vc3Size.z)))
+	for vc2Corner: Vector2 in [Vector2(-1.0, 1.0), Vector2(1.0, 1.0), Vector2(1.0, -1.0), Vector2(-1.0, -1.0)]:
+		vc3Corners.append(trnAt * (vc3Foot + Vector3(vc2Corner.x * vc3Top.x, vc3Size.y, vc2Corner.y * vc3Top.z)))
+	for intSide: int in 4:
+		var intNext: int = (intSide + 1) % 4
+		var fltWide: float = vc3Corners[intSide].distance_to(vc3Corners[intNext])
+		_quad(vc3Corners[intSide], vc3Corners[intNext], vc3Corners[intNext + 4], vc3Corners[intSide + 4], Vector2(-fltWide * 0.5, vc3Foot.y), Vector2(fltWide * 0.5, vc3Foot.y + vc3Size.y), intStuff, false, Vector3.ZERO, vc3Corners[intSide] + vc3Corners[intNext] - vc3Corners[(intNext + 1) % 4] - vc3Corners[(intSide + 3) % 4])
+	_quad(vc3Corners[4], vc3Corners[5], vc3Corners[6], vc3Corners[7], Vector2.ZERO, Vector2(vc3Top.x, vc3Top.z) * 2.0, intStuff, false, Vector3.ZERO, Vector3.UP)
+	_quad(vc3Corners[0], vc3Corners[1], vc3Corners[2], vc3Corners[3], Vector2.ZERO, Vector2(vc3Size.x, vc3Size.z) * 2.0, intStuff, false, Vector3.ZERO, Vector3.DOWN)
+
+
+## Between two circles round the middle, one over the other: how high and how wide each is. Level ones close a shape.
+func _ring(trnAt: Transform3D, fltUpA: float, fltWideA: float, fltUpB: float, fltWideB: float) -> void:
+	for intPart: int in 8:
+		var vc3A: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, TAU * float(intPart) / 8.0)
+		var vc3B: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, TAU * float(intPart + 1) / 8.0)
+		var vc3Out: Vector3 = vc3A + vc3B
+		if is_equal_approx(fltUpA, fltUpB):
+			vc3Out = Vector3.UP if fltWideA > fltWideB else Vector3.DOWN
+		var vc3UpA: Vector3 = Vector3(0.0, fltUpA, 0.0)
+		var vc3UpB: Vector3 = Vector3(0.0, fltUpB, 0.0)
+		_quad(trnAt * (vc3A * fltWideA + vc3UpA), trnAt * (vc3B * fltWideA + vc3UpA), trnAt * (vc3B * fltWideB + vc3UpB), trnAt * (vc3A * fltWideB + vc3UpB), Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, trnAt.basis * vc3Out)

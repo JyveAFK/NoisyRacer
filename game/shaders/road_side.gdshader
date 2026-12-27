@@ -213,6 +213,11 @@ void fragment() {
 	} else if (stuff == 18) { // Blocks of paving, laid in a ring.
 		vec2 stone = stones(UV, vec2(0.62, 0.42));
 		colour = mix(vec3(0.42, 0.25, 0.19), vec3(0.45, 0.40, 0.34), stone.y) * (0.75 + 0.45 * fine) * (1.0 - 0.45 * stone.x);
+	} else if (stuff == 19) { // Courses of brick, darker and lighter in bands where it was weathered.
+		vec2 brick = stones(UV, vec2(0.23, 0.077));
+		float weather = texture(detail_noise, vec2(UV.x * 0.02 + world_pos.x * 0.004, world_pos.y * 0.035)).r;
+		colour = tint * (0.78 + 0.35 * brick.y) * (0.7 + 0.6 * weather) * (0.88 + 0.24 * mid);
+		colour = mix(colour, vec3(0.42, 0.38, 0.33), 0.45 * brick.x);
 	} else {
 		colour = vec3(0.8, 0.78, 0.7);
 		EMISSION = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;

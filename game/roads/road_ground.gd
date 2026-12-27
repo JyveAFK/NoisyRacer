@@ -1,7 +1,7 @@
 class_name RoadGround
 extends RefCounted
 ## How the roads change the land: level under the tarmac and the verges, cut into banks above and
-## built up on slopes below, and nothing at all more than FLT_REACH from a road.
+## built up on slopes below (but not on a bridge), and nothing at all more than FLT_REACH from a road.
 ##
 ## Drop it in: you don't; RoadNet makes it and IslandSettings.height() asks it. The terrain builds
 ## its cells on several threads, and threads sharing one object queue up, so each gets its own
@@ -25,8 +25,14 @@ const FLT_TURNING: float = 0.62
 const FLT_REACH: float = 48.0
 ## The ground stays this far under the tarmac (m).
 const FLT_UNDER: float = 0.12
-## Numbers kept for each piece: x, height, z of both ends, and how far it is level.
-const INT_EACH: int = 7
+## On a bridge the land is its own, as long as it is this far below the tarmac (m).
+const FLT_BELOW: float = 1.6
+## The banks at its two ends come forward below it for so far (m), then go down this steeply.
+const FLT_UNDER_BRIDGE: float = 2.5
+const FLT_BRIDGE_BANK: float = 1.1
+## Numbers kept for each piece: x, height, z of both ends, how far it is level, and on a bridge how far each end of it
+## is from the bridge's nearest end (elsewhere -1). A square's list has the pieces on bridges first.
+const INT_EACH: int = 9
 
 var _intWide: int = ceili(IslandMap.FLT_HALF_X * 2.0 / FLT_BUCKET)
 var _intLong: int = ceili(IslandMap.FLT_HALF_Z * 2.0 / FLT_BUCKET)
@@ -40,10 +46,19 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 	_intSquares.resize(_intWide * _intLong)
 	_intLists.append(0)
 	var dicSquares: Dictionary = {}
+	for objRoad: RoadLine in arrRoads: # (First: see INT_EACH.)
+		for vc2Bridge: Vector2 in objRoad.vc2Bridges:
+			var intPieces: int = ceili((vc2Bridge.y - vc2Bridge.x) / objRoad.fltStep)
+			for intPiece: int in intPieces:
+				var vc2Along: Vector2 = Vector2(lerpf(vc2Bridge.x, vc2Bridge.y, float(intPiece) / float(intPieces)), lerpf(vc2Bridge.x, vc2Bridge.y, float(intPiece + 1) / float(intPieces)))
+				var vc2Deep: Vector2 = (vc2Along - Vector2.ONE * vc2Bridge.x).min(Vector2.ONE * vc2Bridge.y - vc2Along).max(Vector2.ZERO)
+				_add(objRoad.at(vc2Along.x), objRoad.at(vc2Along.y), FLT_FLAT + maxf(objRoad.half(vc2Along.x) - RoadNet.FLT_HALF_WIDTH, 0.0), dicSquares, vc2Deep)
 	for objRoad: RoadLine in arrRoads:
 		var intLast: int = objRoad.vc3Points.size() - 1
 		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else FLT_FLAT
 		for intPoint: int in range(0, intLast, 2):
+			if objRoad.on_bridge(float(intPoint) * objRoad.fltStep + 0.1) and objRoad.on_bridge(float(mini(intPoint + 2, intLast)) * objRoad.fltStep - 0.1):
+				continue
 			var fltFlat: float = fltPlain
 			for intHere: int in range(intPoint, mini(intPoint + 2, intLast) + 1): # Room for wider tarmac and gravel.
 				var fltAt: float = float(intHere) * objRoad.fltStep
@@ -65,10 +80,11 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 		_intLists.append_array(intList)
 
 
-func _add(vc3A: Vector3, vc3B: Vector3, fltFlat: float, dicSquares: Dictionary) -> void:
+func _add(vc3A: Vector3, vc3B: Vector3, fltFlat: float, dicSquares: Dictionary, vc2Deep: Vector2 = -Vector2.ONE) -> void:
 	var intPiece: int = _intPieces.size()
 	for fltOne: float in [vc3A.x, vc3A.y, vc3A.z, vc3B.x, vc3B.y, vc3B.z, fltFlat]:
 		_intPieces.append(roundi(fltOne / FLT_UNIT))
+	_intPieces.append_array([roundi(vc2Deep.x / FLT_UNIT), roundi(vc2Deep.y / FLT_UNIT)])
 	var fltReach: float = FLT_REACH + fltFlat - FLT_FLAT
 	var intU0: int = floori((minf(vc3A.x, vc3B.x) - fltReach + IslandMap.FLT_HALF_X) / FLT_BUCKET)
 	var intU1: int = floori((maxf(vc3A.x, vc3B.x) + fltReach + IslandMap.FLT_HALF_X) / FLT_BUCKET)
@@ -112,6 +128,9 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 	var fltMost: float = INF
 	var fltNear: float = INF
 	var fltNearBed: float = 0.0
+	var fltDeep: float = 0.0 # How far in from its ends this is, below or beside a bridge.
+	var fltBridge: float = INF
+	var fltBridgeBed: float = 0.0
 	for intItem: int in range(intList + 1, intList + 1 + _intLists[intList]):
 		var intAt: int = _intLists[intItem]
 		var fltAx: float = float(_intPieces[intAt]) * FLT_UNIT
@@ -126,6 +145,15 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 		if fltOut > FLT_REACH - FLT_FLAT:
 			continue
 		var fltBed: float = lerpf(float(_intPieces[intAt + 1]), float(_intPieces[intAt + 4]), fltT) * FLT_UNIT - FLT_UNDER
+		if _intPieces[intAt + 7] >= 0: # A bridge: the land only may not stand in its way.
+			fltMost = minf(fltMost, fltBed - FLT_BELOW + 0.6 * maxf(fltOut, 0.0))
+			if fltFar < fltBridge:
+				fltBridge = fltFar
+				fltBridgeBed = fltBed
+				fltDeep = lerpf(float(_intPieces[intAt + 7]), float(_intPieces[intAt + 8]), fltT) * FLT_UNIT
+			continue
+		if fltDeep > FLT_UNDER_BRIDGE and fltBed > fltBridgeBed - 3.0: # The bank at its end.
+			fltBed = maxf(fltBed - (fltDeep - FLT_UNDER_BRIDGE) * FLT_BRIDGE_BANK, minf(fltBed, fltLand))
 		if fltOut <= 0.0: # On the level part: the nearest piece alone decides.
 			if fltFar < fltNear:
 				fltNear = fltFar

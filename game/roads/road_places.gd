@@ -433,6 +433,8 @@ func _place(intSort: Sort, intRoad: int, fltAlong: float, fltSide: float, fltOut
 	objPlace.fltSide = fltSide
 	objPlace.fltOut = fltOut
 	objPlace.vc3Size = vc3Size
+	if _arrRoads[intRoad].on_bridge(fltAlong, RoadSides.FLT_PARAPET_MORE): # There is no ground for it: it isn't put up.
+		return objPlace
 	var arrLists: Array = _arrLists[intRoad]
 	for intList: int in range(maxi(floori((fltAlong - vc3Size.x * 0.5) / FLT_LIST), 0), mini(floori((fltAlong + vc3Size.x * 0.5) / FLT_LIST), arrLists.size() - 1) + 1):
 		var intHere: PackedInt32Array = arrLists[intList]

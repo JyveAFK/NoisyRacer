@@ -28,6 +28,8 @@ const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35
 const ARR_CARAVANS: Array[Color] = [Color(0.88, 0.87, 0.8), Color(0.82, 0.84, 0.78), Color(0.8, 0.77, 0.68), Color(0.93, 0.93, 0.91), Color(0.68, 0.74, 0.68)]
 const ARR_WORKS: Array[Color] = [Color(0.6, 0.63, 0.66), Color(0.45, 0.53, 0.6), Color(0.68, 0.66, 0.6), Color(0.58, 0.35, 0.28), Color(0.5, 0.56, 0.5)]
 
+## Those with a model of their own are not among them, but are solid too: {"kind", "at": Vector2, "turn"}.
+var arrLandmarks: Array[Dictionary] = []
 var intRows: PackedInt32Array = PackedInt32Array()
 ## Moved back from a road, and left out because of one.
 var intMoved: int = 0
@@ -248,6 +250,14 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vect
 		# Out through the side it came in by.
 		var vc2Out: Vector2 = Vector2(signf(vc2From.x), 0.0) if absf(vc2From.x) - vc2Half.x > absf(vc2From.y) - vc2Half.y else Vector2(0.0, signf(vc2From.y))
 		return vc2Out.rotated(-turn(intBox))
+	for dicOne: Dictionary in arrLandmarks:
+		var intSort: int = LandmarkMesh.ARR_KINDS.find(str(dicOne.kind))
+		var vc2Off: Vector2 = Vector2(vc3To.x, vc3To.z) - (dicOne.at as Vector2)
+		if intSort >= 0 and vc2Off.length_squared() < 400.0:
+			vc2Off = vc2Off.rotated(float(dicOne.turn))
+			if maxf(absf(vc2Off.x), absf(vc2Off.y)) < LandmarkMesh.ARR_SOLID[intSort] + fltBike:
+				var vc2Side: Vector2 = Vector2(signf(vc2Off.x), 0.0) if absf(vc2Off.x) > absf(vc2Off.y) else Vector2(0.0, signf(vc2Off.y))
+				return vc2Side.rotated(-float(dicOne.turn))
 	return Vector2.ZERO
 
 
