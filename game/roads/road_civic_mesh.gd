@@ -129,7 +129,7 @@ func _cottage_front(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 	_sash(trnAt, Vector2(fltDown, 0.85), Vector2(1.15, 1.35), vc3Half.z, COL_FRAME, 0.05)
 	_sash(trnAt, Vector2(fltDown + vc3Half.x * 0.12, fltHigh - 1.45), Vector2(1.0, 1.1), vc3Half.z, COL_FRAME, 0.05)
 	_old_door(trnAt, vc3Half.x - 0.8, vc3Half.z, COL_FRAME)
-	_block(trnAt, Vector3(0.0, -0.35, vc3Half.z + 0.01), Vector3(objHouse.vc3Size.x, 1.3, 0.08), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(0.0, -0.35, vc3Half.z + 0.01), Vector3(objHouse.vc3Size.x - 0.02, 1.3, 0.08), Stuff.RENDER, COL_BLACK)
 	_block(trnAt, Vector3(-vc3Half.x + 0.08, fltHigh * 0.5, vc3Half.z + 0.05), Vector3(0.1, fltHigh, 0.1), Stuff.RENDER, COL_BLACK) # The rainwater pipe.
 	_chimney(trnAt, Vector3(-vc3Half.x + 0.5, fltHigh + objHouse.fltRoof, 0.0))
 
@@ -167,11 +167,12 @@ func _sash(trnAt: Transform3D, vc2At: Vector2, vc2Size: Vector2, fltOut: float, 
 	_block(trnAt, Vector3(vc2At.x, vc2At.y - fltFrame - 0.05, fltOut + 0.05), Vector3(vc2Size.x + fltFrame * 2.0 + 0.16, 0.1, 0.24), Stuff.RENDER, COL_BLACK)
 
 
-## A black front door with a step. (Fronts go on down below the floor, as the path may be lower.)
+## A black front door with a step. (Fronts go on down below the floor, as the path may be lower.) Its frame stands out
+## further than the black band along a cottage's wall (5 cm), as two faces at the same depth flicker.
 func _old_door(trnAt: Transform3D, fltAt: float, fltOut: float, colFrame: Color) -> void:
-	_block(trnAt, Vector3(fltAt, 1.08, fltOut), Vector3(1.14, 2.28, 0.1), Stuff.RENDER, colFrame)
-	_block(trnAt, Vector3(fltAt, 1.02, fltOut + 0.01), Vector3(0.88, 2.08, 0.14), Stuff.RENDER, COL_BLACK)
-	_block(trnAt, Vector3(fltAt, -0.47, fltOut + 0.1), Vector3(1.14, 0.94, 0.36), Stuff.KERB, Color.BLACK)
+	_block(trnAt, Vector3(fltAt, 1.08, fltOut), Vector3(1.14, 2.28, 0.18), Stuff.RENDER, colFrame)
+	_block(trnAt, Vector3(fltAt, 1.02, fltOut + 0.01), Vector3(0.88, 2.08, 0.24), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(fltAt, -0.47, fltOut + 0.1), Vector3(1.2, 0.94, 0.36), Stuff.KERB, Color.BLACK)
 
 
 ## A brick chimney with two pots, on a ridge.
