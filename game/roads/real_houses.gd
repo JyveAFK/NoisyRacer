@@ -7,8 +7,10 @@ extends RefCounted
 ## Drop it in: you don't; PlaceSettings makes one if the map file has buildings, and RoadPlaces then
 ## invents none. Everything but setup() and clear_roads() can be called on any thread.
 
-## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh. CANOPY is a roof over petrol pumps, on posts.
-enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC, PUB, PETROL, CANOPY, SCHOOL, SUPERMARKET, HOTEL, STATION, LIBRARY, FIRE, POLICE, HOSPITAL }
+## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh, and RoadCivicMesh from COLLEGE on. CANOPY is a
+## roof over petrol pumps, on posts, and CARPARK flat ground.
+enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC, PUB, PETROL, CANOPY, SCHOOL, SUPERMARKET, HOTEL, STATION, LIBRARY, FIRE, POLICE, HOSPITAL,
+	COLLEGE, TOWNHALL, TOWNHALL_CLASSIC, THEATRE, CINEMA, LEISURE, ICERINK, MUSEUM, MARKET, COURT, CREMATORIUM, BRICK_CHURCH, FASTFOOD, CARPARK }
 
 ## Whole numbers for each box; NoisyMapMaker's FORMAT.md says what they are.
 const INT_EACH: int = 5
@@ -21,7 +23,9 @@ const FLT_FROM_ROAD: float = 8.4
 const FLT_MOST_MOVED: float = 5.0
 ## Where it is built up is kept for squares this big (m).
 const FLT_TOWN: float = 25.0
-## A roof over pumps no further than this from a petrol station's shop belongs to it (m).
+## Nothing of a landmark is further from its middle than this (m).
+const FLT_LANDMARK: float = 95.0
+## A roof over pumps no further than this from a petrol station's shop belongs to it, and a car park to a fast food place (m).
 const FLT_CANOPY: float = 60.0
 ## Looked at in one go for clear_roads().
 const INT_PART: int = 2000
@@ -62,20 +66,28 @@ func setup(intBuildings: PackedInt32Array) -> void:
 		_dicSquares[vc2iLast] = intRuns
 
 
-## Which boxes have a name to show: {"name", "box"} from the map file. Each petrol station's goes on the roof by it too.
+## Which boxes have a name to show: {"name", "box"} from the map file. Each petrol station's goes on
+## the roof by it too. Fast food places have one made up by the game, which their car park's sign has as well.
 func set_places(arrPlaces: Array[Dictionary]) -> void:
 	dicNames.clear()
 	for dicPlace: Dictionary in arrPlaces:
 		if int(dicPlace.box) >= 0 and int(dicPlace.box) < count():
 			dicNames[int(dicPlace.box)] = str(dicPlace.name)
-	for intBox: int in dicNames.keys():
-		if kind(intBox) != Kind.PETROL:
+	var intFood: int = 0
+	var arrNamed: Array[int] = dicNames.keys()
+	arrNamed.sort()
+	for intBox: int in arrNamed:
+		if not kind(intBox) in [Kind.PETROL, Kind.FASTFOOD]:
 			continue
+		if kind(intBox) == Kind.FASTFOOD:
+			dicNames[intBox] = TownPlaces.ARR_FOOD[intFood % TownPlaces.ARR_FOOD.size()] # Neighbours have different ones.
+			intFood += 1
+		var intBeside: Kind = Kind.CANOPY if kind(intBox) == Kind.PETROL else Kind.CARPARK
 		var vc2iHere: Vector2i = square_of(middle(intBox))
 		for intU: int in range(vc2iHere.x - 1, vc2iHere.x + 2):
 			for intV: int in range(vc2iHere.y - 1, vc2iHere.y + 2):
 				for intRoof: int in boxes_in(Vector2i(intU, intV)):
-					if kind(intRoof) == Kind.CANOPY and not dicNames.has(intRoof) and middle(intRoof).distance_to(middle(intBox)) < FLT_CANOPY:
+					if kind(intRoof) == intBeside and not dicNames.has(intRoof) and middle(intRoof).distance_to(middle(intBox)) < FLT_CANOPY:
 						dicNames[intRoof] = dicNames[intBox]
 
 
@@ -106,7 +118,7 @@ func turn(intBox: int) -> float:
 
 
 func kind(intBox: int) -> Kind:
-	return mini(intRows[intBox * INT_EACH + 4] & 0xff, Kind.HOSPITAL) as Kind
+	return mini(intRows[intBox * INT_EACH + 4] & 0xff, Kind.CARPARK) as Kind
 
 
 func is_wing(intBox: int) -> bool:
@@ -261,7 +273,11 @@ func is_near(fltX: float, fltZ: float, fltMetres: float) -> bool:
 ## fltUp is its height over the road, fltBike half its width.
 func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vector2:
 	for intBox: int in _near(vc3To.x, vc3To.z):
-		if fltUp > high(intBox).x or kind(intBox) == Kind.CANOPY: # (One can ride under it.)
+		if (fltUp > high(intBox).x and kind(intBox) != Kind.CARPARK) or kind(intBox) == Kind.CANOPY: # (One can ride under it.)
+			continue
+		if kind(intBox) == Kind.CARPARK:
+			if _hits_car(intBox, _inside(intBox, vc3To.x, vc3To.z), fltBike):
+				return Vector2(vc3From.x - vc3To.x, vc3From.z - vc3To.z).normalized()
 			continue
 		var vc2Half: Vector2 = size(intBox) * 0.5 + Vector2(fltBike, fltBike)
 		var vc2To: Vector2 = _inside(intBox, vc3To.x, vc3To.z)
@@ -273,14 +289,30 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vect
 		var vc2Out: Vector2 = Vector2(signf(vc2From.x), 0.0) if absf(vc2From.x) - vc2Half.x > absf(vc2From.y) - vc2Half.y else Vector2(0.0, signf(vc2From.y))
 		return vc2Out.rotated(-turn(intBox))
 	for dicOne: Dictionary in arrLandmarks:
-		var intSort: int = LandmarkMesh.ARR_KINDS.find(str(dicOne.kind))
 		var vc2Off: Vector2 = Vector2(vc3To.x, vc3To.z) - (dicOne.at as Vector2)
-		if intSort >= 0 and vc2Off.length_squared() < 400.0:
-			vc2Off = vc2Off.rotated(float(dicOne.turn))
-			if maxf(absf(vc2Off.x), absf(vc2Off.y)) < LandmarkMesh.ARR_SOLID[intSort] + fltBike:
-				var vc2Side: Vector2 = Vector2(signf(vc2Off.x), 0.0) if absf(vc2Off.x) > absf(vc2Off.y) else Vector2(0.0, signf(vc2Off.y))
+		if vc2Off.length_squared() > FLT_LANDMARK * FLT_LANDMARK:
+			continue
+		vc2Off = vc2Off.rotated(float(dicOne.turn))
+		for recSolid: Rect2 in LandmarkMesh.solids(str(dicOne.kind)):
+			if recSolid.grow(fltBike).has_point(vc2Off):
+				# Out through the nearest side.
+				var vc2In: Vector2 = vc2Off - recSolid.get_center()
+				var vc2Deep: Vector2 = recSolid.size * 0.5 - vc2In.abs()
+				var vc2Side: Vector2 = Vector2(signf(vc2In.x), 0.0) if vc2Deep.x < vc2Deep.y else Vector2(0.0, signf(vc2In.y))
 				return vc2Side.rotated(-float(dicOne.turn))
 	return Vector2.ZERO
+
+
+## Is there a parked car here? vc2At is from the middle of a car park.
+func _hits_car(intBox: int, vc2At: Vector2, fltBike: float) -> bool:
+	if vc2At.abs().max(size(intBox) * 0.5) != size(intBox) * 0.5:
+		return false
+	var arrBays: Array[Rect2] = RoadCivicMesh.bays(size(intBox))
+	var intCars: PackedInt32Array = RoadCivicMesh.cars(size(intBox), dice(intBox))
+	for intBay: int in arrBays.size():
+		if intCars[intBay] >= 0 and arrBays[intBay].grow_individual(-0.4, -0.4, -0.4, -0.4).grow(fltBike).has_point(vc2At):
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- the town
@@ -312,6 +344,11 @@ func town_grid(vc2Corner: Vector2, intWide: int, intLong: int) -> PackedInt32Arr
 
 # ---------------------------------------------------------------- how they look
 
+## A number of its own for each box, for whatever is made up about it.
+func dice(intBox: int) -> int:
+	return hash(Vector2i(middle(intBox).round())) & 0xffff
+
+
 ## One box as a house to draw, standing on land that cbGround(x, z) knows the height of. The same every time.
 func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	var vc2At: Vector2 = middle(intBox)
@@ -328,7 +365,7 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	objHouse.trnAt = Transform3D(bssAt, Vector3(vc2At.x, minf(fltFloor, fltMiddle + 2.0) + 0.12, vc2At.y))
 	objHouse.vc3Size = Vector3(vc2Size.x, vc2High.x, vc2Size.y)
 	objHouse.fltRoof = vc2High.y
-	objHouse.intDice = hash(Vector2i(vc2At.round())) & 0xffff
+	objHouse.intDice = dice(intBox)
 	objHouse.intStoreys = maxi(roundi(vc2High.x / 2.75), 1)
 	objHouse.intWindows = maxi(roundi(vc2Size.x / 2.7), 1)
 	# Neighbours often look alike: some of a street's houses have the street's colours.

@@ -6,7 +6,8 @@ extends RoadPlaceMesh
 ##
 ## Drop it in: you don't; RoadSideView, TownView and RealTownView use it for all houses. A new kind: a name at the end of
 ## RealHouses.Kind (and of KINDS in NoisyMapMaker's houses.py), its colours in dress(), and a part of _shell() and of
-## _trimmings(). RoadPlaces says where they stand on the island, and a map file where in a real place.
+## _trimmings() here or in RoadCivicMesh, which has the bigger ones and is what the views really use. RoadPlaces says
+## where they stand on the island, and a map file where in a real place.
 
 const COL_CREAM: Color = Color(0.93, 0.9, 0.81)
 const COL_BRICK: Color = Color(0.6, 0.32, 0.23)
@@ -49,9 +50,9 @@ static func dress(objHouse: RoadPlaces.House) -> void:
 			objHouse.colWall = [COL_CREAM, RoadPlaces.COL_WHITE, COL_BRICK][(intDice >> 2) % 3]
 			objHouse.colRoof = RoadPlaces.ARR_ROOFS[(intDice >> 5) % RoadPlaces.ARR_ROOFS.size()]
 			objHouse.intStoreys = maxi(roundi(objHouse.vc3Size.y / 2.8), 1)
-		RealHouses.Kind.CHURCH:
+		RealHouses.Kind.CHURCH, RealHouses.Kind.BRICK_CHURCH:
 			objHouse.intStoreys = 0
-			objHouse.colWall = RoadPlaces.COL_STONE
+			objHouse.colWall = RoadPlaces.COL_STONE if objHouse.intKind == RealHouses.Kind.CHURCH else COL_BRICK
 			objHouse.colRoof = RoadPlaces.COL_SLATE
 			if objHouse.vc3Size.z > objHouse.vc3Size.x: # The ridge goes along a church, whichever way it stands.
 				var fltRise: float = objHouse.fltRoof
@@ -84,6 +85,46 @@ static func dress(objHouse: RoadPlaces.House) -> void:
 		RealHouses.Kind.HOSPITAL:
 			objHouse.colWall = Color(0.86, 0.87, 0.86)
 			objHouse.colRoof = COL_FLAT_ROOF
+		RealHouses.Kind.COLLEGE:
+			objHouse.colWall = [COL_BRICK_PALE, Color(0.8, 0.8, 0.77)][(intDice >> 2) & 1]
+			objHouse.colRoof = COL_FLAT_ROOF
+		RealHouses.Kind.TOWNHALL:
+			objHouse.colWall = COL_BRICK
+			objHouse.colRoof = Color(0.36, 0.42, 0.37)
+			objHouse.intStoreys = clampi(objHouse.intStoreys, 2, 3)
+		RealHouses.Kind.TOWNHALL_CLASSIC:
+			objHouse.colWall = Color(0.76, 0.7, 0.58)
+			objHouse.colRoof = RoadPlaces.COL_SLATE
+			objHouse.intStoreys = 0 if objHouse.bolMain else 2
+		RealHouses.Kind.THEATRE:
+			objHouse.colWall = COL_BRICK_PALE
+			objHouse.colRoof = Color(0.66, 0.68, 0.7)
+			objHouse.intStoreys = 0
+		RealHouses.Kind.CINEMA:
+			objHouse.colWall = Color(0.24, 0.26, 0.34)
+			objHouse.colRoof = COL_FLAT_ROOF
+			objHouse.intStoreys = 0
+		RealHouses.Kind.LEISURE:
+			objHouse.colWall = Color(0.6, 0.69, 0.76)
+			objHouse.colRoof = Color(0.5, 0.56, 0.62)
+			objHouse.intStoreys = 0
+		RealHouses.Kind.MUSEUM, RealHouses.Kind.COURT:
+			objHouse.colWall = COL_BRICK
+			objHouse.colRoof = COL_FLAT_ROOF
+		RealHouses.Kind.MARKET, RealHouses.Kind.CREMATORIUM:
+			objHouse.colWall = COL_BRICK_PALE
+			objHouse.colRoof = COL_FLAT_ROOF
+			objHouse.intStoreys = 0
+		RealHouses.Kind.CARPARK:
+			objHouse.fltPaved = FLT_PAVED
+		RealHouses.Kind.ICERINK:
+			objHouse.colWall = Color(0.86, 0.87, 0.85)
+			objHouse.colRoof = Color(0.7, 0.71, 0.7)
+			objHouse.intStoreys = 0
+		RealHouses.Kind.FASTFOOD:
+			objHouse.colWall = Color(0.42, 0.36, 0.3)
+			objHouse.colRoof = COL_FLAT_ROOF
+			objHouse.intStoreys = 0
 
 
 ## The band's colour: that of a petrol station's shop and the roof over its pumps are the same, as they have one name.
@@ -94,7 +135,7 @@ static func _band(objHouse: RoadPlaces.House) -> Color:
 ## A church's tower: its middle's place along the ridge, half its width, and its height (m); zeros without one.
 static func tower(objHouse: RoadPlaces.House) -> Vector3:
 	var vc3Size: Vector3 = objHouse.vc3Size
-	if objHouse.intKind != RealHouses.Kind.CHURCH or not objHouse.bolMain or vc3Size.x * vc3Size.z < FLT_TOWER_LEAST:
+	if not is_church(objHouse.intKind) or not objHouse.bolMain or vc3Size.x * vc3Size.z < FLT_TOWER_LEAST:
 		return Vector3.ZERO
 	var fltHalf: float = clampf(vc3Size.z * 0.27, 1.8, 3.6)
 	# At its western end, as nearly everywhere.
@@ -104,7 +145,11 @@ static func tower(objHouse: RoadPlaces.House) -> Vector3:
 
 ## Does it have a pointed roof on its tower?
 static func _has_spire(objHouse: RoadPlaces.House) -> bool:
-	return (objHouse.intDice >> 3) % 3 == 0
+	return objHouse.intKind == RealHouses.Kind.BRICK_CHURCH or (objHouse.intDice >> 3) % 3 == 0
+
+
+static func is_church(intKind: RealHouses.Kind) -> bool:
+	return intKind == RealHouses.Kind.CHURCH or intKind == RealHouses.Kind.BRICK_CHURCH
 
 
 ## The tower as a house of its own, for the plain blocks far off; null without one.
@@ -133,13 +178,13 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
 	var fltHigh: float = objHouse.vc3Size.y
 	if objHouse.fltRoof > 0.0:
-		super._shell(objHouse)
+		_plain(objHouse)
 	else:
 		_flat_roofed(objHouse, trnAt)
 	if objHouse.intKind != RealHouses.Kind.CANOPY and objHouse.fltPaved > 0.0 and objHouse.bolMain: # Where the cars and the engines go.
 		_block(trnAt, Vector3(0.0, -0.95, vc3Half.z + objHouse.fltPaved * 0.5), Vector3(objHouse.vc3Size.x, 2.0, objHouse.fltPaved), Stuff.PATH, Color.BLACK)
 	match objHouse.intKind:
-		RealHouses.Kind.CHURCH:
+		RealHouses.Kind.CHURCH, RealHouses.Kind.BRICK_CHURCH:
 			_church_tower(objHouse, trnAt)
 		RealHouses.Kind.PETROL, RealHouses.Kind.SUPERMARKET:
 			if objHouse.bolMain: # Glass all along the front, under a band of colour.
@@ -152,6 +197,11 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 				# The tower where the hoses hang to dry.
 				var fltUp: float = fltHigh + 5.0
 				_block(trnAt, Vector3(vc3Half.x - 1.6, fltUp * 0.5, -vc3Half.z + 1.6), Vector3(3.0, fltUp, 3.0), Stuff.BRICK, COL_BRICK)
+
+
+## Walls and a roof with a ridge, as any house has.
+func _plain(objHouse: RoadPlaces.House) -> void:
+	super._shell(objHouse)
 
 
 ## Four walls with windows all round, or plain ones, and a flat roof with a low wall round it.
@@ -182,17 +232,18 @@ func _flat_roofed(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 
 func _church_tower(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
+	var intStuff: Stuff = Stuff.STONE if objHouse.intKind == RealHouses.Kind.CHURCH else Stuff.BRICK
 	var vc3Tower: Vector3 = tower(objHouse)
 	if vc3Tower == Vector3.ZERO:
 		if objHouse.bolMain: # A little arch for a bell on the gable.
 			var fltTop: float = objHouse.vc3Size.y + objHouse.fltRoof
-			_block(trnAt, Vector3(-vc3Half.x + 0.3, fltTop + 0.5, 0.0), Vector3(0.5, 1.6, 1.3), Stuff.STONE, RoadPlaces.COL_STONE)
+			_block(trnAt, Vector3(-vc3Half.x + 0.3, fltTop + 0.5, 0.0), Vector3(0.5, 1.6, 1.3), intStuff, objHouse.colWall)
 			_block(trnAt, Vector3(-vc3Half.x + 0.3, fltTop + 0.75, 0.0), Vector3(0.56, 0.7, 0.6), Stuff.RENDER, COL_BLACK)
 		return
 	var trnTower: Transform3D = trnAt.translated_local(Vector3(vc3Tower.x, 0.0, 0.0))
 	var fltHalf: float = vc3Tower.y + 0.12 # (Just proud of the nave's walls.)
-	_block(trnTower, Vector3(0.0, (vc3Tower.z - RoadPlaces.FLT_FOOT) * 0.5, 0.0), Vector3(fltHalf * 2.0, vc3Tower.z + RoadPlaces.FLT_FOOT, fltHalf * 2.0), Stuff.STONE, RoadPlaces.COL_STONE)
-	_block(trnTower, Vector3(0.0, vc3Tower.z - 0.9, 0.0), Vector3(fltHalf * 2.0 + 0.3, 0.25, fltHalf * 2.0 + 0.3), Stuff.STONE, RoadPlaces.COL_STONE)
+	_block(trnTower, Vector3(0.0, (vc3Tower.z - RoadPlaces.FLT_FOOT) * 0.5, 0.0), Vector3(fltHalf * 2.0, vc3Tower.z + RoadPlaces.FLT_FOOT, fltHalf * 2.0), intStuff, objHouse.colWall)
+	_block(trnTower, Vector3(0.0, vc3Tower.z - 0.9, 0.0), Vector3(fltHalf * 2.0 + 0.3, 0.25, fltHalf * 2.0 + 0.3), intStuff, objHouse.colWall)
 	for intSide: int in 4: # The openings for the bells.
 		var trnSide: Transform3D = trnTower * Transform3D(Basis(Vector3.UP, PI * 0.5 * float(intSide)), Vector3.ZERO)
 		_pointed(trnSide, Vector2(0.0, vc3Tower.z - 4.2), Vector2(fltHalf * 0.55, 2.6), fltHalf)
@@ -207,7 +258,7 @@ func _church_tower(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 	for intSide: int in 4: # Battlements.
 		var trnSide: Transform3D = trnTower * Transform3D(Basis(Vector3.UP, PI * 0.5 * float(intSide)), Vector3.ZERO)
 		for fltAcross: float in [-0.86, -0.29, 0.29, 0.86]:
-			_block(trnSide, Vector3(fltAcross * fltHalf, vc3Tower.z + 0.4, fltHalf - 0.2), Vector3(fltHalf * 0.28, 0.8, 0.4), Stuff.STONE, RoadPlaces.COL_STONE)
+			_block(trnSide, Vector3(fltAcross * fltHalf, vc3Tower.z + 0.4, fltHalf - 0.2), Vector3(fltHalf * 0.28, 0.8, 0.4), intStuff, objHouse.colWall)
 
 
 ## A tall dark window with a pointed top on the wall fltOut in front (+z). vc2At is the middle of its foot.

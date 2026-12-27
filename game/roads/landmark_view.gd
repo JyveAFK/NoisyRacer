@@ -37,13 +37,25 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 			vc2iCount.x += 1
 	for dicOne: Dictionary in arrLandmarks:
 		var vc2At: Vector2 = dicOne.at
-		var objMesh: LandmarkMesh = LandmarkMesh.new()
-		var arrMesh: Array = objMesh.landmark(str(dicOne.kind), Vector3(vc2At.x, nodTerrain.settings.height(vc2At.x, vc2At.y), vc2At.y), float(dicOne.turn))
+		var objMesh: LandmarkModels = LandmarkModels.new()
+		var arrMesh: Array = objMesh.landmark(str(dicOne.kind), Vector3(vc2At.x, _foot(dicOne), vc2At.y), float(dicOne.turn))
 		if arrMesh.is_empty(): # A newer map file's: this game doesn't know it.
 			continue
 		_add(arrMesh, objMesh.vc3Middle, _matFar, VC2_FADE.y + 200.0)
 		vc2iCount.y += 1
 	return vc2iCount
+
+
+## How high the ground under a landmark is: the highest at the corners of what is solid of it, and never below the sea.
+func _foot(dicOne: Dictionary) -> float:
+	var vc2At: Vector2 = dicOne.at
+	var fltMiddle: float = nodTerrain.settings.height(vc2At.x, vc2At.y)
+	var fltFoot: float = fltMiddle
+	for recSolid: Rect2 in LandmarkMesh.solids(str(dicOne.kind)):
+		for vc2Corner: Vector2 in [recSolid.position, Vector2(recSolid.end.x, recSolid.position.y), recSolid.end, Vector2(recSolid.position.x, recSolid.end.y)]:
+			var vc2There: Vector2 = vc2At + vc2Corner.rotated(-float(dicOne.turn))
+			fltFoot = maxf(fltFoot, nodTerrain.settings.height(vc2There.x, vc2There.y))
+	return maxf(minf(fltFoot, fltMiddle + 2.0), nodTerrain.settings.sea_level)
 
 
 func _add(arrMesh: Array, vc3Middle: Vector3, matLook: ShaderMaterial, fltSeen: float) -> void:

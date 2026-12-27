@@ -206,7 +206,7 @@ func _build(vc2iKey: Vector2i) -> void:
 	var arrRuns: Array[RoadSides.Run] = []
 	for intRun: int in objSides.runs_in(vc2iKey.x, vc2iKey.y):
 		arrRuns.append(objSides.arrRuns[intRun])
-	var objMesh: RoadPlaceMesh = RoadKindMesh.new()
+	var objMesh: RoadPlaceMesh = RoadCivicMesh.new()
 	for intPlace: int in _objNet.objPlaces.places_in(vc2iKey.x, vc2iKey.y):
 		objMesh.arrPlaces.append(_objNet.objPlaces.arrPlaces[intPlace])
 	var fltFrom: float = float(vc2iKey.y) * FLT_PIECE

@@ -580,6 +580,23 @@ func _quad(vc3A: Vector3, vc3B: Vector3, vc3C: Vector3, vc3D: Vector3, vc2From: 
 	_finish(6, vc3Normal if vc3Light == Vector3.ZERO else vc3Light, intStuff)
 
 
+## A round thing: each point of vc2Outline is how far out and how high, from its foot up. Closed at the top.
+func _turned(trnAt: Transform3D, vc2Outline: PackedVector2Array, intSides: int, intStuff: Stuff, colTint: Color) -> void:
+	_colTint = colTint
+	for intSide: int in intSides:
+		var vc3A: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, TAU * float(intSide) / float(intSides))
+		var vc3B: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, TAU * float(intSide + 1) / float(intSides))
+		for intPoint: int in vc2Outline.size() - 1:
+			var vc2Low: Vector2 = vc2Outline[intPoint]
+			var vc2High: Vector2 = vc2Outline[intPoint + 1]
+			var vc3Out: Vector3 = (vc3A + vc3B) * (vc2High.y - vc2Low.y) + Vector3.UP * (vc2Low.x - vc2High.x) * 2.0
+			_quad(trnAt * (vc3A * vc2Low.x + Vector3.UP * vc2Low.y), trnAt * (vc3B * vc2Low.x + Vector3.UP * vc2Low.y), trnAt * (vc3B * vc2High.x + Vector3.UP * vc2High.y), trnAt * (vc3A * vc2High.x + Vector3.UP * vc2High.y),
+					Vector2(0.0, vc2Low.y), Vector2(vc2Low.x * TAU / float(intSides), vc2High.y), intStuff, false, Vector3.ZERO, trnAt.basis * vc3Out)
+		var vc2Top: Vector2 = vc2Outline[-1]
+		var vc3Top: Vector3 = trnAt * (Vector3.UP * vc2Top.y)
+		_quad(vc3Top, vc3Top, trnAt * (vc3B * vc2Top.x + Vector3.UP * vc2Top.y), trnAt * (vc3A * vc2Top.x + Vector3.UP * vc2Top.y), Vector2.ZERO, Vector2.ONE, intStuff, false, Vector3.ZERO, trnAt.basis.y)
+
+
 func _triangle(vc3A: Vector3, vc3B: Vector3, vc3C: Vector3, intStuff: Stuff, bolTurn: bool) -> void:
 	var vc3Normal: Vector3 = (vc3B - vc3A).cross(vc3C - vc3A).normalized()
 	_vc3Vertices.append_array([vc3A, vc3C, vc3B] if bolTurn else [vc3A, vc3B, vc3C])

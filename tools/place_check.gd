@@ -67,6 +67,8 @@ func _check_specials(resIsland: IslandSettings) -> void:
 	var intFound: int = 0
 	var intPetrol: int = 0
 	var intRoofs: int = 0
+	var intFood: int = 0
+	var intParks: int = 0
 	var intOver: int = 0
 	var dicNames: Dictionary[String, bool] = {}
 	var bolNames: bool = true
@@ -74,10 +76,14 @@ func _check_specials(resIsland: IslandSettings) -> void:
 		if objHouse.intKind == RealHouses.Kind.CANOPY:
 			intRoofs += 1
 			continue
+		if objHouse.intKind == RealHouses.Kind.CARPARK:
+			intParks += 1
+			continue
 		if not objHouse.bolMain:
 			continue
 		intFound += 1
 		intPetrol += 1 if objHouse.intKind == RealHouses.Kind.PETROL else 0
+		intFood += 1 if objHouse.intKind == RealHouses.Kind.FASTFOOD else 0
 		if not objHouse.strName.is_empty():
 			bolNames = bolNames and not dicNames.has(objHouse.strName)
 			dicNames[objHouse.strName] = true
@@ -92,6 +98,7 @@ func _check_specials(resIsland: IslandSettings) -> void:
 	print("[place_check]     %d of %d wanted found room" % [intFound, intWanted])
 	_expect(intFound >= ceili(float(intWanted) * 0.8), "%d pubs, churches and so on" % intFound)
 	_expect(intPetrol > 0 and intPetrol == intRoofs, "%d petrol stations, each with a roof over its pumps" % intPetrol)
+	_expect(intFood > 0 and intFood == intParks, "%d fast food places, each with its car park" % intFood)
 	_expect(bolNames, "no two have the same name")
 	_expect(intOver == 0, "none stands in another house (%d do)" % intOver)
 
@@ -116,7 +123,7 @@ func _check_shapes(objNet: RoadNet) -> void:
 	var bolGood: bool = true
 	for intRoad: int in objNet.arrRoads.size():
 		for intPiece: int in range(0, floori(objNet.arrRoads[intRoad].length() / RoadSideView.FLT_PIECE), 3):
-			var objMesh: RoadPlaceMesh = RoadKindMesh.new()
+			var objMesh: RoadPlaceMesh = RoadCivicMesh.new()
 			for intPlace: int in objNet.objPlaces.places_in(intRoad, intPiece):
 				objMesh.arrPlaces.append(objNet.objPlaces.arrPlaces[intPlace])
 			var arrNone: Array[RoadSides.Run] = []
