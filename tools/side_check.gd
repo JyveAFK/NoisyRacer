@@ -110,7 +110,12 @@ func _check_shapes(objNet: RoadNet) -> void:
 			for intPoint: int in range(0, vc3Points.size(), 97):
 				var vc3At: Vector3 = vc3Points[intPoint] + objMesh.vc3Middle
 				objSpot.intRoad = -1
-				if not vc3At.is_finite() or not objSides.find(vc3At, objSpot) or absf(objSpot.fltAcross) < RoadNet.FLT_HALF_WIDTH - 1.1:
+				if not vc3At.is_finite() or not objSides.find(vc3At, objSpot):
+					bolGood = false
+					continue
+				var objOn: RoadLine = objNet.arrRoads[objSpot.intRoad]
+				# (The grass in the middle of a dual carriageway, with its kerbs, belongs there.)
+				if absf(objSpot.fltAcross) < objOn.half(objSpot.fltAlong) - 1.1 and (objOn.fltApart.is_empty() or absf(objSpot.fltAcross) > objOn.apart(objSpot.fltAlong) + 0.3):
 					bolGood = false # (Street lamps reach a metre over the road.)
 	_expect(bolGood and intMost < 8000, "%d pieces built, none over the road, at most %d triangles each" % [intPieces, intMost])
 	_expect(dicParts.size() == RoadSides.Part.size() - 1, "every part is used (%d), but for the walls of bridges: the island has none" % dicParts.size())

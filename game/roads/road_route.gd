@@ -34,6 +34,8 @@ var fltEnds: PackedFloat32Array = PackedFloat32Array()
 ## Numbers in RoadNet.arrRoads, and whether each is ridden from its first junction to its second.
 var intRoads: PackedInt32Array = PackedInt32Array()
 var bolForward: Array[bool] = []
+## Does it ride a dual carriageway of the island (IslandRoads)?
+var bolDual: bool = false
 var vc3Points: PackedVector3Array = PackedVector3Array()
 ## Racing speed at every point (m/s), from the corners, the braking for them and the hills, on a dry road with
 ## warm tyres.

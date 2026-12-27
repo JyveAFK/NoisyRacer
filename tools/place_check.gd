@@ -124,7 +124,10 @@ func _check_shapes(objNet: RoadNet) -> void:
 	for intRoad: int in objNet.arrRoads.size():
 		for intPiece: int in range(0, floori(objNet.arrRoads[intRoad].length() / RoadSideView.FLT_PIECE), 3):
 			var objMesh: RoadPlaceMesh = RoadCivicMesh.new()
+			var fltBeside: float = 0.3
 			for intPlace: int in objNet.objPlaces.places_in(intRoad, intPiece):
+				if objNet.objPlaces.arrPlaces[intPlace].intSort == RoadPlaces.Sort.STOP: # Right behind the kerb.
+					fltBeside = -0.1
 				objMesh.arrPlaces.append(objNet.objPlaces.arrPlaces[intPlace])
 			var arrNone: Array[RoadSides.Run] = []
 			var arrMesh: Array = objMesh.build(objNet.arrRoads[intRoad], arrNone, float(intPiece) * RoadSideView.FLT_PIECE, float(intPiece + 1) * RoadSideView.FLT_PIECE)
@@ -136,7 +139,11 @@ func _check_shapes(objNet: RoadNet) -> void:
 			for intPoint: int in range(0, vc3Points.size(), 7):
 				var vc3At: Vector3 = vc3Points[intPoint] + objMesh.vc3Middle
 				bolGood = bolGood and vc3At.is_finite()
-				if objNet.objSides.find(vc3At, objSpot) and absf(objSpot.fltAcross) < objNet.arrRoads[objSpot.intRoad].half(objSpot.fltAlong) + 0.3:
+				if not objNet.objSides.find(vc3At, objSpot):
+					continue
+				var objOn: RoadLine = objNet.arrRoads[objSpot.intRoad]
+				# (Not the grass in the middle of a dual carriageway.)
+				if absf(objSpot.fltAcross) < objOn.half(objSpot.fltAlong) + fltBeside and (objOn.fltApart.is_empty() or absf(objSpot.fltAcross) > objOn.apart(objSpot.fltAlong) + 0.3):
 					fltHead = minf(fltHead, vc3At.y - objSpot.fltRoadHeight)
 	_expect(bolGood and intMost < 6000, "at most %d triangles for 100 m of road" % intMost)
 	_expect(fltHead > 4.5, "nothing lower than %.1f m over the tarmac" % fltHead)
@@ -186,6 +193,12 @@ func _check_signs(objNet: RoadNet) -> void:
 		intSorts[objPlace.intSort] += 1
 	_expect(intSorts[RoadPlaces.Sort.LIMIT] > 5 and intSorts[RoadPlaces.Sort.LIMIT] == intSorts[RoadPlaces.Sort.LIMIT_END], "%d speed limits begin and as many end" % intSorts[RoadPlaces.Sort.LIMIT])
 	_expect(intSorts[RoadPlaces.Sort.ARROWS] > 0 and intSorts[RoadPlaces.Sort.POLE] > 100 and intSorts[RoadPlaces.Sort.BUNTING] > 3 and intSorts[RoadPlaces.Sort.BUNTING] < 60, "%d arrow boards, %d telegraph poles, %d lines of bunting" % [intSorts[RoadPlaces.Sort.ARROWS], intSorts[RoadPlaces.Sort.POLE], intSorts[RoadPlaces.Sort.BUNTING]])
+	# On the left of its buses, so on both sides of the road; the towns' have shelters.
+	var bolLeft: bool = true
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort in [RoadPlaces.Sort.STOP, RoadPlaces.Sort.SHELTER]:
+			bolLeft = bolLeft and objPlace.fltSide == -float(objPlace.intFacing) and RoadSides.is_built_up(objNet.objSides.kind_at(objPlace.intRoad, objPlace.fltAlong))
+	_expect(bolLeft and intSorts[RoadPlaces.Sort.STOP] == 14 and intSorts[RoadPlaces.Sort.SHELTER] == 8, "%d bus stops, a pair in each of 7 towns and villages, %d with a shelter" % [intSorts[RoadPlaces.Sort.STOP], intSorts[RoadPlaces.Sort.SHELTER]])
 	var dicNames: Dictionary = {}
 	for dicCorner: Dictionary in objNet.objPlaces.arrCorners:
 		dicNames[dicCorner.name] = true

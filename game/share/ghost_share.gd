@@ -250,10 +250,13 @@ func board() -> String:
 	# (The roads of a real place come from its map file, not from the game.)
 	var intRoads: int = 0 if resLand is PlaceSettings else RoadNet.INT_VERSION
 	var strWhole: String = "%s %s" % [resLand.file_key(), _objRoute.strName]
+	var strRoads: String = "%d" % intRoads
+	if _objRoute.bolDual and not resLand is PlaceSettings: # Laps from before there were any went through the grass.
+		strRoads += " dual"
 	var strPlain: String = ""
 	for strLetter: String in strWhole.to_snake_case():
 		strPlain += strLetter if strLetter in "abcdefghijklmnopqrstuvwxyz0123456789_" else ""
-	return "%s_%s" % [strPlain.left(48), ("%s %d %d" % [strWhole, intRoads, GhostRider.INT_VERSION]).md5_text().left(12)]
+	return "%s_%s" % [strPlain.left(48), ("%s %s %d" % [strWhole, strRoads, GhostRider.INT_VERSION]).md5_text().left(12)]
 
 
 ## The length of the route and some places along it, in whole metres.

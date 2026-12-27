@@ -329,7 +329,7 @@ func _arrows(objPlace: RoadPlaces.Place) -> void:
 ## A pole with a sign that shows a bus, and under it the stop's name. No bus company's own colours.
 func _bus_stop(objPlace: RoadPlaces.Place) -> void:
 	var trnAt: Transform3D = _frame(objPlace)
-	_block(trnAt, Vector3(0.0, -0.42, 0.0), Vector3(1.1, 1.02, 1.6), Stuff.PATH, Color.BLACK) # Something to stand on where there is no path.
+	_block(trnAt, Vector3(-0.15, -0.42, 0.0), Vector3(0.8, 1.02, 1.6), Stuff.PATH, Color.BLACK) # Something to stand on where there is no path.
 	_block(trnAt, Vector3(-0.16, 1.35, 0.0), Vector3(0.09, 3.1, 0.09), Stuff.RENDER, COL_POLE)
 	_block(trnAt, Vector3(0.1, 2.56, 0.0), Vector3(0.48, 0.66, 0.05), Stuff.RENDER, COL_BOARD)
 	_block(trnAt, Vector3(0.1, 2.1, 0.0), Vector3(0.48, 0.2, 0.05), Stuff.RENDER, COL_BUS)

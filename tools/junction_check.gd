@@ -456,6 +456,17 @@ func _check_duals(objNet: RoadNet) -> void:
 			if objSpot.vc2Right.orthogonal().dot(Vector2(vc3On.x, vc3On.z)) * fltAcross > 0.0 or absf(fltAcross) < fltHalf:
 				strBad.append("%s at %.0f m, on %s" % [objRoute.strName, fltAlong, objRoad.strName])
 		_expect(fltTight < 1.0 / 4.5, "%s: no corner tighter than %.0f m, at %.0f m %s" % [objRoute.strName, 1.0 / maxf(fltTight, 0.0001), fltWhere, objRoute.at(fltWhere)])
+	if not _bolPlace:
+		var dicDuals: Dictionary[int, float] = {}
+		for objRoad: RoadLine in objNet.arrRoads:
+			for vc2Part: Vector2 in objRoad.vc2Reserves:
+				dicDuals[objRoad.intWhole] = dicDuals.get(objRoad.intWhole, 0.0) + vc2Part.y - vc2Part.x
+		_expect(dicDuals.size() == IslandRoads.ARR_DUALS.size() and dicDuals.values().min() > 400.0, "a dual carriageway on both roads that get one, with grass for so many metres: %s" % dicDuals)
+		var strDual: PackedStringArray = PackedStringArray()
+		for objRoute: RoadRoute in objNet.arrRoutes:
+			if objRoute.bolDual:
+				strDual.append(objRoute.strName)
+		_expect(strDual == PackedStringArray(["Full course", "Full course and southern hills", "West hills lap"]) or strDual == PackedStringArray(["Full course", "Full course and southern hills"]), "only these routes ride one: %s" % ", ".join(strDual))
 	if fltLong > 0.0:
 		_expect(strBad.is_empty() and (intOn == 0 or fltNear > 1.0 and fltEdge > 1.3), "%.1f km of dual carriageway, %d junctions with a gap and %d without; routes ride %.1f km of it on the left, %.1f m from the grass and %.1f from the edge %s" % [fltLong * 0.001, intGaps, intPast, float(intOn) * RoadRoute.FLT_STEP * 0.001, fltNear, fltEdge, strBad.slice(0, 5)])
 
@@ -575,6 +586,7 @@ func _check_lights(objNet: RoadNet) -> void:
 				if intTick == 0:
 					intWas.append(enmNow)
 				intWas[intEnd] = enmNow
+	_expect(_bolPlace or intLit == 2, "traffic lights at the crossroads of both towns that have one (%d)" % intLit)
 	if intLit > 0:
 		_expect(strBad.is_empty() and fltNear > 0.35, "%d junctions with traffic lights, %d poles, %.1f m from the tarmac or more %s" % [intLit, intPoles, fltNear, strBad.slice(0, 8)])
 
