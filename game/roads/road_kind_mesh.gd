@@ -135,7 +135,7 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 	if objHouse.fltRoof > 0.0:
 		super._shell(objHouse)
 	else:
-		_flat(objHouse, trnAt)
+		_flat_roofed(objHouse, trnAt)
 	if objHouse.intKind != RealHouses.Kind.CANOPY and objHouse.fltPaved > 0.0 and objHouse.bolMain: # Where the cars and the engines go.
 		_block(trnAt, Vector3(0.0, -0.95, vc3Half.z + objHouse.fltPaved * 0.5), Vector3(objHouse.vc3Size.x, 2.0, objHouse.fltPaved), Stuff.PATH, Color.BLACK)
 	match objHouse.intKind:
@@ -155,7 +155,7 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 
 
 ## Four walls with windows all round, or plain ones, and a flat roof with a low wall round it.
-func _flat(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
+func _flat_roofed(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
 	var fltHigh: float = objHouse.vc3Size.y
 	var fltFoot: float = -RoadPlaces.FLT_FOOT
