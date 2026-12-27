@@ -99,7 +99,7 @@ func _build(arrHouses: Array[RoadPlaces.House]) -> void:
 	for vc2iSquare: Vector2i in dicSquares:
 		var arrHere: Array[RoadPlaces.House] = dicSquares[vc2iSquare]
 		var vc3Middle: Vector3 = Vector3((float(vc2iSquare.x) + 0.5) * FLT_SQUARE, roundf(arrHere[0].trnAt.origin.y), (float(vc2iSquare.y) + 0.5) * FLT_SQUARE)
-		_arrDone.append({"mesh": RoadKindMesh.new().shells(arrHere, vc3Middle), "middle": vc3Middle})
+		_arrDone.append({"mesh": RoadCivicMesh.new().shells(arrHere, vc3Middle), "middle": vc3Middle})
 
 
 func _process(fltDelta: float) -> void:

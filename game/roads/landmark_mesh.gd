@@ -3,14 +3,23 @@ extends RoadSideMesh
 ## Builds what a real place is known by from far off: the bridges its roads go over (RoadLine.vc2Bridges), and the
 ## models of famous buildings, such as the Grimsby Dock Tower. Same material as the rest of the roadside.
 ##
-## Drop it in: you don't; LandmarkView uses it. For another building: a name for it in NoisyMapMaker's landmarks.py,
-## and here its sort in Sort and ARR_SIZES and a part of _build_landmark().
+## Drop it in: you don't; LandmarkView uses it, and LandmarkModels, which adds those that more than one place has.
+## For another building of one place alone: a name for it in NoisyMapMaker's landmarks.py, and here its sort in Sort and
+## ARR_KINDS, what of it is solid in DIC_SOLID, and a part of landmark().
 
 ## In the order of ARR_KINDS, what the map file calls them.
-enum Sort { DOCK_TOWER }
-const ARR_KINDS: Array[String] = ["dock_tower"]
-## Half as wide as it is solid for the bike (m).
-const ARR_SOLID: Array[float] = [4.7]
+enum Sort { DOCK_TOWER, WINDMILL, WATER_TOWER, WATER_TOWER_FRAME, SAND_FORT, FOOTBALL_GROUND, TELEPHONE_EXCHANGE }
+const ARR_KINDS: Array[String] = ["dock_tower", "windmill", "water_tower", "water_tower_frame", "sand_fort", "football_ground", "telephone_exchange"]
+## What of each is solid for the bike, seen from above and from its middle (m).
+const DIC_SOLID: Dictionary[Sort, Array] = {
+	Sort.DOCK_TOWER: [Rect2(-4.7, -4.7, 9.4, 9.4)],
+	Sort.WINDMILL: [Rect2(-4.2, -4.2, 8.4, 8.4)],
+	Sort.WATER_TOWER: [Rect2(-4.4, -4.4, 8.8, 8.8)],
+	Sort.WATER_TOWER_FRAME: [Rect2(-5.4, -5.4, 10.8, 10.8)],
+	Sort.SAND_FORT: [Rect2(-14.0, -14.0, 28.0, 31.0)],
+	Sort.FOOTBALL_GROUND: [Rect2(-35.0, 39.5, 61.5, 19.6), Rect2(-27.3, -54.0, 94.8, 16.8), Rect2(51.4, -37.2, 16.0, 58.7), Rect2(-73.0, -31.2, 17.2, 65.2)],
+	Sort.TELEPHONE_EXCHANGE: [Rect2(-30.4, -27.5, 60.8, 55.0)],
+}
 
 const COL_CONCRETE: Color = Color(0.6, 0.59, 0.55)
 const COL_SHADED: Color = Color(0.42, 0.41, 0.39)
@@ -92,6 +101,13 @@ func _pier(fltAlong: float) -> void:
 
 
 # ---------------------------------------------------------------- buildings
+
+## What of a landmark is solid: see DIC_SOLID. Nothing of one that is not known.
+static func solids(strKind: String) -> Array[Rect2]:
+	var arrOut: Array[Rect2] = []
+	arrOut.assign(DIC_SOLID.get(ARR_KINDS.find(strKind), []))
+	return arrOut
+
 
 ## A famous building, with its foot on the ground at vc3At, turned as houses are. Empty for one that is not known.
 func landmark(strKind: String, vc3At: Vector3, fltTurn: float) -> Array:

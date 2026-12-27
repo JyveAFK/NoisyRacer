@@ -167,14 +167,14 @@ func _build(vc3iKey: Vector3i) -> void:
 		for intV: int in intEach:
 			for intBox: int in objHouses.boxes_in(Vector2i(vc3iKey.x * intEach + intU, vc3iKey.y * intEach + intV)):
 				var objHouse: RoadPlaces.House = objHouses.house(intBox, resLand.height)
-				if vc3iKey.z == 1 and objHouse.intKind == RealHouses.Kind.CANOPY: # As a block it would be a hall.
+				if vc3iKey.z == 1 and objHouse.intKind in [RealHouses.Kind.CANOPY, RealHouses.Kind.CARPARK]: # As a block it would be a hall.
 					continue
 				arrAll.append(objHouse)
 				var objTower: RoadPlaces.House = RoadKindMesh.far_tower(objHouse) if vc3iKey.z == 1 else null
 				if objTower != null:
 					arrAll.append(objTower)
 				if RoadKindMesh.is_special(objHouse.intKind):
-					if vc3iKey.z == 0 and (objHouse.bolMain or objHouse.intKind == RealHouses.Kind.CHURCH):
+					if vc3iKey.z == 0 and (objHouse.bolMain or objHouse.intKind in [RealHouses.Kind.CHURCH, RealHouses.Kind.BRICK_CHURCH, RealHouses.Kind.CARPARK]):
 						arrTrimmed.append(objHouse)
 				elif vc3iKey.z == 0 and objHouses.kind(intBox) == RealHouses.Kind.HOUSE and not objHouses.is_wing(intBox) and objHouse.intWindows >= 2 and objGround.distance(objHouse.trnAt.origin.x, objHouse.trnAt.origin.z) < FLT_TRIMMED:
 					arrTrimmed.append(objHouse)
@@ -182,8 +182,8 @@ func _build(vc3iKey: Vector3i) -> void:
 	if vc3iKey.z == 1:
 		dicDone["buffers"] = [_blocks(arrAll, vc3Middle, true), _blocks(arrAll, vc3Middle, false)]
 	else:
-		var objTrimmings: RoadKindMesh = RoadKindMesh.new()
-		dicDone["arrays"] = [RoadKindMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
+		var objTrimmings: RoadCivicMesh = RoadCivicMesh.new()
+		dicDone["arrays"] = [RoadCivicMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
 		dicDone["words"] = objTrimmings.arrWords
 	_mtxDone.lock()
 	_arrDone.append(dicDone)

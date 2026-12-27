@@ -9,7 +9,9 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID }
+
+## (SOLID is only for the bike to hit: something else draws what is there.)
 
 ## Nothing is built nearer than this to a junction of whole roads (m), or to the corners of a turning.
 const FLT_JUNCTION: float = 54.0
@@ -302,7 +304,7 @@ func _add_specials() -> void:
 			var intCount: int = dicCount.get(intKind, 0)
 			var strName: String = TownPlaces.name_for(intKind, strPlace, _resIsland.seed, intCount)
 			# Pubs near the middle, petrol on the way in, the rest anywhere.
-			var fltPull: float = {RealHouses.Kind.PUB: 1.0, RealHouses.Kind.PETROL: -1.0}.get(intKind, 0.0)
+			var fltPull: float = {RealHouses.Kind.PUB: 1.0, RealHouses.Kind.PETROL: -1.0, RealHouses.Kind.FASTFOOD: -1.0, RealHouses.Kind.TOWNHALL: 1.0}.get(intKind, 0.0)
 			arrSpots.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool: return float(dicA.far) * fltPull + float(dicA.chance) * 200.0 < float(dicB.far) * fltPull + float(dicB.chance) * 200.0)
 			var bolFound: bool = false
 			# Level ground first: a forecourt on a slope sinks into the grass.
@@ -347,21 +349,38 @@ func _add_special(intKind: RealHouses.Kind, strName: String, dicSpot: Dictionary
 		return false
 	var fltOut: float = TownPlaces.DIC_OUT.get(intKind, TownPlaces.FLT_OUT)
 	var intOwner: int = -100000 - arrHouses.size() # Nobody else's: houses along the same road keep clear of it.
-	if intKind == RealHouses.Kind.PETROL:
-		var objRoof: House = TownPlaces.building(RealHouses.Kind.CANOPY, strName, intDice)
-		var objStand: Place = _stand(objRoof, int(dicSpot.road), float(dicSpot.side), fltAt, TownPlaces.DIC_OUT[RealHouses.Kind.CANOPY], 0.0, intOwner, fltUneven)
+	if TownPlaces.DIC_FRONT.has(intKind): # First the roof over the pumps, or the car park.
+		var intFront: RealHouses.Kind = TownPlaces.DIC_FRONT[intKind]
+		var objRoof: House = TownPlaces.building(intFront, strName, intDice)
+		if float(dicSpot.room) < objRoof.vc3Size.x * 0.5 + 3.0:
+			return false
+		var objStand: Place = _stand(objRoof, int(dicSpot.road), float(dicSpot.side), fltAt, TownPlaces.DIC_OUT[intFront], 0.0, intOwner, fltUneven)
 		if objStand == null:
 			return false
-		objStand.vc3Size = Vector3.ZERO # One can ride under it.
+		objStand.vc3Size = Vector3.ZERO # One can ride under it, or on it.
 		if _stand(objHouse, int(dicSpot.road), float(dicSpot.side), fltAt, fltOut, 0.0, intOwner, fltUneven) == null:
 			_forget_last()
 			return false
+		if intFront == RealHouses.Kind.CARPARK:
+			_park_cars(objRoof, dicSpot)
 	elif _stand(objHouse, int(dicSpot.road), float(dicSpot.side), fltAt, fltOut, 0.0, intOwner, fltUneven) == null:
 		return false
 	if intKind != RealHouses.Kind.CHURCH:
 		var fltWide: float = minf(objHouse.vc3Size.x * 0.5, 9.0)
 		_objSides.open_up(int(dicSpot.road), float(dicSpot.side), fltAt - fltWide, fltAt + fltWide)
 	return true
+
+
+## Makes the cars solid that RoadCivicMesh draws in a car park.
+func _park_cars(objPark: House, dicSpot: Dictionary) -> void:
+	var vc2Size: Vector2 = Vector2(objPark.vc3Size.x, objPark.vc3Size.z)
+	var arrBays: Array[Rect2] = RoadCivicMesh.bays(vc2Size)
+	var intCars: PackedInt32Array = RoadCivicMesh.cars(vc2Size, objPark.intDice)
+	for intBay: int in arrBays.size():
+		if intCars[intBay] >= 0:
+			var vc2At: Vector2 = arrBays[intBay].get_center()
+			var fltOut: float = float(TownPlaces.DIC_OUT[RealHouses.Kind.CARPARK]) + vc2Size.y * 0.5 - vc2At.y
+			_place(Sort.SOLID, int(dicSpot.road), float(dicSpot.at) - vc2At.x * float(dicSpot.side), float(dicSpot.side), fltOut - 2.1, Vector3(1.8, 1.5, 4.2))
 
 
 ## Takes away what _stand() built last.
@@ -628,7 +647,7 @@ func _fits(objHouse: House, trnAt: Transform3D, fltFromRoads: float, intOwner: i
 	for objSpecial: House in _arrSpecials:
 		if Vector2(objSpecial.trnAt.origin.x - trnAt.origin.x, objSpecial.trnAt.origin.z - trnAt.origin.z).length() > (objSpecial.vc3Size.length() + objHouse.vc3Size.length()) * 0.5 + 2.0:
 			continue
-		if objSpecial.intKind == RealHouses.Kind.CANOPY and objHouse.intKind == RealHouses.Kind.PETROL and objSpecial.strName == objHouse.strName:
+		if TownPlaces.DIC_FRONT.get(objHouse.intKind, -1) == objSpecial.intKind and objSpecial.strName == objHouse.strName:
 			continue # Its own.
 		if vc2Outline.is_empty():
 			vc2Outline = _outline(objHouse.vc3Size, trnAt, 0.0)

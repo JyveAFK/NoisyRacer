@@ -125,6 +125,43 @@ func _check_places(strPath: String) -> void:
 	_expect(objReal.dicNames == {0: "Fuel", 1: "Fuel", 2: "The Test"}, "pubs and petrol stations have their names, and the roof over the pumps has its shop's")
 	var objPub: RoadPlaces.House = objReal.house(2, func(_fltX: float, _fltZ: float) -> float: return 0.0)
 	_expect(objPub.intKind == RealHouses.Kind.PUB and objPub.bolMain and objPub.strName == "The Test", "the pub is one, with its sign")
+	_check_food()
+	_check_landmarks()
+
+
+## A fast food place gets a name of the game's own, its car park the same, and only the cars in that are solid.
+func _check_food() -> void:
+	var intSize: int = 2400 << 16 | 1680 # (cm)
+	var objReal: RealHouses = RealHouses.new()
+	objReal.setup(PackedInt32Array([1000, 1000, 1800 << 16 | 1100, 420 << 16, RealHouses.Kind.FASTFOOD, 1000, 3000, intSize, 20 << 16, RealHouses.Kind.CARPARK]))
+	objReal.set_places([{"name": "", "box": 0}] as Array[Dictionary])
+	_expect(TownPlaces.ARR_FOOD.has(objReal.dicNames.get(0, "")) and objReal.dicNames.get(0) == objReal.dicNames.get(1), "a fast food place has an invented name, and its car park has it too")
+	var vc2Size: Vector2 = objReal.size(1)
+	var intCars: PackedInt32Array = RoadCivicMesh.cars(vc2Size, objReal.dice(1))
+	var arrBays: Array[Rect2] = RoadCivicMesh.bays(vc2Size)
+	var intWrong: int = 0
+	for intBay: int in arrBays.size():
+		if objReal._hits_car(1, arrBays[intBay].get_center(), 0.3) != (intCars[intBay] >= 0):
+			intWrong += 1
+	_expect(arrBays.size() == 16 and intWrong == 0 and not objReal._hits_car(1, Vector2.ZERO, 0.3), "%d parking bays, solid where a car stands" % arrBays.size())
+
+
+## Every landmark that the game knows has a model and something solid, and one can ride onto the pitch between the stands.
+func _check_landmarks() -> void:
+	var bolGood: bool = true
+	for strKind: String in LandmarkMesh.ARR_KINDS:
+		bolGood = bolGood and not LandmarkModels.new().landmark(strKind, Vector3.ZERO, 0.4).is_empty() and not LandmarkMesh.solids(strKind).is_empty()
+		for recSolid: Rect2 in LandmarkMesh.solids(strKind):
+			for vc2Corner: Vector2 in [recSolid.position, recSolid.end, Vector2(recSolid.position.x, recSolid.end.y), Vector2(recSolid.end.x, recSolid.position.y)]:
+				bolGood = bolGood and vc2Corner.length() < RealHouses.FLT_LANDMARK
+	_expect(bolGood, "all %d landmarks have a model and are solid" % LandmarkMesh.ARR_KINDS.size())
+	_expect(LandmarkModels.new().landmark("lighthouse", Vector3.ZERO, 0.0).is_empty(), "one that is not known is left out")
+	var objReal: RealHouses = RealHouses.new()
+	objReal.arrLandmarks.append({"kind": "football_ground", "at": Vector2(100.0, 50.0), "turn": PI * 0.5})
+	var cbHit: Callable = func(fltX: float, fltZ: float) -> Vector2: # Seen from its middle, unturned.
+		var vc2At: Vector2 = Vector2(100.0, 50.0) + Vector2(fltX, fltZ).rotated(-PI * 0.5)
+		return objReal.hit(Vector3(vc2At.x, 0.0, vc2At.y), Vector3(vc2At.x, 0.0, vc2At.y), 0.0, 0.3)
+	_expect(cbHit.call(0.0, 0.0) == Vector2.ZERO and cbHit.call(-45.0, 50.0) == Vector2.ZERO and (cbHit.call(0.0, 40.0) as Vector2).is_equal_approx(Vector2(0.0, -1.0).rotated(-PI * 0.5)), "stands are solid, the pitch and the way to it are not")
 
 
 func _check_bad(strPath: String) -> void:
