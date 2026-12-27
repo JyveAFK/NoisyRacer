@@ -12,6 +12,8 @@ const COL_BLACK: Color = Color(0.05, 0.05, 0.055)
 const COL_BOARD: Color = Color(0.92, 0.92, 0.89)
 const COL_RED: Color = Color(0.72, 0.05, 0.04)
 const COL_WARNING: Color = Color(0.98, 0.8, 0.05)
+const COL_LAMP_RED: Color = Color(0.3, 0.03, 0.03)
+const COL_LAMP_AMBER: Color = Color(0.42, 0.24, 0.03)
 const COL_POLE: Color = Color(0.55, 0.56, 0.57)
 const COL_BUS: Color = Color(0.05, 0.3, 0.42)
 const COL_SHELTER: Color = Color(0.13, 0.15, 0.17)
@@ -55,6 +57,10 @@ func _extras(fltFrom: float, fltTo: float) -> void:
 				_bus_stop(objPlace)
 			RoadPlaces.Sort.SHELTER:
 				_shelter(objPlace)
+			RoadPlaces.Sort.CROSSING:
+				_crossing(objPlace)
+			RoadPlaces.Sort.BOARDS:
+				_boards(objPlace)
 	_colTint = Color.BLACK
 
 
@@ -364,6 +370,43 @@ func _shelter(objPlace: RoadPlaces.Place) -> void:
 	_block(trnAt, Vector3(fltBack + 0.3, 0.55, 0.0), Vector3(0.32, 0.07, vc3Size.x * 0.62), Stuff.RENDER, COL_BUS)
 	for fltLeg: float in [-0.26, 0.26]:
 		_block(trnAt, Vector3(fltBack + 0.3, 0.3, vc3Size.x * fltLeg), Vector3(0.08, 0.5, 0.08), Stuff.RENDER, COL_SHELTER)
+
+
+## The lights of a level crossing on a black board, dark, as no train ever comes, and beside them the barrier, raised.
+## In front of it is the stop line.
+func _crossing(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	_block(trnAt, Vector3(0.12, 1.25, 0.0), Vector3(0.12, 3.1, 0.12), Stuff.RENDER, COL_BOARD)
+	_block(trnAt, Vector3(0.12, 2.45, 0.09), Vector3(0.95, 0.62, 0.05), Stuff.RENDER, COL_BLACK)
+	for arrLamp: Array in [[-0.17, 2.58, COL_LAMP_RED], [0.41, 2.58, COL_LAMP_RED], [0.12, 2.3, COL_LAMP_AMBER]]:
+		_disc(trnAt, Vector3(float(arrLamp[0]), float(arrLamp[1]), 0.125), 0.13, arrLamp[2] as Color)
+	# (A thin white and red edge round the board.)
+	for fltEnd: float in [-1.0, 1.0]:
+		_block(trnAt, Vector3(0.12 + 0.5 * fltEnd, 2.45, 0.085), Vector3(0.06, 0.72, 0.05), Stuff.RENDER, COL_RED)
+		_block(trnAt, Vector3(0.12, 2.45 + 0.335 * fltEnd, 0.085), Vector3(0.94, 0.05, 0.05), Stuff.RENDER, COL_BOARD)
+	_block(trnAt, Vector3(-0.05, 0.5, -0.45), Vector3(0.5, 1.15, 0.45), Stuff.RENDER, COL_POLE)
+	var trnArm: Transform3D = trnAt.translated_local(Vector3(0.0, 1.0, -0.45)) * Transform3D(Basis(Vector3.BACK, deg_to_rad(-6.0)), Vector3.ZERO)
+	_block(trnArm, Vector3(0.0, -0.35, 0.0), Vector3(0.24, 0.5, 0.2), Stuff.RENDER, COL_BLACK)
+	for intBand: int in 7:
+		_block(trnArm, Vector3(0.0, 0.32 + 0.64 * float(intBand), 0.0), Vector3(0.12, 0.64, 0.06), Stuff.RENDER, COL_RED if intBand % 2 == 0 else COL_BOARD)
+	var fltLine: float = objPlace.fltAlong - 1.1 * float(objPlace.intFacing)
+	var fltIn: float = -_objRoad.edge(objPlace.fltSide, fltLine) + _objRoad.reserve(fltLine) + 0.12
+	_colTint = COL_BOARD
+	_quad(_place(objPlace.fltSide, fltLine - 0.15, -0.12, 0.012), _place(objPlace.fltSide, fltLine + 0.15, -0.12, 0.012), _place(objPlace.fltSide, fltLine + 0.15, fltIn, 0.012), _place(objPlace.fltSide, fltLine - 0.15, fltIn, 0.012),
+			Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, Vector3.UP)
+
+
+## Where a railway crosses the pavement: as level as the road.
+func _boards(objPlace: RoadPlaces.Place) -> void:
+	_colTint = Color.BLACK
+	var fltCuts: PackedFloat32Array = _cuts(objPlace.vc2Span.x, objPlace.vc2Span.y, _objRoad.fltStep)
+	for intCut: int in fltCuts.size() - 1:
+		var fltA: float = fltCuts[intCut]
+		var fltB: float = fltCuts[intCut + 1]
+		_quad(_place(objPlace.fltSide, fltA, -0.05, -0.005), _place(objPlace.fltSide, fltB, -0.05, -0.005), _place(objPlace.fltSide, fltB, RailNet.FLT_LEVEL, 0.005), _place(objPlace.fltSide, fltA, RailNet.FLT_LEVEL, 0.005),
+				Vector2(fltA, 0.0), Vector2(fltB, RailNet.FLT_LEVEL), Stuff.PATH, false, Vector3.ZERO, Vector3.UP)
+		_quad(_place(objPlace.fltSide, fltA, RailNet.FLT_LEVEL, 0.005), _place(objPlace.fltSide, fltB, RailNet.FLT_LEVEL, 0.005), _place(objPlace.fltSide, fltB, RailNet.FLT_LEVEL + 0.1, -0.3), _place(objPlace.fltSide, fltA, RailNet.FLT_LEVEL + 0.1, -0.3),
+				Vector2(fltA, 0.0), Vector2(fltB, 0.3), Stuff.PATH, false, Vector3.ZERO, Vector3.UP)
 
 
 ## A yellow board on two posts: the red triangle with three arrows going round, and under it to reduce speed now.

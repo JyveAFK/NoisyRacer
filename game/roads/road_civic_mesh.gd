@@ -161,9 +161,9 @@ func _gable_front(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 
 ## A window that slides up, in a frame this wide of its own colour. vc2At is the middle of its sill.
 func _sash(trnAt: Transform3D, vc2At: Vector2, vc2Size: Vector2, fltOut: float, colFrame: Color, fltFrame: float) -> void:
-	var vc3Middle: Vector3 = Vector3(vc2At.x, vc2At.y + vc2Size.y * 0.5, fltOut)
-	_block(trnAt, vc3Middle, Vector3(vc2Size.x + fltFrame * 2.0, vc2Size.y + fltFrame * 2.0, 0.08), Stuff.RENDER, colFrame)
-	_block(trnAt, vc3Middle, Vector3(vc2Size.x, vc2Size.y, 0.12), Stuff.RENDER, COL_CURTAIN)
+	var vc3Pane: Vector3 = Vector3(vc2At.x, vc2At.y + vc2Size.y * 0.5, fltOut)
+	_block(trnAt, vc3Pane, Vector3(vc2Size.x + fltFrame * 2.0, vc2Size.y + fltFrame * 2.0, 0.08), Stuff.RENDER, colFrame)
+	_block(trnAt, vc3Pane, Vector3(vc2Size.x, vc2Size.y, 0.12), Stuff.RENDER, COL_CURTAIN)
 	_block(trnAt, Vector3(vc2At.x, vc2At.y - fltFrame - 0.05, fltOut + 0.05), Vector3(vc2Size.x + fltFrame * 2.0 + 0.16, 0.1, 0.24), Stuff.RENDER, COL_BLACK)
 
 

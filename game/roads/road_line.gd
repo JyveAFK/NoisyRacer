@@ -56,6 +56,9 @@ var intStops: PackedInt32Array = PackedInt32Array()
 ## In a real place: where it is on a bridge, from and to (m along the road). The land below is left as it is there. From
 ## the map file; empty is none.
 var vc2Bridges: PackedVector2Array = PackedVector2Array()
+## In a real place: where a railway crosses it or runs right beside it, on its left and on its right, from and to (m along
+## the road). Nothing stands beside the road there. RailNet fills them in.
+var vc2Rails: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array()]
 ## Its lanes where it starts or ends at a large roundabout, as far as the map file knows them: x go in there, y come
 ## out (0 is not known), and the arrows in those that go in ("LA|R", from the left), or "". See lanes().
 var vc2iLanes: Array[Vector2i] = [Vector2i.ZERO, Vector2i.ZERO]
@@ -115,6 +118,26 @@ func swing(vc3Right: Vector3, fltAlong: float) -> Vector3:
 func on_bridge(fltAlong: float, fltMore: float = 0.0) -> bool:
 	for vc2Bridge: Vector2 in vc2Bridges:
 		if fltAlong > vc2Bridge.x - fltMore and fltAlong < vc2Bridge.y + fltMore:
+			return true
+	return false
+
+
+## Where the parapets of one of its bridges stand on this side, from and to (m): a little past its ends, but not on a
+## railway that crosses there.
+func parapet(vc2Bridge: Vector2, fltSide: float) -> Vector2:
+	var vc2Out: Vector2 = Vector2(maxf(vc2Bridge.x - RoadSides.FLT_PARAPET_MORE, 0.0), minf(vc2Bridge.y + RoadSides.FLT_PARAPET_MORE, length()))
+	for vc2Part: Vector2 in vc2Rails[1 if fltSide > 0.0 else 0]:
+		if vc2Part.x < vc2Bridge.x and vc2Part.y > vc2Out.x:
+			vc2Out.x = minf(vc2Part.y, vc2Bridge.x)
+		if vc2Part.y > vc2Bridge.y and vc2Part.x < vc2Out.y:
+			vc2Out.y = maxf(vc2Part.x, vc2Bridge.y)
+	return vc2Out
+
+
+## Is there a railway on this side (-1 left, 1 right) here, or within this many metres along the road?
+func on_rails(fltSide: float, fltAlong: float, fltMore: float = 0.0) -> bool:
+	for vc2Part: Vector2 in vc2Rails[1 if fltSide > 0.0 else 0]:
+		if fltAlong > vc2Part.x - fltMore and fltAlong < vc2Part.y + fltMore:
 			return true
 	return false
 

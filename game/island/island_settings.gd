@@ -184,6 +184,11 @@ func real_stops() -> Array[Dictionary]:
 	return []
 
 
+## The railway of a real place, as its map file has it, or empty: RailNet reads it.
+func real_rails() -> Dictionary:
+	return {}
+
+
 func file_key() -> String:
 	return str(seed)
 

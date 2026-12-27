@@ -159,15 +159,32 @@ func town(fltX: float, fltZ: float) -> float:
 
 
 func _find_town() -> void:
-	if objPlace.intBuildings.is_empty():
+	if objPlace.intBuildings.is_empty() and objPlace.dicRails.is_empty():
 		return
-	_objHouses = RealHouses.new()
-	_objHouses.setup(objPlace.intBuildings)
-	_objHouses.arrLandmarks = objPlace.arrLandmarks
-	_objHouses.set_places(objPlace.arrPlaces)
 	_intTownWide = ceili(_fltHalfX * 2.0 / RealHouses.FLT_TOWN)
 	_intTownLong = ceili(_fltHalfZ * 2.0 / RealHouses.FLT_TOWN)
-	_intTown = _objHouses.town_grid(Vector2(-_fltHalfX, -_fltHalfZ), _intTownWide, _intTownLong)
+	_intTown.resize(_intTownWide * _intTownLong)
+	if not objPlace.intBuildings.is_empty():
+		_objHouses = RealHouses.new()
+		_objHouses.setup(objPlace.intBuildings)
+		_objHouses.arrLandmarks = objPlace.arrLandmarks
+		_objHouses.set_places(objPlace.arrPlaces)
+		_intTown = _objHouses.town_grid(Vector2(-_fltHalfX, -_fltHalfZ), _intTownWide, _intTownLong)
+	_clear_rails()
+
+
+## No invented woods or corn on a railway: along it the land is as in the town.
+func _clear_rails() -> void:
+	if objPlace.dicRails.is_empty():
+		return
+	var objRails: RailNet = RailNet.new()
+	objRails.setup(objPlace.dicRails)
+	for objTrack: RailNet.Track in objRails.arrTracks:
+		for vc2Point: Vector2 in objTrack.vc2Points:
+			for vc2Beside: Vector2 in [Vector2(-9.0, -9.0), Vector2(9.0, -9.0), Vector2(9.0, 9.0), Vector2(-9.0, 9.0)]:
+				var vc2iAt: Vector2i = Vector2i(((vc2Point + vc2Beside + Vector2(_fltHalfX, _fltHalfZ)) / RealHouses.FLT_TOWN).floor())
+				if vc2iAt.x >= 0 and vc2iAt.y >= 0 and vc2iAt.x < _intTownWide and vc2iAt.y < _intTownLong:
+					_intTown[vc2iAt.y * _intTownWide + vc2iAt.x] = 100
 
 
 func real_houses() -> RealHouses:
@@ -176,6 +193,10 @@ func real_houses() -> RealHouses:
 
 func real_stops() -> Array[Dictionary]:
 	return objPlace.arrStops
+
+
+func real_rails() -> Dictionary:
+	return objPlace.dicRails
 
 
 ## How sandy the ground is here, 0 to 1.

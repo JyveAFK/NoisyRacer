@@ -13,6 +13,8 @@ enum Sort { BROAD, TALL, SMALL, SHRUB }
 const FLT_CLEAR: float = RoadNet.FLT_HALF_WIDTH + 1.3
 ## And this far from the walls of a house (m).
 const FLT_FROM_HOUSES: float = 4.5
+## And this far from the middle of a railway track (m).
+const FLT_FROM_RAILS: float = 5.0
 ## Nothing hangs lower than this over the tarmac (m).
 const FLT_HEADROOM: float = 3.5
 
@@ -113,6 +115,8 @@ func _add(intTree: Sort, fltSide: float, fltAt: float, fltOut: float, fltHigh: f
 	var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * fltSide
 	var vc3At: Vector3 = vc3Road + vc3Out * (_objRoad.edge(fltSide, fltAt) + fltOut)
 	if _objNet.objGround.distance(vc3At.x, vc3At.z) < FLT_CLEAR:
+		return
+	if _objNet.objRails != null and _objNet.objRails.distance(vc3At.x, vc3At.z) < FLT_FROM_RAILS:
 		return
 	if _objNet.objPlaces.near_house(vc3At.x, vc3At.z, FLT_FROM_HOUSES):
 		return
