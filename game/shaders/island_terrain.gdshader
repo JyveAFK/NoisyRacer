@@ -5,6 +5,7 @@ shader_type spatial;
 // in step with it when the addon is updated), only the colours are the island's own.
 // COLOR.g is forest cover, COLOR.b is 1 on a road's verges. COLOR.r and COLOR.a are not used here.
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/tree_fade.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/cell_ease.gdshaderinc"
@@ -86,7 +87,14 @@ vec4 shape_look(vec4 stored, float levels, vec4 own) {
 void vertex() {
 	under_trees = UV.y;
 	tree_shadow = UV2.x;
-	int edge = int(UV.x);
+	if (UV.y > 0.0 || UV2.x > 0.0) { // UV2.y holds three whole numbers: level, shade left, shadow left.
+		float m = tree_metric((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+		float level = floor(UV2.y / 65536.0);
+		float shade_left = floor(mod(UV2.y, 65536.0) / 256.0) / 255.0;
+		float shadow_left = mod(UV2.y, 256.0) / 255.0;
+		under_trees = tree_shade_left(UV.y, shade_left, level, m);
+		tree_shadow = tree_shade_left(UV2.x, shadow_left, level, m);
+	}	int edge = int(UV.x);
 	if (edge > 0) {
 		int e = edge - 1;
 		int part = min(int(fract(UV.x) / 0.875 * 8.0 + 0.01), 7);
@@ -144,7 +152,7 @@ void fragment() {
 	// Low ground: fields, with rough grass on slopes too steep to farm.
 	float moor = smoothstep(moor_height - 45.0, moor_height + 55.0, h + (n_big - 0.5) * 190.0 + (n_mid - 0.5) * 60.0);
 	FieldLook field = field_look(xz + world_origin);
-	vec3 rough_grass = mix(moor_green_color, pasture_pale_color, n_mid) * (0.75 + 0.5 * n_fine);
+	vec3 rough_grass = mix(source_light(moor_green_color), source_light(pasture_pale_color), n_mid) * (0.75 + 0.5 * n_fine);
 	vec3 low = field.ground * (0.82 + 0.36 * n_fine);
 	low = mix(low, field.border * (0.7 + 0.6 * n_fine), field.border_share);
 	low = mix(low, rough_grass, smoothstep(0.035, 0.075, slope + (n_mid - 0.5) * 0.02));
@@ -153,27 +161,27 @@ void fragment() {
 	// (n_wide has its own direction and an odd size, so the patches never line up into a pattern.)
 	float n_wide = texture(detail_noise, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * xz / 409.6).r;
 	float patches = smoothstep(0.34, 0.66, n_mid * 0.3 + n_wide * 0.45 + n_big * 0.25);
-	vec3 heather = mix(heather_color, heather_bloom_color, smoothstep(0.35, 0.85, n_fine * 0.5 + n_wide * 0.5)) * (0.75 + 0.5 * n_fine);
-	vec3 moor_grass = mix(moor_grass_color, moor_green_color, smoothstep(0.35, 0.65, n_big)) * (0.75 + 0.5 * n_fine);
+	vec3 heather = mix(source_light(heather_color), source_light(heather_bloom_color), smoothstep(0.35, 0.85, n_fine * 0.5 + n_wide * 0.5)) * (0.75 + 0.5 * n_fine);
+	vec3 moor_grass = mix(source_light(moor_grass_color), source_light(moor_green_color), smoothstep(0.35, 0.65, n_big)) * (0.75 + 0.5 * n_fine);
 	vec3 high = mix(moor_grass, heather, patches);
 	vec3 colour = mix(low, high, moor);
 
 	// Gorse in flower on the banks between the two.
 	float banks = moor * (1.0 - moor) * 4.0;
-	colour = mix(colour, gorse_color, banks * smoothstep(0.60, 0.68, n_fine * 0.6 + n_mid * 0.4) * 0.75);
+	colour = mix(colour, source_light(gorse_color), banks * smoothstep(0.60, 0.68, n_fine * 0.6 + n_mid * 0.4) * 0.75);
 
 	// Woods: the same weighting the trees are placed with, so tint and trees match.
 	float trees_here = pow(clamp(forest, 0.0, 1.0), 0.6);
-	colour = mix(colour, forest_floor_color * (0.75 + 0.5 * n_mid), trees_here * forest_floor_strength);
+	colour = mix(colour, source_light(forest_floor_color) * (0.75 + 0.5 * n_mid), trees_here * forest_floor_strength);
 	float canopy = trees_here * (1.0 - tree_drawn_share(tree_metric(world_pos)));
-	colour = mix(colour, forest_color * (0.7 + 0.6 * n_mid), canopy * 0.9);
+	colour = mix(colour, source_light(forest_color) * (0.7 + 0.6 * n_mid), canopy * 0.9);
 
-	vec3 rock = rock_color * (0.65 + 0.7 * n_fine * n_mid * 2.0);
+	vec3 rock = source_light(rock_color) * (0.65 + 0.7 * n_fine * n_mid * 2.0);
 	colour = mix(colour, rock, smoothstep(0.16, 0.30, slope + (n_mid - 0.5) * 0.12));
-	colour = mix(colour, beach_color * (0.9 + 0.2 * n_fine), smoothstep(beach_top, beach_top - 2.0, h + (n_mid - 0.5) * 2.0));
+	colour = mix(colour, source_light(beach_color) * (0.9 + 0.2 * n_fine), smoothstep(beach_top, beach_top - 2.0, h + (n_mid - 0.5) * 2.0));
 	// Mown grass beside the roads, dusty at the tarmac. (Far away the ground is too coarse for it.)
 	float verge = COLOR.b * smoothstep(1500.0, 700.0, dist);
-	vec3 verge_look = mix(mix(verge_color, pasture_pale_color * 0.9, n_mid), mix(moor_grass_color, verge_color, 0.4), moor) * (0.7 + 0.6 * n_fine);
+	vec3 verge_look = mix(mix(source_light(verge_color), source_light(pasture_pale_color) * 0.9, n_mid), mix(source_light(moor_grass_color), source_light(verge_color), 0.4), moor) * (0.7 + 0.6 * n_fine);
 	verge = smoothstep(0.25, 0.75, verge + (n_fine - 0.5) * 0.7);
 	colour = mix(colour, verge_look, verge * 0.85);
 	// Real beaches, however high they lie: with an uneven edge, ripples of wetter sand lower down.
@@ -182,7 +190,7 @@ void fragment() {
 		vec2 at = (xz + world_origin - sand_place.xy) / sand_place.zw;
 		sand = texture(sand_map, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
 		sand = smoothstep(0.3, 0.7, sand + (n_fine - 0.5) * 0.3 + (n_mid - 0.5) * 0.2);
-		colour = mix(colour, beach_color * (0.86 + 0.2 * n_fine + 0.12 * (n_mid - 0.5)), sand);
+		colour = mix(colour, source_light(beach_color) * (0.86 + 0.2 * n_fine + 0.12 * (n_mid - 0.5)), sand);
 	}
 	colour *= mix(1.0, 0.86, road_wet);
 	// Snow, not on the beach or steep rock, and more of it at the roadside, where the road was cleared.
@@ -192,7 +200,7 @@ void fragment() {
 	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);
 	colour *= mix(1.0, 0.55, smoothstep(0.4, -4.0, h)); // Wet sand, and ground under water.
 
-	ALBEDO = colour;
+	ALBEDO = scene_colour(colour);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

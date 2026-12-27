@@ -7,6 +7,8 @@ render_mode cull_disabled, depth_draw_never, shadows_disabled, specular_disabled
 // nothing has to be moved from code. The box's x and z must divide 4096 m (the floating
 // origin's step), so nothing jumps when the origin moves.
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
+
 uniform vec3 box = vec3(64.0, 40.0, 64.0);
 uniform vec3 drift = vec3(0.6, -1.4, 0.3); // m/s, y down.
 uniform float sway = 0.5; // m it wanders from side to side.
@@ -60,7 +62,7 @@ void vertex() {
 		across = vec3(cos(turn), 0.0, sin(turn));
 		along = cos(roll) * vec3(-sin(turn), 0.0, cos(turn)) + sin(roll) * vec3(0.0, 1.0, 0.0);
 	}
-	tint = mix(colour_a, colour_b, r.y);
+	tint = mix(source_light(colour_a), source_light(colour_b), r.y);
 	VERTEX = (VIEW_MATRIX * vec4(centre + (across * corner.x + along * corner.y) * step(0.001, shown), 1.0)).xyz;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); // Lit like the ground.
 }
@@ -75,7 +77,7 @@ void fragment() {
 	} else {
 		cover = step(abs(p.x), 0.95 * (1.0 - p.y * p.y)); // Pointed at both ends.
 	}
-	ALBEDO = tint;
+	ALBEDO = scene_colour(tint);
 	ALPHA = cover * shown * opacity;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 1.0;

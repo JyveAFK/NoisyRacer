@@ -3,6 +3,7 @@ shader_type spatial;
 // COLOR says what is there: r how worn it is, g the middle line (RoadPaint.Middle over 4), b 1 where people
 // live, a 1 where it is painted at all (junctions have their lines on top: road_marks.gdshader).
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://game/shaders/season.gdshaderinc"
 
@@ -52,7 +53,7 @@ void fragment() {
 	if (dual) {
 		track = smoothstep(0.55, 0.15, abs(abs(abs(from_grass - half_width) - half_width * 0.5) - 0.75));
 	}
-	vec3 colour = mix(tarmac_color, worn_color, clamp(0.15 + (track * 0.45 + (patches - 0.5) * 1.3) * COLOR.r, 0.0, 1.0));
+	vec3 colour = mix(source_light(tarmac_color), source_light(worn_color), clamp(0.15 + (track * 0.45 + (patches - 0.5) * 1.3) * COLOR.r, 0.0, 1.0));
 	colour *= 0.82 + 0.36 * grain;
 	float to_end = UV2.y > 0.0 ? ending - UV2.y : 1000.0;
 	float from_edge = min(half_width + UV2.x - abs(across), to_end); // So the lines go round its end.
@@ -86,10 +87,10 @@ void fragment() {
 	}
 	middle *= (sides ? 1.0 : step(UV2.x, 0.02)) * step(1.5, to_end);
 	float shown = COLOR.a * (0.75 + 0.25 * grain);
-	colour = mix(colour, paint_color, max(white, middle) * shown);
-	colour = mix(colour, yellow_color, yellow * shown);
+	colour = mix(colour, source_light(paint_color), max(white, middle) * shown);
+	colour = mix(colour, source_light(yellow_color), yellow * shown);
 	if (dual) {
-		colour = mix(colour, grass_color * (0.65 + 0.6 * grain), step(from_grass, 0.0) * smoothstep(250.0, 400.0, length(VERTEX)));
+		colour = mix(colour, source_light(grass_color) * (0.65 + 0.6 * grain), step(from_grass, 0.0) * smoothstep(250.0, 400.0, length(VERTEX)));
 	}
 	float rough = 0.9;
 	float shine = 0.25;
@@ -101,7 +102,7 @@ void fragment() {
 		rings *= puddle * raining * 0.12 * smoothstep(40.0, 5.0, length(VERTEX));
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(rings.x, 0.0, rings.y, 0.0)).xyz);
 	}
-	ALBEDO = colour;
+	ALBEDO = scene_colour(colour);
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);

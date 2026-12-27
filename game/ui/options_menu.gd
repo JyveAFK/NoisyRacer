@@ -36,7 +36,12 @@ func _ready() -> void:
 			_change())))
 
 	_add_choice(boxRight, "Detail", GameSettings.ARR_DETAIL_NAMES, GameSettings.intDetail, func(intPick: int) -> void: GameSettings.intDetail = intPick)
-	_add_choice(boxRight, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
+	if not GameSettings.can_shadow():
+		var optNone: OptionButton = Ui.choice(["Not on the web or phones"], 0, func(_intPick: int) -> void: pass)
+		optNone.disabled = true
+		boxRight.add_child(Ui.row("Shadows", optNone))
+	else:
+		_add_choice(boxRight, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
 	_add_choice(boxRight, "Far tree shadows", GameSettings.ARR_FAR_NAMES, GameSettings.intFar, func(intPick: int) -> void: GameSettings.intFar = intPick)
 	_add_choice(boxRight, "Rain and snow", GameSettings.ARR_FALLING_NAMES, GameSettings.intFalling, func(intPick: int) -> void: GameSettings.intFalling = intPick)
 	_add_choice(boxRight, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)

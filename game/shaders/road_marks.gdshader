@@ -3,6 +3,7 @@ render_mode blend_mix, depth_draw_never;
 // The lines painted on a junction (RoadPaint). UV is the place from the middle of each line and UV2 half
 // its size (m), so its edges can be softened; COLOR.r is 1 for white and 0 for yellow.
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://game/shaders/season.gdshaderinc"
 
@@ -33,8 +34,7 @@ void fragment() {
 	vec2 pixel = max(fwidth(UV), vec2(0.002));
 	float grain = texture(detail_noise, world_pos.xz / 3.0).r;
 	ALPHA = line(abs(UV.x), UV2.x, pixel.x) * line(abs(UV.y), UV2.y, pixel.y) * (0.75 + 0.25 * grain);
-	ALBEDO = mix(yellow_color, paint_color, COLOR.r);
-	ALBEDO *= mix(1.0, 0.75, road_wet);
+	ALBEDO = scene_colour(mix(source_light(yellow_color), source_light(paint_color), COLOR.r) * mix(1.0, 0.75, road_wet));
 	ROUGHNESS = mix(0.9, 0.3, road_wet);
 	SPECULAR = mix(0.25, 0.5, road_wet);
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);

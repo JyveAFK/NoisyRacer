@@ -388,6 +388,11 @@ func _stand_again(vc2iKey: Vector2i) -> void:
 
 
 ## White, with a black band and a red reflector towards whoever is coming, either way.
+## One marker post, with its materials.
+func post_mesh() -> ArrayMesh:
+	return _mshPost
+
+
 static func _make_post() -> ArrayMesh:
 	var mshPost: ArrayMesh = ArrayMesh.new()
 	for arrPart: Array in [

@@ -15,7 +15,7 @@ uniform float card_height = 1.0; // Card height as a fraction of the model's uni
 uniform sampler2D card_texture : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool use_card_texture = false;
 
-varying flat float tint;
+varying flat vec3 tint;
 varying flat float thin;
 varying flat float share;
 
@@ -25,7 +25,7 @@ void vertex() {
 	float m = tree_metric(base);
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
 	share = tree_model_share(m);
-	tint = 0.75 + 0.5 * INSTANCE_CUSTOM.y;
+	tint = tree_tint(INSTANCE_CUSTOM.y);
 	if (thin <= 0.0 || share >= 1.0) {
 		VERTEX = base; // Hidden: collapse to a point so nothing is drawn.
 	} else {
@@ -52,7 +52,7 @@ void fragment() {
 		if (a < 0.5) {
 			discard;
 		}
-		base = t.rgb;
+		base = source_light(t.rgb);
 	} else {
 		float y = 1.0 - UV.y;
 		float x = abs(UV.x - 0.5) * 2.0;
@@ -61,9 +61,9 @@ void fragment() {
 		if (x > half_width) {
 			discard;
 		}
-		base = mix(foliage_color, foliage_top_color, y);
+		base = mix(source_light(foliage_color), source_light(foliage_top_color), y);
 	}
-	ALBEDO = tree_fade_colour(base * tint, thin);
+	ALBEDO = scene_colour(tree_fade_colour(base * tint, thin));
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
 }
