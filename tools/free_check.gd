@@ -167,7 +167,8 @@ func _check_streets(nodRace: Main) -> void:
 	var objNet: RoadNet = nodMain.get_net()
 	ctlTitle = nodMain._ctlMenu as TitleMenu
 	_expect(objNet.bolStreets and objNet.arrRoads.size() == 6 and not nodMain.needs_loading(), "and then they are there")
-	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start at", "with its starts to choose from")
+	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start", "with its starts to choose from")
+	_expect(ctlTitle._pnlCard.size.y < 900.0, "the card fits on a screen 900 high (%.0f)" % ctlTitle._pnlCard.size.y) # (Without a display the window is another shape.)
 	_expect(nodMain.nodBarriers.get_child_count() == 0 and not nodMain.nodStart.visible, "no barriers and no start line")
 	var nodStreets: StreetView = nodMain.nodRoads._nodStreets
 	while nodStreets.is_building():
