@@ -9,7 +9,7 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER, CROSSING, BOARDS }
 
 ## (SOLID is only for the bike to hit: something else draws what is there.)
 
@@ -57,6 +57,11 @@ const FLT_STOP_OUT: float = 0.25
 const FLT_SHELTER_OUT: float = 0.75
 const FLT_STOP_BEFORE: float = 2.6
 const FLT_STOP_MOVED: float = 16.0
+## The lights and barrier of a level crossing: metres along the road, up, and across it; how far off the tarmac they
+## stand, and how far before the place that is left free for the railway (m).
+const VC3_CROSSING: Vector3 = Vector3(0.9, 3.0, 0.7)
+const FLT_CROSSING_OUT: float = 0.35
+const FLT_CROSSING_BEFORE: float = 0.7
 ## Street lamps stand at every so many metres (RoadSideMesh._lamps()): a shelter keeps its middle this far from them.
 const FLT_LAMPS: float = 45.0
 const FLT_LAMP_CLEAR: float = 2.2
@@ -119,6 +124,8 @@ class Place:
 	## Arrow boards: 1 points right as seen by the rider, -1 left.
 	var intPoints: int = 1
 	var strText: String = ""
+	## Of a level crossing's boards: from and to, metres along the road.
+	var vc2Span: Vector2 = Vector2.ZERO
 	var objHouse: House = null
 
 
@@ -467,6 +474,29 @@ func _add_stops() -> void:
 		objStop.strText = str(dicStop.name)
 
 
+## The level crossings: lights and a raised barrier on the left of whoever comes, either way, and something to ride on
+## between the tarmac and where the pavement goes on. Small lanes have no lights.
+func add_crossings(objRails: RailNet) -> void:
+	for objCrossing: RailNet.Crossing in objRails.arrCrossings:
+		var objRoad: RoadLine = _arrRoads[objCrossing.intRoad]
+		for fltSide: float in [-1.0, 1.0]:
+			var vc2Free: Vector2 = Vector2(objCrossing.fltFrom, objCrossing.fltTo)
+			for vc2Part: Vector2 in objRoad.vc2Rails[1 if fltSide > 0.0 else 0]:
+				if vc2Part.x < objCrossing.fltTo + RailNet.FLT_BESIDE * 2.0 and vc2Part.y > objCrossing.fltFrom - RailNet.FLT_BESIDE * 2.0:
+					vc2Free = Vector2(minf(vc2Free.x, vc2Part.x), maxf(vc2Free.y, vc2Part.y))
+			if not objRoad.bolLane:
+				var objBoards: Place = _place(Sort.BOARDS, objCrossing.intRoad, (vc2Free.x + vc2Free.y) * 0.5, fltSide, 0.0, Vector3.ZERO)
+				objBoards.vc2Span = Vector2(maxf(vc2Free.x, 0.0), minf(vc2Free.y, objRoad.length()))
+			if objCrossing.bolNarrow or objRoad.bolLane:
+				continue
+			var intFacing: int = -int(fltSide)
+			var fltAlong: float = vc2Free.x - FLT_CROSSING_BEFORE if intFacing > 0 else vc2Free.y + FLT_CROSSING_BEFORE
+			# Not on the tarmac of a junction right beside it.
+			if fltAlong < RoadNet.turn_of(_arrNodes[objRoad.intFrom]) + 1.0 or fltAlong > objRoad.length() - RoadNet.turn_of(_arrNodes[objRoad.intTo]) - 1.0:
+				continue
+			_place(Sort.CROSSING, objCrossing.intRoad, fltAlong, fltSide, FLT_CROSSING_OUT, VC3_CROSSING).intFacing = intFacing
+
+
 ## The first and last metre of a stretch where something may be built on one side.
 func _reach(objRoad: RoadLine, dicStretch: Dictionary, fltSide: float) -> Vector2:
 	var vc2Reach: Vector2 = RoadSides.reach(objRoad, _arrNodes, dicStretch, fltSide, FLT_JUNCTION - FLT_TURNING)
@@ -645,7 +675,9 @@ func _place(intSort: Sort, intRoad: int, fltAlong: float, fltSide: float, fltOut
 	objPlace.fltSide = fltSide
 	objPlace.fltOut = fltOut
 	objPlace.vc3Size = vc3Size
-	if _arrRoads[intRoad].on_bridge(fltAlong, RoadSides.FLT_PARAPET_MORE): # There is no ground for it: it isn't put up.
+	if _arrRoads[intRoad].on_bridge(fltAlong, 0.0 if intSort in [Sort.CROSSING, Sort.BOARDS] else RoadSides.FLT_PARAPET_MORE): # There is no ground for it: it isn't put up.
+		return objPlace
+	if not intSort in [Sort.CROSSING, Sort.BOARDS, Sort.BUNTING] and _arrRoads[intRoad].on_rails(fltSide, fltAlong, vc3Size.x * 0.5): # Nor on a railway.
 		return objPlace
 	var arrLists: Array = _arrLists[intRoad]
 	for intList: int in range(maxi(floori((fltAlong - vc3Size.x * 0.5) / FLT_LIST), 0), mini(floori((fltAlong + vc3Size.x * 0.5) / FLT_LIST), arrLists.size() - 1) + 1):
