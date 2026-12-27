@@ -26,6 +26,8 @@ var arrCredits: Array[String] = []
 var intHeights: PackedInt32Array = PackedInt32Array()
 ## Buildings that have a model of their own (LandmarkMesh): {"kind": what the file calls it, "at": Vector2, "turn": radians}.
 var arrLandmarks: Array[Dictionary] = []
+## Which of the buildings are pubs, churches and so on: {"name": String, "box": which of them has the sign}.
+var arrPlaces: Array[Dictionary] = []
 ## The buildings, RealHouses.INT_EACH numbers for each box, or empty.
 var intBuildings: PackedInt32Array = PackedInt32Array()
 ## Where there is sand: 0 to 255 every fltSandStep metres, rows from north to south. Empty without beaches.
@@ -133,6 +135,10 @@ func _read(strPath: String, bolStreets: bool) -> String:
 		for varOne: Variant in dicAbout.landmarks:
 			if varOne is Dictionary:
 				arrLandmarks.append({"kind": str(varOne.get("kind", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "turn": _number(varOne, "turn")})
+	if dicAbout.get("places") is Array:
+		for varOne: Variant in dicAbout.places:
+			if varOne is Dictionary:
+				arrPlaces.append({"name": str(varOne.get("name", "")), "box": int(_number(varOne, "box"))})
 	if dicAbout.has("course"):
 		var strWrong: String = PlacePlanner.fault(dicAbout.course)
 		if not strWrong.is_empty():

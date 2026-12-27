@@ -7,7 +7,8 @@ extends RefCounted
 ## Drop it in: you don't; PlaceSettings makes one if the map file has buildings, and RoadPlaces then
 ## invents none. Everything but setup() and clear_roads() can be called on any thread.
 
-enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC }
+## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh. CANOPY is a roof over petrol pumps, on posts.
+enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC, PUB, PETROL, CANOPY, SCHOOL, SUPERMARKET, HOTEL, STATION, LIBRARY, FIRE, POLICE, HOSPITAL }
 
 ## Whole numbers for each box; NoisyMapMaker's FORMAT.md says what they are.
 const INT_EACH: int = 5
@@ -20,6 +21,8 @@ const FLT_FROM_ROAD: float = 8.4
 const FLT_MOST_MOVED: float = 5.0
 ## Where it is built up is kept for squares this big (m).
 const FLT_TOWN: float = 25.0
+## A roof over pumps no further than this from a petrol station's shop belongs to it (m).
+const FLT_CANOPY: float = 60.0
 ## Looked at in one go for clear_roads().
 const INT_PART: int = 2000
 
@@ -31,6 +34,8 @@ const ARR_WORKS: Array[Color] = [Color(0.6, 0.63, 0.66), Color(0.45, 0.53, 0.6),
 ## Those with a model of their own are not among them, but are solid too: {"kind", "at": Vector2, "turn"}.
 var arrLandmarks: Array[Dictionary] = []
 var intRows: PackedInt32Array = PackedInt32Array()
+## The box that has the sign of a pub, church and so on -> its name (it may be empty). Roofs over petrol pumps too.
+var dicNames: Dictionary[int, String] = {}
 ## Moved back from a road, and left out because of one.
 var intMoved: int = 0
 var intLeftOut: int = 0
@@ -55,6 +60,23 @@ func setup(intBuildings: PackedInt32Array) -> void:
 		intRuns[intRuns.size() - 1] += 1
 	if vc2iLast != Vector2i.MAX:
 		_dicSquares[vc2iLast] = intRuns
+
+
+## Which boxes have a name to show: {"name", "box"} from the map file. Each petrol station's goes on the roof by it too.
+func set_places(arrPlaces: Array[Dictionary]) -> void:
+	dicNames.clear()
+	for dicPlace: Dictionary in arrPlaces:
+		if int(dicPlace.box) >= 0 and int(dicPlace.box) < count():
+			dicNames[int(dicPlace.box)] = str(dicPlace.name)
+	for intBox: int in dicNames.keys():
+		if kind(intBox) != Kind.PETROL:
+			continue
+		var vc2iHere: Vector2i = square_of(middle(intBox))
+		for intU: int in range(vc2iHere.x - 1, vc2iHere.x + 2):
+			for intV: int in range(vc2iHere.y - 1, vc2iHere.y + 2):
+				for intRoof: int in boxes_in(Vector2i(intU, intV)):
+					if kind(intRoof) == Kind.CANOPY and not dicNames.has(intRoof) and middle(intRoof).distance_to(middle(intBox)) < FLT_CANOPY:
+						dicNames[intRoof] = dicNames[intBox]
 
 
 func count() -> int:
@@ -84,7 +106,7 @@ func turn(intBox: int) -> float:
 
 
 func kind(intBox: int) -> Kind:
-	return mini(intRows[intBox * INT_EACH + 4] & 0xff, Kind.PUBLIC) as Kind
+	return mini(intRows[intBox * INT_EACH + 4] & 0xff, Kind.HOSPITAL) as Kind
 
 
 func is_wing(intBox: int) -> bool:
@@ -239,7 +261,7 @@ func is_near(fltX: float, fltZ: float, fltMetres: float) -> bool:
 ## fltUp is its height over the road, fltBike half its width.
 func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vector2:
 	for intBox: int in _near(vc3To.x, vc3To.z):
-		if fltUp > high(intBox).x:
+		if fltUp > high(intBox).x or kind(intBox) == Kind.CANOPY: # (One can ride under it.)
 			continue
 		var vc2Half: Vector2 = size(intBox) * 0.5 + Vector2(fltBike, fltBike)
 		var vc2To: Vector2 = _inside(intBox, vc3To.x, vc3To.z)
@@ -327,10 +349,11 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 			objHouse.intStoreys = 0
 			objHouse.colWall = ARR_WORKS[intOwn % ARR_WORKS.size()]
 			objHouse.colRoof = Color(0.45, 0.47, 0.5)
-		Kind.CHURCH:
-			objHouse.intStoreys = 0
-			objHouse.colWall = RoadPlaces.COL_STONE
-			objHouse.colRoof = RoadPlaces.COL_SLATE
 	if objHouse.fltRoof == 0.0:
 		objHouse.colRoof = Color(0.3, 0.3, 0.31)
+	objHouse.intKind = kind(intBox)
+	objHouse.bolMain = dicNames.has(intBox)
+	objHouse.strName = dicNames.get(intBox, "")
+	if RoadKindMesh.is_special(objHouse.intKind):
+		RoadKindMesh.dress(objHouse)
 	return objHouse

@@ -83,8 +83,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/roads/road_side_view.gd` (`RoadSideView`) | Shows the roadside near the camera (`shaders/road_side.gdshader`), and the marker posts with those knocked over. |
 | `game/roads/road_places.gd` (`RoadPlaces`) | What is built and where: houses beside the roads, in the streets behind, on the estate (with parked cars) and at the end of lanes, farms, moor huts, cairns, signs (also the yellow boards before large roundabouts), arrow boards, poles, bunting, named corners; and what of it the bike hits. No houses in a real place that has its own (`objReal`). |
 | `game/roads/road_place_mesh.gd` (`RoadPlaceMesh`) | Builds their shapes: whole houses for `TownView`, and doors, chimneys, bays, flowers, signs and wires for `RoadSideView`. Extends `RoadSideMesh`. |
+| `game/roads/road_kind_mesh.gd` (`RoadKindMesh`) | The buildings one should know at a glance, on the island and in real places: pubs, churches, petrol stations with the roof over their pumps, schools, supermarkets, hotels, railway stations, libraries, fire and police stations, hospitals. Extends `RoadPlaceMesh`, and all views use it for every house. |
+| `game/roads/town_places.gd` (`TownPlaces`) | Which of those each town and village of the island has, their sizes and invented names. `RoadPlaces` finds the room for them before any house. |
 | `game/roads/town_view.gd` (`TownView`) | Shows every house on the island at any distance. In a real place it hands over to `RealTownView`. |
-| `game/roads/real_houses.gd` (`RealHouses`) | The buildings of a real place, kept as the map file's list of numbers: moves them clear of the roads, finds those in a square or near a spot, what the bike hits, and what each looks like. |
+| `game/roads/real_houses.gd` (`RealHouses`) | The buildings of a real place, kept as the map file's list of numbers: moves them clear of the roads, finds those in a square or near a spot, what the bike hits, what each looks like, and which have a name to show (`places` in the map file). |
 | `game/roads/real_town_view.gd` (`RealTownView`) | Shows those near the camera, built by square on worker threads before they can be seen and freed well behind it: whole houses up to about 500 m, plain blocks up to a few kilometres. |
 | `game/roads/landmark_view.gd` (`LandmarkView`), `landmark_mesh.gd` (`LandmarkMesh`) | What a real place is known by from far off: the bridges of its roads (parapets, slab, piers) and models of famous buildings (`landmarks` in the map file), such as the Grimsby Dock Tower. Built at the start; `TownView` adds the view. `RealHouses.hit()` makes the buildings solid. |
 | `game/roads/start_area.gd` (`StartArea`), `start_line.tscn` | Stands the start and finish across the first metre of the route (a map file says where that is, `RoadPlanner.dicStarts`); the scene is a placeholder to swap. |
@@ -112,7 +114,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.
-- `place_check.gd`: houses, signs and named corners, for any seeds. `--list` prints the corners along every route.
+- `place_check.gd`: houses, signs, named corners, and the pubs, churches and so on of the towns, for any seeds. `--list` prints the corners along every route and where those stand.
 - `junction_check.gd`: junctions, bridges, barriers, the start area, the painted lines, roundabouts, turning lanes, traffic lights, priority and gravel, for any seeds; and roundabouts of many other shapes and sizes.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
@@ -127,6 +129,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Where the roads go:** `RoadPlanner.plan()` lists them and `_place_nodes()` the places. Changed what it gives? Raise `RoadNet.INT_VERSION`. Check with `road_check.gd`.
 - **What stands beside a stretch of road:** `ARR_BY_HAND` in `road_sides.gd` for one place, `_look()` for the rules, `_furnish()` for what a kind has. Check with `side_check.gd`.
 - **Houses, farms, signs, corner names:** `_build()` in `road_places.gd` for what each kind of stretch gets, the colours and words at its top, `road_place_mesh.gd` for how it looks. Check with `place_check.gd`.
+- **Pubs, churches, petrol stations and so on:** `town_places.gd` for which towns have what, and the names; `road_kind_mesh.gd` for how they look, and its header for how to add a kind. In a real place they come from the map file. Check with `place_check.gd`.
 - **Shadows of far trees:** `tree_cast_strength`, `tree_cast_longest` and `tree_sun_shade_strength` on the NoiseTerrain in `main.tscn`; the choice is `intFar` in `game_settings.gd`.
 - **The start and finish:** `start_line.tscn`, or your own scene in `scnLine` on `StartArea`.
 - **Painted lines and kerbs:** the numbers at the top of `road_paint.gd` (how far one must see for which middle line); which bends have black and white kerbs is `FLT_CURVE` in `road_sides.gd`. Check with `junction_check.gd`.
