@@ -13,6 +13,9 @@ const DIC_BESIDE: Dictionary[String, RoadSides.Kind] = {"terraces": RoadSides.Ki
 ## Fewer points than this is no road, and the most there can be of nodes, of roads and of points in one.
 const INT_LEAST_POINTS: int = 8
 const INT_MOST: int = 20000
+## What the file calls the lanes at the start and the end of a road, and the most there can be one way.
+const ARR_LANES: Array[String] = ["lanes_from", "lanes_to"]
+const INT_MOST_LANES: int = 3
 
 var dicCourse: Dictionary = {}
 ## The streets instead (PlaceMap.dicStreets), if there are any, with their points.
@@ -95,6 +98,7 @@ func plan(resFrom: IslandSettings) -> void:
 		for varBeside: Variant in dicFrom.beside as Array:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
 		objRoad.fltApart = _apart(dicFrom)
+		_read_lanes(objRoad, dicFrom)
 		arrRoads.append(objRoad)
 	_cut()
 
@@ -102,6 +106,30 @@ func plan(resFrom: IslandSettings) -> void:
 ## What is between the two sides of a dual carriageway, at every point. (Not in older files, nor for other roads.)
 static func _apart(dicRoad: Dictionary) -> PackedFloat32Array:
 	return PackedFloat32Array(dicRoad.apart as Array) if dicRoad.has("apart") else PackedFloat32Array()
+
+
+## How many lanes there are at a large roundabout at its two ends, if the file says so.
+static func _read_lanes(objRoad: RoadLine, dicRoad: Dictionary) -> void:
+	for intEnd: int in 2:
+		var varLanes: Variant = dicRoad.get(ARR_LANES[intEnd])
+		if varLanes is Array:
+			objRoad.vc2iLanes[intEnd] = Vector2i(int(varLanes[0]), int(varLanes[1]))
+			objRoad.strArrows[intEnd] = str(varLanes[2])
+
+
+static func _lanes_are_good(dicRoad: Dictionary) -> bool:
+	for strKey: String in ARR_LANES:
+		if not dicRoad.has(strKey):
+			continue
+		var varLanes: Variant = dicRoad[strKey]
+		if not varLanes is Array or (varLanes as Array).size() != 3 or not varLanes[2] is String:
+			return false
+		for intWay: int in 2:
+			if not _is_number(varLanes[intWay]) or float(varLanes[intWay]) < 0.0 or float(varLanes[intWay]) > float(INT_MOST_LANES):
+				return false
+		if str(varLanes[2]) != "" and (str(varLanes[2]).split("|").size() != int(varLanes[0]) or not str(varLanes[2]).replace("|", "").lstrip("LAR").is_empty()):
+			return false
+	return true
 
 
 static func _apart_is_good(dicRoad: Dictionary, intCount: int) -> bool:
@@ -147,6 +175,7 @@ func _plan_streets() -> void:
 		for varBeside: Variant in dicFrom.beside as Array:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
 		objRoad.fltApart = _apart(dicFrom)
+		_read_lanes(objRoad, dicFrom)
 		if objRoad.intLooks.is_empty():
 			objRoad.intLooks.append(-1)
 		arrRoads.append(objRoad)
@@ -187,7 +216,7 @@ static func _street_is_good(dicRoad: Dictionary, arrNodesIn: Array, intNumbers: 
 	return _is_index(dicRoad.from, arrNodesIn.size()) and _is_index(dicRoad.to, arrNodesIn.size()) and int(dicRoad.from) != int(dicRoad.to) \
 			and arrNodesIn[int(dicRoad.from)] is Dictionary and not (arrNodesIn[int(dicRoad.from)] as Dictionary).has("end") \
 			and float(dicRoad.step) > 0.5 and int(dicRoad.first) >= 0 and int(dicRoad.count) >= INT_LEAST_POINTS and int(dicRoad.count) <= INT_MOST \
-			and (int(dicRoad.first) + int(dicRoad.count)) * 3 <= intNumbers and _apart_is_good(dicRoad, int(dicRoad.count))
+			and (int(dicRoad.first) + int(dicRoad.count)) * 3 <= intNumbers and _apart_is_good(dicRoad, int(dicRoad.count)) and _lanes_are_good(dicRoad)
 
 
 ## Why a course can't be used, or "".
@@ -227,7 +256,7 @@ static func _road_is_good(dicRoad: Dictionary, intNodes: int) -> bool:
 	var arrLine: Array = dicRoad.line
 	return _is_index(dicRoad.get("from"), intNodes) and _is_index(dicRoad.get("to"), intNodes) and int(dicRoad.from) != int(dicRoad.to) \
 			and float(dicRoad.step) > 0.5 and arrLine.size() % 3 == 0 and arrLine.size() >= INT_LEAST_POINTS * 3 and arrLine.size() <= INT_MOST * 3 and arrLine.all(_is_number) \
-			and _apart_is_good(dicRoad, floori(float(arrLine.size()) / 3.0))
+			and _apart_is_good(dicRoad, floori(float(arrLine.size()) / 3.0)) and _lanes_are_good(dicRoad)
 
 
 static func _node_is_good(dicNode: Dictionary, arrPoints: Array[int]) -> bool:

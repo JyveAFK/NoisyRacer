@@ -1016,6 +1016,12 @@ func _cut() -> void:
 			objLength.intLooks = objWhole.intLooks
 			if not objWhole.fltApart.is_empty():
 				objLength.fltApart = objWhole.fltApart.slice(intA, intB + 1)
+			if intLength == 0:
+				objLength.vc2iLanes[0] = objWhole.vc2iLanes[0]
+				objLength.strArrows[0] = objWhole.strArrows[0]
+			if intLength == arrCuts.size():
+				objLength.vc2iLanes[1] = objWhole.vc2iLanes[1]
+				objLength.strArrows[1] = objWhole.strArrows[1]
 			for dicPiece: Dictionary in objWhole.arrPieces:
 				if float(dicPiece.at) >= objLength.fltBefore and float(dicPiece.at) < float(intB) * objWhole.fltStep:
 					objLength.arrPieces.append({"kind": dicPiece.kind, "at": float(dicPiece.at) - objLength.fltBefore, "size": dicPiece.size})
