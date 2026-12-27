@@ -157,6 +157,19 @@ func _check_bad(strPath: String) -> void:
 		var objWith: PlaceMap = PlaceMap.open(strPath)
 		_expect(objWith.strFault.is_empty() == bool(arrBridges[1]), "bridges %s are %s" % [arrBridges[0], "read" if bool(arrBridges[1]) else "refused"])
 		_expect(not bool(arrBridges[1]) or (objWith.arrLandmarks.size() == 1 and objWith.arrLandmarks[0].at == Vector2(5.0, 6.0)), "and the one landmark")
+	# How big a road is and where one gives way: what is no number, or not true, is as if it were missing.
+	for arrPriority: Array in [[{}, [-1, -1], [false, false]], [{"rank_from": 1, "rank_to": 3, "gives_to": true}, [1, 3], [false, true]], [{"rank_from": "big", "gives_from": 1, "gives_to": []}, [-1, -1], [false, false]]]:
+		var dicAbout: Dictionary = _about()
+		var dicCourse: Dictionary = _course()
+		(dicCourse.roads[0] as Dictionary).merge(arrPriority[0], true)
+		dicAbout["course"] = dicCourse
+		_write(strPath, dicAbout, _heights())
+		var objPlanner: PlacePlanner = PlacePlanner.make(PlaceMap.open(strPath).dicCourse)
+		objPlanner.plan(null)
+		var intLast: int = objPlanner.arrRoads.rfind_custom(func(objRoad: RoadLine) -> bool: return objRoad.intWhole == 0)
+		var arrRanks: Array = [objPlanner.arrRoads[0].intRanks[0], objPlanner.arrRoads[intLast].intRanks[1]]
+		var arrGives: Array = [objPlanner.arrRoads[0].bolGives[0], objPlanner.arrRoads[intLast].bolGives[1]]
+		_expect(arrRanks == arrPriority[1] and arrGives == arrPriority[2], "priority %s is read" % [arrPriority[0]])
 	# Roads that lead nowhere, and other nonsense.
 	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["routes", [{"name": "Lost", "roads": [0, -2], "start": [1.0, "here"]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
 			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:
