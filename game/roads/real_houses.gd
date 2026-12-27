@@ -10,7 +10,7 @@ extends RefCounted
 ## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh, and RoadCivicMesh from COLLEGE on. CANOPY is a
 ## roof over petrol pumps, on posts, and CARPARK flat ground.
 enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC, PUB, PETROL, CANOPY, SCHOOL, SUPERMARKET, HOTEL, STATION, LIBRARY, FIRE, POLICE, HOSPITAL,
-	COLLEGE, TOWNHALL, TOWNHALL_CLASSIC, THEATRE, CINEMA, LEISURE, ICERINK, MUSEUM, MARKET, COURT, CREMATORIUM, BRICK_CHURCH, FASTFOOD, CARPARK }
+	COLLEGE, TOWNHALL, TOWNHALL_CLASSIC, THEATRE, CINEMA, LEISURE, ICERINK, MUSEUM, MARKET, COURT, CREMATORIUM, BRICK_CHURCH, FASTFOOD, CARPARK, COTTAGE, GABLEHOUSE }
 
 ## Whole numbers for each box; NoisyMapMaker's FORMAT.md says what they are.
 const INT_EACH: int = 5
@@ -21,6 +21,10 @@ const FLT_NEAR: float = 24.0
 ## Real ones that stand nearer are moved back, up to the second distance, or else left out.
 const FLT_FROM_ROAD: float = 8.4
 const FLT_MOST_MOVED: float = 5.0
+## One placed by hand right against the path (is_close()) has its front here instead: behind a path 2 m wide, no garden
+## wall. It is moved there along the way its front looks, forwards or back, up to the second distance.
+const FLT_CLOSE_ROAD: float = 5.85
+const FLT_MOST_CLOSER: float = 15.0
 ## Where it is built up is kept for squares this big (m).
 const FLT_TOWN: float = 25.0
 ## Nothing of a landmark is further from its middle than this (m).
@@ -118,11 +122,17 @@ func turn(intBox: int) -> float:
 
 
 func kind(intBox: int) -> Kind:
-	return mini(intRows[intBox * INT_EACH + 4] & 0xff, Kind.CARPARK) as Kind
+	var intKind: int = intRows[intBox * INT_EACH + 4] & 0xff
+	return (intKind if intKind < Kind.size() else Kind.HOUSE) as Kind # (From a newer map tool.)
 
 
 func is_wing(intBox: int) -> bool:
 	return (intRows[intBox * INT_EACH + 4] & 0x100) != 0
+
+
+## Does it stand right against the path, without a garden?
+func is_close(intBox: int) -> bool:
+	return (intRows[intBox * INT_EACH + 4] & 0x200) != 0
 
 
 static func square_of(vc2At: Vector2) -> Vector2i:
@@ -198,26 +208,40 @@ func _near_roads(objGround: RoadGround) -> PackedFloat32Array:
 		var vc2Size: Vector2 = size(intBox)
 		if vc2Size == Vector2.ZERO:
 			continue
-		var fltPieces: PackedFloat32Array = objGround.close_to(vc2At.x, vc2At.y, vc2Size.length() * 0.5 + FLT_FROM_ROAD + FLT_MOST_MOVED + 1.0)
+		var fltPieces: PackedFloat32Array = objGround.close_to(vc2At.x, vc2At.y, vc2Size.length() * 0.5 + FLT_FROM_ROAD + (FLT_MOST_CLOSER if is_close(intBox) else FLT_MOST_MOVED) + 1.0)
 		if fltPieces.is_empty():
 			if objGround.distance(vc2At.x, vc2At.y) < RoadGround.FLT_REACH: # Out of the way, whichever way it is turned.
 				fltOut.append_array([float(intBox), 1.0, 0.0, 0.0])
 			continue
-		var vc2Moved: Vector2 = Vector2.ZERO
+		var fltLeast: float = FLT_CLOSE_ROAD if is_close(intBox) else FLT_FROM_ROAD
+		var vc2Start: Vector2 = _to_path(intBox, fltPieces) if is_close(intBox) else Vector2.ZERO
+		var vc2Moved: Vector2 = vc2Start
 		var bolClear: bool = false
 		for intTry: int in 4:
 			var vc3Near: Vector3 = _nearest(intBox, vc2At + vc2Moved, fltPieces)
-			if vc3Near.z >= FLT_FROM_ROAD:
+			if vc3Near.z >= fltLeast - 0.02:
 				bolClear = true
 				break
 			# Straight away from the road, by what is missing.
 			var vc2Away: Vector2 = Vector2(RoadGround.distance_to(fltPieces, vc3Near.x + 0.5, vc3Near.y) - RoadGround.distance_to(fltPieces, vc3Near.x - 0.5, vc3Near.y),
 					RoadGround.distance_to(fltPieces, vc3Near.x, vc3Near.y + 0.5) - RoadGround.distance_to(fltPieces, vc3Near.x, vc3Near.y - 0.5)).normalized()
-			vc2Moved += vc2Away * (FLT_FROM_ROAD + 0.1 - vc3Near.z)
-			if vc2Away == Vector2.ZERO or vc2Moved.length() > FLT_MOST_MOVED:
+			vc2Moved += vc2Away * (fltLeast + 0.1 - vc3Near.z)
+			if vc2Away == Vector2.ZERO or vc2Moved.distance_to(vc2Start) > FLT_MOST_MOVED:
 				break
 		fltOut.append_array([float(intBox), 1.0 if bolClear else 0.0, vc2Moved.x, vc2Moved.y])
 	return fltOut
+
+
+## How far one right against the path is to be moved for that (x, z); not at all if no road is near enough in front of it.
+func _to_path(intBox: int, fltPieces: PackedFloat32Array) -> Vector2:
+	var vc2Front: Vector2 = Vector2(sin(turn(intBox)), cos(turn(intBox)))
+	var fltOut: float = 0.0
+	for intTry: int in 6: # (More than once: the road may bend, or not be straight in front.)
+		var fltMissing: float = _nearest(intBox, middle(intBox) + vc2Front * fltOut, fltPieces).z - FLT_CLOSE_ROAD
+		fltOut += fltMissing
+		if absf(fltMissing) < 0.02:
+			break
+	return vc2Front * fltOut if absf(fltOut) <= FLT_MOST_CLOSER else Vector2.ZERO
 
 
 ## The spot on a box's outline that is nearest to a road: its x and z, and how far that is.
@@ -389,7 +413,7 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	if objHouse.fltRoof == 0.0:
 		objHouse.colRoof = Color(0.3, 0.3, 0.31)
 	objHouse.intKind = kind(intBox)
-	objHouse.bolMain = dicNames.has(intBox)
+	objHouse.bolMain = dicNames.has(intBox) or objHouse.intKind in [Kind.COTTAGE, Kind.GABLEHOUSE]
 	objHouse.strName = dicNames.get(intBox, "")
 	if RoadKindMesh.is_special(objHouse.intKind):
 		RoadKindMesh.dress(objHouse)

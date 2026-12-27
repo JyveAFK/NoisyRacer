@@ -179,6 +179,11 @@ func real_houses() -> RealHouses:
 	return null
 
 
+## The bus stops of a real place, as PlaceMap.arrStops has them.
+func real_stops() -> Array[Dictionary]:
+	return []
+
+
 func file_key() -> String:
 	return str(seed)
 

@@ -1,12 +1,13 @@
 class_name RoadCivicMesh
 extends RoadKindMesh
 ## Builds the bigger buildings of a town: colleges, town halls, theatres, cinemas, leisure centres, ice rinks, museums, markets,
-## courts, crematoria, and fast food places with their car parks. Modelled on those of Grimsby and
+## courts, crematoria, fast food places with their car parks, and two old houses that stand right against the path. Modelled on those of Grimsby and
 ## Cleethorpes, but made to fit any size, so that every map can use them. Colours and sizes are in RoadKindMesh.dress().
 ##
 ## Drop it in: you don't; RoadSideView, TownView and RealTownView use it for all houses. For another kind see RoadKindMesh.
 
 const COL_STONEWORK: Color = Color(0.84, 0.79, 0.68)
+const COL_CURTAIN: Color = Color(0.5, 0.53, 0.54) # Glass with lace behind it.
 const COL_LEAD: Color = Color(0.25, 0.29, 0.31)
 const COL_LINES: Color = Color(0.88, 0.88, 0.86)
 ## Bands of fast food places. Invented, and like no real chain's.
@@ -38,6 +39,10 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 	if not objHouse.bolMain:
 		return
 	match objHouse.intKind:
+		RealHouses.Kind.COTTAGE:
+			_cottage_front(objHouse, trnAt)
+		RealHouses.Kind.GABLEHOUSE:
+			_gable_front(objHouse, trnAt)
 		RealHouses.Kind.COLLEGE:
 			# A tall glass hall in the middle of the front.
 			var fltHall: float = clampf(objHouse.vc3Size.x * 0.18, 5.0, 12.0)
@@ -112,6 +117,106 @@ func _arched_hall(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 			var vc3End: Vector3 = Vector3(0.0, 0.0, (fltLong - 0.75) * fltEnd)
 			_quad(vc3Mid + trnArch.basis * vc3End, vc3Mid + trnArch.basis * vc3End, trnArch * (vc3B + vc3End), trnArch * (vc3A + vc3End), Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, trnArch.basis.z * fltEnd)
 
+
+# ---------------------------------------------------------------- old houses right against the path
+
+## A low cottage: one window up and one down, the door at its right end, a black foot and a brick chimney at its left one,
+## so that several side by side make a row.
+func _cottage_front(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
+	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
+	var fltHigh: float = objHouse.vc3Size.y
+	var fltDown: float = -vc3Half.x * 0.22
+	_sash(trnAt, Vector2(fltDown, 0.85), Vector2(1.15, 1.35), vc3Half.z, COL_FRAME, 0.05)
+	_sash(trnAt, Vector2(fltDown + vc3Half.x * 0.12, fltHigh - 1.45), Vector2(1.0, 1.1), vc3Half.z, COL_FRAME, 0.05)
+	_old_door(trnAt, vc3Half.x - 0.8, vc3Half.z, COL_FRAME)
+	_block(trnAt, Vector3(0.0, -0.35, vc3Half.z + 0.01), Vector3(objHouse.vc3Size.x, 1.3, 0.08), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(-vc3Half.x + 0.08, fltHigh * 0.5, vc3Half.z + 0.05), Vector3(0.1, fltHigh, 0.1), Stuff.RENDER, COL_BLACK) # The rainwater pipe.
+	_chimney(trnAt, Vector3(-vc3Half.x + 0.5, fltHigh + objHouse.fltRoof, 0.0))
+
+
+## A tall house with its gable to the street: a black shop front with small panes, the house's own door beside it, and
+## windows in black frames up to the attic.
+func _gable_front(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
+	var trnFront: Transform3D = _to_street(trnAt)
+	var fltWide: float = objHouse.vc3Size.z
+	var fltOut: float = objHouse.vc3Size.x * 0.5
+	var fltHigh: float = objHouse.vc3Size.y
+	for fltAt: float in [-0.27, 0.14]:
+		_sash(trnFront, Vector2(fltWide * fltAt, fltHigh * 0.52), Vector2(1.1, 1.5), fltOut, COL_BLACK, 0.16)
+	_sash(trnFront, Vector2(-fltWide * 0.05, fltHigh - 0.75), Vector2(1.05, minf(1.4, objHouse.fltRoof * 0.6)), fltOut, COL_BLACK, 0.16)
+	_old_door(trnFront, -fltWide * 0.39, fltOut, COL_BLACK)
+	# The shop front: its board, a post at either end, a white panel, and the window.
+	var fltBoard: float = fltHigh * 0.45
+	var fltLeft: float = -fltWide * 0.27
+	var fltRight: float = fltWide * 0.46
+	_block(trnFront, Vector3((fltLeft + fltRight) * 0.5, fltBoard, fltOut + 0.12), Vector3(fltRight - fltLeft + 0.3, 0.42, 0.36), Stuff.RENDER, COL_BLACK)
+	_block(trnFront, Vector3((fltLeft + fltRight) * 0.5, fltBoard + 0.25, fltOut + 0.2), Vector3(fltRight - fltLeft + 0.5, 0.1, 0.6), Stuff.RENDER, COL_BLACK)
+	for fltPost: float in [fltLeft, fltRight]:
+		_block(trnFront, Vector3(fltPost, fltBoard * 0.5 - 0.5, fltOut + 0.06), Vector3(0.28, fltBoard + 1.0, 0.24), Stuff.RENDER, COL_BLACK)
+	var fltFrom: float = lerpf(fltLeft, fltRight, 0.38)
+	var fltMiddle: float = (fltFrom + fltRight) * 0.5
+	_block(trnFront, Vector3(fltMiddle, fltBoard * 0.5 - 0.5, fltOut + 0.04), Vector3(fltRight - fltFrom, fltBoard + 1.0, 0.16), Stuff.RENDER, COL_BLACK)
+	_block(trnFront, Vector3(fltMiddle, fltBoard * 0.55, fltOut + 0.06), Vector3(fltRight - fltFrom - 0.4, fltBoard * 0.66, 0.16), Stuff.RENDER, COL_CURTAIN)
+
+
+## A window that slides up, in a frame this wide of its own colour. vc2At is the middle of its sill.
+func _sash(trnAt: Transform3D, vc2At: Vector2, vc2Size: Vector2, fltOut: float, colFrame: Color, fltFrame: float) -> void:
+	var vc3Middle: Vector3 = Vector3(vc2At.x, vc2At.y + vc2Size.y * 0.5, fltOut)
+	_block(trnAt, vc3Middle, Vector3(vc2Size.x + fltFrame * 2.0, vc2Size.y + fltFrame * 2.0, 0.08), Stuff.RENDER, colFrame)
+	_block(trnAt, vc3Middle, Vector3(vc2Size.x, vc2Size.y, 0.12), Stuff.RENDER, COL_CURTAIN)
+	_block(trnAt, Vector3(vc2At.x, vc2At.y - fltFrame - 0.05, fltOut + 0.05), Vector3(vc2Size.x + fltFrame * 2.0 + 0.16, 0.1, 0.24), Stuff.RENDER, COL_BLACK)
+
+
+## A black front door with a step. (Fronts go on down below the floor, as the path may be lower.)
+func _old_door(trnAt: Transform3D, fltAt: float, fltOut: float, colFrame: Color) -> void:
+	_block(trnAt, Vector3(fltAt, 1.08, fltOut), Vector3(1.14, 2.28, 0.1), Stuff.RENDER, colFrame)
+	_block(trnAt, Vector3(fltAt, 1.02, fltOut + 0.01), Vector3(0.88, 2.08, 0.14), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(fltAt, -0.47, fltOut + 0.1), Vector3(1.14, 0.94, 0.36), Stuff.KERB, Color.BLACK)
+
+
+## A brick chimney with two pots, on a ridge.
+func _chimney(trnAt: Transform3D, vc3Foot: Vector3) -> void:
+	_block(trnAt, vc3Foot + Vector3(0.0, 0.35, 0.0), Vector3(0.75, 1.9, 1.0), Stuff.BRICK, COL_BRICK)
+	_block(trnAt, vc3Foot + Vector3(0.0, 1.25, 0.0), Vector3(0.9, 0.16, 1.15), Stuff.BRICK, COL_BRICK)
+	for fltPot: float in [-0.25, 0.25]:
+		_block(trnAt, vc3Foot + Vector3(0.0, 1.55, fltPot), Vector3(0.28, 0.5, 0.28), Stuff.RENDER, Color(0.62, 0.3, 0.2))
+
+
+## The frame of a house whose ridge goes from front to back (dress() has turned that), looking out of its front again.
+static func _to_street(trnAt: Transform3D) -> Transform3D:
+	return trnAt * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO)
+
+
+## The thin bars between a window's panes.
+func _bars(trnAt: Transform3D, vc2At: Vector2, vc2Size: Vector2, fltOut: float, vc2iPanes: Vector2i, colBar: Color) -> void:
+	for intBar: int in range(1, vc2iPanes.x):
+		_block(trnAt, Vector3(vc2At.x + (float(intBar) / float(vc2iPanes.x) - 0.5) * vc2Size.x, vc2At.y + vc2Size.y * 0.5, fltOut), Vector3(0.05, vc2Size.y, 0.05), Stuff.RENDER, colBar)
+	for intBar: int in range(1, vc2iPanes.y):
+		_block(trnAt, Vector3(vc2At.x, vc2At.y + vc2Size.y * float(intBar) / float(vc2iPanes.y), fltOut), Vector3(vc2Size.x, 0.05 if intBar * 2 != vc2iPanes.y else 0.08, 0.05), Stuff.RENDER, colBar)
+
+
+## The bars of an old house's windows, where _cottage_front() and _gable_front() put those.
+func _old_trimmings(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
+	var fltHigh: float = objHouse.vc3Size.y
+	if objHouse.intKind == RealHouses.Kind.COTTAGE:
+		var vc3Half: Vector3 = objHouse.vc3Size * 0.5
+		var fltDown: float = -vc3Half.x * 0.22
+		_bars(trnAt, Vector2(fltDown, 0.85), Vector2(1.15, 1.35), vc3Half.z + 0.08, Vector2i(3, 4), COL_FRAME)
+		_bars(trnAt, Vector2(fltDown + vc3Half.x * 0.12, fltHigh - 1.45), Vector2(1.0, 1.1), vc3Half.z + 0.08, Vector2i(3, 4), COL_FRAME)
+		return
+	var trnFront: Transform3D = _to_street(trnAt)
+	var fltWide: float = objHouse.vc3Size.z
+	var fltOut: float = objHouse.vc3Size.x * 0.5
+	for fltAt: float in [-0.27, 0.14]:
+		_bars(trnFront, Vector2(fltWide * fltAt, fltHigh * 0.52), Vector2(1.1, 1.5), fltOut + 0.08, Vector2i(2, 2), COL_FRAME)
+	_bars(trnFront, Vector2(-fltWide * 0.05, fltHigh - 0.75), Vector2(1.05, minf(1.4, objHouse.fltRoof * 0.6)), fltOut + 0.08, Vector2i(2, 2), COL_FRAME)
+	var fltBoard: float = fltHigh * 0.45
+	var fltFrom: float = lerpf(-fltWide * 0.27, fltWide * 0.46, 0.38)
+	var fltTo: float = fltWide * 0.46
+	_bars(trnFront, Vector2((fltFrom + fltTo) * 0.5, fltBoard * 0.22), Vector2(fltTo - fltFrom - 0.4, fltBoard * 0.66), fltOut + 0.16, Vector2i(4, 4), COL_BLACK)
+
+
+# ---------------------------------------------------------------- parts of the bigger ones
 
 ## A band of stone or metal all round, fltUp to its middle.
 func _ledge(objHouse: RoadPlaces.House, trnAt: Transform3D, fltUp: float, fltThick: float, colBand: Color) -> void:
@@ -250,6 +355,8 @@ func _trimmings(objHouse: RoadPlaces.House) -> void:
 	if not objHouse.bolMain:
 		return
 	match objHouse.intKind:
+		RealHouses.Kind.COTTAGE, RealHouses.Kind.GABLEHOUSE:
+			_old_trimmings(objHouse, trnAt)
 		RealHouses.Kind.COLLEGE:
 			_door(trnAt, vc3Half.z + 1.5, 3.0, COL_GLASS)
 			_block(trnAt, Vector3(0.0, 3.5, vc3Half.z + 1.6), Vector3(9.0, 0.9, 0.2), Stuff.RENDER, COL_BLUE)

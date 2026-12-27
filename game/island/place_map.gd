@@ -28,6 +28,8 @@ var intHeights: PackedInt32Array = PackedInt32Array()
 var arrLandmarks: Array[Dictionary] = []
 ## Which of the buildings are pubs, churches and so on: {"name": String, "box": which of them has the sign}.
 var arrPlaces: Array[Dictionary] = []
+## Bus stops: {"name": String, "at": Vector2, "way": which way its buses go (radians from south to east), "shelter": bool}.
+var arrStops: Array[Dictionary] = []
 ## The buildings, RealHouses.INT_EACH numbers for each box, or empty.
 var intBuildings: PackedInt32Array = PackedInt32Array()
 ## Where there is sand: 0 to 255 every fltSandStep metres, rows from north to south. Empty without beaches.
@@ -139,6 +141,10 @@ func _read(strPath: String, bolStreets: bool) -> String:
 		for varOne: Variant in dicAbout.places:
 			if varOne is Dictionary:
 				arrPlaces.append({"name": str(varOne.get("name", "")), "box": int(_number(varOne, "box"))})
+	if dicAbout.get("stops") is Array:
+		for varOne: Variant in dicAbout.stops:
+			if varOne is Dictionary:
+				arrStops.append({"name": str(varOne.get("name", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "way": deg_to_rad(_number(varOne, "way")), "shelter": varOne.get("shelter") is bool and bool(varOne.shelter)})
 	if dicAbout.has("course"):
 		var strWrong: String = PlacePlanner.fault(dicAbout.course)
 		if not strWrong.is_empty():

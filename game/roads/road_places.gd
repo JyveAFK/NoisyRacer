@@ -9,7 +9,7 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER }
 
 ## (SOLID is only for the bike to hit: something else draws what is there.)
 
@@ -48,6 +48,18 @@ const VC2_ROUNDABOUT_BUILT_UP: Vector2 = Vector2(200.0, 150.0)
 const FLT_ROUNDABOUT_LEAST: float = 60.0
 ## Such a board: how wide it is, how high with the plate under it, and how far its foot is above the road (m).
 const VC3_ROUNDABOUT: Vector3 = Vector3(1.4, 2.05, 1.05)
+
+## A bus stop's sign on its pole, and a shelter: metres along the road, up, and across it. How far off the tarmac they
+## stand, how far apart, and how far a stop may be from the place in the map file (m).
+const VC3_STOP: Vector3 = Vector3(0.3, 2.9, 0.45)
+const VC3_SHELTER: Vector3 = Vector3(3.4, 2.4, 1.15)
+const FLT_STOP_OUT: float = 0.25
+const FLT_SHELTER_OUT: float = 0.75
+const FLT_STOP_BEFORE: float = 2.6
+const FLT_STOP_MOVED: float = 16.0
+## Street lamps stand at every so many metres (RoadSideMesh._lamps()): a shelter keeps its middle this far from them.
+const FLT_LAMPS: float = 45.0
+const FLT_LAMP_CLEAR: float = 2.2
 
 const ARR_WALLS: Array[Color] = [Color(0.93, 0.92, 0.88), Color(0.9, 0.86, 0.76), Color(0.95, 0.94, 0.92), Color(0.83, 0.74, 0.6), Color(0.72, 0.8, 0.84), Color(0.9, 0.76, 0.7), Color(0.62, 0.36, 0.28), Color(0.66, 0.4, 0.3)]
 const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35), Color(0.55, 0.25, 0.17), Color(0.6, 0.31, 0.2), Color(0.38, 0.27, 0.22)]
@@ -172,6 +184,7 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 			if intStretch > 0:
 				_add_limits(intRoad, float(arrStretches[intStretch].from), arrStretches[intStretch - 1].kind, arrStretches[intStretch].kind, arrNodes)
 	_hang_flags()
+	_add_stops()
 	if objReal == null:
 		_add_ends()
 	if _bolStreets:
@@ -401,18 +414,57 @@ func _forget_last() -> void:
 	_dicTaken[vc2iAt] = fltHere
 
 
-## Real pubs, petrol stations and so on right by a road: no garden wall goes past their fronts.
+## Real pubs, petrol stations and so on right by a road, and what stands right against the path: no garden wall goes past
+## their fronts.
 func _open_real() -> void:
 	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
-	for intBox: int in objReal.dicNames:
+	var intOpen: Array[int] = objReal.dicNames.keys()
+	for intBox: int in objReal.count():
+		if objReal.is_close(intBox) and not objReal.dicNames.has(intBox):
+			intOpen.append(intBox)
+	for intBox: int in intOpen:
 		var vc2Size: Vector2 = objReal.size(intBox)
-		if vc2Size == Vector2.ZERO or objReal.kind(intBox) == RealHouses.Kind.CHURCH:
+		if vc2Size == Vector2.ZERO or (objReal.kind(intBox) == RealHouses.Kind.CHURCH and not objReal.is_close(intBox)):
 			continue
 		var vc2Front: Vector2 = objReal.middle(intBox) + Vector2(0.0, vc2Size.y * 0.5).rotated(-objReal.turn(intBox))
 		objSpot.intRoad = -1
 		if _objSides.find(Vector3(vc2Front.x, 0.0, vc2Front.y), objSpot) and absf(objSpot.fltAcross) < FLT_FRONT:
-			var fltHalf: float = clampf(vc2Size.x * 0.5, 4.0, 12.0)
+			var fltHalf: float = vc2Size.x * 0.5 if objReal.is_close(intBox) else clampf(vc2Size.x * 0.5, 4.0, 12.0)
 			_objSides.open_up(objSpot.intRoad, signf(objSpot.fltAcross), objSpot.fltAlong - fltHalf, objSpot.fltAlong + fltHalf)
+
+
+## The bus stops of a real place, on the left of their buses. One whose road isn't here is left out, and so is one that
+## would stand in the middle of a junction.
+func _add_stops() -> void:
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	for dicStop: Dictionary in _resIsland.real_stops():
+		var vc2At: Vector2 = dicStop.at
+		objSpot.intRoad = -1
+		if not _objSides.find(Vector3(vc2At.x, 0.0, vc2At.y), objSpot) or absf(objSpot.fltAcross) > FLT_STOP_MOVED or objSpot.vc2Middle.distance_to(vc2At) > FLT_STOP_MOVED + 2.0:
+			continue
+		var intRoad: int = objSpot.intRoad
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		var fltSame: float = Vector2(sin(float(dicStop.way)), cos(float(dicStop.way))).dot(objSpot.vc2Right.orthogonal())
+		if absf(fltSame) < 0.6: # That is another road, across its own.
+			continue
+		var intFacing: int = 1 if fltSame > 0.0 else -1
+		var fltSide: float = -float(intFacing)
+		var fltFirst: float = RoadNet.turn_of(_arrNodes[objRoad.intFrom]) + 6.0
+		var fltLast: float = objRoad.length() - RoadNet.turn_of(_arrNodes[objRoad.intTo]) - 6.0
+		var fltAlong: float = clampf(objSpot.fltAlong, fltFirst, fltLast)
+		if fltLast < fltFirst or absf(fltAlong - objSpot.fltAlong) > FLT_STOP_MOVED or objRoad.on_bridge(fltAlong, RoadSides.FLT_PARAPET_MORE + 4.0):
+			continue
+		if bool(dicStop.shelter):
+			var fltLamp: float = roundf(fltAlong / FLT_LAMPS) * FLT_LAMPS
+			if absf(fltAlong - fltLamp) < FLT_LAMP_CLEAR:
+				fltAlong = fltLamp + FLT_LAMP_CLEAR * (1.0 if fltAlong >= fltLamp else -1.0)
+			_place(Sort.SHELTER, intRoad, fltAlong, fltSide, FLT_SHELTER_OUT, VC3_SHELTER).intFacing = intFacing
+			if not _objSides.kind_at(intRoad, fltAlong) in [RoadSides.Kind.TOWN, RoadSides.Kind.ESTATE]: # There what stands behind the path is further back.
+				_objSides.open_up(intRoad, fltSide, fltAlong - VC3_SHELTER.x * 0.5 - 0.2, fltAlong + VC3_SHELTER.x * 0.5 + 0.2)
+			fltAlong += FLT_STOP_BEFORE * float(intFacing)
+		var objStop: Place = _place(Sort.STOP, intRoad, fltAlong, fltSide, FLT_STOP_OUT, VC3_STOP)
+		objStop.intFacing = intFacing
+		objStop.strText = str(dicStop.name)
 
 
 ## The first and last metre of a stretch where something may be built on one side.

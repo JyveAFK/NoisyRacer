@@ -2,7 +2,7 @@ class_name RoadPlaceMesh
 extends RoadSideMesh
 ## Builds the shapes of the RoadPlaces: whole houses for TownView (walls and a roof, with the windows
 ## drawn by the shader), and for a piece of roadside everything small: chimneys, doors, bay windows,
-## porches, flowers, signs, arrow boards, telegraph poles with their wires, bunting and cairns.
+## porches, flowers, signs, bus stops, arrow boards, telegraph poles with their wires, bunting and cairns.
 ## Same material and mesh as the rest of the roadside, so none of it is a draw of its own.
 ##
 ## Drop it in: you don't; RoadSideView and TownView use it on worker threads. All of it is placeholder.
@@ -13,6 +13,9 @@ const COL_BOARD: Color = Color(0.92, 0.92, 0.89)
 const COL_RED: Color = Color(0.72, 0.05, 0.04)
 const COL_WARNING: Color = Color(0.98, 0.8, 0.05)
 const COL_POLE: Color = Color(0.55, 0.56, 0.57)
+const COL_BUS: Color = Color(0.05, 0.3, 0.42)
+const COL_SHELTER: Color = Color(0.13, 0.15, 0.17)
+const COL_PANE: Color = Color(0.6, 0.7, 0.73)
 const ARR_DOORS: Array[Color] = [Color(0.5, 0.09, 0.08), Color(0.1, 0.24, 0.4), Color(0.1, 0.3, 0.18), Color(0.12, 0.12, 0.13), Color(0.85, 0.65, 0.18), Color(0.35, 0.2, 0.12)]
 const ARR_FLOWERS: Array[Color] = [Color(0.85, 0.12, 0.2), Color(0.95, 0.5, 0.65), Color(0.95, 0.75, 0.12), Color(0.55, 0.3, 0.75), Color(0.95, 0.93, 0.88), Color(0.95, 0.4, 0.12)]
 const ARR_FLAGS: Array[Color] = [Color(0.8, 0.08, 0.07), Color(0.95, 0.93, 0.88), Color(0.1, 0.25, 0.6), Color(0.95, 0.75, 0.1)]
@@ -48,6 +51,10 @@ func _extras(fltFrom: float, fltTo: float) -> void:
 				_car(objPlace)
 			RoadPlaces.Sort.ROUNDABOUT:
 				_roundabout_sign(objPlace)
+			RoadPlaces.Sort.STOP:
+				_bus_stop(objPlace)
+			RoadPlaces.Sort.SHELTER:
+				_shelter(objPlace)
 	_colTint = Color.BLACK
 
 
@@ -317,6 +324,46 @@ func _arrows(objPlace: RoadPlaces.Place) -> void:
 	var fltEnd: float = 1.5 * float(objPlace.intPoints)
 	_quad(trnAt * Vector3(-0.8, 0.02, 0.032), trnAt * Vector3(0.8, 0.02, 0.032), trnAt * Vector3(0.8, 0.58, 0.032), trnAt * Vector3(-0.8, 0.58, 0.032),
 			Vector2(-fltEnd, 0.0), Vector2(fltEnd, 1.0), Stuff.ARROWS, false, Vector3.ZERO, trnAt.basis.z)
+
+
+## A pole with a sign that shows a bus, and under it the stop's name. No bus company's own colours.
+func _bus_stop(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	_block(trnAt, Vector3(0.0, -0.42, 0.0), Vector3(1.1, 1.02, 1.6), Stuff.PATH, Color.BLACK) # Something to stand on where there is no path.
+	_block(trnAt, Vector3(-0.16, 1.35, 0.0), Vector3(0.09, 3.1, 0.09), Stuff.RENDER, COL_POLE)
+	_block(trnAt, Vector3(0.1, 2.56, 0.0), Vector3(0.48, 0.66, 0.05), Stuff.RENDER, COL_BOARD)
+	_block(trnAt, Vector3(0.1, 2.1, 0.0), Vector3(0.48, 0.2, 0.05), Stuff.RENDER, COL_BUS)
+	_block(trnAt, Vector3(-0.16, 1.35, 0.04), Vector3(0.3, 0.45, 0.05), Stuff.RENDER, COL_BOARD) # The times.
+	for bolBack: bool in [false, true]:
+		var trnFace: Transform3D = trnAt.translated_local(Vector3(0.1, 0.0, 0.0)) * Transform3D(Basis(Vector3.UP, PI if bolBack else 0.0), Vector3.ZERO)
+		_block(trnFace, Vector3(0.0, 2.66, 0.03), Vector3(0.3, 0.32, 0.03), Stuff.RENDER, COL_BUS)
+		_block(trnFace, Vector3(0.0, 2.72, 0.04), Vector3(0.24, 0.13, 0.03), Stuff.RENDER, COL_BOARD)
+		for fltWheel: float in [-0.1, 0.1]:
+			_block(trnFace, Vector3(fltWheel, 2.48, 0.03), Vector3(0.07, 0.07, 0.03), Stuff.RENDER, COL_BLACK)
+		_words("Bus Stop", trnFace, Vector3(0.0, 2.34, 0.035), 0.42, 0.11, COL_BLACK)
+		if not objPlace.strText.is_empty():
+			_words(objPlace.strText, trnFace, Vector3(0.0, 2.1, 0.035), 0.44, 0.12, COL_BOARD)
+
+
+## A shelter open to the road: glass between dark posts, a flat roof and a bench. (The road is on the right of its riders.)
+func _shelter(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	var vc3Size: Vector3 = objPlace.vc3Size # Along the road, up, and across it.
+	var fltBack: float = -vc3Size.z * 0.5 + 0.05
+	var fltEnd: float = vc3Size.x * 0.5 - 0.05
+	_block(trnAt, Vector3(-0.1, -0.42, 0.0), Vector3(vc3Size.z + 0.9, 1.02, vc3Size.x + 0.8), Stuff.PATH, Color.BLACK)
+	_block(trnAt, Vector3(0.05, vc3Size.y, 0.0), Vector3(vc3Size.z + 0.2, 0.12, vc3Size.x + 0.2), Stuff.RENDER, COL_SHELTER)
+	for fltPost: float in [-1.0, -0.33, 0.33, 1.0]:
+		_block(trnAt, Vector3(fltBack, vc3Size.y * 0.5, fltEnd * fltPost), Vector3(0.09, vc3Size.y, 0.09), Stuff.RENDER, COL_SHELTER)
+	for fltPost: float in [-1.0, 1.0]:
+		_block(trnAt, Vector3(-fltBack, vc3Size.y * 0.5, fltEnd * fltPost), Vector3(0.09, vc3Size.y, 0.09), Stuff.RENDER, COL_SHELTER)
+		_block(trnAt, Vector3(-0.12, 1.25, fltEnd * fltPost), Vector3(vc3Size.z * 0.72, 1.7, 0.03), Stuff.RENDER, COL_PANE)
+	_block(trnAt, Vector3(fltBack, 1.25, 0.0), Vector3(0.03, 1.7, vc3Size.x - 0.15), Stuff.RENDER, COL_PANE)
+	for fltRail: float in [0.38, 2.12]:
+		_block(trnAt, Vector3(fltBack, fltRail, 0.0), Vector3(0.07, 0.08, vc3Size.x), Stuff.RENDER, COL_SHELTER)
+	_block(trnAt, Vector3(fltBack + 0.3, 0.55, 0.0), Vector3(0.32, 0.07, vc3Size.x * 0.62), Stuff.RENDER, COL_BUS)
+	for fltLeg: float in [-0.26, 0.26]:
+		_block(trnAt, Vector3(fltBack + 0.3, 0.3, vc3Size.x * fltLeg), Vector3(0.08, 0.5, 0.08), Stuff.RENDER, COL_SHELTER)
 
 
 ## A yellow board on two posts: the red triangle with three arrows going round, and under it to reduce speed now.

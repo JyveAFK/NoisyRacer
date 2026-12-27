@@ -121,6 +121,17 @@ static func dress(objHouse: RoadPlaces.House) -> void:
 			objHouse.colWall = Color(0.86, 0.87, 0.85)
 			objHouse.colRoof = Color(0.7, 0.71, 0.7)
 			objHouse.intStoreys = 0
+		RealHouses.Kind.COTTAGE:
+			objHouse.colWall = RoadPlaces.COL_WHITE
+			objHouse.colRoof = RoadPlaces.COL_SLATE
+			objHouse.intStoreys = 0
+		RealHouses.Kind.GABLEHOUSE:
+			objHouse.colWall = RoadPlaces.COL_WHITE
+			objHouse.colRoof = RoadPlaces.COL_SLATE
+			objHouse.intStoreys = 0
+			# Its ridge goes from front to back: RoadCivicMesh._to_street() turns what is on its front back again.
+			objHouse.trnAt.basis = objHouse.trnAt.basis * Basis(Vector3.UP, PI * 0.5)
+			objHouse.vc3Size = Vector3(objHouse.vc3Size.z, objHouse.vc3Size.y, objHouse.vc3Size.x)
 		RealHouses.Kind.FASTFOOD:
 			objHouse.colWall = Color(0.42, 0.36, 0.3)
 			objHouse.colRoof = COL_FLAT_ROOF
