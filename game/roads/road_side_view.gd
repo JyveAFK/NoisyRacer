@@ -15,6 +15,8 @@ const INT_A_FRAME: int = 2                      # finished pieces added in a fra
 const FLT_SQUARE: float = 500.0
 ## Things this near throw shadows. (The Sun's own distance limits it too.)
 const FLT_SHADOWS: float = 260.0
+## Of fltNear, what is left with all the streets of a town: there is more of everything, and houses hide it.
+const FLT_STREETS: float = 0.6
 ## The writing on signs is shown up to here (m).
 const FLT_WORDS: float = 220.0
 
@@ -26,10 +28,7 @@ const FLT_WORDS: float = 220.0
 		if fltNew == fltNear:
 			return
 		fltNear = fltNew
-		matSides.set_shader_parameter("fade", Vector2(fltNear - 160.0, fltNear - 20.0))
-		for nodCorners: MeshInstance3D in _arrCorners:
-			nodCorners.visibility_range_end = fltNear
-		_vc2Looked = Vector2(INF, INF) # Look again.
+		_use_reach()
 
 var _objNet: RoadNet = null
 ## Square -> [road, piece, road, piece...].
@@ -56,6 +55,18 @@ func _ready() -> void:
 	set_process(false)
 
 
+## How far off things are shown now (m).
+func reach() -> float:
+	return fltNear * (FLT_STREETS if _objNet != null and _objNet.bolStreets else 1.0)
+
+
+func _use_reach() -> void:
+	matSides.set_shader_parameter("fade", Vector2(reach() - 160.0, reach() - 20.0))
+	for nodCorners: MeshInstance3D in _arrCorners:
+		nodCorners.visibility_range_end = reach()
+	_vc2Looked = Vector2(INF, INF) # Look again.
+
+
 func _exit_tree() -> void:
 	for vc2iKey: Vector2i in _dicBuilding:
 		WorkerThreadPool.wait_for_task_completion(int(_dicBuilding[vc2iKey]))
@@ -64,6 +75,7 @@ func _exit_tree() -> void:
 
 func show_sides(objNet: RoadNet) -> void:
 	_objNet = objNet
+	_use_reach()
 	_mshPost = _make_post()
 	for intRoad: int in objNet.arrRoads.size():
 		var objRoad: RoadLine = objNet.arrRoads[intRoad]
@@ -75,7 +87,7 @@ func show_sides(objNet: RoadNet) -> void:
 			var intHere: PackedInt32Array = _dicSquares[vc2iSquare]
 			intHere.append_array([intRoad, intPiece])
 			_dicSquares[vc2iSquare] = intHere
-	for objJunction: RoadJunction in objNet.arrJunctions:
+	for objJunction: RoadJunction in objNet.arrJunctions if not objNet.bolStreets else ([] as Array[RoadJunction]): # (StreetView has theirs.)
 		_add_corners(objJunction)
 	set_process(true)
 
@@ -90,7 +102,7 @@ func _add_corners(objJunction: RoadJunction) -> void:
 	nodCorners.material_override = matSides
 	if objJunction.arrIslands.is_empty(): # (Kerbs are too low for shadows.)
 		nodCorners.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	nodCorners.visibility_range_end = fltNear
+	nodCorners.visibility_range_end = reach()
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	nodCorners.position = objJunction.vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
 	add_child(nodCorners)
@@ -144,7 +156,7 @@ func _middle(vc2iKey: Vector2i) -> Vector2:
 func _choose(vc2At: Vector2) -> void:
 	for vc2iKey: Vector2i in _dicShown.keys():
 		var fltFar: float = _middle(vc2iKey).distance_to(vc2At)
-		if fltFar > fltNear + FLT_KEEP:
+		if fltFar > reach() + FLT_KEEP:
 			if _dicShown[vc2iKey] != null:
 				(_dicShown[vc2iKey] as Node3D).queue_free()
 			_dicShown.erase(vc2iKey)
@@ -152,7 +164,7 @@ func _choose(vc2At: Vector2) -> void:
 			_set_shadows(_dicShown[vc2iKey] as Node3D, fltFar)
 	_vc2iQueue.clear()
 	var dicFar: Dictionary = {}
-	var intReach: int = ceili(fltNear / FLT_SQUARE)
+	var intReach: int = ceili(reach() / FLT_SQUARE)
 	var vc2iHere: Vector2i = Vector2i(floori(vc2At.x / FLT_SQUARE), floori(vc2At.y / FLT_SQUARE))
 	for intU: int in range(-intReach, intReach + 1):
 		for intV: int in range(-intReach, intReach + 1):
@@ -160,7 +172,7 @@ func _choose(vc2At: Vector2) -> void:
 			for intItem: int in range(0, intPieces.size(), 2):
 				var vc2iKey: Vector2i = Vector2i(intPieces[intItem], intPieces[intItem + 1])
 				var fltFar: float = _middle(vc2iKey).distance_to(vc2At)
-				if fltFar < fltNear and not _dicShown.has(vc2iKey) and not _dicBuilding.has(vc2iKey):
+				if fltFar < reach() and not _dicShown.has(vc2iKey) and not _dicBuilding.has(vc2iKey):
 					dicFar[vc2iKey] = fltFar
 					_vc2iQueue.append(vc2iKey)
 	_vc2iQueue.sort_custom(func(vc2iA: Vector2i, vc2iB: Vector2i) -> bool: return float(dicFar[vc2iA]) < float(dicFar[vc2iB]))

@@ -13,6 +13,9 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - A place on a road is a distance along it and metres across. A `RoadRoute` is a list of them joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
 
+- A free ride (`Main.bolFree`, the player's choice in `GameSettings.bolFree`) has no route, barriers or clock. `FreeRide` keeps making the way ahead as a `RoadRoute` with two ends (`bolOpen`), on a worker thread (`RoadNet.open_route()`), and hands it to the bike (`RoadBike.follow()`); the bike then goes by the road it is on, not by that line, for the ground and the edges. Ask `Main.can_ride()` whether there is anything to ride, and `has_routes()` only for racing.
+- In a real place a free ride loads another set of roads, if its map file has it: every street and small lane (`RoadNet.bolStreets`, `RoadLine.bolLane`), thousands of them and no routes. So going from one to the other loads the scene again (`Main.needs_loading()`). Their tarmac, lines and kerbs are only there near the camera (`StreetView`), and laying them out is done on worker threads.
+
 - `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision, and only the barriers are in the physics world (layer 3). Hedges, walls, railings and posts are solid because `RoadSides` says where they are (`cbWall`); grass banks are ridden up and along (`cbBank`, `RoadSides.climb()`).
 - What stands beside a road comes from `RoadSides`: every road is split into stretches of one `Kind`, picked from the land or set in `ARR_BY_HAND`, and `_furnish()` gives each kind its parts. It is worked out at every start, not saved.
 
@@ -44,6 +47,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/shaders/season.gdshaderinc` | Snow on the ground and water on the road, shared by the ground, road and roadside shaders. |
 | `game/title/title_camera.gd` (`TitleCamera`) | The slow view behind the title screen. |
 | `game/bike/road_bike.gd` (`RoadBike`) | The bike on the island: tarmac, grass and sea, place on the route, getting back on, what counts as a lap (`_count_lap()`), corners coming up for the camera. |
+| `game/bike/free_ride.gd` (`FreeRide`) | Riding without a route: the way ahead, which road to take at a junction, turning off by a held lean, turning round, and the nearest road to start from. |
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd` | How the bike rides and its cameras, and the bike and rider you see. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
 | `game/bike/bike_shadow.gd` (`BikeShadow`) | The soft dark patch under the bike and rider, in place of a real shadow. |
 | `game/bike/road_rider.gd` (`RoadRider`) | The automatic rider: steering, throttle and brakes that follow a route. Used by the riding help (`RoadBike.fltHelp`, 0 to 1) and the checks. |
@@ -59,11 +63,12 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/island/place_settings.gd` (`PlaceSettings`) | The land of such a place in place of the island: an `IslandSettings` with the file's heights, roads, buildings and viewpoints, how far the sea is and where it is built up (no invented woods or fields there). |
 | `game/island/island.tres` | The island in use. The title screen sets its seed; the one saved here is for the tools. |
 | `game/roads/road_net.gd` (`RoadNet`) | All roads, junctions and routes (`ARR_ROUTES`), their lap times, and the saved file. |
-| `game/roads/place_planner.gd` (`PlacePlanner`) | The roads of a real place from its map file, in the form `RoadPlanner` gives them, and what is wrong with a bad one. |
+| `game/roads/place_planner.gd` (`PlacePlanner`) | The roads of a real place from its map file, in the form `RoadPlanner` gives them, or every street of it, and what is wrong with a bad one. |
 | `game/roads/road_planner.gd` (`RoadPlanner`) | Where the roads go: the places, the way over the land, bends, chicanes, heights, jumps; then the links (`ARR_LINKS`), which junctions are roundabouts, the pair of small ones, the housing estate and the side roads, and cutting the roads where they join. |
 | `game/roads/road_line.gd` (`RoadLine`), `road_route.gd` (`RoadRoute`) | Data: one length of road, and one route with its racing speeds. |
 | `game/roads/road_ground.gd` (`RoadGround`) | Levels the land under the roads, with cuttings and banks. Asked by every terrain thread. |
 | `game/roads/road_view.gd` (`RoadView`) | Draws the tarmac with its lines (`shaders/road.gdshader`), and the junctions with theirs (`shaders/road_marks.gdshader`). |
+| `game/roads/street_view.gd` (`StreetView`) | The tarmac, lines and kerbs of all the streets of a real place, built by square on worker threads near the camera and freed well behind it. Uses `RoadView`'s shapes. |
 | `game/roads/road_junction.gd` (`RoadJunction`) | The shape of a junction: rounded corners, main road and side roads, pavement, roundabouts and their islands, how high the bike rides there and what it hits. |
 | `game/roads/road_widths.gd` (`RoadWidths`) | Where a road is wider (turning lanes, small roundabouts), and where there is gravel beside it: outside bends, gateways, mouths of lanes, the view over the bay. |
 | `game/roads/road_paint.gd` (`RoadPaint`) | Which lines are painted, after the UK's rules: the middle line by how far a rider can see, give way lines at junctions, stripes and arrows of turning lanes, roundabouts. |
@@ -105,9 +110,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `junction_check.gd`: junctions, barriers, the start area, the painted lines, roundabouts, turning lanes and gravel, for any seeds; and roundabouts of many other shapes and sizes.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
+- `free_check.gd`: the free ride, in a small town of its own and on the island: the title card, turning off, dead ends, crashes, and that lap times stay. `--file=` rides every start of a real map file by itself.
 - `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
 - `menu_check.gd`: goes through every screen as a player would, and loads another seed.
-- `screenshot.gd`: pictures from the viewpoints, or along a route, in any season, weather and time of day (needs a display, so without `--headless`).
+- `screenshot.gd`: pictures from the viewpoints, along a route or on a free ride, in any season, weather and time of day (needs a display, so without `--headless`).
 
 ## Where to start for common jobs
 
@@ -122,6 +128,9 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Roundabouts:** `ARR_ROUND_AT` and `VC2_PAIR_AT` in `road_planner.gd` for where they are (then raise `RoadNet.INT_VERSION`), the sizes at the top of `road_junction.gd`. Check with `junction_check.gd`.
 - **Turning lanes and gravel:** the numbers at the top of `road_widths.gd`; how much gravel slows the bike is `FLT_GRAVEL` and `FLT_GRAVEL_DRAG` in `road_bike.gd`.
 - **A new route:** a line in `RoadNet.ARR_ROUTES`: road numbers, link names, or part of a road as `[road, from, to]`. Those of a real place come from its map file; the one picked is kept by name (`GameSettings.strPlaceRoute`).
+- **How a free ride chooses the way:** the numbers at the top of `free_ride.gd`: what a dead end, a lane or a road ridden lately counts for, and how near a side road must be for a lean to choose it. Check with `free_check.gd`.
+- **How far off streets are drawn:** `FLT_FAR` and `FLT_NEAR` in `street_view.gd`; what stands beside them, `FLT_STREETS` in `road_side_view.gd`.
+- **Strings of flags:** `Strings of flags` in `island.tres`: how near the start and finish they hang, how far apart, and how long a straight elsewhere in a town needs to be for one.
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
 - **What a phone starts with:** `use_phone_settings()` in `game_settings.gd`; what its trees and ground are is the last line of `ARR_TREE_TERRAIN`.

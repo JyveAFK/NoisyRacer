@@ -1,6 +1,6 @@
 class_name RoadWidths
 extends RefCounted
-## Where a road is wider than usual: the strip down its middle for turning lanes and small roundabouts
+## Where a road is wider than usual, or narrower: the strip down its middle for turning lanes and small roundabouts
 ## (RoadLine.fltExtra), and the gravel beside it, outside bends, at gateways, by the mouths of lanes and
 ## at the view over the bay (RoadLine.fltGravelLeft and Right). Everything beside the road is measured
 ## from there, so walls and hedges step back by themselves.
@@ -10,6 +10,8 @@ extends RefCounted
 ## A place on the strip is metres past the middle of the turning, as ridden by those who turn right
 ## there: the lane comes before it, the island after it.
 
+## Half the width of a small lane in a real place (RoadLine.bolLane; NoisyMapMaker's streets.py has the same).
+const FLT_LANE_HALF: float = 2.5
 ## Half the width of the strip: a lane of 3.2 m fits in it.
 const FLT_STRIP: float = 1.6
 ## With a turning lane: where the strip begins, is whole, is painted as a lane, and then has the island;
@@ -62,6 +64,8 @@ static func widen(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> voi
 		for fltAll: PackedFloat32Array in [objRoad.fltExtra, objRoad.fltGravelLeft, objRoad.fltGravelRight]:
 			fltAll.clear()
 		objRoad.fltExtra.resize(objRoad.vc3Points.size())
+		if objRoad.bolLane:
+			objRoad.fltExtra.fill(FLT_LANE_HALF - RoadNet.FLT_HALF_WIDTH)
 		objRoad.fltGravelLeft.resize(objRoad.vc3Points.size())
 		objRoad.fltGravelRight.resize(objRoad.vc3Points.size())
 	for intNode: int in arrNodes.size():

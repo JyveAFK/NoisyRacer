@@ -2,7 +2,8 @@ class_name RoadView
 extends Node3D
 ## Draws all the public roads: a strip of tarmac for every road, in pieces, and the tarmac and painted
 ## lines of every junction (RoadJunction, RoadPaint). All of them are kept, near and far, as together they are fewer triangles than one tree-
-## covered hill, and the roads must show from the mountain.
+## covered hill, and the roads must show from the mountain. All the streets of a real place are far too many for
+## that: StreetView shows those, with the same shapes (strip(), tarmac()).
 ##
 ## Drop it in: a Node3D with nodTerrain, a ShaderMaterial with game/shaders/road.gdshader and one with
 ## game/shaders/road_marks.gdshader. Call show_roads() once the island is prepared (Main does).
@@ -11,6 +12,10 @@ extends Node3D
 const FLT_PIECE: float = 400.0
 ## The wheel tracks fade in over this far out of a junction (m).
 const FLT_WEAR: float = 6.0
+## Points that are less than this off the line between their neighbours can be left out, but not over more than the
+## second (m): see strip().
+const FLT_SAME: float = 0.012
+const FLT_SPARSE: float = 40.0
 ## A junction's lines are drawn up to here (m).
 const FLT_MARKS: float = 900.0
 ## The tarmac's edges go down this far, so no gap shows beside it (m).
@@ -21,9 +26,12 @@ const ARR_SHARED: Array[String] = ["detail_noise", "sun_direction", "cloud_shado
 @export var nodTerrain: NoiseTerrain
 @export var matRoad: ShaderMaterial
 @export var matMarks: ShaderMaterial
+## For the look of the kerbs of streets.
+@export var nodSides: RoadSideView
 
 ## The drawn pieces.
 var _arrPieces: Array[MeshInstance3D] = []
+var _nodStreets: StreetView = null
 
 
 func _ready() -> void:
@@ -34,6 +42,18 @@ func show_roads(objNet: RoadNet) -> void:
 	for nodOld: Node in get_children():
 		nodOld.queue_free()
 	_arrPieces.clear()
+	if objNet.bolStreets:
+		var nodStreets: StreetView = StreetView.new()
+		nodStreets.name = "Streets"
+		nodStreets.nodTerrain = nodTerrain
+		nodStreets.matRoad = matRoad
+		nodStreets.matMarks = matMarks
+		nodStreets.nodSides = nodSides
+		nodStreets.objNet = objNet
+		add_child(nodStreets)
+		_nodStreets = nodStreets
+		share_look()
+		return
 	for intRoad: int in objNet.arrRoads.size():
 		var objRoad: RoadLine = objNet.arrRoads[intRoad]
 		var intLast: int = objRoad.vc3Points.size() - 1
@@ -41,10 +61,19 @@ func show_roads(objNet: RoadNet) -> void:
 		var bytMiddles: PackedByteArray = RoadPaint.middles(objRoad, bytBuiltUp, objNet.roads_at(objRoad.intFrom).size() > 2, objNet.roads_at(objRoad.intTo).size() > 2)
 		var intEach: int = roundi(FLT_PIECE / objRoad.fltStep)
 		for intFrom: int in range(0, intLast, intEach):
-			_add_strip(objRoad, intFrom, mini(intFrom + intEach, intLast), bytBuiltUp, bytMiddles, objNet.turn_at(objRoad, true), objRoad.length() - objNet.turn_at(objRoad, false))
+			var intTo: int = mini(intFrom + intEach, intLast)
+			var vc3Middle: Vector3 = objRoad.vc3Points[(intFrom + intTo) >> 1].round()
+			var arrStrip: Array = strip(objRoad, intFrom, intTo, bytBuiltUp, bytMiddles, objNet.turn_at(objRoad, true), objRoad.length() - objNet.turn_at(objRoad, false), vc3Middle)
+			if not arrStrip.is_empty():
+				_add_piece(vc3Middle, arrStrip)
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		_add_junction(objNet, objJunction)
 	share_look()
+
+
+## Streets still to come about the camera.
+func is_building() -> bool:
+	return _nodStreets != null and _nodStreets.is_building()
 
 
 ## Copies the clouds and the sun from the ground's material. Again after changing those.
@@ -75,9 +104,10 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 	share_look()
 
 
-func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedByteArray, bytMiddles: PackedByteArray, fltStart: float, fltEnd: float) -> void:
-	var vc3Points: PackedVector3Array = objRoad.vc3Points
-	var vc3Middle: Vector3 = vc3Points[(intFrom + intTo) >> 1].round()
+## The mesh arrays of the tarmac from one point of a road to another, round vc3Middle; empty if there is none of it
+## between its junctions, which begin at fltStart and fltEnd (m). bolSparse leaves out points that change nothing.
+## Safe on any thread.
+static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedByteArray, bytMiddles: PackedByteArray, fltStart: float, fltEnd: float, vc3Middle: Vector3, bolSparse: bool = false) -> Array:
 	var vc3Vertices: PackedVector3Array = PackedVector3Array()
 	var vc3Normals: PackedVector3Array = PackedVector3Array()
 	var vc2Uvs: PackedVector2Array = PackedVector2Array()
@@ -94,6 +124,8 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 			fltCuts.append(fltEnd)
 		elif fltAt >= fltStart and fltAt <= fltEnd:
 			fltCuts.append(fltAt)
+	if bolSparse:
+		fltCuts = _sparse(objRoad, fltCuts, bytBuiltUp, bytMiddles, fltStart + FLT_WEAR, fltEnd - FLT_WEAR)
 	var colLast: Color = Color.TRANSPARENT
 	for intCut: int in fltCuts.size():
 		var fltAt: float = fltCuts[intCut]
@@ -119,7 +151,7 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 				vc3Vertices.append(objRoad.at(fltAt) - vc3Middle + vc3Right * fltAcross - Vector3(0.0, fltDown, 0.0))
 				vc3Normals.append(vc3Up)
 				vc2Uvs.append(Vector2(fltAcross, fltAt))
-				colPaint.append(colHere)
+				colPaint.append(colHere if not objRoad.bolLane else Color(colHere.r, 0.0, 0.0, 0.0))
 				vc2Wider.append(Vector2(fltHalf - RoadNet.FLT_HALF_WIDTH, 0.0))
 		colLast = colNext
 		if intCut < fltCuts.size() - 1:
@@ -128,12 +160,28 @@ func _add_strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: PackedB
 			for intSide: int in 3:
 				var intA: int = intBase + intSide
 				intIndices.append_array([intA, intA + 4, intA + 1, intA + 1, intA + 4, intA + 5])
-	if not intIndices.is_empty():
-		_add_piece(vc3Middle, vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices, vc2Wider)
+	return _arrays(vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices, vc2Wider) if not intIndices.is_empty() else []
 
 
-## The tarmac where roads meet, with rounded corners, and the lines painted on it.
-func _add_junction(objNet: RoadNet, objJunction: RoadJunction) -> void:
+## Without the cuts in the middle of a straight, evenly climbing part that is painted the same all along.
+static func _sparse(objRoad: RoadLine, fltCuts: PackedFloat32Array, bytBuiltUp: PackedByteArray, bytMiddles: PackedByteArray, fltFrom: float, fltTo: float) -> PackedFloat32Array:
+	var fltOut: PackedFloat32Array = PackedFloat32Array()
+	for intCut: int in fltCuts.size():
+		var fltAt: float = fltCuts[intCut]
+		if not fltOut.is_empty() and intCut < fltCuts.size() - 1 and fltOut[-1] >= fltFrom and fltCuts[intCut + 1] <= fltTo and fltCuts[intCut + 1] - fltOut[-1] < FLT_SPARSE:
+			var intBefore: int = floori((fltCuts[intCut - 1] + fltAt) * 0.5 / objRoad.fltStep)
+			var intAfter: int = floori((fltAt + fltCuts[intCut + 1]) * 0.5 / objRoad.fltStep)
+			if bytBuiltUp[intBefore] == bytBuiltUp[intAfter] and bytMiddles[intBefore] == bytMiddles[intAfter] and objRoad.half(fltAt) == objRoad.half(fltOut[-1]):
+				var vc3A: Vector3 = objRoad.at(fltOut[-1])
+				var vc3B: Vector3 = objRoad.at(fltCuts[intCut + 1])
+				if objRoad.at(fltAt).distance_to(vc3A.lerp(vc3B, (fltAt - fltOut[-1]) / (fltCuts[intCut + 1] - fltOut[-1]))) < FLT_SAME:
+					continue
+		fltOut.append(fltAt)
+	return fltOut
+
+
+## The tarmac where roads meet, with rounded corners: its mesh arrays, round vc3Middle. Safe on any thread.
+static func tarmac(objJunction: RoadJunction, vc3Middle: Vector3) -> Array:
 	var vc3Node: Vector3 = objJunction.vc3At
 	var vc2Edge: PackedVector2Array = objJunction.outline(0.0)
 	var vc3Vertices: PackedVector3Array = PackedVector3Array()
@@ -159,11 +207,20 @@ func _add_junction(objNet: RoadNet, objJunction: RoadJunction) -> void:
 		var intNext: int = (intPoint + 1) % intEdge
 		if not objJunction.is_mouth(vc2Edge[intPoint], vc2Edge[intNext]): # Not across a road.
 			intIndices.append_array([intPoint, intEdge + intPoint, intNext, intNext, intEdge + intPoint, intEdge + intNext])
-	for vc3At: Vector3 in vc3Vertices:
+	var vc2Wider: PackedVector2Array = PackedVector2Array()
+	vc2Wider.resize(vc3Vertices.size())
+	for intVertex: int in vc3Vertices.size():
 		vc3Normals.append(Vector3.UP)
-		vc2Uvs.append(Vector2(RoadNet.FLT_HALF_WIDTH * 0.5, vc3At.x))
+		vc2Uvs.append(Vector2(RoadNet.FLT_HALF_WIDTH * 0.5, vc3Vertices[intVertex].x))
 		colPaint.append(Color(0.0, 0.0, 0.0, 0.0))
-	_add_piece(vc3Node, vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices)
+		vc3Vertices[intVertex] += vc3Node - vc3Middle
+	return _arrays(vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices, vc2Wider)
+
+
+## A junction's tarmac and the lines painted on it.
+func _add_junction(objNet: RoadNet, objJunction: RoadJunction) -> void:
+	var vc3Node: Vector3 = objJunction.vc3At
+	_add_piece(vc3Node, tarmac(objJunction, vc3Node))
 	var mshMarks: ArrayMesh = ArrayMesh.new()
 	mshMarks.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RoadPaint.new().build(objJunction, objNet))
 	var nodMarks: MeshInstance3D = _add_mesh(vc3Node, mshMarks, matMarks)
@@ -171,7 +228,7 @@ func _add_junction(objNet: RoadNet, objJunction: RoadJunction) -> void:
 	nodMarks.visibility_range_end = FLT_MARKS
 
 
-func _add_piece(vc3World: Vector3, vc3Vertices: PackedVector3Array, vc3Normals: PackedVector3Array, vc2Uvs: PackedVector2Array, colPaint: PackedColorArray, intIndices: PackedInt32Array, vc2Wider: PackedVector2Array = PackedVector2Array()) -> void:
+static func _arrays(vc3Vertices: PackedVector3Array, vc3Normals: PackedVector3Array, vc2Uvs: PackedVector2Array, colPaint: PackedColorArray, intIndices: PackedInt32Array, vc2Wider: PackedVector2Array) -> Array:
 	var arrMesh: Array = []
 	arrMesh.resize(Mesh.ARRAY_MAX)
 	arrMesh[Mesh.ARRAY_VERTEX] = vc3Vertices
@@ -179,8 +236,11 @@ func _add_piece(vc3World: Vector3, vc3Vertices: PackedVector3Array, vc3Normals: 
 	arrMesh[Mesh.ARRAY_TEX_UV] = vc2Uvs
 	arrMesh[Mesh.ARRAY_COLOR] = colPaint
 	arrMesh[Mesh.ARRAY_INDEX] = intIndices
-	if not vc2Wider.is_empty():
-		arrMesh[Mesh.ARRAY_TEX_UV2] = vc2Wider
+	arrMesh[Mesh.ARRAY_TEX_UV2] = vc2Wider
+	return arrMesh
+
+
+func _add_piece(vc3World: Vector3, arrMesh: Array) -> void:
 	var mshPiece: ArrayMesh = ArrayMesh.new()
 	mshPiece.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrMesh)
 	_add_mesh(vc3World, mshPiece, matRoad)

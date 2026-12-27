@@ -71,6 +71,8 @@ static var strPlace: String = ""
 static var intRoute: int = 0
 ## The route of a real place, by name: every map file has its own.
 static var strPlaceRoute: String = ""
+## Riding anywhere, with every road open, rather than round the route. That then says where it starts.
+static var bolFree: bool = false
 static var intTime: int = 2
 static var intSeason: int = 0
 static var intWeather: int = 0
@@ -151,6 +153,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("race", "place", strPlace)
 	cfgFile.set_value("race", "route", intRoute)
 	cfgFile.set_value("race", "place_route", strPlaceRoute)
+	cfgFile.set_value("race", "free_ride", bolFree)
 	cfgFile.set_value("race", "time", intTime)
 	cfgFile.set_value("race", "season", intSeason)
 	cfgFile.set_value("race", "weather", intWeather)
@@ -190,6 +193,7 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	strPlace = strFile if strFile in PlaceMap.files() else ""
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())
 	strPlaceRoute = str(cfgFile.get_value("race", "place_route", strPlaceRoute))
+	bolFree = cfgFile.get_value("race", "free_ride", bolFree) == true
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
 	intSeason = _whole(cfgFile, "race", "season", intSeason, ARR_SEASON_NAMES.size())
 	intWeather = _whole(cfgFile, "race", "weather", intWeather, ARR_WEATHER_NAMES.size())

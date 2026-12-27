@@ -12,10 +12,16 @@ signal look_pressed
 signal load_pressed
 signal time_changed
 signal route_changed
+## Free ride or a route.
+signal free_changed
 signal options_changed
 
 ## This many of a real place's credits fit on the card, with OpenStreetMap's first. All are on the About page.
 const INT_CREDITS: int = 2
+
+## What stands under the start of a free ride, and with a map file from before it had all the streets.
+const STR_FREE: String = "No barriers and no clock: turn off anywhere"
+const STR_OLD_MAP: String = "Only the routes' roads: make this map file again for every street"
 
 var nodMain: Main
 
@@ -27,12 +33,14 @@ var _nodShare: ShareMenu
 var _btnShare: Button
 var _spnSeed: SpinBox
 var _btnFirst: Button
+var _optFree: OptionButton
 var _btnRide: Button
 var _btnLook: Button
 var _optRoute: OptionButton
 var _lblRoute: Label
 var _arrFiles: Array[String] = [] # The map files, in the order of the choice, after the island.
 var _arrRideRows: Array[Control] = [] # What only an island has.
+var _lblPick: Label
 var _rowPick: Control # These, and _btnLook, a real place with a route has too.
 var _rowRoute: Control
 var _rowHelp: Control
@@ -80,8 +88,19 @@ func _ready() -> void:
 	_arrRideRows.append(Ui.row("Island seed", Ui.side_by_side([_spnSeed, btnRandom, _btnFirst])))
 	boxCard.add_child(_arrRideRows[-1])
 
+	_optFree = Ui.choice(["Race", "Free ride"], int(GameSettings.bolFree), func(intPick: int) -> void:
+		GameSettings.bolFree = intPick == 1
+		GameSettings.save_settings()
+		free_changed.emit()
+		_show_choices())
+	_optFree.tooltip_text = "Race round a closed route, or ride anywhere with every road open"
+	_optFree.size_flags_horizontal = Control.SIZE_FILL
 	_optRoute = Ui.choice([], -1, _on_route)
-	_rowPick = Ui.row("Route", _optRoute)
+	_optRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_optRoute.fit_to_longest_item = false # (Real places have long names.)
+	_optRoute.clip_text = true
+	_rowPick = Ui.row("Route", Ui.side_by_side([_optFree, _optRoute])) # (In one row: the card just fits on the screen.)
+	_lblPick = _rowPick.get_child(0) as Label
 	boxCard.add_child(_rowPick)
 	_lblRoute = Ui.text("", 18)
 	_rowRoute = Ui.row("", _lblRoute)
@@ -152,9 +171,13 @@ func _show_choices() -> void:
 	var bolLoad: bool = nodMain.needs_loading()
 	for ctlRow: Control in _arrRideRows:
 		ctlRow.visible = GameSettings.strPlace.is_empty()
-	var bolRide: bool = GameSettings.strPlace.is_empty() or (not bolLoad and nodMain.get_place() != null and nodMain.has_routes())
+	var bolRide: bool = GameSettings.strPlace.is_empty() or (not bolLoad and nodMain.get_place() != null and nodMain.can_ride())
 	_list_routes()
-	for ctlRow: Control in [_rowPick, _rowRoute, _rowHelp, _btnLook]:
+	_lblPick.text = "Start" if GameSettings.bolFree else "Route"
+	# (With streets to load, or the routes again, it can be put back.)
+	_rowPick.visible = bolRide or (not GameSettings.strPlace.is_empty() and nodMain.get_place() != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and nodMain.get_place().bolHasStreets)
+	_optRoute.visible = bolRide
+	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
 	_btnLook.text = "Look round the island"
 	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)
@@ -162,7 +185,7 @@ func _show_choices() -> void:
 		_show_place(bolLoad)
 		return
 	_btnFirst.disabled = GameSettings.intSeed == GameSettings.INT_FIRST_SEED
-	var bolSameIsland: bool = nodMain.has_routes() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
+	var bolSameIsland: bool = nodMain.can_ride() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
 	_btnLook.disabled = bolLoad
 	_lblKeys.text = _riding_keys()
 	_btnRide.disabled = false
@@ -173,7 +196,9 @@ func _show_choices() -> void:
 			_btnRide.text = "Make island %d" % GameSettings.intSeed
 		elif nodMain.enmSeason != GameSettings.season():
 			_btnRide.text = "Load %s" % Seasons.ARR_NAMES[GameSettings.season()].to_lower()
-	if bolSameIsland:
+	if GameSettings.bolFree:
+		_lblRoute.text = STR_FREE
+	elif bolSameIsland:
 		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[GameSettings.intRoute]
 		_lblRoute.text = _about_route(objRoute)
 	else:
@@ -187,9 +212,8 @@ func _list_routes() -> void:
 	if GameSettings.strPlace.is_empty():
 		for arrPlan: Array in RoadNet.ARR_ROUTES:
 			arrNames.append(str(arrPlan[0]))
-	elif nodMain.get_place() != null and nodMain.has_routes():
-		for objRoute: RoadRoute in nodMain.get_net().arrRoutes:
-			arrNames.append(objRoute.strName)
+	elif nodMain.get_place() != null and nodMain.can_ride():
+		arrNames = nodMain.route_names()
 		intPicked = nodMain.wanted_route()
 	_optRoute.clear()
 	for strRoute: String in arrNames:
@@ -223,17 +247,23 @@ func _show_place(bolLoad: bool) -> void:
 	var objPlace: PlaceMap = nodMain.get_place()
 	if bolLoad or objPlace == null:
 		_btnRide.text = "Load %s" % strTitle
+		if objPlace != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and objPlace.bolHasStreets and GameSettings.bolFree != nodMain.bolFree:
+			_btnRide.text = "Load every street" if GameSettings.bolFree else "Load the routes"
 		_btnRide.disabled = not bolLoad
 		_lblKeys.text = "" if nodMain.strPlaceFault.is_empty() else "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault]
 		return
 	_btnRide.text = "Fly over %s" % objPlace.strName
 	var strKeys: String = "This map has no route to ride. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints."
-	if nodMain.has_routes():
-		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.wanted_route()]
+	if nodMain.can_ride():
 		_btnRide.text = "Ride"
 		_btnLook.text = "Look round %s" % objPlace.strName
 		_btnLook.disabled = false
-		_lblRoute.text = _about_route(objRoute)
+		if not nodMain.bolFree:
+			_lblRoute.text = _about_route(nodMain.get_net().arrRoutes[nodMain.wanted_route()])
+		elif objPlace.bolHasStreets:
+			_lblRoute.text = STR_FREE
+		else:
+			_lblRoute.text = STR_OLD_MAP
 		strKeys = _riding_keys()
 	var arrLines: Array[String] = [strKeys, "", "Based on %s" % objPlace.strBasedOn]
 	arrLines.append_array(objPlace.arrCredits.slice(0, INT_CREDITS))
@@ -247,7 +277,7 @@ func _on_ride() -> void:
 	GameSettings.save_settings()
 	if nodMain.needs_loading():
 		load_pressed.emit()
-	elif not nodMain.has_routes():
+	elif not nodMain.can_ride():
 		look_pressed.emit()
 	else:
 		ride_pressed.emit()

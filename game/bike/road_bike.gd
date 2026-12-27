@@ -43,6 +43,10 @@ const FLT_LEAD: float = 0.5
 const FLT_SHIFT: float = 3.5
 ## Found again this much further round the route, or back, it has cut across: that lap has no time (m).
 const FLT_CUT: float = 250.0
+## On a free ride, a crash this far from the way ahead (m) goes on from the road nearest to it.
+const FLT_FAR_OFF: float = 12.0
+## Turning round by itself is done at this speed (m/s).
+const FLT_TURN_ROUND: float = 2.4
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
 ## second (m).
 const FLT_CLIP: float = 0.42
@@ -70,6 +74,8 @@ const FLT_WARM_ON_THE_WAY: float = 0.7
 @export_range(0.5, 3.0) var fltHelpCurve: float = 1.2
 
 var objRoute: RoadRoute = null
+## Set by FreeRide: called with a place that is off the way ahead, to be put back on a road there (follow()).
+var cbLost: Callable = Callable()
 ## Metres round the lap, metres right of the middle of the road, and seconds into the lap.
 var fltAlong: float = 0.0
 var fltAcross: float = 0.0
@@ -91,6 +97,7 @@ var bolOnGravel: bool = false
 var fltLine: float = 0.0
 
 var _bolEasing: bool = false                   # straightening up after the player's lean
+var _fltTurning: float = 0.0                   # turning round by itself, to the left (-1) or the right
 
 var _fltWasAlong: float = 0.0
 var _fltCorner: float = 0.0
@@ -130,7 +137,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	fltRound = fltFrom
 	_fltWasAlong = fltFrom
 	intJumps = 0
-	intLap = 1 if fltFrom == 0.0 else 0
+	intLap = 1 if fltFrom == 0.0 and not objRoute.bolOpen else 0
 	bolWetLap = fltSurface < FLT_WET_LAP
 	fltTyreHeat = 0.0 if fltAtSpeed == 0.0 else FLT_WARM_ON_THE_WAY
 	_fltCornerWait = 0.0
@@ -147,6 +154,27 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	if nodCamera != null:
 		nodCamera.make_current()
 	got_on.emit(fltFrom)
+
+
+## On a free ride: another way ahead (RoadRoute.bolOpen), from the same place, which is this far along it.
+func follow(objOn: RoadRoute, fltFrom: float) -> void:
+	objRoute = objOn
+	var vc3At: Vector3 = nodTerrain.to_world(global_position)
+	fltAlong = objRoute.keep_on(_nearest(vc3At, fltFrom))
+	fltAcross = _across(vc3At, fltAlong)
+	if absf(fltAcross) > FLT_MOST_LINE * 1.5: # Turned into another road, or round.
+		fltLine = 0.0
+		_bolEasing = false
+
+
+## Where it is on the road it is on, which on a free ride need not be the one ahead. Read it only.
+func spot() -> RoadSides.Spot:
+	return _objSpot
+
+
+## How far the player leans, whatever the help makes of it.
+func own_lean() -> float:
+	return Input.get_axis("bike_left", "bike_right") if bolInputEnabled else 0.0
 
 
 func stop() -> void:
@@ -199,13 +227,17 @@ func _help(fltDelta: float) -> void:
 	var bolAuto: bool = is_auto()
 	var fltShare: float = pow(minf(fltHelp / FLT_EASY, 1.0), fltHelpCurve) # Of what easy does.
 	var fltMore: float = clampf((fltHelp - FLT_EASY) / (FLT_AUTO - FLT_EASY), 0.0, 1.0) # From easy to auto.
-	var fltOwn: float = Input.get_axis("bike_left", "bike_right") if bolInputEnabled else 0.0
+	var fltOwn: float = own_lean()
 	var fltOwnThrottle: float = Input.get_action_strength("bike_throttle") if bolInputEnabled else 0.0
 	var fltOwnBrake: float = Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
 	var vc3Way: Vector3 = objRoute.at(fltAlong + 2.0) - objRoute.at(fltAlong)
 	var vc2Way: Vector2 = Vector2(vc3Way.x, vc3Way.z).normalized()
 	var vc2Facing: Vector2 = Vector2(forward().x, forward().z)
 	var bolAstray: bool = absf(fltAcross) > 12.0 or vc2Way.dot(vc2Facing) < 0.5
+	if bolAuto and objRoute.bolOpen and vc2Way.dot(vc2Facing) < (0.9 if _fltTurning != 0.0 else -0.2):
+		_turn_round(vc2Way, vc2Facing)
+		return
+	_fltTurning = 0.0
 	if bolAstray:
 		fltLine = 0.0
 		_bolEasing = false
@@ -217,12 +249,14 @@ func _help(fltDelta: float) -> void:
 	var fltPush: float = absf(fltOwn) if not bolAstray else 0.0
 	var fltOut: float = vc2Way.cross(vc2Facing) * fltSpeed # How fast it crosses the road, m/s to the right.
 	if bolAuto: # The player shifts the line and it follows, so it never runs off the road.
-		if fltPush > 0.0:
+		if fltPush > 0.0 and not objRoute.bolOpen: # (On a free ride it chooses the next turning: FreeRide.)
 			fltLine = clampf(fltLine + fltOwn * FLT_SHIFT * fltDelta, -FLT_MOST_LINE, FLT_MOST_LINE)
 	elif fltPush > 0.03:
 		fltLine = clampf(fltAcross + fltOut * FLT_LEAD, -FLT_MOST_LINE, FLT_MOST_LINE)
 	if bolAuto:
 		RoadRider.ride(self, objRoute, RoadRider.FLT_PACE, fltLine)
+		if objRoute.bolOpen and absf(fltAcross - objRoute.aside(fltAlong, 0.0)) > 1.2 and fltSpeed < FLT_TURN_ROUND * 2.5: # Just turned round: back to the middle first.
+			fltThrottleOverride = minf(fltThrottleOverride, RoadRider.throttle(self, FLT_TURN_ROUND * 1.2))
 		fltBrakeOverride = maxf(fltBrakeOverride, fltOwnBrake)
 		if fltOwnBrake > 0.0:
 			fltThrottleOverride = 0.0
@@ -237,6 +271,18 @@ func _help(fltDelta: float) -> void:
 		_bolEasing = true
 	elif _bolEasing:
 		_ease_straight(fltOut, fltShare)
+
+
+## By itself, with the way ahead behind it: slowly round, towards the side with more room.
+func _turn_round(vc2Way: Vector2, vc2Facing: Vector2) -> void:
+	if _fltTurning == 0.0:
+		_fltTurning = signf(fltAcross) if absf(fltAcross) > 1.0 else signf(vc2Facing.cross(vc2Way))
+		_fltTurning = 1.0 if _fltTurning == 0.0 else _fltTurning
+	fltLine = 0.0
+	_bolEasing = false
+	fltSteerOverride = _fltTurning
+	fltThrottleOverride = RoadRider.throttle(self, FLT_TURN_ROUND)
+	fltBrakeOverride = RoadRider.brake(self, FLT_TURN_ROUND)
 
 
 ## The line is wherever the bike ends up once it has straightened, not one it must swing back to: that
@@ -264,11 +310,12 @@ func step(fltDelta: float) -> void:
 		_feel_posts(vc3Before, vc3At)
 	var fltNow: float = _nearest(vc3At, fltAlong)
 	_fltLostWait -= fltDelta
-	if absf(fltAcross) > FLT_LOST and _fltLostWait <= 0.0:
+	if absf(fltAcross) > FLT_LOST and _fltLostWait <= 0.0 and not objRoute.bolOpen:
 		_fltLostWait = 1.0
 		fltNow = _nearest(vc3At, _search(vc3At))
-	fltAlong = fposmod(fltNow, objRoute.length())
-	_count_lap()
+	fltAlong = objRoute.keep_on(fltNow)
+	if not objRoute.bolOpen:
+		_count_lap()
 	fltAcross = _across(vc3At, fltAlong)
 	if vc3At.y < nodTerrain.settings.sea_level - 0.4:
 		crash("in the sea")
@@ -324,6 +371,8 @@ func _height(fltX: float, fltZ: float) -> float:
 		return objJunction.vc3At.y + RoadSides.FLT_PATH_HIGH
 	if objJunction != null and objJunction.is_over(vc3At.x, vc3At.z):
 		return objJunction.height(vc3At.x, vc3At.z, nodTerrain.settings.height(vc3At.x, vc3At.z))
+	if objRoute != null and objRoute.bolOpen:
+		return _height_by_road(vc3At)
 	if objRoute != null and absf(fltAcross) < FLT_LOST:
 		var fltHere: float = _nearest(vc3At, fltAlong)
 		var fltOff: float = _off_tarmac(vc3At, fltHere)
@@ -336,10 +385,30 @@ func _height(fltX: float, fltZ: float) -> float:
 	return nodTerrain.settings.height(vc3At.x, vc3At.z)
 
 
+## On a free ride it goes by the road that is there, not by the way ahead.
+func _height_by_road(vc3At: Vector3) -> float:
+	var fltLand: float = nodTerrain.settings.height(vc3At.x, vc3At.z)
+	if _objSpot.intRoad < 0:
+		return fltLand
+	var objRoad: RoadLine = _objNet.arrRoads[_objSpot.intRoad]
+	var fltAhead: float = (Vector2(vc3At.x, vc3At.z) - _objSpot.vc2Middle).dot(_objSpot.vc2Right.orthogonal())
+	var fltHere: float = _objSpot.fltAlong + fltAhead
+	if fltHere < -1.0 or fltHere > objRoad.length() + 1.0: # Past where the road stops.
+		return fltLand
+	var fltOff: float = absf(_objSpot.across(vc3At.x, vc3At.z)) - objRoad.half(fltHere)
+	var fltPath: float = _path_beside(vc3At)
+	if fltOff >= maxf(1.0, fltPath):
+		return fltLand
+	var fltRoad: float = objRoad.smooth(fltHere).y
+	if fltPath > 0.0 and fltOff > 0.0:
+		return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOff / 0.15, 0.0, 1.0)
+	return fltRoad if fltOff <= 0.0 else lerpf(fltRoad, fltLand, fltOff)
+
+
 ## How far beyond the edge of the tarmac a place near this one on the route is; below 0 it is on it (m).
 func _off_tarmac(vc3At: Vector3, fltHere: float) -> float:
 	# (The road knows best: it may be wider than usual, or the route keep to one side of it.)
-	if _objSpot.intRoad >= 0 and objRoute.uses(_objSpot.intRoad):
+	if _objSpot.intRoad >= 0 and (objRoute.bolOpen or objRoute.uses(_objSpot.intRoad)):
 		return absf(_objSpot.across(vc3At.x, vc3At.z)) - _objNet.arrRoads[_objSpot.intRoad].half(_objSpot.fltAlong)
 	return absf(_across(vc3At, fltHere)) - RoadNet.FLT_HALF_WIDTH
 
@@ -438,9 +507,13 @@ func _grip_at(fltX: float, fltZ: float) -> float:
 
 func _back_on(vc3Crashed: Vector3) -> Transform3D:
 	var vc3At: Vector3 = nodTerrain.to_world(vc3Crashed)
-	if absf(_across(vc3At, _nearest(vc3At, fltAlong))) > FLT_LOST:
+	if objRoute.bolOpen and cbLost.is_valid() and absf(_across(vc3At, _nearest(vc3At, fltAlong))) > FLT_FAR_OFF:
+		cbLost.call(vc3At)
+	if not objRoute.bolOpen and absf(_across(vc3At, _nearest(vc3At, fltAlong))) > FLT_LOST:
 		fltAlong = _search(vc3At)
-	fltAlong = _nearest(vc3At, fltAlong)
+	fltAlong = objRoute.keep_on(_nearest(vc3At, fltAlong))
+	if objRoute.bolDeadEnd: # (It gets going again at some speed.)
+		fltAlong = minf(fltAlong, maxf(objRoute.length() - 40.0, 0.0))
 	fltAcross = objRoute.aside(fltAlong, 0.0)
 	return _on_route(fltAlong)
 

@@ -152,7 +152,7 @@ func _look_at(objNet: RoadNet, fltSize: float) -> String:
 		for intOther: int in objJunction.arrEnds.size():
 			if intOther == intEnd:
 				continue
-			for vc3Ride: Vector3 in RoadJunction.way_round(Vector3.ZERO, objJunction.way_out(intEnd), objJunction.way_out(intOther), fltSize):
+			for vc3Ride: Vector3 in RoadJunction.way_round(Vector3.ZERO, objJunction.way_out(intEnd), objJunction.way_out(intOther), fltSize, objJunction.fltTurn):
 				if objJunction.surface(vc3Ride.x, vc3Ride.z) != RoadJunction.Surface.TARMAC or objJunction.room_at(vc3Ride.x, vc3Ride.z) < 0.8:
 					return "the way round leaves the tarmac or meets an island at %s" % vc3Ride
 	return ""

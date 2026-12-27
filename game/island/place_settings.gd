@@ -2,7 +2,7 @@ class_name PlaceSettings
 extends IslandSettings
 ## The land of a real place, from a map file (PlaceMap), in place of an island made from a seed. The
 ## heights are the real ones, and so are the roads if the file has a route (PlacePlanner) and its
-## buildings (RealHouses); woods and fields are still invented, by the seed, but not where it is built up.
+## buildings (RealHouses), or for free riding every street there is (PlaceMap.dicStreets); woods and fields are still invented, by the seed, but not where it is built up.
 ## Past the edge of the map the ground sinks into the sea.
 ##
 ## Drop it in: PlaceSettings.make(resIsland, objPlace) gives settings for the NoiseTerrain with
@@ -73,7 +73,12 @@ func _load_land() -> void:
 	_find_town()
 	vc2View = Vector2.INF # No viewpoint of the island's.
 	var objNet: RoadNet = RoadNet.new() # Empty without a route: nothing to ride on.
-	if not objPlace.dicCourse.is_empty():
+	if not objPlace.dicStreets.is_empty():
+		await objNet.fetch(self, false, PlacePlanner.make_streets(objPlace.dicStreets, objPlace.intStreets))
+		objPlace.dicStreets = {} # They are in the net now, and big.
+		objPlace.intStreets = PackedInt32Array()
+		_objGround = objNet.objGround
+	elif not objPlace.dicCourse.is_empty():
 		await objNet.fetch(self, false, PlacePlanner.make(objPlace.dicCourse))
 		_objGround = objNet.objGround
 	objRoads = objNet

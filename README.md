@@ -10,6 +10,7 @@ Open the project and press Play. The first start works out the island and its ro
 
 - **Map:** the island, or a real place from a map file you made with [NoisyMapMaker](https://github.com/JyveAFK/NoisyMapMaker). **Folder** opens `user://places`, where map files go; one put there shows in the list the next time the title screen comes up. A real place has its real heights, and if its file has routes, their real roads to ride: pick one under **Route**. The other roads are closed off, with yellow signs that point on along the route. Its buildings stand where the real ones do, if the file has them (make the map file again if it is from before that). The fields and the woods are still invented. Without a route you can only fly over it. Its main credits are on the title card, and all of them under **About**. These maps are for personal use only, not for redistribution, and none comes with the game.
 - **Island seed:** every seed is another island with its own roads. Change it (or press Random) and the main button makes that island, in about 20 seconds the first time. Seed 1 is the one to test with. The last few islands are kept in `user://maps`, about 10 MB each.
+- **Race or free ride:** **Race** is the closed roads and the clock. **Free ride** has no barriers, diversion signs, start line or lap time: ride anywhere there is a road, from the start of any route. In a real place it has every street and small lane, not only the roads of the routes, so changing over loads the map again; the map file must have been made with NoisyMapMaker since it could do that (an older one still works, with the roads of its routes). The map shows every road, with the one ahead bright and its name above. With riding help, hold the lean towards a side road as you come up to it (brake first, except on auto) and the bike turns off there; again for the next one on that side. On auto it finds its own way, and turns round where a road ends. Distance and crashes count, laps do not.
 - **Route and time of day:** picked before you ride. **Current machine time** lights the island for the hour on your computer's clock, and keeps it for the whole ride. In summer the sun rises about 5:15 and sets about 20:40; in winter about 8:25 and 16:00. After dark there is a moon, and the bike has its headlight on, which swings into the bends. **Look round the island** goes to the fly camera instead.
 - **Season and weather:** by the date, or any season you pick; another season has to be loaded first. In winter the mountains are white and snow lies on the fields and verges, never on the road, which is wet. Autumn has gold trees and drifting leaves, spring fresh green and blossom. **Changing weather** brings spells of rain (snow in winter and high up), **Always dry** and **Always wet** keep it one way. **Rain and snow** in the options sets how much of it is drawn, which changes nothing about the road.
 - **Riding help:** a slider, also in the options. At **None** you ride by yourself. From there it leans into the bends and brakes for them more and more, while you hold the throttle and steer on top: at 0.3 a little, so you still run wide if you do nothing, and at **Easy** (0.5) nearly all of it. Past Easy it adds more and more throttle of its own once you have set off, and at **Auto** (1) it rides the lap by itself. Lean to move across the road; let go and the bike keeps the line you left it on, the more firmly the more help there is. F jumps between none, easy and auto on the way.
@@ -28,13 +29,13 @@ Open the project and press Play. The first start works out the island and its ro
 
 | Key | |
 | --- | --- |
-| B | Get on the bike at the start of the route, and off again. While riding along (R), take over from there |
+| B | Get on the bike at the start of the route (on a free ride, on the road nearest to where you are looking from), and off again. While riding along (R), take over from there |
 | W S, A D (or the arrows) | On the bike: throttle and brakes, lean left and right |
 | C | On the bike: chase view or rider's view |
 | F | On the bike: riding help none, easy, auto |
 | M | The route map: whole, zoomed, off |
-| R | Ride along the chosen route at racing speed, and stop again |
-| N | Next route |
+| R | Ride along the chosen route at racing speed, and stop again. Not on a free ride |
+| N | Next route, or on a free ride the next start |
 | Mouse wheel | Pace while riding, speed while flying |
 | 1 to 9 | Viewpoints: from the mountain, over the bay, town fields, along the hills, the central valley, the northern plain, the mountain road from above, a closed junction, the whole island |
 | Tab | On the bike or riding along: pause, with your numbers |

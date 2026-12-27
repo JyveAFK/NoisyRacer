@@ -41,10 +41,15 @@ func _ready() -> void:
 	nodTerrain.origin_shifted.connect(_on_origin_shifted)
 
 
-## Puts the barriers out for this route, and takes the last ones in. Returns how many roads closed.
-func close_for(objNet: RoadNet, objRoute: RoadRoute) -> int:
+## Takes them all in: every road is open.
+func open_all() -> void:
 	for nodOld: Node in get_children():
 		nodOld.queue_free()
+
+
+## Puts the barriers out for this route, and takes the last ones in. Returns how many roads closed.
+func close_for(objNet: RoadNet, objRoute: RoadRoute) -> int:
+	open_all()
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		for vc3Line: PackedVector3Array in lines(objJunction, objRoute):

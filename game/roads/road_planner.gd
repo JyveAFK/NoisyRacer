@@ -80,6 +80,10 @@ var arrRoads: Array[RoadLine] = []
 var arrRoutes: Array[Array] = []
 ## Where some of them start, by name (x, z). The others start at their first road.
 var dicStarts: Dictionary[String, Vector2] = {}
+## These are all the streets of a real place, for free riding (PlacePlanner), without routes; and where a ride may
+## start on them: {"name", "at": Vector2, "way": Vector2}.
+var bolStreets: bool = false
+var arrStarts: Array[Dictionary] = []
 
 var _objStar: AStar3D = AStar3D.new()
 var _rngRoad: RandomNumberGenerator = RandomNumberGenerator.new()

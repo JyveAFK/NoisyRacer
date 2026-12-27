@@ -11,12 +11,14 @@ extends Node3D
 ## Keys once past the title screen: Esc (Start on a gamepad, the button of TouchControls, or going back on
 ## Android) pauses, and so does Tab on the bike or riding along. B gets on the bike at the start of the route (or takes over where the ride along is) and off
 ## again, R rides along the route and stops again, N picks the next route. F changes how much help you get:
-## none, easy, or the bike by itself (auto). M goes from the whole route on the map to the road ahead, to no map.
+## none, easy, or the bike by itself (auto). On a free ride (bolFree) B gets on at the road nearest to the camera, N
+## goes to the next start and R does nothing. M goes from the whole route on the map to the road ahead, to no map.
 
 ## In the worst weather: how much of the sky is cloud, and how many times thicker the haze is.
 const FLT_BAD_CLOUDS: float = 0.8
 const FLT_BAD_FOG: float = 9.0
 
+## Another route, or on a free ride another start (with bolOpen in it, and 0).
 signal route_changed(objRoute: RoadRoute, intClosed: int)
 
 @export var nodTerrain: NoiseTerrain
@@ -32,6 +34,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodTowns: TownView
 @export var nodStart: StartArea
 @export var nodBarriers: RaceBarriers
+@export var nodFree: FreeRide
 @export var nodSun: DirectionalLight3D
 @export var nodSky: WorldEnvironment
 @export var nodClouds: NoiseTerrainSky
@@ -54,7 +57,10 @@ var strPlaceFault: String = ""
 ## The season the island is dressed for. With the title screen it is the player's choice; a tool can set it before
 ## adding this to the tree.
 var enmSeason: Seasons.Season = Seasons.Season.SUMMER
-## The chosen route's number in RoadNet.arrRoutes.
+## Every road is open, and there is no route: FreeRide. With the title screen it is the player's choice; a tool can
+## set it before adding this to the tree.
+var bolFree: bool = false
+## The chosen route's number in RoadNet.arrRoutes; on a free ride, the start's in RoadNet.starts().
 var intRoute: int = 0
 ## Past the title screen.
 var bolPlaying: bool = false
@@ -94,6 +100,7 @@ func _enter_tree() -> void:
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
 	nodTerrain.settings.seed = GameSettings.intSeed
 	_strPlace = GameSettings.strPlace
+	bolFree = GameSettings.bolFree
 	strPlacePath = PlaceMap.STR_FOLDER.path_join(_strPlace) if not _strPlace.is_empty() else ""
 	_use_place()
 	_intTrees = GameSettings.intTrees
@@ -113,7 +120,7 @@ func _use_season() -> void:
 ## The land of a real place, if one is chosen. If its file is no good: the island as usual.
 func _use_place() -> void:
 	if not strPlacePath.is_empty():
-		var objPlace: PlaceMap = PlaceMap.open(strPlacePath)
+		var objPlace: PlaceMap = PlaceMap.open(strPlacePath, bolFree)
 		strPlaceFault = objPlace.strFault
 		if strPlaceFault.is_empty():
 			nodTerrain.settings = PlaceSettings.make(nodTerrain.settings as IslandSettings, objPlace)
@@ -151,9 +158,8 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 		nodSides.show_sides(get_net())
 		nodSides.share_look(0.0)
 		nodTowns.show_towns(get_net())
-		nodStart.visible = has_routes()
 		if bolShowTitle:
-			if has_routes():
+			if can_ride():
 				nodStats.prepare(get_net())
 			choose_route(wanted_route())
 			_to_title()
@@ -179,20 +185,39 @@ func has_routes() -> bool:
 	return get_net() != null and not get_net().arrRoutes.is_empty()
 
 
+## There are roads: routes to race, or on a free ride any of them.
+func can_ride() -> bool:
+	return has_routes() if not bolFree else get_net() != null and not get_net().arrRoads.is_empty()
+
+
+## What there is to choose from: the routes, or on a free ride the places to start.
+func route_names() -> Array[String]:
+	var arrNames: Array[String] = []
+	if can_ride() and bolFree:
+		for dicStart: Dictionary in get_net().starts():
+			arrNames.append(str(dicStart.name))
+	elif can_ride():
+		for objRoute: RoadRoute in get_net().arrRoutes:
+			arrNames.append(objRoute.strName)
+	return arrNames
+
+
 ## The route last picked for this land: on the island by number, in a real place by name (or its first).
 func wanted_route() -> int:
 	if get_place() == null:
 		return GameSettings.intRoute
-	for intOne: int in get_net().arrRoutes.size() if has_routes() else 0:
-		if get_net().arrRoutes[intOne].strName == GameSettings.strPlaceRoute:
-			return intOne
-	return 0
+	return maxi(route_names().find(GameSettings.strPlaceRoute), 0)
 
 
 func choose_route(intWanted: int) -> void:
 	var objNet: RoadNet = get_net()
-	if not has_routes():
+	nodStart.visible = has_routes() and not bolFree
+	if not can_ride():
 		return
+	if bolFree:
+		_choose_start(intWanted)
+		return
+	nodFree.stop()
 	intRoute = posmod(intWanted, objNet.arrRoutes.size())
 	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
 	if bolShowTitle:
@@ -209,6 +234,26 @@ func choose_route(intWanted: int) -> void:
 		nodBike.start(objRoute)
 
 
+## A free ride: from this one of RoadNet.starts(), with every road open.
+func _choose_start(intWanted: int) -> void:
+	var arrStarts: Array[Dictionary] = get_net().starts()
+	intRoute = posmod(intWanted, arrStarts.size())
+	nodBarriers.open_all()
+	nodRide.stop()
+	route_changed.emit(nodFree.start_at(get_net(), arrStarts[intRoute]), 0)
+	if nodBike.objRoute != null:
+		nodBike.start(nodFree.objRoute, nodFree.fltStart)
+
+
+## Riding freely or round the route from now on. In a real place the roads for that may have to be loaded first
+## (needs_loading()); then this does nothing yet.
+func set_free(bolOn: bool) -> void:
+	if needs_loading():
+		return
+	bolFree = bolOn
+	choose_route(wanted_route())
+
+
 func ride(bolOn: bool) -> void:
 	if bolOn:
 		nodBike.stop()
@@ -219,13 +264,23 @@ func ride(bolOn: bool) -> void:
 		nodRide.stop()
 
 
-func ride_bike(bolOn: bool) -> void:
+## Gets on the bike: where the ride along is, or at the start, or with bolHere on a free ride at the road nearest to the
+## camera, facing the way it looks.
+func ride_bike(bolOn: bool, bolHere: bool = false) -> void:
 	if not bolOn:
 		_fly_from(nodBike.nodCamera)
 		nodBike.stop()
 		return
+	var vc3Seen: Vector3 = nodTerrain.to_world(nodCamera.global_position)
+	var vc3Looks: Vector3 = -nodCamera.global_basis.z
 	nodCamera.set_active(false)
-	if nodRide.objRoute != null:
+	if bolFree:
+		if bolHere:
+			nodFree.start_near(get_net(), Vector2(vc3Seen.x, vc3Seen.z), Vector2(vc3Looks.x, vc3Looks.z))
+		else:
+			nodFree.start_at(get_net(), get_net().starts()[intRoute])
+		nodBike.start(nodFree.objRoute, nodFree.fltStart)
+	elif nodRide.objRoute != null:
 		nodBike.start(nodRide.objRoute, nodRide.fltAlong, nodRide.fltSpeed)
 		nodRide.stop()
 	else:
@@ -241,12 +296,12 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 	var evKey: InputEventKey = evInput as InputEventKey
 	if bolShowTitle and (not bolPlaying or nodLoading.is_covering()):
 		return
-	if evKey == null or not evKey.pressed or evKey.echo or not has_routes() or nodTerrain.get_cell_count() == 0:
+	if evKey == null or not evKey.pressed or evKey.echo or not can_ride() or nodTerrain.get_cell_count() == 0:
 		return
-	if evKey.physical_keycode == KEY_R:
+	if evKey.physical_keycode == KEY_R and not bolFree:
 		ride(nodRide.objRoute == null)
 	elif evKey.physical_keycode == KEY_B:
-		ride_bike(nodBike.objRoute == null)
+		ride_bike(nodBike.objRoute == null, true)
 	elif evKey.physical_keycode == KEY_N:
 		choose_route(intRoute + 1)
 	elif evKey.physical_keycode == KEY_F and nodBike.objRoute != null:
@@ -282,6 +337,7 @@ func _open_title() -> void:
 	ctlTitle.load_pressed.connect(func() -> void: get_tree().reload_current_scene())
 	ctlTitle.time_changed.connect(use_time)
 	ctlTitle.route_changed.connect(func() -> void: choose_route(wanted_route()))
+	ctlTitle.free_changed.connect(func() -> void: set_free(GameSettings.bolFree))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)
 
@@ -314,10 +370,11 @@ func _start_playing() -> void:
 func pause() -> void:
 	var ctlPause: PauseMenu = PauseMenu.new()
 	ctlPause.bolRiding = nodBike.objRoute != null
-	if has_routes(): # Without, the card has no numbers.
+	ctlPause.bolFree = bolFree
+	if can_ride(): # Without, the card has no numbers.
 		ctlPause.nodStats = nodStats
 		ctlPause.strLand = (nodTerrain.settings as IslandSettings).title()
-		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName
+		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName if not bolFree else ""
 		ctlPause.bolWet = nodWeather.grip() < RoadBike.FLT_WET_LAP
 		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))
@@ -392,8 +449,11 @@ func _notification(intWhat: int) -> void:
 
 # ---------------------------------------------------------------- the player's settings
 
-## True when the chosen map, seed, season or tree distance is not what this island was loaded with.
+## True when the chosen map, seed, season or tree distance is not what this island was loaded with, or a real place
+## was loaded with only the roads of its routes and now all are wanted, or the other way round.
 func needs_loading() -> bool:
+	if get_place() != null and _strPlace == GameSettings.strPlace and GameSettings.bolFree != get_net().bolStreets and get_place().bolHasStreets:
+		return true
 	return _strPlace != GameSettings.strPlace or (_strPlace.is_empty() and nodTerrain.settings.seed != GameSettings.intSeed) or _intTrees != GameSettings.intTrees or enmSeason != GameSettings.season()
 
 

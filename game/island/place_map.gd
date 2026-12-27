@@ -34,6 +34,12 @@ var fltSea: float = 0.0
 var arrViews: Array[Dictionary] = []
 ## The roads and routes to ride (PlacePlanner reads them), or empty.
 var dicCourse: Dictionary = {}
+## Every street and small lane, for free riding (PlacePlanner.make_streets() reads them): what the file's streets.json
+## says, and the points of all of them: x, height and z in millimetres. Empty in older files, or if not asked for.
+var dicStreets: Dictionary = {}
+var intStreets: PackedInt32Array = PackedInt32Array()
+## The file has them, read or not.
+var bolHasStreets: bool = false
 
 
 ## The names of the map files there are.
@@ -62,13 +68,14 @@ static func about(strPath: String) -> Dictionary:
 	return varAbout if varAbout is Dictionary else {}
 
 
-static func open(strPath: String) -> PlaceMap:
+## bolStreets: with all its streets for free riding, if it has them. Files made before that was possible do not.
+static func open(strPath: String, bolStreets: bool = false) -> PlaceMap:
 	var objMap: PlaceMap = PlaceMap.new()
-	objMap.strFault = objMap._read(strPath)
+	objMap.strFault = objMap._read(strPath, bolStreets)
 	return objMap
 
 
-func _read(strPath: String) -> String:
+func _read(strPath: String, bolStreets: bool) -> String:
 	var zipFile: ZIPReader = ZIPReader.new()
 	if zipFile.open(strPath) != OK:
 		return "the file cannot be opened"
@@ -110,6 +117,14 @@ func _read(strPath: String) -> String:
 		if not strWrong.is_empty():
 			return strWrong
 		dicCourse = dicAbout.course
+	bolHasStreets = zipFile.file_exists("streets.json") and zipFile.file_exists("streets")
+	if bolStreets and bolHasStreets:
+		var varStreets: Variant = JSON.parse_string(zipFile.read_file("streets.json").get_string_from_utf8())
+		intStreets = zipFile.read_file("streets").to_int32_array()
+		var strWrong: String = PlacePlanner.streets_fault(varStreets, intStreets.size())
+		if not strWrong.is_empty():
+			return strWrong
+		dicStreets = varStreets
 	if arrViews.is_empty():
 		arrViews.append({"name": strName, "at": Vector2.ZERO})
 	return ""
