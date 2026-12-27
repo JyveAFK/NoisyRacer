@@ -32,6 +32,8 @@ uniform vec3 pasture_pale_color : source_color = vec3(0.40, 0.50, 0.19); // Roug
 group_uniforms ground;
 uniform vec3 verge_color : source_color = vec3(0.30, 0.38, 0.15);
 uniform float beach_top = 4.2; // Beach below about this height above the sea (m).
+uniform sampler2D sand_map : hint_default_black, filter_linear, repeat_disable; // The beaches of a real place (PlaceSettings),
+uniform vec4 sand_place = vec4(0.0); // where that picture begins (x, z) and its size (m), or 0 without one.
 uniform vec3 beach_color : source_color = vec3(0.76, 0.69, 0.52);
 uniform vec3 rock_color : source_color = vec3(0.33, 0.32, 0.31);
 uniform vec3 forest_color : source_color = vec3(0.09, 0.19, 0.07); // Woods seen from afar.
@@ -174,9 +176,17 @@ void fragment() {
 	vec3 verge_look = mix(mix(verge_color, pasture_pale_color * 0.9, n_mid), mix(moor_grass_color, verge_color, 0.4), moor) * (0.7 + 0.6 * n_fine);
 	verge = smoothstep(0.25, 0.75, verge + (n_fine - 0.5) * 0.7);
 	colour = mix(colour, verge_look, verge * 0.85);
+	// Real beaches, however high they lie: with an uneven edge, ripples of wetter sand lower down.
+	float sand = 0.0;
+	if (sand_place.z > 0.0) {
+		vec2 at = (xz + world_origin - sand_place.xy) / sand_place.zw;
+		sand = texture(sand_map, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
+		sand = smoothstep(0.3, 0.7, sand + (n_fine - 0.5) * 0.3 + (n_mid - 0.5) * 0.2);
+		colour = mix(colour, beach_color * (0.86 + 0.2 * n_fine + 0.12 * (n_mid - 0.5)), sand);
+	}
 	colour *= mix(1.0, 0.86, road_wet);
 	// Snow, not on the beach or steep rock, and more of it at the roadside, where the road was cleared.
-	float snow = snow_here(h, 1.0 - slope * 1.6, n_mid * 0.45 + n_big * 0.25 + n_fine * 0.3, verge * 0.25) * smoothstep(beach_top - 1.0, beach_top + 2.0, h);
+	float snow = snow_here(h, 1.0 - slope * 1.6, n_mid * 0.45 + n_big * 0.25 + n_fine * 0.3, verge * 0.25) * smoothstep(beach_top - 1.0, beach_top + 2.0, h) * (1.0 - sand);
 	snow *= 1.0 - max(field.border_share * (1.0 - moor) * 0.6, canopy * 0.55);
 	colour = mix(colour, SNOW_COLOUR * (0.9 + 0.2 * n_fine), snow * 0.94);
 	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);

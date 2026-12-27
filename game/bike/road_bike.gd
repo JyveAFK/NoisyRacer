@@ -177,6 +177,11 @@ func own_lean() -> float:
 	return Input.get_axis("bike_left", "bike_right") if bolInputEnabled else 0.0
 
 
+## And how hard the player brakes.
+func own_brake() -> float:
+	return Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
+
+
 func stop() -> void:
 	objRoute = null
 	visible = false
@@ -229,7 +234,7 @@ func _help(fltDelta: float) -> void:
 	var fltMore: float = clampf((fltHelp - FLT_EASY) / (FLT_AUTO - FLT_EASY), 0.0, 1.0) # From easy to auto.
 	var fltOwn: float = own_lean()
 	var fltOwnThrottle: float = Input.get_action_strength("bike_throttle") if bolInputEnabled else 0.0
-	var fltOwnBrake: float = Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
+	var fltOwnBrake: float = own_brake()
 	var vc3Way: Vector3 = objRoute.at(fltAlong + 2.0) - objRoute.at(fltAlong)
 	var vc2Way: Vector2 = Vector2(vc3Way.x, vc3Way.z).normalized()
 	var vc2Facing: Vector2 = Vector2(forward().x, forward().z)

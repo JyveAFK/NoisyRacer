@@ -25,6 +25,12 @@ var intWhole: int = 0
 var fltBefore: float = 0.0
 ## A small lane among the streets of a real place: narrower, without lines, paths or lamps.
 var bolLane: bool = false
+## In a real place, how big a road it is: 0 is a main road, 6 a street people live on, 7 a lane. -1 is not known.
+var intRank: int = -1
+## It ends by itself at its last point, where its lines go across (not where it is shut); and how wide the pavement
+## is that closes it there, or 0 for none (m). RoadSides fills them in.
+var bolDeadEnd: bool = false
+var fltEndPath: float = 0.0
 ## In a real place: the RoadSides.Kind for every RoadSides.FLT_LOOK metres of the whole road, or -1 where the
 ## land decides. Empty on an island.
 var intLooks: PackedInt32Array = PackedInt32Array()
@@ -33,6 +39,13 @@ var intLooks: PackedInt32Array = PackedInt32Array()
 var fltExtra: PackedFloat32Array = PackedFloat32Array()
 var fltGravelLeft: PackedFloat32Array = PackedFloat32Array()
 var fltGravelRight: PackedFloat32Array = PackedFloat32Array()
+## Where the strip begins and ends at the junctions' tarmac (m along the road), and which way is right there: across
+## the way out of the junction, which is not quite across this road when it bends that near. Zero is as the road goes.
+## See set_mouth().
+var fltMouths: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
+var vc3Mouths: PackedVector3Array = PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+## From a junction's edge to where across is only the road's own again (m).
+const FLT_SWING: float = 6.0
 
 
 func length() -> float:
@@ -52,6 +65,24 @@ func smooth(fltAlong: float) -> Vector3:
 	var intLast: int = vc3Points.size() - 1
 	var intPoint: int = mini(floori(fltPoint), intLast - 1)
 	return vc3Points[intPoint].cubic_interpolate(vc3Points[intPoint + 1], vc3Points[maxi(intPoint - 1, 0)], vc3Points[mini(intPoint + 2, intLast)], fltPoint - float(intPoint))
+
+
+## vc2Out points out of the junction, whose tarmac ends fltTurn metres from this end of the road.
+func set_mouth(bolStart: bool, fltTurn: float, vc2Out: Vector2) -> void:
+	var intEnd: int = 0 if bolStart else 1
+	var vc2On: Vector2 = vc2Out if bolStart else -vc2Out
+	fltMouths[intEnd] = fltTurn if bolStart else length() - fltTurn
+	vc3Mouths[intEnd] = Vector3(-vc2On.y, 0.0, vc2On.x)
+
+
+## Which way is right here, given what it would be without junctions: turned near them so that the edges of the
+## tarmac and of the paths meet theirs.
+func swing(vc3Right: Vector3, fltAlong: float) -> Vector3:
+	var intEnd: int = 0 if absf(fltAlong - fltMouths[0]) < absf(fltAlong - fltMouths[1]) else 1
+	var fltShare: float = 1.0 - absf(fltAlong - fltMouths[intEnd]) / FLT_SWING
+	if fltShare <= 0.0 or vc3Mouths[intEnd] == Vector3.ZERO:
+		return vc3Right
+	return vc3Right.lerp(vc3Mouths[intEnd], fltShare).normalized()
 
 
 ## From the middle to the edge of the tarmac here (m).

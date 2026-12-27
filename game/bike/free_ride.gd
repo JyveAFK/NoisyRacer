@@ -3,7 +3,8 @@ extends Node
 ## Riding wherever there is a road, without a route. The bike still follows a RoadRoute, but an open one that is
 ## only the way ahead: this keeps making it, from the road the bike is on, past the junctions and straight on where
 ## there is a choice. Turn into another road, or round, and the way ahead starts again from there. With riding help a
-## lean held towards a side road chooses it, and the bike then turns off there.
+## lean held towards a side road chooses it, and the bike then turns off there: when braking for it, close by, so
+## that ordinary steering never does; riding by itself the lean is enough.
 ##
 ## Drop it in: a Node with nodTerrain and nodBike set. Call start_at() or start_near(), then put the bike on
 ## objRoute at fltStart; stop() ends it. changed tells the map about every new way ahead.
@@ -20,19 +21,25 @@ const FLT_OFF: float = 6.5
 const FLT_BACK_TIME: float = 0.7
 ## A side road is one that turns off at least this much (radians).
 const FLT_SIDE_ROAD: float = 0.35
-## A lean held this long (s) chooses one: riding by itself up to the second ahead (m), with less help only
-## from the third, below the fourth (m/s) or braking.
+## A lean held this long (s) chooses one: riding by itself up to the second ahead (m), with less help only this far
+## before the corners of the junction (m) and the player braking at least so hard.
 const FLT_HELD: float = 0.25
 const FLT_CHOOSE_AUTO: float = 400.0
-const FLT_CHOOSE: float = 130.0
-const FLT_CHOOSE_SPEED: float = 20.0
+const FLT_CHOOSE: float = 60.0
+const FLT_CHOOSE_BRAKE: float = 0.2
 ## What it takes to choose a road by itself (radians off straight on that it is worth): a dead end, a lane, a
-## road ridden lately, and, the other way, the same name.
+## road ridden lately, and every step to a smaller kind of road (RoadLine.intRank), up to so many. The same name
+## goes before all of that, unless the way there turns back more sharply than the last (radians).
 const FLT_DEAD_END: float = 3.0
 const FLT_LANE: float = 1.0
 const FLT_LATELY: float = 0.7
-const FLT_SAME_NAME: float = 0.5
+const FLT_SMALLER: float = 0.5
+const INT_SMALLER: int = 3
+const FLT_SAME_NAME: float = 6.0
+const FLT_SAME_TURN: float = 2.2
 const INT_LATELY: int = 12
+## What the map tool calls roads without a name.
+const ARR_NO_NAME: Array[String] = ["Road", "Lane"]
 
 @export var nodTerrain: NoiseTerrain
 @export var nodBike: RoadBike
@@ -197,7 +204,7 @@ func _is_choosing(fltDelta: float) -> bool:
 	if nodBike.is_auto():
 		if fltFar > FLT_CHOOSE_AUTO:
 			return false
-	elif fltFar > FLT_CHOOSE or (nodBike.fltSpeed > FLT_CHOOSE_SPEED and nodBike.fltBrake < 0.2):
+	elif fltRoom > FLT_CHOOSE or nodBike.own_brake() < FLT_CHOOSE_BRAKE:
 		return false
 	# Slow enough for a corner by then?
 	if nodBike.fltSpeed * nodBike.fltSpeed - 60.0 > 2.0 * RoadNet.FLT_BRAKING * 0.85 * nodBike.hold() * fltRoom:
@@ -254,7 +261,8 @@ func _ways_on(intNode: int, intRoad: int, bolForward: bool) -> Array[Dictionary]
 	return arrOut
 
 
-## The way to go on by itself at the end of this road, as a key, or -1 where it stops.
+## The way to go on by itself at the end of this road, as a key, or -1 where it stops: along the road of the same
+## name, or else nearly straight on along the biggest.
 func _straight_on(intRoad: int, bolForward: bool, intLately: PackedInt32Array) -> int:
 	var objRoad: RoadLine = _objNet.arrRoads[intRoad]
 	var fltBest: float = INF
@@ -268,7 +276,9 @@ func _straight_on(intRoad: int, bolForward: bool, intLately: PackedInt32Array) -
 			fltHere += FLT_LANE
 		if intLately.has(int(dicWay.road)):
 			fltHere += FLT_LATELY
-		if objNext.strName == objRoad.strName:
+		if objNext.intRank >= 0 and objRoad.intRank >= 0:
+			fltHere += FLT_SMALLER * float(clampi(objNext.intRank - objRoad.intRank, 0, INT_SMALLER))
+		if objNext.strName == objRoad.strName and not ARR_NO_NAME.has(objRoad.strName) and absf(float(dicWay.turn)) < FLT_SAME_TURN:
 			fltHere -= FLT_SAME_NAME
 		if fltHere < fltBest:
 			fltBest = fltHere

@@ -27,8 +27,6 @@ const INT_PIECE: int = 40
 const FLT_LOOK_AGAIN: float = 250.0
 ## You are this far down the zoomed map, as a share of its height.
 const FLT_YOU_DOWN: float = 0.86
-## On a free ride's full map, points of a road nearer together than this many pixels are left out.
-const FLT_FINE: float = 2.0
 const FLT_MILE: float = 1609.344
 const COL_BACK: Color = Color(0.06, 0.12, 0.1, 0.55)
 const COL_BACK_ZOOMED: Color = Color(0.06, 0.12, 0.1, 0.7)
@@ -47,7 +45,6 @@ var fltZoomTimes: float = 1.0
 
 var _objRoute: RoadRoute = null
 var _vc2Line: PackedVector2Array = PackedVector2Array()
-var _vc2Streets: PackedVector2Array = PackedVector2Array() # a free ride's full map: every road, in pairs of points
 var _vc2From: Vector2 = Vector2.ZERO            # the island's position in the map's corner
 var _fltScale: float = 1.0
 var _vc2Full: Vector2 = Vector2.ONE * FLT_SIZE  # the full map's size for this route
@@ -59,12 +56,13 @@ var _ctlArrow: Control
 var _ctlGhost: Control
 var _ctlFriend: Control
 var _ctlRoads: Control                          # the zoomed map's roads, cut off at its edge
+var _ctlLine: Control                           # the full map's bright line, over its roads
+var _nodOther: MapRoads                         # every other road, on the zoomed map
+var _nodStreets: MapRoads                       # and on a free ride's full map
 
 ## The zoomed map. Pieces of road, in metres on the island: {"line": PackedVector2Array, "in": Rect2}.
 var _arrRoute: Array[Dictionary] = []
-var _arrOther: Array[Dictionary] = []
 var _arrNearRoute: Array[PackedVector2Array] = []
-var _vc2NearOther: PackedVector2Array = PackedVector2Array() # in pairs, so that hundreds of them are drawn at once
 var _vc2Looked: Vector2 = Vector2.INF           # where it was when it last looked for them
 var _fltLooked: float = 0.0                     # and how far (m)
 var _vc2You: Vector2 = Vector2.ZERO
@@ -81,6 +79,20 @@ func _ready() -> void:
 	_ctlRoads.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
 	_ctlRoads.draw.connect(_draw_roads)
 	add_child(_ctlRoads)
+	_nodOther = MapRoads.new()
+	_nodOther.colLines = COL_OTHER
+	_nodOther.show_behind_parent = true # Under the route, which _ctlRoads draws.
+	_ctlRoads.add_child(_nodOther)
+	_nodStreets = MapRoads.new()
+	_nodStreets.fltThick = 1.0
+	_nodStreets.colLines = COL_STREETS
+	_nodStreets.bolLanes = false
+	_nodStreets.objShared = _nodOther
+	add_child(_nodStreets)
+	_ctlLine = Control.new()
+	_ctlLine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ctlLine.draw.connect(_draw_route)
+	add_child(_ctlLine)
 	_lblTime = Ui.text("", 27)
 	_lblTime.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lblTime.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -112,7 +124,9 @@ func show_route(objRoute: RoadRoute) -> void:
 	var vc2Room: Vector2 = Vector2(maxf(FLT_LEAST, recAll.size.x * _fltScale + FLT_EDGE * 2.0), recAll.size.y * _fltScale + FLT_EDGE * 2.0)
 	_vc2From = recAll.get_center() - (vc2Room * 0.5 - Vector2.ONE * FLT_EDGE) / _fltScale
 	_draw_line()
-	_list_streets()
+	_nodOther.show_net(nodMain.get_net())
+	if objRoute.bolOpen:
+		_nodStreets.show_net(nodMain.get_net())
 	_vc2Full = vc2Room
 	_cut_roads()
 	_place()
@@ -127,7 +141,7 @@ func _go_on(objRoute: RoadRoute) -> void:
 	_arrRoute.clear()
 	_cut(objRoute.vc3Points, _arrRoute)
 	_vc2Looked = Vector2.INF
-	queue_redraw()
+	_ctlLine.queue_redraw()
 
 
 ## The bright line on the full map.
@@ -138,24 +152,11 @@ func _draw_line() -> void:
 	_vc2Line.append(_vc2Line[0] if not _objRoute.bolOpen else on_map(_objRoute.vc3Points[-1]) - Vector2(0.0, _fltTop))
 
 
-func _list_streets() -> void:
-	_vc2Streets.clear()
-	if not _objRoute.bolOpen:
-		return
-	for objRoad: RoadLine in nodMain.get_net().arrRoads:
-		if objRoad.bolLane:
-			continue
-		var intStep: int = maxi(floori(FLT_FINE / _fltScale / objRoad.fltStep), 1)
-		var intLast: int = objRoad.vc3Points.size() - 1
-		for intPoint: int in range(0, intLast, intStep):
-			_vc2Streets.append(on_map(objRoad.vc3Points[intPoint]) - Vector2(0.0, _fltTop))
-			_vc2Streets.append(on_map(objRoad.vc3Points[mini(intPoint + intStep, intLast)]) - Vector2(0.0, _fltTop))
-
-
 func show_view(intWanted: View) -> void:
 	intView = intWanted
 	visible = intView != View.OFF
 	_ctlRoads.visible = intView == View.ZOOMED
+	_ctlLine.visible = intView == View.FULL
 	_place()
 
 
@@ -173,7 +174,11 @@ func _place() -> void:
 	offset_top = FLT_CORNER if _bolHigh else -vc2Size.y - FLT_CORNER
 	offset_right = -FLT_CORNER
 	offset_bottom = vc2Size.y + FLT_CORNER if _bolHigh else -FLT_CORNER
+	_ctlLine.position.y = _fltTop
+	_nodStreets.visible = intView == View.FULL and _objRoute != null and _objRoute.bolOpen
+	_nodStreets.place(Transform2D(0.0, Vector2.ONE * _fltScale, 0.0, Vector2(FLT_EDGE, FLT_EDGE + _fltTop) - _vc2From * _fltScale))
 	queue_redraw()
+	_ctlLine.queue_redraw()
 
 
 ## Where a place on the island is on the full map.
@@ -193,17 +198,17 @@ func _draw() -> void:
 	sbxBack.bg_color = COL_BACK_ZOOMED if intView == View.ZOOMED else COL_BACK
 	sbxBack.set_corner_radius_all(12)
 	draw_style_box(sbxBack, Rect2(Vector2.ZERO, size))
-	if intView == View.ZOOMED:
+
+
+func _draw_route() -> void:
+	if _vc2Line.size() < 2:
 		return
-	draw_set_transform(Vector2(0.0, _fltTop))
-	if not _vc2Streets.is_empty():
-		draw_multiline(_vc2Streets, COL_STREETS, 1.0)
-	draw_polyline(_vc2Line, Color(0.0, 0.0, 0.0, 0.6), 5.0, true)
-	draw_polyline(_vc2Line, COL_ROUTE, 2.5, true)
+	_ctlLine.draw_polyline(_vc2Line, Color(0.0, 0.0, 0.0, 0.6), 5.0, true)
+	_ctlLine.draw_polyline(_vc2Line, COL_ROUTE, 2.5, true)
 	if _objRoute.bolOpen:
 		return
 	var vc2Across: Vector2 = (_vc2Line[1] - _vc2Line[0]).normalized().orthogonal() * 6.0
-	draw_line(_vc2Line[0] - vc2Across, _vc2Line[0] + vc2Across, COL_START, 3.0, true)
+	_ctlLine.draw_line(_vc2Line[0] - vc2Across, _vc2Line[0] + vc2Across, COL_START, 3.0, true)
 
 
 func _process(fltDelta: float) -> void:
@@ -253,17 +258,14 @@ func _show_time(nodBike: RoadBike) -> void:
 
 # ---------------------------------------------------------------- the zoomed map
 
-## Cuts the route, and all the island's roads, into pieces.
+## Cuts the route into pieces.
 func _cut_roads() -> void:
 	_arrRoute.clear()
-	_arrOther.clear()
 	_vc2Looked = Vector2.INF
 	var vc3Round: PackedVector3Array = _objRoute.vc3Points.duplicate()
 	if not _objRoute.bolOpen:
 		vc3Round.append(vc3Round[0])
 	_cut(vc3Round, _arrRoute)
-	for objRoad: RoadLine in nodMain.get_net().arrRoads:
-		_cut(objRoad.vc3Points, _arrOther)
 
 
 func _cut(vc3Points: PackedVector3Array, arrInto: Array[Dictionary]) -> void:
@@ -305,11 +307,7 @@ func _turn_to(vc3You: Vector3, vc3Facing: Vector3, fltDelta: float) -> void:
 		_vc2Looked = vc2Now
 		_fltLooked = fltFar
 		_arrNearRoute = _near(_arrRoute, fltFar)
-		_vc2NearOther.clear()
-		for vc2Line: PackedVector2Array in _near(_arrOther, fltFar):
-			for intPoint: int in vc2Line.size() - 1:
-				_vc2NearOther.append(vc2Line[intPoint])
-				_vc2NearOther.append(vc2Line[intPoint + 1])
+	_nodOther.place(Transform2D(0.0, -_ctlRoads.position) * _xfmZoom)
 	_ctlRoads.queue_redraw()
 
 
@@ -325,8 +323,6 @@ func _near(arrPieces: Array[Dictionary], fltFar: float) -> Array[PackedVector2Ar
 
 func _draw_roads() -> void:
 	var xfmHere: Transform2D = Transform2D(0.0, -_ctlRoads.position) * _xfmZoom
-	if not _vc2NearOther.is_empty():
-		_ctlRoads.draw_multiline(xfmHere * _vc2NearOther, COL_OTHER, 2.0, true)
 	for vc2Line: PackedVector2Array in _arrNearRoute:
 		_ctlRoads.draw_polyline(xfmHere * vc2Line, Color(0.03, 0.06, 0.05), 7.5, true)
 	for vc2Line: PackedVector2Array in _arrNearRoute:

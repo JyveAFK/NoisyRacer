@@ -1,7 +1,7 @@
 extends SceneTree
 ## Checks the free ride, on a small real place of its own with every street in its file, and on the island: picks it on
-## the title card as a player would, rides by itself, chooses a turning with the lean, turns off without any help,
-## comes back from a dead end, and goes back to racing.
+## the title card as a player would, rides by itself, chooses a turning with the lean, and with the brakes too
+## where it has less help, turns off without any, looks at the ends of the streets and their signs, comes back from a dead end, and goes back to racing.
 ## godot --headless --path . -s tools/free_check.gd [-- --file=PATH --seconds=120 --part=place|island]
 ## --file rides the streets of that map file by itself instead, for so long from each of its starts, and prints how
 ## it went. The player's own settings and numbers are left alone.
@@ -202,6 +202,8 @@ func _check_streets(nodRace: Main) -> void:
 	_expect(bolOnLane[0] and _intCrashes == 0, "and it turns off there")
 	await _go(nodMain, 25.0)
 	_expect(nodMain.nodFree.road_name() != "The lane" and _intCrashes == 0, "turns round where the lane ends and comes back (now on %s)" % nodMain.nodFree.road_name())
+	await _check_choosing(nodMain)
+	_check_roads(nodMain)
 	# Up to the barriers, and back.
 	_start_on(nodMain, Vector2(400.0, 500.0), Vector2.DOWN)
 	var fltFurthest: Array[float] = [0.0]
@@ -246,6 +248,71 @@ func _check_streets(nodRace: Main) -> void:
 	GameSettings.bolFree = false
 	_expect(nodMain.needs_loading(), "going back to racing loads the routes again")
 	GameSettings.bolFree = true
+
+
+## With less help than auto a lean alone is only steering: it takes the brakes too. And what a road goes on as.
+func _check_choosing(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	nodBike.fltHelp = RoadBike.FLT_EASY
+	for bolBrake: bool in [false, true]:
+		_start_on(nodMain, Vector2(200.0, 0.0), Vector2.RIGHT)
+		var bolChose: Array[bool] = [false]
+		var intBefore: int = _next_road(nodMain)
+		Input.action_press("bike_throttle")
+		await _go(nodMain, 12.0, func() -> void:
+			var bolThere: bool = nodMain.nodTerrain.to_world(nodBike.global_position).x > 345.0 and nodMain.nodFree.road_name() == "North street"
+			if bolThere:
+				Input.action_press("bike_left")
+				if bolBrake:
+					Input.action_release("bike_throttle")
+					Input.action_press("bike_brake")
+			else:
+				Input.action_release("bike_left")
+				Input.action_release("bike_brake")
+			bolChose[0] = bolChose[0] or (nodMain.nodFree.road_name() == "North street" and _next_road(nodMain) == 5))
+		for strAction: String in ["bike_throttle", "bike_brake", "bike_left"]:
+			Input.action_release(strAction)
+		_expect(intBefore == 1 and bolChose[0] == bolBrake, "with easy riding a held lean %s" % ("chooses the side road when braking for it" if bolBrake else "alone doesn't choose a side road"))
+	nodBike.fltHelp = RoadBike.FLT_AUTO
+	# The lane is the other way at the end of North street: worth it with the same name, or if the rest is smaller still.
+	var objLane: RoadLine = nodMain.get_net().arrRoads[5]
+	objLane.strName = "North street"
+	_start_on(nodMain, Vector2(200.0, 0.0), Vector2.RIGHT)
+	_expect(_next_road(nodMain) == 5, "the way ahead stays on the road of the same name")
+	objLane.strName = "The lane"
+	var arrRoads: Array[RoadLine] = nodMain.get_net().arrRoads
+	arrRoads[0].intRank = 2
+	arrRoads[4].intRank = 5
+	arrRoads[3].intRank = 2
+	_start_on(nodMain, Vector2(200.0, 0.0), Vector2.LEFT)
+	_expect(_next_road(nodMain) == 3, "and turns with the main road where only a small one goes straight on")
+	for objRoad: RoadLine in arrRoads:
+		objRoad.intRank = -1
+
+
+## The ends of the streets, their mouths at the junctions, and the signs with their names.
+func _check_roads(nodMain: Main) -> void:
+	var objNet: RoadNet = nodMain.get_net()
+	var objLong: RoadLine = objNet.arrRoads[4]
+	_expect(objLong.bolDeadEnd and objLong.fltEndPath > 0.0, "a street's dead end is closed by the pavement (%.1f m wide)" % objLong.fltEndPath)
+	_expect(objNet.arrRoads[5].fltEndPath == 0.0 and not objNet.arrRoads[6].bolDeadEnd, "but not a lane's, or a road out of the map")
+	var fltGap: float = 0.0
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		for intEnd: int in objJunction.arrEnds.size():
+			var objRoad: RoadLine = objNet.arrRoads[int(objJunction.arrEnds[intEnd].road)]
+			var bolStart: bool = bool(objJunction.arrEnds[intEnd].start)
+			var fltAt: float = objJunction.fltTurn if bolStart else objRoad.length() - objJunction.fltTurn
+			var vc3Left: Vector3 = objJunction.edge(intEnd, objJunction.next(intEnd), 0.0)[0]
+			var vc3On: Vector3 = objRoad.at(fltAt + 1.0) - objRoad.at(fltAt - 1.0)
+			var vc3Right: Vector3 = objRoad.swing(vc3On.cross(Vector3.UP).normalized(), fltAt) * objRoad.half(fltAt)
+			fltGap = maxf(fltGap, minf(vc3Left.distance_to(objRoad.at(fltAt) + vc3Right), vc3Left.distance_to(objRoad.at(fltAt) - vc3Right)))
+	_expect(fltGap < 0.05, "the roads end where their junctions begin (%.3f m)" % fltGap)
+	var intSigns: Vector2i = Vector2i.ZERO
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort == RoadPlaces.Sort.STREET:
+			var bolStart: bool = objPlace.fltAlong * 2.0 < objNet.arrRoads[objPlace.intRoad].length()
+			intSigns += Vector2i(1, int(objPlace.intFacing == (1 if bolStart else -1)))
+	_expect(intSigns.x > 0 and intSigns.x == intSigns.y, "the streets' names face those who turn in (%d of %d)" % [intSigns.y, intSigns.x])
 
 
 func _check_island() -> void:
@@ -300,6 +367,12 @@ func _loaded() -> Main:
 	while current_scene == null or (current_scene as Main).nodLoading.is_covering() or (current_scene as Main)._ctlMenu == null:
 		await process_frame
 	return current_scene as Main
+
+
+## The road that comes after the one the bike is on, or -1.
+func _next_road(nodMain: Main) -> int:
+	var intItem: int = nodMain.nodFree._item() + 1
+	return nodMain.nodBike.objRoute.intRoads[intItem] if intItem < nodMain.nodBike.objRoute.intRoads.size() else -1
 
 
 func _by_hand(nodMain: Main) -> void:

@@ -87,6 +87,7 @@ var intCurve: int = 24
 const INT_CURVE_STREETS: int = 10
 ## A corner between roads of two widths needs at least this much of both (m).
 const FLT_LEAST_REACH: float = 2.5
+const FLT_EVEN: float = 0.05                      # two roads that end this near to equally far out do so equally far (m)
 ## For each end, from the middle to the edge of the tarmac there.
 var fltHalves: PackedFloat32Array = PackedFloat32Array()
 ## The wall round a large one, corner by corner.
@@ -225,9 +226,10 @@ func line_between(intA: int, intB: int, fltFarA: float, fltFarB: float, intSteps
 		return vc3Line
 	var fltLeast: float = minf(fltFarA, fltFarB)
 	var fltFar: float = fltLeast if between(intA, intB) < PI else -fltLeast
-	if is_equal_approx(fltFarA, fltFarB):
+	var bolEven: bool = absf(vc3Ways[intA].distance_to(vc3At) - vc3Ways[intB].distance_to(vc3At)) < FLT_EVEN
+	if is_equal_approx(fltFarA, fltFarB) and bolEven:
 		return RoadNet.corner(vc3At, vc3Ways[intA], vc3Ways[intB], fltFar, intSteps)
-	# One is wider: the corner of two roads as wide as the narrower one, whose middles are moved over.
+	# One is wider, or too short to reach as far as the other: the corner of two roads as wide as the narrower one, whose middles are moved over.
 	var vc2SideA: Vector2 = -vc2A.orthogonal() * (fltFarA - fltLeast)
 	var vc2AcrossB: Vector2 = vc2B.orthogonal()
 	var vc2Node: Vector2 = vc2SideA + vc2A * ((fltFarB - fltLeast - vc2SideA.dot(vc2AcrossB)) / vc2A.dot(vc2AcrossB))

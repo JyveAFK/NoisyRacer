@@ -626,7 +626,9 @@ func _name_all_streets() -> void:
 				bolGoesOn = bolGoesOn or (intOther != intRoad and _arrRoads[intOther].strName == objRoad.strName)
 			var fltAt: float = RoadNet.turn_of(_arrNodes[intNode]) + 1.0
 			if not bolGoesOn and fltAt * 2.0 < objRoad.length(): # On the left as one turns in.
-				_place(Sort.STREET, intRoad, fltAt if bolStart else objRoad.length() - fltAt, -1.0 if bolStart else 1.0, 2.3, Vector3(0.2, 1.0, 1.4)).strText = objRoad.strName
+				var objName: Place = _place(Sort.STREET, intRoad, fltAt if bolStart else objRoad.length() - fltAt, -1.0 if bolStart else 1.0, 2.3, Vector3(0.2, 1.0, 1.4))
+				objName.strText = objRoad.strName
+				objName.intFacing = 1 if bolStart else -1
 
 
 ## A sign on the left of those who read it, behind whatever stands along the road there.

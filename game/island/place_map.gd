@@ -13,6 +13,8 @@ const STR_ENDING: String = "nrmap"
 const INT_FORMAT: int = 1
 ## More points than this is no map of ours (or would not fit in memory).
 const INT_MOST_POINTS: int = 40000000
+## And more numbers than this each way for the sand don't fit in a picture.
+const INT_MOST_SAND: int = 8192
 
 var strFault: String = ""
 var strName: String = ""
@@ -24,6 +26,11 @@ var arrCredits: Array[String] = []
 var intHeights: PackedInt32Array = PackedInt32Array()
 ## The buildings, RealHouses.INT_EACH numbers for each box, or empty.
 var intBuildings: PackedInt32Array = PackedInt32Array()
+## Where there is sand: 0 to 255 every fltSandStep metres, rows from north to south. Empty without beaches.
+var bytSand: PackedByteArray = PackedByteArray()
+var intSandWide: int = 0
+var intSandLong: int = 0
+var fltSandStep: float = 0.0
 var intWide: int = 0
 var intLong: int = 0
 var fltStep: float = 0.0
@@ -101,6 +108,14 @@ func _read(strPath: String, bolStreets: bool) -> String:
 	if zipFile.file_exists("buildings"):
 		intBuildings = zipFile.read_file("buildings").to_int32_array()
 		if intBuildings.size() % RealHouses.INT_EACH != 0 or intBuildings.size() > INT_MOST_POINTS:
+			return "it is damaged"
+	if zipFile.file_exists("sand"):
+		var dicSand: Dictionary = dicAbout.sand if dicAbout.get("sand") is Dictionary else {}
+		intSandWide = int(_number(dicSand, "wide"))
+		intSandLong = int(_number(dicSand, "long"))
+		fltSandStep = _number(dicSand, "step")
+		bytSand = zipFile.read_file("sand")
+		if intSandWide < 2 or intSandLong < 2 or intSandWide > INT_MOST_SAND or intSandLong > INT_MOST_SAND or fltSandStep <= 0.0 or bytSand.size() != intSandWide * intSandLong:
 			return "it is damaged"
 	strName = str(dicAbout.get("name", title_of(strPath.get_file())))
 	strBasedOn = str(dicAbout.get("based_on", strName))

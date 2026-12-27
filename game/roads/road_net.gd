@@ -130,6 +130,9 @@ func _lay_out(resIsland: IslandSettings) -> void:
 		objJunction.setup(self, intNode)
 		arrJunctions.append(objJunction)
 		_arrOfNode[intNode] = objJunction
+		for intEnd: int in objJunction.arrEnds.size():
+			var dicEnd: Dictionary = objJunction.arrEnds[intEnd]
+			arrRoads[int(dicEnd.road)].set_mouth(bool(dicEnd.start), objJunction.fltTurn, objJunction.way_out(intEnd))
 		var vc2iSquare: Vector2i = _near_square(objJunction.vc3At.x, objJunction.vc3At.z)
 		for intSquare: int in 9:
 			@warning_ignore("integer_division") # A row of three: rounding down is meant.

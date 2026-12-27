@@ -53,6 +53,8 @@ func build(objRoad: RoadLine, arrRuns: Array[RoadSides.Run], fltFrom: float, flt
 				_lamps(objRun, fltA, fltB)
 			RoadSides.Part.GRAVEL:
 				_gravel(objRun, fltA, fltB)
+	if objRoad.fltEndPath > 0.0 and fltTo > objRoad.length() - 0.01:
+		_end_path(objRoad.fltEndPath)
 	_extras(fltFrom, fltTo)
 	return _arrays()
 
@@ -99,6 +101,34 @@ func _kerb_and_path(objRun: RoadSides.Run, fltA: float, fltB: float, bolPainted:
 	_strip(objRun, fltA, fltB, [[0.0, -0.2], [0.02, fltHigh], [fltTop, fltHigh]], Stuff.KERB, 0.0, 0.0)
 	_colTint = Color.BLACK
 	_strip(objRun, fltA, fltB, [[fltTop, fltHigh], [objRun.fltWide, fltHigh], [objRun.fltWide + 0.05, -0.3]], Stuff.PATH, 0.0, 0.0)
+
+
+## The kerb and pavement right across the end of a road that ends by itself, joining those along its sides.
+func _end_path(fltWide: float) -> void:
+	var fltEnd: float = _objRoad.length()
+	var fltHigh: float = RoadSides.FLT_PATH_HIGH
+	var vc3End: Vector3 = _objRoad.at(fltEnd) - vc3Middle
+	var vc3Right: Vector3 = _right_at(_objRoad.vc3Points.size() - 1)
+	var vc3On: Vector3 = Vector3(vc3Right.z, 0.0, -vc3Right.x)
+	var fltHalf: float = _objRoad.half(fltEnd)
+	# Metres right of the middle, past the end and up; where the sides' paths are there is no kerb in front.
+	var cbAt: Callable = func(fltAcross: float, fltPast: float, fltUp: float) -> Vector3: return vc3End + vc3Right * fltAcross + vc3On * fltPast + Vector3(0.0, fltUp, 0.0)
+	var fltFar: float = fltHalf + fltWide
+	var arrOutline: Array[Vector2] = [Vector2(0.0, -0.2), Vector2(0.02, fltHigh), Vector2(0.16, fltHigh), Vector2(fltWide, fltHigh), Vector2(fltWide + 0.05, -0.3)]
+	for arrPart: Array in [[-fltFar, -fltHalf, false], [-fltHalf, fltHalf, true], [fltHalf, fltFar, false]]:
+		var fltA: float = arrPart[0]
+		var fltB: float = arrPart[1]
+		var fltRound: float = 0.0
+		for intStrip: int in arrOutline.size() - 1:
+			var vc2P: Vector2 = arrOutline[intStrip]
+			var vc2Q: Vector2 = arrOutline[intStrip + 1]
+			var vc3Out: Vector3 = -vc3On if intStrip == 0 else (vc3On if intStrip == 3 else Vector3.UP)
+			_quad(cbAt.call(fltA, vc2P.x, vc2P.y), cbAt.call(fltB, vc2P.x, vc2P.y), cbAt.call(fltB, vc2Q.x, vc2Q.y), cbAt.call(fltA, vc2Q.x, vc2Q.y),
+					Vector2(fltA, fltRound), Vector2(fltB, fltRound + vc2P.distance_to(vc2Q)), Stuff.KERB if intStrip < 2 and bool(arrPart[2]) else Stuff.PATH, false, Vector3.ZERO, vc3Out)
+			fltRound += vc2P.distance_to(vc2Q)
+	for fltSide: float in [-1.0, 1.0]:
+		_quad(cbAt.call(fltSide * fltFar, 0.0, fltHigh), cbAt.call(fltSide * fltFar, fltWide, fltHigh), cbAt.call(fltSide * (fltFar + 0.05), fltWide, -0.3), cbAt.call(fltSide * (fltFar + 0.05), 0.0, -0.3),
+				Vector2.ZERO, Vector2(fltWide, 0.4), Stuff.PATH, false, Vector3.ZERO, vc3Right * fltSide)
 
 
 ## The kerbs round every corner of a junction, with the pavement behind them where people live.
@@ -276,6 +306,7 @@ func _place(fltSide: float, fltAlong: float, fltOut: float, fltUp: float) -> Vec
 	var fltPoint: float = clampf(fltAlong / _objRoad.fltStep, 0.0, float(_objRoad.vc3Points.size() - 1))
 	var intPoint: int = mini(floori(fltPoint), _objRoad.vc3Points.size() - 2)
 	var vc3Right: Vector3 = _right_at(intPoint).lerp(_right_at(intPoint + 1), fltPoint - float(intPoint))
+	vc3Right = _objRoad.swing(vc3Right, fltAlong)
 	return _objRoad.at(fltAlong) + vc3Right * (fltSide * (_objRoad.edge(fltSide, fltAlong) + fltOut)) + Vector3(0.0, fltUp, 0.0) - vc3Middle
 
 

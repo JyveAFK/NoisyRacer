@@ -16,6 +16,8 @@ const FLT_WEAR: float = 6.0
 ## second (m): see strip().
 const FLT_SAME: float = 0.012
 const FLT_SPARSE: float = 40.0
+## Over the last so many metres of a road that ends by itself UV2.y counts up from 0, for the lines across its end.
+const FLT_ENDING: float = 8.0
 ## A junction's lines are drawn up to here (m).
 const FLT_MARKS: float = 900.0
 ## The tarmac's edges go down this far, so no gap shows beside it (m).
@@ -84,6 +86,7 @@ func share_look() -> void:
 			matRoad.set_shader_parameter(strName, varValue)
 			matMarks.set_shader_parameter(strName, varValue)
 	matRoad.set_shader_parameter("half_width", RoadNet.FLT_HALF_WIDTH)
+	matRoad.set_shader_parameter("ending", FLT_ENDING)
 
 
 ## For every point of a road, 1 where people live beside the stretch from there to the next.
@@ -131,7 +134,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 		var fltAt: float = fltCuts[intCut]
 		var fltHalf: float = objRoad.half(fltAt)
 		var vc3Along: Vector3 = (objRoad.at(fltAt + objRoad.fltStep) - objRoad.at(fltAt - objRoad.fltStep)).normalized()
-		var vc3Right: Vector3 = Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized()
+		var vc3Right: Vector3 = objRoad.swing(Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized(), fltAt)
 		var vc3Up: Vector3 = vc3Right.cross(vc3Along)
 		# What is painted from here to the next cut. Where that changes the row is there twice, so that
 		# one never blends into the other.
@@ -152,7 +155,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 				vc3Normals.append(vc3Up)
 				vc2Uvs.append(Vector2(fltAcross, fltAt))
 				colPaint.append(colHere if not objRoad.bolLane else Color(colHere.r, 0.0, 0.0, 0.0))
-				vc2Wider.append(Vector2(fltHalf - RoadNet.FLT_HALF_WIDTH, 0.0))
+				vc2Wider.append(Vector2(fltHalf - RoadNet.FLT_HALF_WIDTH, maxf(FLT_ENDING - objRoad.length() + fltAt, 0.0) if objRoad.bolDeadEnd else 0.0))
 		colLast = colNext
 		if intCut < fltCuts.size() - 1:
 			var intBase: int = vc3Vertices.size() - 4
