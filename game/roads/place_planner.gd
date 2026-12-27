@@ -80,6 +80,8 @@ func plan(resFrom: IslandSettings) -> void:
 			dicNode["round"] = str(dicFrom.round)
 		if dicFrom.get("gap") is bool:
 			dicNode["gap"] = dicFrom.gap
+		if dicFrom.get("lights") is bool:
+			dicNode["lights"] = dicFrom.lights
 		if dicFrom.has("trunk"):
 			dicNode["trunk"] = int(dicFrom.trunk)
 			if not _dicCuts.has(int(dicFrom.trunk)):
@@ -152,6 +154,8 @@ func _plan_streets() -> void:
 			dicNode["turn"] = float(dicFrom.turn)
 			if dicFrom.get("gap") is bool:
 				dicNode["gap"] = dicFrom.gap
+			if dicFrom.get("lights") is bool:
+				dicNode["lights"] = dicFrom.lights
 		if dicFrom.has("round"):
 			dicNode["round"] = str(dicFrom.round)
 			if dicFrom.has("size"):

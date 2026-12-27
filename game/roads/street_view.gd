@@ -155,14 +155,17 @@ func _build(vc3iKey: Vector3i) -> void:
 	else:
 		var arrMarks: Array[Array] = []
 		var arrKerbs: Array[Array] = []
+		var arrLamps: Array[Array] = []
 		var vc3Off: PackedVector3Array = PackedVector3Array()
 		for intNode: int in intNodes:
 			var objJunction: RoadJunction = objNet.junction_of(intNode)
 			arrMarks.append(RoadPaint.new().build(objJunction, objNet))
 			arrKerbs.append(RoadIslandMesh.new().build_corners(objJunction))
+			arrLamps.append(RoadIslandMesh.lamps(objJunction))
 			vc3Off.append(objJunction.vc3At - vc3Middle)
 		arrParts.append([together(arrMarks, vc3Off), matMarks])
 		arrParts.append([together(arrKerbs, vc3Off), nodSides.matSides])
+		arrParts.append([together(arrLamps, vc3Off), nodSides.matLights])
 	_mtxDone.lock()
 	_arrDone.append({"key": vc3iKey, "middle": vc3Middle, "parts": arrParts})
 	_mtxDone.unlock()

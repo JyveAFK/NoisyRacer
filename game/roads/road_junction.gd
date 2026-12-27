@@ -110,6 +110,8 @@ var arrWalls: Array[PackedVector3Array] = []
 var _vc2Tarmac: PackedVector2Array = PackedVector2Array()
 var _vc2Path: PackedVector2Array = PackedVector2Array()
 var _vc2Slope: PackedVector2Array = PackedVector2Array()
+## Its traffic lights, if it has any.
+var objLights: RoadLights = null
 
 
 func setup(objNet: RoadNet, intAt: int) -> void:
@@ -159,6 +161,9 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 	_vc2Path = outline(fltPath)
 	_vc2Slope = outline(fltPath + FLT_DOWN)
 	_put_islands(objNet)
+	if bool(dicNode.get("lights", false)) and intRound == Round.NONE and arrEnds.size() > 2 and not dicNode.has("lane"):
+		objLights = RoadLights.new()
+		objLights.setup(self)
 
 
 static func is_large(dicAt: Dictionary) -> bool:
@@ -639,8 +644,8 @@ func is_wrong_side(fltX: float, fltZ: float, vc3Way: Vector3) -> bool:
 	return false
 
 
-## What a bike going from one place to another runs into here: bollards, and the walls of a large
-## roundabout. As RoadSides.hit(): which way pushes it back off, or zero.
+## What a bike going from one place to another runs into here: bollards, traffic lights, and the walls
+## of a large roundabout. As RoadSides.hit(): which way pushes it back off, or zero.
 func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vector2:
 	var vc2To: Vector2 = Vector2(vc3To.x, vc3To.z)
 	if fltUp < FLT_BOLLARD_HIGH:
@@ -654,6 +659,8 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vector2:
 			var vc3Post: Vector3 = (dicReserve.line as PackedVector3Array)[0]
 			if bool(dicReserve.post) and _off_line(Vector2(vc3Post.x, vc3Post.z), vc3From, vc3To).length() < FLT_BOLLARD:
 				return (Vector2(vc3From.x, vc3From.z) - Vector2(vc3Post.x, vc3Post.z)).normalized()
+	if objLights != null:
+		return objLights.hit(vc3From, vc3To, fltUp)
 	if intRound != Round.LARGE or fltUp > FLT_WALL_HIGH:
 		return Vector2.ZERO
 	if _from_middle(vc3To.x, vc3To.z) < fltWall + RoadSides.FLT_BIKE:

@@ -22,6 +22,8 @@ const FLT_WORDS: float = 220.0
 
 @export var nodTerrain: NoiseTerrain
 @export var matSides: ShaderMaterial
+## The lamps of traffic lights, here and in StreetView.
+var matLights: ShaderMaterial = ShaderMaterial.new()
 ## Pieces this near are built (m). They fade out just before it. Can be changed while running.
 @export var fltNear: float = 880.0:
 	set(fltNew):
@@ -44,6 +46,8 @@ var _mtxDone: Mutex = Mutex.new()
 var _vc2iQueue: Array[Vector2i] = []
 var _vc2Looked: Vector2 = Vector2(INF, INF)
 var _mshPost: ArrayMesh
+## What the traffic lights go by (s).
+var _fltClock: float = 0.0
 ## The kerbs of every junction.
 var _arrCorners: Array[MeshInstance3D] = []
 ## Vector3i(road, side, post) of those knocked over -> which way they fell, and the pieces they are on.
@@ -51,6 +55,9 @@ var _dicDown: Dictionary = {}
 
 
 func _ready() -> void:
+	matLights.shader = preload("res://game/shaders/traffic_lights.gdshader")
+	matLights.set_shader_parameter("red_amber", RoadLights.FLT_RED_AMBER)
+	matLights.set_shader_parameter("amber", RoadLights.FLT_AMBER)
 	nodTerrain.origin_shifted.connect(_on_origin_shifted)
 	set_process(false)
 
@@ -62,8 +69,11 @@ func reach() -> float:
 
 func _use_reach() -> void:
 	matSides.set_shader_parameter("fade", Vector2(reach() - 160.0, reach() - 20.0))
+	matLights.set_shader_parameter("fade", Vector2(reach() - 160.0, reach() - 20.0))
 	for nodCorners: MeshInstance3D in _arrCorners:
 		nodCorners.visibility_range_end = reach()
+		for nodLamps: Node in nodCorners.get_children():
+			(nodLamps as MeshInstance3D).visibility_range_end = reach()
 	_vc2Looked = Vector2(INF, INF) # Look again.
 
 
@@ -100,13 +110,23 @@ func _add_corners(objJunction: RoadJunction) -> void:
 	nodCorners.name = "Corners%d" % objJunction.intNode
 	nodCorners.mesh = mshCorners
 	nodCorners.material_override = matSides
-	if objJunction.arrIslands.is_empty(): # (Kerbs are too low for shadows.)
+	if objJunction.arrIslands.is_empty() and objJunction.objLights == null: # (Kerbs are too low for shadows.)
 		nodCorners.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	nodCorners.visibility_range_end = reach()
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	nodCorners.position = objJunction.vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
 	add_child(nodCorners)
 	_arrCorners.append(nodCorners)
+	var arrLamps: Array = RoadIslandMesh.lamps(objJunction)
+	if not arrLamps.is_empty():
+		var mshLamps: ArrayMesh = ArrayMesh.new()
+		mshLamps.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrLamps)
+		var nodLamps: MeshInstance3D = MeshInstance3D.new()
+		nodLamps.mesh = mshLamps
+		nodLamps.material_override = matLights
+		nodLamps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		nodLamps.visibility_range_end = reach()
+		nodCorners.add_child(nodLamps)
 
 
 ## Copies the clouds and the sun from the ground's material, and lights the street lamps.
@@ -132,7 +152,9 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 	matSides.set_shader_parameter("world_origin", nodTerrain.get_origin())
 
 
-func _process(_fltDelta: float) -> void:
+func _process(fltDelta: float) -> void:
+	_fltClock += fltDelta
+	matLights.set_shader_parameter("clock", _fltClock)
 	var nodSeen: Camera3D = get_viewport().get_camera_3d()
 	if nodSeen == null:
 		return

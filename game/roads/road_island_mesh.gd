@@ -2,7 +2,7 @@ class_name RoadIslandMesh
 extends RoadPlaceMesh
 ## Builds what stands in the middle of a junction, on top of its kerbs: islands with bollards, and for a
 ## large roundabout the raised middle with its stone wall and planting, the wall round the outside, its
-## street lamps and arrow boards. Where they are, and what a bike hits, is RoadJunction's.
+## street lamps and arrow boards. Traffic lights too; their lamps are a mesh of their own (lamps()). Where they are, and what a bike hits, is RoadJunction's.
 ##
 ## Drop it in: you don't; RoadSideView calls build_corners() for every junction.
 
@@ -12,6 +12,11 @@ const FLT_ISLAND_HIGH: float = RoadSides.FLT_PATH_HIGH
 ## What the raised middle is made of, from the kerb in: see _outline().
 const ARR_MADE_OF: Array[Stuff] = [Stuff.KERB, Stuff.KERB, Stuff.PAVING, Stuff.STONE, Stuff.STONE, Stuff.STONE, Stuff.GRASS, Stuff.GRASS, Stuff.GRASS]
 const INT_ROUND: int = 40
+## Traffic lights: how high the green lamp is, how far to the next, how big they are (m) and with how many sides.
+const FLT_LAMP_LOW: float = 2.4
+const FLT_LAMP_EVERY: float = 0.35
+const FLT_LAMP: float = 0.13
+const INT_LAMP_SIDES: int = 12
 
 
 func _islands(objJunction: RoadJunction) -> void:
@@ -25,6 +30,9 @@ func _islands(objJunction: RoadJunction) -> void:
 			_outer_wall(vc3Wall)
 		for intEnd: int in objJunction.arrEnds.size():
 			_board(objJunction, intEnd)
+	if objJunction.objLights != null:
+		for objPole: RoadLights.Pole in objJunction.objLights.arrPoles:
+			_light(objPole)
 	_colTint = Color.BLACK
 
 
@@ -83,6 +91,55 @@ func _island(dicIsland: Dictionary) -> void:
 
 static func _nearest(vc3At: Vector3, vc3A: Vector3, vc3B: Vector3) -> Vector3:
 	return Geometry3D.get_closest_point_to_segment(vc3At, vc3A, vc3B)
+
+
+## A traffic light: a grey pole with a black box on a white-edged board, and a hood over each lamp.
+func _light(objPole: RoadLights.Pole) -> void:
+	var trnAt: Transform3D = _of_pole(objPole, vc3Middle)
+	_block(trnAt, Vector3(0.0, 1.3, -0.12), Vector3(0.11, 3.9, 0.11), Stuff.RENDER, COL_POLE)
+	_block(trnAt, Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY, -0.02), Vector3(0.62, 1.32, 0.03), Stuff.RENDER, COL_BLACK) # (Black from behind.)
+	_block(trnAt, Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY, 0.0), Vector3(0.62, 1.32, 0.02), Stuff.RENDER, COL_BOARD)
+	_block(trnAt, Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY, 0.01), Vector3(0.52, 1.22, 0.03), Stuff.RENDER, COL_BLACK)
+	_block(trnAt, Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY, 0.06), Vector3(0.34, 1.04, 0.14), Stuff.RENDER, COL_BLACK)
+	for intLamp: int in 3:
+		_block(trnAt, Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY * float(intLamp) + FLT_LAMP + 0.02, 0.2), Vector3(0.26, 0.02, 0.18), Stuff.RENDER, COL_BLACK)
+
+
+## Where a pole stands from the middle of the mesh, with +z towards the riders who look at it.
+static func _of_pole(objPole: RoadLights.Pole, vc3From: Vector3) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP.cross(objPole.vc3Facing), Vector3.UP, objPole.vc3Facing), objPole.vc3At - vc3From)
+
+
+## The lamps of a junction's traffic lights round its middle, for traffic_lights.gdshader; empty if it has none.
+static func lamps(objJunction: RoadJunction) -> Array:
+	if objJunction.objLights == null or objJunction.objLights.arrPoles.is_empty():
+		return []
+	var objLights: RoadLights = objJunction.objLights
+	var vc3Vertices: PackedVector3Array = PackedVector3Array()
+	var vc3Normals: PackedVector3Array = PackedVector3Array()
+	var vc2Uvs: PackedVector2Array = PackedVector2Array()
+	var vc2Times: PackedVector2Array = PackedVector2Array()
+	var colRounds: PackedColorArray = PackedColorArray()
+	for objPole: RoadLights.Pole in objLights.arrPoles:
+		var trnAt: Transform3D = _of_pole(objPole, objJunction.vc3At)
+		var intTurn: int = objLights.intTurns[objPole.intEnd]
+		for intLamp: int in 3: # Red at the top.
+			var vc3Lamp: Vector3 = Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY * float(2 - intLamp), 0.138)
+			for intSide: int in INT_LAMP_SIDES:
+				for vc2On: Vector2 in [Vector2.ZERO, Vector2.from_angle(-float(intSide) * TAU / float(INT_LAMP_SIDES)), Vector2.from_angle(-float(intSide + 1) * TAU / float(INT_LAMP_SIDES))] as Array[Vector2]:
+					vc3Vertices.append(trnAt * (vc3Lamp + Vector3(vc2On.x, vc2On.y, 0.0) * FLT_LAMP))
+					vc3Normals.append(objPole.vc3Facing)
+					vc2Uvs.append(vc2On + Vector2(4.0 * float(intLamp), 0.0))
+					vc2Times.append(Vector2(objLights.fltBegins[intTurn], objLights.fltGreens[intTurn]))
+					colRounds.append(Color(objLights.fltRound / 255.0, 0.0, 0.0))
+	var arrMesh: Array = []
+	arrMesh.resize(Mesh.ARRAY_MAX)
+	arrMesh[Mesh.ARRAY_VERTEX] = vc3Vertices
+	arrMesh[Mesh.ARRAY_NORMAL] = vc3Normals
+	arrMesh[Mesh.ARRAY_TEX_UV] = vc2Uvs
+	arrMesh[Mesh.ARRAY_TEX_UV2] = vc2Times
+	arrMesh[Mesh.ARRAY_COLOR] = colRounds
+	return arrMesh
 
 
 ## White and yellow, with the blue plate that says keep left towards those who come from vc3Out.

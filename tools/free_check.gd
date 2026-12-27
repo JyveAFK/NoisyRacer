@@ -100,7 +100,7 @@ static func _road(strName: String, intFrom: int, intTo: int, arrCorners: Array[V
 
 ## Four streets round a block, a long one west that ends by itself, and a lane north that does too.
 func _streets(intPoints: PackedInt32Array) -> Dictionary:
-	var arrNodes: Array[Dictionary] = [_node(Vector2(0.0, 0.0), 12.0), _node(Vector2(400.0, 0.0), 12.0), _node(Vector2(400.0, 300.0), 12.0), _node(Vector2(0.0, 300.0), 12.0),
+	var arrNodes: Array[Dictionary] = [_node(Vector2(0.0, 0.0), 12.0), _node(Vector2(400.0, 0.0), 12.0).merged({"lights": true}), _node(Vector2(400.0, 300.0), 12.0), _node(Vector2(0.0, 300.0), 12.0),
 			_node(Vector2(-500.0, 0.0), 0.0), _node(Vector2(400.0, -200.0), 0.0), _node(Vector2(400.0, 700.0), 0.0).merged({"closed": FLT_CLOSED})]
 	var arrRoads: Array[Dictionary] = []
 	for arrPlan: Array in [["North street", 0, 1], ["East street", 1, 2], ["South street", 2, 3], ["West street", 3, 0], ["Long road", 0, 4], ["The lane", 1, 5], ["Out of town", 2, 6]]:
@@ -214,6 +214,8 @@ func _check_streets(nodRace: Main) -> void:
 	await process_frame
 	var nodMain: Main = await _loaded()
 	var objNet: RoadNet = nodMain.get_net()
+	var objLights: RoadLights = objNet.junction_of(1).objLights
+	_expect(objLights != null and objLights.arrPoles.size() >= 3 and objNet.junction_of(0).objLights == null, "traffic lights where the map has them, and nowhere else")
 	ctlTitle = nodMain._ctlMenu as TitleMenu
 	_expect(objNet.bolStreets and objNet.arrRoads.size() == 7 and not nodMain.needs_loading(), "and then they are there")
 	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start", "with its starts to choose from")
