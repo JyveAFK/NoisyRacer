@@ -25,6 +25,10 @@ func _ready() -> void:
 
 
 func _on_route_changed(objRoute: RoadRoute, intClosed: int) -> void:
+	if objRoute.bolOpen:
+		_strRoute = "Free ride: every road is open"
+		_arrCorners = []
+		return
 	_strRoute = "Route: %s, %.1f miles, about %s a lap, %d roads closed" % [objRoute.strName, objRoute.length() / FLT_MILE, clock(objRoute.fltLapTime), intClosed]
 	_arrCorners = nodMain.get_net().objPlaces.corners_on(objRoute)
 
@@ -53,6 +57,10 @@ func _process(_fltDelta: float) -> void:
 	var strTop: String = "NoisyRacer, build %s   %s   %d fps%s\n%s" % [
 		ProjectSettings.get_setting("application/config/version"), strLand, Engine.get_frames_per_second(), strBuilding, _strRoute]
 	var nodBike: RoadBike = nodMain.nodBike
+	if nodBike.objRoute != null and nodBike.objRoute.bolOpen:
+		text = "%s\ntyres %.0f%% warm   road %.0f%% wet\n%.0f mph   gear %d   %s%s\nW S throttle, brakes   A D lean, held before a junction with riding help: turn off there   C rider's view   B get off   N next start   F help   M map   F3 hide   Tab or Esc pause" % [
+			strTop, (nodBike.fltTyreHeat if nodBike.bolTyreWarmth else 1.0) * 100.0, nodMain.nodWeather.fltRoadWet * 100.0, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodMain.nodFree.road_name(), _state(nodBike) + _gap()]
+		return
 	if nodBike.objRoute != null:
 		text = "%s\ntyres %.0f%% warm   road %.0f%% wet\n%.0f mph   gear %d   mile %.1f of %.1f   %s   jumps %d%s\nW S throttle, brakes   A D lean   C rider's view   B get off   N next route   F help   M map   F3 hide   Tab or Esc pause" % [
 			strTop, (nodBike.fltTyreHeat if nodBike.bolTyreWarmth else 1.0) * 100.0, nodMain.nodWeather.fltRoadWet * 100.0, absf(nodBike.fltSpeed) * FLT_MPH, nodBike.intGear, nodBike.fltAlong / FLT_MILE, nodBike.objRoute.length() / FLT_MILE, clock(nodBike.fltClock), nodBike.intJumps,
@@ -65,8 +73,8 @@ func _process(_fltDelta: float) -> void:
 			("   in the air" if nodRide.fltAir > 0.15 else "") + corner_at(nodRide.fltAlong, nodRide.objRoute.length()), roundi(nodRide.fltPace * 100.0)]
 		return
 	var vc3At: Vector3 = nodTerrain.to_world(nodMain.nodCamera.global_position)
-	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\nB ride the bike   R ride along the route   N next route   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   F3 hide" % [
-		strTop, _strView, vc3At.x, vc3At.z, vc3At.y, nodMain.nodCamera.fltSpeed * FLT_MPH]
+	text = "%s\n%s\nx %.0f  z %.0f   height %.0f m   flying at %.0f mph\n%s   1 to 9 viewpoints   Right mouse or Tab look   WASD QE fly   Shift fast   Wheel speed   F3 hide" % [
+		strTop, _strView, vc3At.x, vc3At.z, vc3At.y, nodMain.nodCamera.fltSpeed * FLT_MPH, "B ride the bike from here   N next start" if nodMain.bolFree else "B ride the bike   R ride along the route   N next route"]
 
 
 ## The named corner that is coming up or being ridden, if there is one.

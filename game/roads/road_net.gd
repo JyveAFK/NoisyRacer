@@ -45,6 +45,15 @@ var objPlaces: RoadPlaces = RoadPlaces.new()
 ## The shape of every junction, one for each of arrNodes.
 var arrJunctions: Array[RoadJunction] = []
 var bolWasSaved: bool = false
+## These are all the streets of a real place, for free riding: far more roads, and no routes. What stands on them
+## and the tarmac itself are then built near the player only (StreetView).
+var bolStreets: bool = false
+var _arrStarts: Array[Dictionary] = []
+## For every node, the ends of roads there: a road's number * 2, + 1 where it begins. See roads_at().
+var _arrAt: Array[PackedInt32Array] = []
+var _vc2iIndexed: Vector2i = Vector2i.ZERO
+## The junction of every node, or null.
+var _arrOfNode: Array[RoadJunction] = []
 ## Square of FLT_NEAR metres (no junction reaches further) -> the junctions that could be near a place there.
 var _dicNear: Dictionary = {}
 const FLT_NEAR: float = 64.0
@@ -75,20 +84,52 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 		WorkerThreadPool.wait_for_task_completion(intTask)
 		arrNodes = objPlanner.arrNodes
 		arrRoads = objPlanner.arrRoads
+		bolStreets = objPlanner.bolStreets
+		_arrStarts = objPlanner.arrStarts
 		if bolSave:
 			_save(strPath, intKey)
-	_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts)
+	if not bolStreets:
+		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts)
 	RoadWidths.widen(arrRoads, arrNodes)
+	if bolStreets: # On a thread: with thousands of streets it takes seconds, and the loading screen would stand still.
+		await _wait_for(WorkerThreadPool.add_task(_lay_out.bind(resIsland), false, "Streets"))
+	else:
+		_lay_out(resIsland)
+	if resIsland.real_houses() != null:
+		await resIsland.real_houses().clear_roads(objGround)
+	objPlaces.vc2Starts = PackedVector2Array(starts().map(func(dicStart: Dictionary) -> Vector2: return dicStart.at))
+	if bolStreets:
+		await _wait_for(WorkerThreadPool.add_task(objPlaces.setup.bind(resIsland, arrRoads, arrNodes, objSides, objGround), false, "Beside the streets"))
+	else:
+		objPlaces.setup(resIsland, arrRoads, arrNodes, objSides, objGround)
+	objSides.objPlaces = objPlaces
+	for objRoute: RoadRoute in arrRoutes:
+		_make_room(objRoute, arrJunctions)
+	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
+
+
+func _wait_for(intTask: int) -> void:
+	var ndeTree: SceneTree = Engine.get_main_loop() as SceneTree
+	while not WorkerThreadPool.is_task_completed(intTask):
+		await ndeTree.process_frame
+	WorkerThreadPool.wait_for_task_completion(intTask)
+
+
+## What follows from the roads: what is beside them, the ground under them and their junctions.
+func _lay_out(resIsland: IslandSettings) -> void:
 	objSides.setup(resIsland, arrRoads, arrNodes)
 	objGround.setup(arrRoads, arrNodes)
 	arrJunctions.clear()
 	_dicNear.clear()
+	_arrOfNode.clear()
+	_arrOfNode.resize(arrNodes.size())
 	for intNode: int in arrNodes.size():
 		if arrNodes[intNode].has("end"): # A lane that ends by itself.
 			continue
 		var objJunction: RoadJunction = RoadJunction.new()
 		objJunction.setup(self, intNode)
 		arrJunctions.append(objJunction)
+		_arrOfNode[intNode] = objJunction
 		var vc2iSquare: Vector2i = _near_square(objJunction.vc3At.x, objJunction.vc3At.z)
 		for intSquare: int in 9:
 			@warning_ignore("integer_division") # A row of three: rounding down is meant.
@@ -96,21 +137,53 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 			if not _dicNear.has(vc2iHere):
 				_dicNear[vc2iHere] = []
 			(_dicNear[vc2iHere] as Array).append(objJunction)
-	objPlaces.setup(resIsland, arrRoads, arrNodes, objSides, objGround)
-	objSides.objPlaces = objPlaces
-	for objRoute: RoadRoute in arrRoutes:
-		_make_room(objRoute)
-	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
 
 
-## Which roads meet at a junction: {"road": number, "start": true if it begins there}.
+## Which roads meet at a junction: {"road": number, "start": true if it begins there}. Safe on any thread once
+## the roads are there.
 func roads_at(intNode: int) -> Array[Dictionary]:
+	if _vc2iIndexed != Vector2i(arrRoads.size(), arrNodes.size()):
+		_index()
 	var arrOut: Array[Dictionary] = []
+	for intEnd: int in _arrAt[intNode]:
+		arrOut.append({"road": intEnd >> 1, "start": (intEnd & 1) == 1})
+	return arrOut
+
+
+func _index() -> void:
+	_arrAt.clear()
+	_arrAt.resize(arrNodes.size())
 	for intRoad: int in arrRoads.size():
-		if arrRoads[intRoad].intFrom == intNode:
-			arrOut.append({"road": intRoad, "start": true})
-		if arrRoads[intRoad].intTo == intNode:
-			arrOut.append({"road": intRoad, "start": false})
+		_arrAt[arrRoads[intRoad].intFrom].append(intRoad * 2 + 1)
+		_arrAt[arrRoads[intRoad].intTo].append(intRoad * 2)
+	_vc2iIndexed = Vector2i(arrRoads.size(), arrNodes.size())
+
+
+## The junction at this node, or null where a lane just ends.
+func junction_of(intNode: int) -> RoadJunction:
+	return _arrOfNode[intNode]
+
+
+## Where a free ride may start: {"name", "at": Vector2, "way": Vector2, which way to set off}. The start lines of the
+## routes, or if there are none a long road near the middle.
+func starts() -> Array[Dictionary]:
+	if not _arrStarts.is_empty():
+		return _arrStarts
+	var arrOut: Array[Dictionary] = []
+	for objRoute: RoadRoute in arrRoutes:
+		var vc3At: Vector3 = objRoute.at(0.0)
+		var vc3Way: Vector3 = objRoute.at(3.0) - vc3At
+		arrOut.append({"name": objRoute.strName, "at": Vector2(vc3At.x, vc3At.z), "way": Vector2(vc3Way.x, vc3Way.z).normalized()})
+	if arrOut.is_empty() and not arrRoads.is_empty():
+		var fltBest: float = INF
+		for objRoad: RoadLine in arrRoads:
+			var fltMiddle: float = objRoad.length() * 0.5
+			var vc3At: Vector3 = objRoad.at(fltMiddle)
+			var fltFar: float = Vector2(vc3At.x, vc3At.z).length() + (0.0 if fltMiddle > 100.0 and not objRoad.bolLane else 1.0e6)
+			if fltFar < fltBest:
+				fltBest = fltFar
+				var vc3Way: Vector3 = objRoad.at(fltMiddle + 3.0) - vc3At
+				arrOut = [{"name": objRoad.strName, "at": Vector2(vc3At.x, vc3At.z), "way": Vector2(vc3Way.x, vc3Way.z).normalized()}]
 	return arrOut
 
 
@@ -153,6 +226,8 @@ const FLT_GOES_ON: float = -20.0
 static func clear_of(dicNode: Dictionary, objRoad: RoadLine, fltSide: float, fltPlain: float) -> float:
 	if dicNode.has("end"):
 		return 0.0
+	if dicNode.has("street"): # No race ever starts there, and there is no room to spare.
+		return turn_of(dicNode) + 4.0
 	if not dicNode.has("trunk"):
 		return maxf(fltPlain, turn_of(dicNode) + 8.0)
 	if int(dicNode.trunk) != objRoad.intWhole and float(dicNode.turn) >= RoadRoute.FLT_TURN: # A race may start there.
@@ -197,6 +272,7 @@ static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: fl
 	if absf(fltBetween) > deg_to_rad(177.0):
 		return PackedVector3Array([vc3A, vc3Node, vc3B])
 	var fltRadius: float = vc2A.length() * tan(absf(fltBetween) * 0.5)
+	fltInside = minf(fltInside, fltRadius * 0.98) # (No further in than the middle of the curve.)
 	var vc2Middle: Vector2 = vc2A + vc2A.normalized().rotated(signf(fltBetween) * PI * 0.5) * fltRadius
 	var vc2Start: Vector2 = (vc2A - vc2Middle) * ((fltRadius - fltInside) / fltRadius)
 	var fltSweep: float = -signf(fltBetween) * (PI - absf(fltBetween))
@@ -269,6 +345,7 @@ func _place_on(intLengths: PackedInt32Array, strName: String) -> int:
 	return 0
 
 
+## Makes the line of a route from its roads. One for a free ride (RoadRoute.bolOpen) ends where its last road does.
 func _join(objRoute: RoadRoute) -> void:
 	var vc3Line: PackedVector3Array = PackedVector3Array()
 	var intCount: int = objRoute.intRoads.size()
@@ -281,6 +358,9 @@ func _join(objRoute: RoadRoute) -> void:
 		# Past a turning the line stays as the whole road has it.
 		var bolOnFrom: bool = arrRoads[objRoute.intRoads[(intItem - 1 + intCount) % intCount]].intWhole == objRoad.intWhole
 		var bolOnTo: bool = objNext.intWhole == objRoad.intWhole
+		if objRoute.bolOpen:
+			bolOnFrom = bolOnFrom or intItem == 0
+			bolOnTo = bolOnTo or intItem == intCount - 1
 		var fltTurn: float = 0.0 if bolOnFrom else turn_at(objRoad, bolForward)
 		var intSkip: int = 0 if bolOnFrom else ceili(fltTurn / objRoad.fltStep) + 1
 		var intFirst: int = vc3Line.size()
@@ -297,9 +377,16 @@ func _join(objRoute: RoadRoute) -> void:
 		if RoadJunction.is_large(arrNodes[objRoad.intTo if bolForward else objRoad.intFrom]):
 			vc3End -= vc3Node
 			vc3Start -= vc3Node
-			vc3Line.append_array(RoadJunction.way_round(vc3Node, Vector2(vc3End.x, vc3End.z).normalized(), Vector2(vc3Start.x, vc3Start.z).normalized(), RoadJunction.size_of(arrNodes[objRoad.intTo if bolForward else objRoad.intFrom])))
+			var dicRound: Dictionary = arrNodes[objRoad.intTo if bolForward else objRoad.intFrom]
+			vc3Line.append_array(RoadJunction.way_round(vc3Node, Vector2(vc3End.x, vc3End.z).normalized(), Vector2(vc3Start.x, vc3Start.z).normalized(), RoadJunction.size_of(dicRound), turn_of(dicRound),
+					Vector2(_left_until(dicRound, arrNodes[objRoad.intFrom if bolForward else objRoad.intTo]), _left_until(dicRound, arrNodes[objNext.intTo if objRoute.bolForward[intNext] else objNext.intFrom]))))
 			continue
 		vc3Line.append_array(corner(vc3Node, vc3End, vc3Start, 0.0).slice(0, -1))
+	if objRoute.bolOpen:
+		var objLast: RoadLine = arrRoads[objRoute.intRoads[-1]]
+		vc3Line.append(objLast.vc3Points[-1 if objRoute.bolForward[-1] else 0])
+		objRoute.vc3Points = _evenly(vc3Line)
+		return
 	# The same line, evenly spaced.
 	vc3Line.append(vc3Line[0])
 	var fltLong: float = 0.0
@@ -320,6 +407,86 @@ func _join(objRoute: RoadRoute) -> void:
 		objRoute.vc3Points = objRoute.vc3Points.slice(intOn) + objRoute.vc3Points.slice(0, intOn)
 
 
+## An open line with its points RoadRoute.FLT_STEP apart. What is left over at its end is cut off.
+static func _evenly(vc3Line: PackedVector3Array) -> PackedVector3Array:
+	var vc3Out: PackedVector3Array = PackedVector3Array()
+	var fltDone: float = 0.0
+	for intPoint: int in range(1, vc3Line.size()):
+		var fltPart: float = vc3Line[intPoint].distance_to(vc3Line[intPoint - 1])
+		while fltDone + fltPart >= RoadRoute.FLT_STEP * float(vc3Out.size()):
+			vc3Out.append(vc3Line[intPoint - 1].lerp(vc3Line[intPoint], (RoadRoute.FLT_STEP * float(vc3Out.size()) - fltDone) / maxf(fltPart, 0.0001)))
+		fltDone += fltPart
+	return vc3Out
+
+
+## A way on through the roads for a free ride: these roads, one after the other. Safe on any thread.
+func open_route(intRoads: PackedInt32Array, bolForward: Array[bool], strName: String) -> RoadRoute:
+	var objRoute: RoadRoute = RoadRoute.new()
+	objRoute.bolOpen = true
+	objRoute.strName = strName
+	objRoute.intRoads = intRoads
+	objRoute.bolForward = bolForward
+	_join(objRoute)
+	objRoute.bolDeadEnd = arrNodes[arrRoads[intRoads[-1]].intTo].has("end") and bolForward[-1]
+	var arrHere: Array[RoadJunction] = []
+	for intItem: int in intRoads.size():
+		for intNode: int in [arrRoads[intRoads[intItem]].intFrom, arrRoads[intRoads[intItem]].intTo]:
+			if _arrOfNode[intNode] != null and not arrHere.has(_arrOfNode[intNode]):
+				arrHere.append(_arrOfNode[intNode])
+	_make_room(objRoute, arrHere)
+	objRoute.fltSpeeds = objRoute.racing_speeds(1.0)
+	_find_ends(objRoute)
+	return objRoute
+
+
+## Fills in RoadRoute.fltEnds: for each road the point nearest to the junction at its end, looked for near where
+## the roads' lengths put it (corners are cut, so the line is shorter than the roads).
+func _find_ends(objRoute: RoadRoute) -> void:
+	var fltFrom: float = 0.0
+	for intItem: int in objRoute.intRoads.size():
+		var objRoad: RoadLine = arrRoads[objRoute.intRoads[intItem]]
+		var vc3Node: Vector3 = arrNodes[objRoad.intTo if objRoute.bolForward[intItem] else objRoad.intFrom].at
+		var fltBest: float = INF
+		var intBest: int = objRoute.vc3Points.size() - 1
+		var intFirst: int = maxi(floori((fltFrom + objRoad.length() * 0.6 - 60.0) / RoadRoute.FLT_STEP), 0)
+		var intLast: int = mini(ceili((fltFrom + objRoad.length() + 60.0) / RoadRoute.FLT_STEP), objRoute.vc3Points.size() - 1)
+		for intPoint: int in range(maxi(intFirst, floori(fltFrom / RoadRoute.FLT_STEP)), intLast + 1):
+			var fltFar: float = objRoute.vc3Points[intPoint].distance_squared_to(vc3Node)
+			if fltFar < fltBest:
+				fltBest = fltFar
+				intBest = intPoint
+		fltFrom = float(intBest) * RoadRoute.FLT_STEP
+		objRoute.fltEnds.append(fltFrom)
+
+
+## The road nearest to a place, however far off: {"road", "along" (m)}. It goes through all of them, which takes
+## some hundredths of a second with the streets of a town: not for every frame.
+func nearest_road(vc2At: Vector2) -> Dictionary:
+	const INT_SKIPPED: int = 4
+	var dicFar: Dictionary[int, float] = {}
+	var fltBest: float = INF
+	for intRoad: int in arrRoads.size():
+		var vc3Points: PackedVector3Array = arrRoads[intRoad].vc3Points
+		var fltHere: float = INF
+		for intPoint: int in range(0, vc3Points.size(), INT_SKIPPED):
+			fltHere = minf(fltHere, Vector2(vc3Points[intPoint].x - vc2At.x, vc3Points[intPoint].z - vc2At.y).length_squared())
+		dicFar[intRoad] = sqrt(fltHere) - arrRoads[intRoad].fltStep * float(INT_SKIPPED) # It may come this much nearer.
+		fltBest = minf(fltBest, sqrt(fltHere))
+	var dicBest: Dictionary = {}
+	for intRoad: int in dicFar:
+		if dicFar[intRoad] > fltBest:
+			continue
+		var objRoad: RoadLine = arrRoads[intRoad]
+		for intPoint: int in objRoad.vc3Points.size() - 1:
+			var vc2A: Vector2 = Vector2(objRoad.vc3Points[intPoint].x, objRoad.vc3Points[intPoint].z)
+			var vc2B: Vector2 = Vector2(objRoad.vc3Points[intPoint + 1].x, objRoad.vc3Points[intPoint + 1].z)
+			var vc2On: Vector2 = Geometry2D.get_closest_point_to_segment(vc2At, vc2A, vc2B)
+			if vc2On.distance_to(vc2At) < fltBest or dicBest.is_empty():
+				fltBest = vc2On.distance_to(vc2At)
+				dicBest = {"road": intRoad, "along": (float(intPoint) + vc2On.distance_to(vc2A) / maxf(vc2A.distance_to(vc2B), 0.01)) * objRoad.fltStep}
+	return dicBest
+
+
 ## Makes the point of a route nearest to this place its first: the start and finish.
 func _start_at(objRoute: RoadRoute, vc2Start: Vector2) -> void:
 	var intBest: int = 0
@@ -332,6 +499,12 @@ func _start_at(objRoute: RoadRoute, vc2Start: Vector2) -> void:
 	objRoute.vc3Points = objRoute.vc3Points.slice(intBest) + objRoute.vc3Points.slice(0, intBest)
 
 
+## How far from a large roundabout one is back in the middle of the road at the latest (m): a street can end before
+## that, and then it is where the next junction begins.
+static func _left_until(dicRound: Dictionary, dicOther: Dictionary) -> float:
+	return (dicRound.at as Vector3).distance_to(dicOther.at as Vector3) - turn_of(dicOther) if dicRound.has("street") else INF
+
+
 ## Moves the part of a route's line from point intFirst on over to the left near large roundabouts at its
 ## two ends, where one rides between the kerb and the island.
 func _keep_left(vc3Line: PackedVector3Array, intFirst: int, dicFrom: Dictionary, dicTo: Dictionary) -> void:
@@ -339,17 +512,18 @@ func _keep_left(vc3Line: PackedVector3Array, intFirst: int, dicFrom: Dictionary,
 		if not RoadJunction.is_large(dicNode):
 			continue
 		var vc3Before: PackedVector3Array = vc3Line.duplicate()
+		var fltMost: float = _left_until(dicNode, dicTo if is_same(dicNode, dicFrom) else dicFrom)
 		for intPoint: int in range(intFirst, vc3Line.size()):
 			var fltAway: float = Vector2(vc3Before[intPoint].x - dicNode.at.x, vc3Before[intPoint].z - dicNode.at.z).length()
-			if fltAway > RoadJunction.size_of(dicNode) + 69.0:
+			if fltAway > minf(RoadJunction.size_of(dicNode) + 69.0, fltMost):
 				continue
 			var vc3Way: Vector3 = vc3Before[mini(intPoint + 1, vc3Line.size() - 1)] - vc3Before[maxi(intPoint - 1, intFirst)]
-			vc3Line[intPoint] += Vector3(vc3Way.z, 0.0, -vc3Way.x).normalized() * RoadJunction.keeps_left(fltAway, RoadJunction.size_of(dicNode))
+			vc3Line[intPoint] += Vector3(vc3Way.z, 0.0, -vc3Way.x).normalized() * RoadJunction.keeps_left(fltAway, RoadJunction.size_of(dicNode), fltMost)
 
 
 ## Works out how far left and right of its line there is room to ride, all the way round: less where the
 ## line itself keeps to one side, and none in the middle of the road where an island stands.
-func _make_room(objRoute: RoadRoute) -> void:
+func _make_room(objRoute: RoadRoute, arrAt: Array[RoadJunction]) -> void:
 	var intCount: int = objRoute.vc3Points.size()
 	var fltMost: float = RoadRoute.FLT_MOST
 	objRoute.fltLeft.resize(intCount)
@@ -357,7 +531,7 @@ func _make_room(objRoute: RoadRoute) -> void:
 	objRoute.fltRight.resize(intCount)
 	objRoute.fltRight.fill(fltMost)
 	var arrTight: Array[RoadJunction] = []
-	for objJunction: RoadJunction in arrJunctions:
+	for objJunction: RoadJunction in arrAt:
 		if not objJunction.arrIslands.is_empty() and objJunction.arrEnds.any(func(dicEnd: Dictionary) -> bool: return objRoute.uses(int(dicEnd.road))):
 			arrTight.append(objJunction)
 	var intTight: PackedInt32Array = PackedInt32Array()
@@ -367,7 +541,7 @@ func _make_room(objRoute: RoadRoute) -> void:
 			var vc3At: Vector3 = objRoute.vc3Points[intPoint]
 			if absf(vc3At.x - objJunction.vc3At.x) > fltReach or absf(vc3At.z - objJunction.vc3At.z) > fltReach:
 				continue
-			var vc3Way: Vector3 = objRoute.vc3Points[(intPoint + 1) % intCount] - objRoute.vc3Points[(intPoint - 1 + intCount) % intCount]
+			var vc3Way: Vector3 = objRoute.vc3Points[objRoute.on(intPoint + 1)] - objRoute.vc3Points[objRoute.on(intPoint - 1)]
 			var vc3Right: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x).normalized()
 			var objSpot: RoadSides.Spot = RoadSides.Spot.new()
 			objSides.find(vc3At, objSpot)
@@ -401,7 +575,7 @@ func _make_room(objRoute: RoadRoute) -> void:
 	var fltHardRight: PackedFloat32Array = objRoute.fltRight.duplicate()
 	for intPoint: int in intTight:
 		for intOff: int in range(-INT_EASE, INT_EASE + 1):
-			var intHere: int = posmod(intPoint + intOff, intCount)
+			var intHere: int = objRoute.on(intPoint + intOff)
 			var fltShare: float = smoothstep(2.0, float(INT_EASE), absf(float(intOff)))
 			objRoute.fltLeft[intHere] = maxf(objRoute.fltLeft[intHere], lerpf(fltHardLeft[intPoint], -fltMost, fltShare))
 			objRoute.fltRight[intHere] = minf(objRoute.fltRight[intHere], lerpf(fltHardRight[intPoint], fltMost, fltShare))

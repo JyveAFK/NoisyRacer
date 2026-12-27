@@ -23,6 +23,8 @@ var arrPieces: Array[Dictionary] = []
 ## RoadPlanner.plan(), and how far along that whole road this length begins (m).
 var intWhole: int = 0
 var fltBefore: float = 0.0
+## A small lane among the streets of a real place: narrower, without lines, paths or lamps.
+var bolLane: bool = false
 ## In a real place: the RoadSides.Kind for every RoadSides.FLT_LOOK metres of the whole road, or -1 where the
 ## land decides. Empty on an island.
 var intLooks: PackedInt32Array = PackedInt32Array()
@@ -42,6 +44,14 @@ func at(fltAlong: float) -> Vector3:
 	var fltPoint: float = clampf(fltAlong / fltStep, 0.0, float(vc3Points.size() - 1))
 	var intPoint: int = mini(floori(fltPoint), vc3Points.size() - 2)
 	return vc3Points[intPoint].lerp(vc3Points[intPoint + 1], fltPoint - float(intPoint))
+
+
+## The same, curved smoothly between the points, for the wheels of a bike.
+func smooth(fltAlong: float) -> Vector3:
+	var fltPoint: float = clampf(fltAlong / fltStep, 0.0, float(vc3Points.size() - 1))
+	var intLast: int = vc3Points.size() - 1
+	var intPoint: int = mini(floori(fltPoint), intLast - 1)
+	return vc3Points[intPoint].cubic_interpolate(vc3Points[intPoint + 1], vc3Points[maxi(intPoint - 1, 0)], vc3Points[mini(intPoint + 2, intLast)], fltPoint - float(intPoint))
 
 
 ## From the middle to the edge of the tarmac here (m).

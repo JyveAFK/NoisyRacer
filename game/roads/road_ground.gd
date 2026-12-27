@@ -15,6 +15,8 @@ const FLT_UNIT: float = 1.0 / 256.0
 ## Level this far either side of the middle (m): the finest ground squares are 2.7 m, and must
 ## never poke through the road's edge.
 const FLT_FLAT: float = 7.5
+## The same for a small lane, where hedges and caravans stand close.
+const FLT_LANE_FLAT: float = 5.5
 ## Level round the middle of a junction (m).
 const FLT_JUNCTION: float = 24.0
 ## And round a turning off a road that goes straight on: this share of how far out its corners begin.
@@ -40,11 +42,12 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 	var dicSquares: Dictionary = {}
 	for objRoad: RoadLine in arrRoads:
 		var intLast: int = objRoad.vc3Points.size() - 1
+		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else FLT_FLAT
 		for intPoint: int in range(0, intLast, 2):
-			var fltFlat: float = FLT_FLAT
+			var fltFlat: float = fltPlain
 			for intHere: int in range(intPoint, mini(intPoint + 2, intLast) + 1): # Room for wider tarmac and gravel.
 				var fltAt: float = float(intHere) * objRoad.fltStep
-				fltFlat = maxf(fltFlat, FLT_FLAT - RoadNet.FLT_HALF_WIDTH + maxf(objRoad.edge(-1.0, fltAt), objRoad.edge(1.0, fltAt)))
+				fltFlat = maxf(fltFlat, fltPlain - RoadNet.FLT_HALF_WIDTH + maxf(objRoad.edge(-1.0, fltAt), objRoad.edge(1.0, fltAt)))
 			_add(objRoad.vc3Points[intPoint], objRoad.vc3Points[mini(intPoint + 2, intLast)], fltFlat, dicSquares)
 	for dicNode: Dictionary in arrNodes:
 		if not dicNode.has("end"):
@@ -137,6 +140,36 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 	if fltLeast > fltMost: # Two roads disagree: share the difference.
 		return (fltLeast + fltMost) * 0.5
 	return clampf(fltLand, fltLeast, fltMost)
+
+
+## The pieces of road within this many metres of a place, for distance_to(): from, to (x, z) and how much further out
+## than usual the road is level. Quicker than asking distance() again and again about the same few metres.
+func close_to(fltX: float, fltZ: float, fltMetres: float) -> PackedFloat32Array:
+	var fltOut: PackedFloat32Array = PackedFloat32Array()
+	var intMore: int = maxi(ceili((fltMetres - FLT_REACH) / FLT_BUCKET), 0) # Each square's list reaches this far already.
+	for intV: int in range(-intMore, intMore + 1):
+		for intU: int in range(-intMore, intMore + 1):
+			var intList: int = _list_at(fltX + float(intU) * FLT_BUCKET, fltZ + float(intV) * FLT_BUCKET)
+			for intItem: int in range(intList + 1, intList + 1 + _intLists[intList]):
+				var intAt: int = _intLists[intItem]
+				var fltAx: float = float(_intPieces[intAt]) * FLT_UNIT
+				var fltAz: float = float(_intPieces[intAt + 2]) * FLT_UNIT
+				var fltBx: float = float(_intPieces[intAt + 3]) * FLT_UNIT
+				var fltBz: float = float(_intPieces[intAt + 5]) * FLT_UNIT
+				var fltWide: float = fltMetres + float(_intPieces[intAt + 6]) * FLT_UNIT - FLT_FLAT
+				if minf(fltAx, fltBx) - fltX < fltWide and fltX - maxf(fltAx, fltBx) < fltWide and minf(fltAz, fltBz) - fltZ < fltWide and fltZ - maxf(fltAz, fltBz) < fltWide:
+					fltOut.append_array([fltAx, fltAz, fltBx, fltBz, float(_intPieces[intAt + 6]) * FLT_UNIT - FLT_FLAT])
+	return fltOut
+
+
+## As distance(), to the pieces from close_to() alone.
+static func distance_to(fltPieces: PackedFloat32Array, fltX: float, fltZ: float) -> float:
+	var fltNear: float = FLT_REACH
+	var vc2At: Vector2 = Vector2(fltX, fltZ)
+	for intItem: int in range(0, fltPieces.size(), 5):
+		var vc2On: Vector2 = Geometry2D.get_closest_point_to_segment(vc2At, Vector2(fltPieces[intItem], fltPieces[intItem + 1]), Vector2(fltPieces[intItem + 2], fltPieces[intItem + 3]))
+		fltNear = minf(fltNear, vc2On.distance_to(vc2At) - fltPieces[intItem + 4])
+	return maxf(fltNear, 0.0)
 
 
 ## Metres to the middle of the nearest road (or to a junction's edge), at most FLT_REACH.

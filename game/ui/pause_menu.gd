@@ -13,6 +13,8 @@ signal options_changed
 
 ## On the bike, rather than looking round.
 var bolRiding: bool = true
+## With every road open, and no route.
+var bolFree: bool = false
 ## For the numbers on the right: what is counted, what the land is called and the chosen route's name.
 ## Without nodStats there is nothing to ride (a real place without a route), and neither numbers nor the ride button.
 var nodStats: RideStats = null
@@ -51,7 +53,7 @@ func _ready() -> void:
 	_btnResume = Ui.button("Keep riding" if bolRiding else "Keep looking", func() -> void: resume_pressed.emit(), 62.0)
 	boxCard.add_child(_btnResume)
 	if nodStats != null:
-		boxCard.add_child(Ui.button("Back to the start" if bolRiding else "Ride the route", func() -> void: restart_pressed.emit()))
+		boxCard.add_child(Ui.button("Back to the start" if bolRiding else ("Ride" if bolFree else "Ride the route"), func() -> void: restart_pressed.emit()))
 	boxCard.add_child(Ui.button("Options", _show_options))
 	boxCard.add_child(Ui.button("Title screen", func() -> void: title_pressed.emit()))
 	boxCard.add_child(Ui.button("Quit", func() -> void: get_tree().quit()))

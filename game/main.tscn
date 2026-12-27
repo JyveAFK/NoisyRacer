@@ -28,6 +28,7 @@
 [ext_resource type="Script" path="res://game/ui/route_map.gd" id="21_map"]
 [ext_resource type="Script" path="res://game/bike/friend_ghost.gd" id="30_friend"]
 [ext_resource type="Script" path="res://game/share/ghost_share.gd" id="31_share"]
+[ext_resource type="Script" path="res://game/bike/free_ride.gd" id="32_free"]
 [ext_resource type="Script" path="res://game/roads/town_view.gd" id="22_towns"]
 [ext_resource type="Script" path="res://game/roads/start_area.gd" id="23_start"]
 [ext_resource type="PackedScene" path="res://game/roads/start_line.tscn" id="24_line"]
@@ -87,7 +88,7 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodFriend", "nodShare", "nodStats", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodFriend", "nodShare", "nodStats", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodFree", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
@@ -102,6 +103,7 @@ nodSides = NodePath("RoadSides")
 nodTowns = NodePath("Towns")
 nodStart = NodePath("StartArea")
 nodBarriers = NodePath("RaceBarriers")
+nodFree = NodePath("FreeRide")
 nodSun = NodePath("Sun")
 nodSky = NodePath("WorldEnvironment")
 nodClouds = NodePath("NoiseTerrainSky")
@@ -202,11 +204,12 @@ script = ExtResource("28_stats")
 nodTerrain = NodePath("../NoiseTerrain")
 nodBike = NodePath("../Bike")
 
-[node name="Roads" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
+[node name="Roads" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodSides")]
 script = ExtResource("11_roads")
 nodTerrain = NodePath("../NoiseTerrain")
 matRoad = SubResource("mat_road")
 matMarks = SubResource("mat_marks")
+nodSides = NodePath("../RoadSides")
 
 [node name="RoadSides" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("19_sides")
@@ -228,6 +231,11 @@ script = ExtResource("12_barriers")
 nodTerrain = NodePath("../NoiseTerrain")
 scnClosed = ExtResource("13_closed")
 scnDetour = ExtResource("30_detour")
+
+[node name="FreeRide" type="Node" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
+script = ExtResource("32_free")
+nodTerrain = NodePath("../NoiseTerrain")
+nodBike = NodePath("../Bike")
 
 [node name="Weather" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
 script = ExtResource("29_weather")

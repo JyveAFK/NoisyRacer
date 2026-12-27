@@ -22,13 +22,17 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 13)
 	var lblLand: Label = Ui.text(strLand, 34)
 	lblLand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(Ui.side_by_side([lblLand, Ui.choice(["Laps on a dry road", "Laps on a wet road"], int(bolWet), func(intPick: int) -> void:
+	var optRoad: OptionButton = Ui.choice(["Laps on a dry road", "Laps on a wet road"], int(bolWet), func(intPick: int) -> void:
 		bolWet = intPick == 1
-		_show_laps())]))
+		_show_laps())
+	add_child(Ui.side_by_side([lblLand, optRoad]))
 	var grdTotals: GridContainer = _grid(2)
 	for arrTotal: Array in totals():
 		_cell(grdTotals, str(arrTotal[0]), COL_FAINT)
 		_cell(grdTotals, str(arrTotal[1]))
+	if nodStats.dicRoutes.is_empty(): # All the streets of a real place: no routes, and no laps.
+		optRoad.visible = false
+		return
 	add_child(HSeparator.new())
 	_boxLaps = VBoxContainer.new()
 	add_child(_boxLaps)

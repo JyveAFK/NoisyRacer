@@ -6,7 +6,9 @@ extends SceneTree
 ## how far down, in degrees. --ride is the ride-along view that far round a route (0 is the test
 ## lap). Both repeatable. --place loads the map file of a real place instead of the island. --season, --weather (0 fair
 ## to 1 the worst) and --time (GameSettings.ARR_TIME_NAMES, from 0) change how it is outside; --speed (m/s) shows the
-## rain as it looks at that speed on the rides.
+## rain as it looks at that speed on the rides. --free=x,z,way,map puts the bike on the road nearest there on a free ride,
+## setting off that way (degrees, 0 is north), with every street if the place has them; map 1 also shows the read-outs
+## and the full map, 2 the zoomed one. Repeatable; --views and --look then show that land.
 
 var _strOut: String = "user://shots"
 var _fltSpeed: float = 0.0
@@ -20,6 +22,7 @@ func _run() -> void:
 	var intViews: PackedInt32Array = PackedInt32Array([1, 2, 3, 4, 5, 6, 7, 8, 9])
 	var arrLooks: Array[PackedFloat64Array] = []
 	var arrRides: Array[PackedFloat64Array] = []
+	var arrFree: Array[PackedFloat64Array] = []
 	var strPlace: String = ""
 	var enmSeason: Seasons.Season = Seasons.Season.SUMMER
 	var fltWeather: float = 0.0
@@ -36,6 +39,8 @@ func _run() -> void:
 			arrRides.append(strArg.trim_prefix("--ride=").split_floats(","))
 		elif strArg.begins_with("--place="):
 			strPlace = strArg.trim_prefix("--place=")
+		elif strArg.begins_with("--free="):
+			arrFree.append(strArg.trim_prefix("--free=").split_floats(","))
 		elif strArg.begins_with("--season="):
 			enmSeason = Seasons.ARR_NAMES.find(strArg.trim_prefix("--season=").capitalize()) as Seasons.Season
 		elif strArg.begins_with("--weather="):
@@ -48,6 +53,7 @@ func _run() -> void:
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
 	nodMain.strPlacePath = strPlace
+	nodMain.bolFree = not arrFree.is_empty()
 	nodMain.enmSeason = enmSeason
 	root.add_child(nodMain)
 	nodMain.nodTerrain.target_fps = 0
@@ -75,6 +81,14 @@ func _run() -> void:
 		nodMain.nodRide.start(nodMain.get_net().arrRoutes[nodMain.intRoute], arrRides[intRide][1])
 		nodMain.nodRide.set_process(false)
 		await _shoot(nodMain, "ride_%d" % (intRide + 1))
+	for intFree: int in arrFree.size():
+		(nodMain.get_node("HUD") as CanvasLayer).visible = arrFree[intFree].size() > 3 and arrFree[intFree][3] >= 1.0
+		nodMain.nodMap.show_view(RouteMap.View.ZOOMED if arrFree[intFree].size() > 3 and arrFree[intFree][3] >= 2.0 else RouteMap.View.FULL)
+		nodMain.nodFree.start_near(nodMain.get_net(), Vector2(arrFree[intFree][0], arrFree[intFree][1]), Vector2.from_angle(deg_to_rad(arrFree[intFree][2] - 90.0)))
+		nodMain.nodBike.start(nodMain.nodFree.objRoute, nodMain.nodFree.fltStart)
+		nodMain.nodBike.set_process(false)
+		nodMain.nodBike.step(0.001)
+		await _shoot(nodMain, "free_%d" % (intFree + 1))
 	quit()
 
 
@@ -82,7 +96,7 @@ func _shoot(nodMain: Main, strName: String) -> void:
 	for intFrame: int in 3:
 		await process_frame
 	root.disable_3d = true # Nothing to draw until it is built: much quicker without a graphics card.
-	while nodMain.nodTerrain.is_loading() or nodMain.nodTowns.is_building():
+	while nodMain.nodTerrain.is_loading() or nodMain.nodTowns.is_building() or nodMain.nodSides.is_building() or nodMain.nodRoads.is_building():
 		await process_frame
 	root.disable_3d = false
 	for intFrame: int in 4:

@@ -125,7 +125,7 @@ func _check_signs(objNet: RoadNet) -> void:
 	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
 		intSorts[objPlace.intSort] += 1
 	_expect(intSorts[RoadPlaces.Sort.LIMIT] > 5 and intSorts[RoadPlaces.Sort.LIMIT] == intSorts[RoadPlaces.Sort.LIMIT_END], "%d speed limits begin and as many end" % intSorts[RoadPlaces.Sort.LIMIT])
-	_expect(intSorts[RoadPlaces.Sort.ARROWS] > 0 and intSorts[RoadPlaces.Sort.POLE] > 100 and intSorts[RoadPlaces.Sort.BUNTING] > 10, "%d arrow boards, %d telegraph poles, %d lines of bunting" % [intSorts[RoadPlaces.Sort.ARROWS], intSorts[RoadPlaces.Sort.POLE], intSorts[RoadPlaces.Sort.BUNTING]])
+	_expect(intSorts[RoadPlaces.Sort.ARROWS] > 0 and intSorts[RoadPlaces.Sort.POLE] > 100 and intSorts[RoadPlaces.Sort.BUNTING] > 3 and intSorts[RoadPlaces.Sort.BUNTING] < 60, "%d arrow boards, %d telegraph poles, %d lines of bunting" % [intSorts[RoadPlaces.Sort.ARROWS], intSorts[RoadPlaces.Sort.POLE], intSorts[RoadPlaces.Sort.BUNTING]])
 	var dicNames: Dictionary = {}
 	for dicCorner: Dictionary in objNet.objPlaces.arrCorners:
 		dicNames[dicCorner.name] = true

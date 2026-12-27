@@ -178,6 +178,9 @@ func save() -> void:
 	if not _bolReady or not _bolChanged:
 		return
 	var cfgFile: ConfigFile = ConfigFile.new()
+	if dicRoutes.is_empty() and cfgFile.load(path((nodTerrain.settings as IslandSettings).file_key())) == OK \
+			and not is_same(cfgFile.get_value("island", "version", 0), INT_VERSION): # (Free ride in a real place knows no routes; their laps stay.)
+		cfgFile.clear()
 	cfgFile.set_value("island", "version", INT_VERSION)
 	cfgFile.set_value("island", "metres", fltMetres)
 	cfgFile.set_value("island", "crashes", intCrashes)

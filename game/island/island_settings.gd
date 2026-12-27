@@ -25,7 +25,7 @@ signal map_progress(fltDone: float)
 ## Raise this when the code below gives a different island for the same settings.
 const INT_VERSION: int = 2
 ## Settings that change nothing in the saved map, so changing them doesn't make it again.
-const ARR_NOT_IN_MAP: Array[String] = ["bolSaveMap", "tree_line", "snow_line", "fltBumps", "fltWoodScale", "fltWoodCover"]
+const ARR_NOT_IN_MAP: Array[String] = ["bolSaveMap", "tree_line", "snow_line", "fltBumps", "fltWoodScale", "fltWoodCover", "fltFlagsNear", "fltFlagsApart", "fltFlagsStraight", "fltFlagsEvery"]
 ## Height of the sea bed away from the coast (m).
 const FLT_SEA_BED: float = -60.0
 ## No tree stands closer than this to the middle of a road (m).
@@ -86,6 +86,14 @@ const FLT_SHELF: float = 1500.0
 ## Metres across one wood, and the share of the low ground that is wooded.
 @export var fltWoodScale: float = 620.0
 @export_range(0.0, 1.0) var fltWoodCover: float = 0.24
+
+@export_group("Strings of flags")
+## In towns and villages, over the road this near to where the routes start and finish (m), and so far apart there.
+@export var fltFlagsNear: float = 250.0
+@export var fltFlagsApart: float = 72.0
+## Elsewhere only on a straight of at least this length (m), and at least so far from any others.
+@export var fltFlagsStraight: float = 200.0
+@export var fltFlagsEvery: float = 900.0
 
 @export_group("Saved map")
 ## Keep the finished map in user://maps and load it next time.

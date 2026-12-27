@@ -50,8 +50,15 @@ const FLT_CURVE_MORE: float = 10.0
 const FLT_POST_EVERY: float = 12.0
 ## Squares to look roads up in (m).
 const FLT_SQUARE: float = 64.0
+## Among streets, those this near are measured to their line and not only to their points (m): see find().
+const FLT_CLOSE_LOOK: float = 40.0
 ## Where the parts are listed by, so few need looking through (m).
 const FLT_LIST: float = 100.0
+## No part is shorter than this, and one side of a stretch needs so much room to have any (m). Among the streets of
+## a real place, which are short, less will do.
+const FLT_LEAST: float = 12.0
+const FLT_LEAST_ROOM: float = 20.0
+const FLT_LEAST_STREET: float = 5.0
 ## Half the width of a bike and rider against a wall (m).
 const FLT_BIKE: float = 0.35
 ## The bike can ride up a bank as far as this share of its width: nearly the top.
@@ -106,6 +113,10 @@ var _arrNodes: Array[Dictionary] = []
 var _arrLists: Array[Array] = []
 ## Square -> [road, point, road, point...], every 4th point.
 var _dicSquares: Dictionary = {}
+## Every so many points are in there: fewer among streets, which are close together.
+const INT_SKIP: int = 4
+const INT_SKIP_STREETS: int = 2
+var _bolStreets: bool = false
 
 
 func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
@@ -115,12 +126,13 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 	arrRuns.clear()
 	_arrLists.clear()
 	_dicSquares.clear()
+	_bolStreets = not arrNodes.is_empty() and arrNodes[0].has("street")
 	# Side roads last, so that find() gives the main road where they meet it.
 	var intOrder: Array = range(arrRoads.size())
 	intOrder.sort_custom(func(intA: int, intB: int) -> bool: return arrRoads[intA].intWhole < arrRoads[intB].intWhole if arrRoads[intA].intWhole != arrRoads[intB].intWhole else intA < intB)
 	for intRoad: int in intOrder:
 		var objRoad: RoadLine = arrRoads[intRoad]
-		for intPoint: int in range(0, objRoad.vc3Points.size(), 4):
+		for intPoint: int in range(0, objRoad.vc3Points.size(), INT_SKIP_STREETS if _bolStreets else INT_SKIP):
 			var vc2iSquare: Vector2i = _square(objRoad.vc3Points[intPoint].x, objRoad.vc3Points[intPoint].z)
 			if not _dicSquares.has(vc2iSquare):
 				_dicSquares[vc2iSquare] = PackedInt32Array()
@@ -132,7 +144,8 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 	for intRoad: int in arrRoads.size():
 		var objRoad: RoadLine = arrRoads[intRoad]
 		if not dicWhole.has(objRoad.intWhole):
-			dicWhole[objRoad.intWhole] = _split(resIsland, RoadNet.whole(arrRoads, objRoad.intWhole), objRoad.intWhole, arrNodes)
+			var objWhole: RoadLine = objRoad if _bolStreets else RoadNet.whole(arrRoads, objRoad.intWhole) # (Streets are never cut.)
+			dicWhole[objRoad.intWhole] = _split(resIsland, objWhole, objRoad.intWhole, arrNodes)
 		arrStretches.append(_part_of_whole(dicWhole[objRoad.intWhole] as Array[Dictionary], objRoad))
 	RoadWidths.lay_gravel(resIsland, arrRoads, arrNodes, self)
 	for intRoad: int in arrRoads.size():
@@ -225,7 +238,7 @@ func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes
 		if objRoad.intLooks.is_empty() and int(arrOne[0]) == resIsland.seed and int(arrOne[1]) == intRoad:
 			for intLook: int in range(roundi(float(arrOne[2]) / FLT_LOOK), mini(roundi(float(arrOne[3]) / FLT_LOOK), intLooks)):
 				intKinds[intLook] = int(arrOne[4])
-	for dicNode: Dictionary in arrNodes:
+	for dicNode: Dictionary in arrNodes if objRoad.intLooks.is_empty() else ([] as Array[Dictionary]):
 		if dicNode.has("estate") and (int(dicNode.trunk) == intRoad or str(dicNode.name) == objRoad.strName):
 			for intLook: int in intLooks:
 				var vc3Here: Vector3 = objRoad.at((float(intLook) + 0.5) * FLT_LOOK)
@@ -287,13 +300,15 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 	# Paths go on to the junctions, where their own begin.
 	var fltPathFrom: float = maxf(fltFrom, RoadNet.turn_of(_arrNodes[objRoad.intFrom]))
 	var fltPathTo: float = minf(fltTo, objRoad.length() - RoadNet.turn_of(_arrNodes[objRoad.intTo]))
+	if objRoad.bolLane and is_built_up(intKind): # Only grass: caravans and chalets stand right beside it.
+		return
 	for fltSide: float in [-1.0, 1.0]:
 		var vc2Reach: Vector2 = reach(objRoad, _arrNodes, dicStretch, fltSide, FLT_JUNCTION)
 		fltFrom = vc2Reach.x
 		fltTo = vc2Reach.y
-		if fltTo - fltFrom < 20.0:
+		if fltTo - fltFrom < (FLT_LEAST_STREET if _bolStreets else FLT_LEAST_ROOM) and not (_bolStreets and is_built_up(intKind) and fltPathTo - fltPathFrom > FLT_LEAST_STREET):
 			continue
-		var vc2Curves: PackedVector2Array = _curves(objRoad, maxf(fltFrom, 0.0), minf(fltTo, objRoad.length())) if is_built_up(intKind) else PackedVector2Array()
+		var vc2Curves: PackedVector2Array = _curves(objRoad, maxf(fltFrom, 0.0), minf(fltTo, objRoad.length())) if is_built_up(intKind) and not _bolStreets else PackedVector2Array()
 		var bolPath: bool = fltSide == fltPathSide
 		var bolOther: bool = ((intPick >> (2 if fltSide > 0.0 else 3)) & 1) == 0
 		var arrNew: Array[Run] = []
@@ -436,7 +451,7 @@ static func _part_of(objWhole: Run, fltFrom: float, fltTo: float) -> Run:
 
 
 func _keep(objRun: Run) -> void:
-	if objRun.fltTo - objRun.fltFrom < 12.0:
+	if objRun.fltTo - objRun.fltFrom < (FLT_LEAST_STREET if _bolStreets else FLT_LEAST):
 		return
 	var arrLists: Array = _arrLists[objRun.intRoad]
 	for intList: int in range(maxi(floori(objRun.fltFrom / FLT_LIST), 0), mini(floori(objRun.fltTo / FLT_LIST), arrLists.size() - 1) + 1):
@@ -479,6 +494,10 @@ func find(vc3At: Vector3, objSpot: Spot) -> bool:
 			for intItem: int in range(0, intHere.size(), 2):
 				var vc3Point: Vector3 = _arrRoads[intHere[intItem]].vc3Points[intHere[intItem + 1]]
 				var fltFar: float = Vector2(vc3Point.x - vc3At.x, vc3Point.z - vc3At.z).length_squared()
+				if _bolStreets and fltFar < FLT_CLOSE_LOOK * FLT_CLOSE_LOOK: # Streets are close together: which one it is matters.
+					var vc3Points: PackedVector3Array = _arrRoads[intHere[intItem]].vc3Points
+					var vc3Next: Vector3 = vc3Points[mini(intHere[intItem + 1] + INT_SKIP_STREETS, vc3Points.size() - 1)]
+					fltFar = Geometry2D.get_closest_point_to_segment(Vector2(vc3At.x, vc3At.z), Vector2(vc3Point.x, vc3Point.z), Vector2(vc3Next.x, vc3Next.z)).distance_squared_to(Vector2(vc3At.x, vc3At.z))
 				if fltFar < fltBest:
 					fltBest = fltFar
 					objSpot.intRoad = intHere[intItem]

@@ -82,6 +82,11 @@ var dicNode: Dictionary = {}
 ## Kerbed islands with a bollard at each end: {"a", "b": Vector3, "half": its half width}.
 var arrIslands: Array[Dictionary] = []
 
+## Its corners are drawn in so many steps. Small ones, of which the streets of a town have thousands, in fewer.
+var intCurve: int = 24
+const INT_CURVE_STREETS: int = 10
+## A corner between roads of two widths needs at least this much of both (m).
+const FLT_LEAST_REACH: float = 2.5
 ## For each end, from the middle to the edge of the tarmac there.
 var fltHalves: PackedFloat32Array = PackedFloat32Array()
 ## The wall round a large one, corner by corner.
@@ -97,6 +102,8 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 	dicNode = objNet.arrNodes[intAt]
 	fltTurn = RoadNet.turn_of(dicNode)
 	intRound = maxi(ARR_ROUNDS.find(str(dicNode.get("round", ""))), 0) as Round
+	if dicNode.has("street") and intRound != Round.LARGE:
+		intCurve = INT_CURVE_STREETS
 	fltSize = size_of(dicNode)
 	fltMiddle = fltSize - FLT_IN_TO_MIDDLE
 	fltWall = fltSize - FLT_IN_TO_WALL
@@ -152,7 +159,7 @@ static func closest_ways(fltHere: float) -> float:
 func _put_islands(objNet: RoadNet) -> void:
 	if intRound == Round.LARGE:
 		for intEnd: int in arrEnds.size():
-			_add_island(intEnd, fltSize + 4.5, fltSize + 19.0, 0.75)
+			_add_island(intEnd, fltSize + 4.5, island_end(), 0.75)
 			var vc3Edge: PackedVector3Array = edge(intEnd, next(intEnd), FLT_OUTER_WALL)
 			arrWalls.append(vc3Edge.slice(3, vc3Edge.size() - 3))
 		fltGiveWay = fltSize
@@ -171,6 +178,11 @@ func _put_islands(objNet: RoadNet) -> void:
 				var vc3A: Vector3 = objNet.out_of(dicEnd, RoadWidths.VC2_ISLAND.x)
 				var vc3B: Vector3 = objNet.out_of(dicEnd, RoadWidths.VC2_ISLAND.y)
 				arrIslands.append({"a": vc3A, "b": vc3B, "half": 0.65})
+
+
+## A large roundabout: how far out the islands on its roads go (m), less where the next junction is close.
+func island_end() -> float:
+	return minf(fltSize + 19.0, fltTurn - 1.5)
 
 
 func _add_island(intEnd: int, fltFrom: float, fltTo: float, fltHalf: float) -> void:
@@ -194,7 +206,7 @@ func between(intA: int, intB: int) -> float:
 
 ## The edge of a road that turns here from one end to another, on the side the ends are listed towards,
 ## moved fltOut metres away from its tarmac (or onto it, below 0).
-func edge(intA: int, intB: int, fltOut: float, intSteps: int = 24) -> PackedVector3Array:
+func edge(intA: int, intB: int, fltOut: float, intSteps: int = intCurve) -> PackedVector3Array:
 	if intRound == Round.LARGE:
 		return _round_edge(intA, intB, fltOut, maxi(intSteps >> 2, 4))
 	return line_between(intA, intB, fltHalves[intA] + fltOut, fltHalves[intB] + fltOut, intSteps)
@@ -219,7 +231,10 @@ func line_between(intA: int, intB: int, fltFarA: float, fltFarB: float, intSteps
 	var vc2SideA: Vector2 = -vc2A.orthogonal() * (fltFarA - fltLeast)
 	var vc2AcrossB: Vector2 = vc2B.orthogonal()
 	var vc2Node: Vector2 = vc2SideA + vc2A * ((fltFarB - fltLeast - vc2SideA.dot(vc2AcrossB)) / vc2A.dot(vc2AcrossB))
-	var fltReach: float = fltTurn - maxf(maxf(vc2Node.dot(vc2A), vc2Node.dot(vc2B)), 0.0)
+	var fltNearest: float = minf(fltTurn, minf(vc3Ways[intA].distance_to(vc3At), vc3Ways[intB].distance_to(vc3At))) # (A street can be too short for all of it.)
+	var fltReach: float = fltNearest - maxf(maxf(vc2Node.dot(vc2A), vc2Node.dot(vc2B)), 0.0)
+	if fltReach < FLT_LEAST_REACH: # Almost straight on, so there is no corner to speak of: from one width to the other.
+		return PackedVector3Array([vc3Start, vc3Start.lerp(vc3End, 0.5), vc3End])
 	var vc3Node: Vector3 = vc3At + _flat(vc2Node)
 	var vc3Out: PackedVector3Array = PackedVector3Array([vc3Start + _flat(vc2A) * 0.02]) # (Never twice the same place.)
 	vc3Out.append_array(RoadNet.corner(vc3Node, vc3Node + _flat(vc2A) * fltReach, vc3Node + _flat(vc2B) * fltReach, fltFar, intSteps))
@@ -248,7 +263,7 @@ func _round_edge(intA: int, intB: int, fltOut: float, intSteps: int) -> PackedVe
 		var vc3Half: PackedVector3Array = PackedVector3Array()
 		for intStep: int in 6:
 			var fltPart: float = float(intStep) / 5.0
-			vc3Half.append(vc3At + _flat(vc2Way * lerpf(fltTurn, fltReach, fltPart) + vc2Side * (lerpf(RoadNet.FLT_HALF_WIDTH, FLT_FLARE, smoothstep(0.0, 1.0, fltPart)) + fltOut)))
+			vc3Half.append(vc3At + _flat(vc2Way * lerpf(fltTurn, fltReach, fltPart) + vc2Side * (lerpf(minf(fltHalves[intA if intHalf == 0 else intB], RoadNet.FLT_HALF_WIDTH), FLT_FLARE, smoothstep(0.0, 1.0, fltPart)) + fltOut)))
 		var vc2Middle: Vector2 = vc2Way * fltReach + vc2Side * (FLT_FLARE + fltInto)
 		var vc2From: Vector2 = -vc2Side * fltCurve
 		var fltSweep: float = vc2From.angle_to(-vc2Middle)
@@ -267,13 +282,15 @@ func _round_edge(intA: int, intB: int, fltOut: float, intSteps: int) -> PackedVe
 
 
 ## How far left of the middle of the road one rides, this far from the middle of a large roundabout of this size (m).
-static func keeps_left(fltAway: float, fltHere: float) -> float:
-	return FLT_LEFT * (1.0 - smoothstep(fltHere + 15.0, fltHere + 65.0, fltAway))
+## By fltMost it is back in the middle.
+static func keeps_left(fltAway: float, fltHere: float, fltMost: float = INF) -> float:
+	var fltBack: float = minf(fltHere + 65.0, fltMost)
+	return FLT_LEFT * (1.0 - smoothstep(minf(fltHere + 15.0, fltBack - 4.0), fltBack, fltAway))
 
 
-## The way round a large roundabout, clockwise as in the UK, from turn_for() out on one road to the same on
-## another (vc2In and vc2Out point outwards along them). Both ends are left out.
-static func way_round(vc3Node: Vector3, vc2In: Vector2, vc2Out: Vector2, fltHere: float) -> PackedVector3Array:
+## The way round a large roundabout, clockwise as in the UK, from fltFrom (turn_for(), or less in a tight street) out
+## on one road to the same on another (vc2In and vc2Out point outwards along them). Both ends are left out. vc2Most: see keeps_left(), for both.
+static func way_round(vc3Node: Vector3, vc2In: Vector2, vc2Out: Vector2, fltHere: float, fltFrom: float, vc2Most: Vector2 = Vector2(INF, INF)) -> PackedVector3Array:
 	var fltRing: float = fltHere - FLT_IN_TO_RING
 	var vc3Line: PackedVector3Array = PackedVector3Array()
 	var fltRound: float = fposmod(vc2In.angle_to(vc2Out), TAU)
@@ -288,9 +305,9 @@ static func way_round(vc3Node: Vector3, vc2In: Vector2, vc2Out: Vector2, fltHere
 	for intHalf: int in 2:
 		var vc2Way: Vector2 = vc2In if intHalf == 0 else vc2Out
 		var vc2Side: Vector2 = vc2Way.rotated(PI * 0.5 if intHalf == 0 else -PI * 0.5)
-		var fltAway: float = turn_for(fltHere) - 4.0
+		var fltAway: float = fltFrom - 4.0
 		while fltAway > fltReach + 1.0:
-			vc2Curves[intHalf].append(vc2Way * fltAway + vc2Side * keeps_left(fltAway, fltHere))
+			vc2Curves[intHalf].append(vc2Way * fltAway + vc2Side * keeps_left(fltAway, fltHere, vc2Most[intHalf]))
 			fltAway -= 4.0
 		if not bolPast:
 			var vc2Middle: Vector2 = vc2Way * fltReach + vc2Side * (FLT_LEFT + FLT_RING_INTO)
@@ -341,14 +358,22 @@ func gives_way(intEnd: int) -> bool:
 	return intRound == Round.NONE and arrEnds.size() > 2 and intEnd != intMainA and intEnd != intMainB
 
 
+## Does a small lane come in here?
+func has_lane() -> bool:
+	for fltHalf: float in fltHalves:
+		if fltHalf < RoadNet.FLT_HALF_WIDTH - 0.5:
+			return true
+	return false
+
+
 ## Is the way from one end to another as good as straight on?
 func goes_straight(intA: int, intB: int) -> bool:
 	return absf(between(intA, intB) - PI) < deg_to_rad(3.1) # (A little more than RoadNet.corner() needs.)
 
 
-## A painted kerb between this end and the next?
+## A painted kerb between this end and the next? Not on streets that are open to all.
 func is_painted(intEnd: int) -> bool:
-	return bolPaved and absf(between(intEnd, next(intEnd)) - PI) > deg_to_rad(FLT_PAINTED)
+	return bolPaved and not dicNode.has("street") and absf(between(intEnd, next(intEnd)) - PI) > deg_to_rad(FLT_PAINTED)
 
 
 func surface(fltX: float, fltZ: float) -> Surface:

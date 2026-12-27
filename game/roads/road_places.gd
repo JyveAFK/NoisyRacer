@@ -24,7 +24,8 @@ const FLT_FOOT: float = 3.0
 const FLT_SQUARE: float = 16.0
 ## Telegraph poles stand this far apart, and bunting hangs this often (m).
 const FLT_POLES: float = 45.0
-const FLT_BUNTING: float = 72.0
+## A string of flags has at most this to spare to the side for its road to count as straight (m).
+const FLT_FLAGS_BEND: float = 1.5
 ## A corner tighter than FLT_ARROWS (radius, m) gets arrow boards. One tighter than FLT_NAMED may get a
 ## name, if no other with one is within FLT_BETWEEN metres.
 const FLT_ARROWS: float = 62.0
@@ -93,6 +94,9 @@ var arrHouses: Array[House] = []
 ## {"name", "road", "at": metres along it, "world": Vector3}
 var arrCorners: Array[Dictionary] = []
 
+## Where rides start (x, z). Set it before setup(): strings of flags hang near there.
+var vc2Starts: PackedVector2Array = PackedVector2Array()
+
 ## The buildings of a real place, or null. With them no house is invented, and arrHouses stays empty.
 var objReal: RealHouses = null
 
@@ -101,6 +105,12 @@ var _arrRoads: Array[RoadLine] = []
 var _arrNodes: Array[Dictionary] = []
 var _objSides: RoadSides
 var _objGround: RoadGround
+## All the streets of a real place, for free riding: names at their corners, and no flags.
+var _bolStreets: bool = false
+## Where a string of flags could hang: a road and metres along it.
+var _arrFlags: Array[Vector2] = []
+## Whole roads, for _is_straight().
+var _dicWhole: Dictionary[int, RoadLine] = {}
 ## For every road, for every FLT_LIST metres: the numbers of the places there.
 var _arrLists: Array[Array] = []
 ## Square -> [x, z, half its size, whose, ...] of the houses there.
@@ -118,9 +128,9 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 	arrCorners.clear()
 	_arrLists.clear()
 	_dicTaken.clear()
-	objReal = resIsland.real_houses()
-	if objReal != null:
-		objReal.clear_roads(objGround)
+	_dicWhole.clear()
+	_bolStreets = not arrNodes.is_empty() and arrNodes[0].has("street")
+	objReal = resIsland.real_houses() # (RoadNet has moved them out of the way of the roads.)
 	for objRoad: RoadLine in arrRoads:
 		var arrLists: Array[PackedInt32Array] = []
 		arrLists.resize(floori(objRoad.length() / FLT_LIST) + 1)
@@ -132,9 +142,13 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 			_build(intRoad, arrStretches[intStretch])
 			if intStretch > 0:
 				_add_limits(intRoad, float(arrStretches[intStretch].from), arrStretches[intStretch - 1].kind, arrStretches[intStretch].kind, arrNodes)
+	_hang_flags()
 	if objReal == null:
 		_add_ends()
-	_name_streets()
+	if _bolStreets:
+		_name_all_streets()
+	else:
+		_name_streets()
 	for intRoad: int in arrRoads.size() if objReal == null else 0:
 		for dicStretch: Dictionary in objSides.arrStretches[intRoad]:
 			_add_streets(intRoad, dicStretch)
@@ -184,15 +198,61 @@ func _build(intRoad: int, dicStretch: Dictionary) -> void:
 	fltTo = minf(vc2Left.y, vc2Right.y)
 	if fltTo - fltFrom < 20.0:
 		return
-	if RoadSides.is_built_up(dicStretch.kind) and not is_lane(intRoad):
-		for intLine: int in range(ceili(fltFrom / FLT_BUNTING), ceili(fltTo / FLT_BUNTING)):
-			_place(Sort.BUNTING, intRoad, float(intLine) * FLT_BUNTING, 1.0, 1.85, Vector3.ZERO)
+	if RoadSides.is_built_up(dicStretch.kind) and not is_lane(intRoad) and not _bolStreets:
+		var fltApart: float = maxf(_resIsland.fltFlagsApart, 10.0)
+		for intLine: int in range(ceili(fltFrom / fltApart), ceili(fltTo / fltApart)):
+			_arrFlags.append(Vector2(float(intRoad), float(intLine) * fltApart))
+	if objRoad.bolLane:
+		return
 	if dicStretch.kind in [RoadSides.Kind.VILLAGE, RoadSides.Kind.HEDGES, RoadSides.Kind.FARMLAND]:
 		var fltPoleSide: float = 1.0 if (hash([_resIsland.seed, objRoad.intWhole, "poles"]) & 1) == 0 else -1.0
 		for intPole: int in range(ceili(fltFrom / FLT_POLES), ceili(fltTo / FLT_POLES)):
 			var objPole: Place = _place(Sort.POLE, intRoad, float(intPole) * FLT_POLES, fltPoleSide, 2.45 if dicStretch.kind == RoadSides.Kind.VILLAGE else 3.0, Vector3(0.3, 8.0, 0.3))
 			# The wires go on to the next pole, if there is one.
 			objPole.intPoints = 1 if float(intPole + 1) * FLT_POLES < fltTo else 0
+
+
+## Strings of flags over the road in towns: all those near the start of a route, and one now and then on a long
+## straight elsewhere.
+func _hang_flags() -> void:
+	var vc2Hung: PackedVector2Array = PackedVector2Array()
+	for bolNear: bool in [true, false]:
+		for vc2Flag: Vector2 in _arrFlags:
+			var intRoad: int = int(vc2Flag.x)
+			var vc3At: Vector3 = _arrRoads[intRoad].at(vc2Flag.y)
+			var vc2At: Vector2 = Vector2(vc3At.x, vc3At.z)
+			if _is_within(vc2At, vc2Starts, _resIsland.fltFlagsNear) != bolNear:
+				continue
+			if not bolNear and (_is_within(vc2At, vc2Hung, _resIsland.fltFlagsEvery) or not _is_straight(intRoad, vc2Flag.y, _resIsland.fltFlagsStraight)):
+				continue
+			vc2Hung.append(vc2At)
+			_place(Sort.BUNTING, intRoad, vc2Flag.y, 1.0, 1.85, Vector3.ZERO)
+	_arrFlags.clear()
+
+
+static func _is_within(vc2At: Vector2, vc2All: PackedVector2Array, fltMetres: float) -> bool:
+	for vc2One: Vector2 in vc2All:
+		if vc2One.distance_squared_to(vc2At) < fltMetres * fltMetres:
+			return true
+	return false
+
+
+## Is this place in the middle of so many metres of straight road? The whole road counts, turnings or not.
+func _is_straight(intRoad: int, fltAlong: float, fltMetres: float) -> bool:
+	var intWhole: int = _arrRoads[intRoad].intWhole
+	if not _dicWhole.has(intWhole):
+		_dicWhole[intWhole] = RoadNet.whole(_arrRoads, intWhole)
+	var objWhole: RoadLine = _dicWhole[intWhole]
+	var fltAt: float = _arrRoads[intRoad].fltBefore + fltAlong
+	if fltAt < fltMetres * 0.5 or fltAt > objWhole.length() - fltMetres * 0.5:
+		return false
+	var vc3A: Vector3 = objWhole.at(fltAt - fltMetres * 0.5)
+	var vc3B: Vector3 = objWhole.at(fltAt + fltMetres * 0.5)
+	for intPart: int in range(1, 8):
+		var vc3On: Vector3 = objWhole.at(fltAt + fltMetres * (float(intPart) / 8.0 - 0.5))
+		if absf(Geometry2D.get_closest_point_to_segment(Vector2(vc3On.x, vc3On.z), Vector2(vc3A.x, vc3A.z), Vector2(vc3B.x, vc3B.z)).distance_to(Vector2(vc3On.x, vc3On.z))) > FLT_FLAGS_BEND:
+			return false
+	return true
 
 
 ## The first and last metre of a stretch where something may be built on one side.
@@ -500,11 +560,13 @@ func _add_streets(intRoad: int, dicStretch: Dictionary) -> void:
 ## Where the houses begin: the place's name and a speed limit for those coming in, and the end of the
 ## limit for those going out. Everybody rides on the left, so that is where their signs stand.
 func _add_limits(intRoad: int, fltAt: float, intBefore: RoadSides.Kind, intAfter: RoadSides.Kind, arrNodes: Array[Dictionary]) -> void:
-	if RoadSides.is_built_up(intBefore) == RoadSides.is_built_up(intAfter) or fltAt < _no_signs(intRoad, true) or fltAt > _arrRoads[intRoad].length() - _no_signs(intRoad, false):
+	if _arrRoads[intRoad].bolLane or RoadSides.is_built_up(intBefore) == RoadSides.is_built_up(intAfter) or fltAt < _no_signs(intRoad, true) or fltAt > _arrRoads[intRoad].length() - _no_signs(intRoad, false):
 		return
 	var intIn: int = 1 if RoadSides.is_built_up(intAfter) else -1
 	_sign(Sort.LIMIT, intRoad, fltAt, intIn).strText = "30"
 	_sign(Sort.LIMIT_END, intRoad, fltAt, -intIn)
+	if _bolStreets: # (Their junctions have the names of streets, not of places.)
+		return
 	var vc3At: Vector3 = _arrRoads[intRoad].at(fltAt)
 	var strName: String = ""
 	var fltNear: float = INF
@@ -542,6 +604,29 @@ func _name_streets() -> void:
 		# On the left as one turns in, facing the main road.
 		var fltAt: float = RoadNet.turn_of(_arrNodes[objRoad.intFrom]) + 1.0
 		_place(Sort.STREET, intRoad, fltAt, -1.0, 2.3, Vector3(0.2, 1.0, 1.4)).strText = strName
+
+
+## The same where every street is there: at each corner where a street begins or ends, unless it only goes on.
+func _name_all_streets() -> void:
+	var arrAt: Array[PackedInt32Array] = []
+	arrAt.resize(_arrNodes.size())
+	for intRoad: int in _arrRoads.size():
+		arrAt[_arrRoads[intRoad].intFrom].append(intRoad)
+		arrAt[_arrRoads[intRoad].intTo].append(intRoad)
+	for intRoad: int in _arrRoads.size():
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		if objRoad.bolLane or objRoad.strName == "Road" or not RoadSides.is_built_up(_objSides.kind_at(intRoad, 0.0)):
+			continue
+		for bolStart: bool in [true, false]:
+			var intNode: int = objRoad.intFrom if bolStart else objRoad.intTo
+			if _arrNodes[intNode].has("end") or arrAt[intNode].size() < 3:
+				continue
+			var bolGoesOn: bool = false
+			for intOther: int in arrAt[intNode]:
+				bolGoesOn = bolGoesOn or (intOther != intRoad and _arrRoads[intOther].strName == objRoad.strName)
+			var fltAt: float = RoadNet.turn_of(_arrNodes[intNode]) + 1.0
+			if not bolGoesOn and fltAt * 2.0 < objRoad.length(): # On the left as one turns in.
+				_place(Sort.STREET, intRoad, fltAt if bolStart else objRoad.length() - fltAt, -1.0 if bolStart else 1.0, 2.3, Vector3(0.2, 1.0, 1.4)).strText = objRoad.strName
 
 
 ## A sign on the left of those who read it, behind whatever stands along the road there.
@@ -582,7 +667,7 @@ func _name_corners() -> void:
 		var fltStart: float = -1.0
 		var fltSign: float = 0.0
 		var fltMost: float = 0.0
-		if is_lane(intRoad):
+		if is_lane(intRoad) or objRoad.bolLane or (_bolStreets and RoadSides.is_built_up(_objSides.kind_at(intRoad, objRoad.length() * 0.5))):
 			continue
 		# Close to a turning too: the road is straight there.
 		var fltAt: float = 30.0 if _arrNodes[objRoad.intFrom].has("trunk") else 90.0

@@ -136,10 +136,12 @@ func _show_now() -> void:
 	_lblCode.text = _nodShare.nodServer.strCode if not _nodShare.nodServer.strCode.is_empty() else "–"
 	_btnCopy.disabled = _nodShare.nodServer.strCode.is_empty()
 	_btnRemove.disabled = not bolServer or _nodShare.nodServer.strKey.is_empty()
-	var bolRoute: bool = nodMain.has_routes() and not nodMain.needs_loading()
+	var bolRoute: bool = nodMain.has_routes() and not nodMain.needs_loading() and not nodMain.bolFree
 	_btnFind.disabled = not bolServer or not bolRoute
 	_edtFriend.editable = bolRoute
 	_lblRoute.text = "Load the map first: laps belong to a map and route."
+	if nodMain.bolFree:
+		_lblRoute.text = "Pick a route to race first: a free ride has no laps."
 	if bolRoute:
 		_lblRoute.text = "%s, %s" % [(nodMain.nodTerrain.settings as IslandSettings).title(), nodMain.get_net().arrRoutes[nodMain.intRoute].strName]
 	var dicLap: Dictionary = nodMain.nodFriend.dicLap if bolRoute else {}

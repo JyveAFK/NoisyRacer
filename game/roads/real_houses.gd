@@ -20,6 +20,8 @@ const FLT_FROM_ROAD: float = 8.4
 const FLT_MOST_MOVED: float = 5.0
 ## Where it is built up is kept for squares this big (m).
 const FLT_TOWN: float = 25.0
+## Looked at in one go for clear_roads().
+const INT_PART: int = 2000
 
 const ARR_WALLS: Array[Color] = [Color(0.62, 0.36, 0.28), Color(0.56, 0.3, 0.22), Color(0.66, 0.4, 0.3), Color(0.6, 0.33, 0.24), Color(0.7, 0.5, 0.38), Color(0.93, 0.92, 0.88), Color(0.9, 0.86, 0.76), Color(0.83, 0.74, 0.6), Color(0.58, 0.32, 0.25)]
 const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35), Color(0.55, 0.25, 0.17), Color(0.5, 0.26, 0.18), Color(0.38, 0.27, 0.22), Color(0.42, 0.24, 0.18)]
@@ -109,45 +111,81 @@ func boxes_in(vc2iSquare: Vector2i) -> PackedInt32Array:
 
 # ---------------------------------------------------------------- the roads
 
-## The game's roads are smoother and often wider than the real ones: moves what stands in their way.
+## The game's roads are smoother and often wider than the real ones: moves what stands in their way. Looked at on
+## worker threads, a few thousand boxes at a time.
 func clear_roads(objGround: RoadGround) -> void:
 	_dicNear.clear()
 	intMoved = 0
 	intLeftOut = 0
+	var intParts: int = ceili(float(count()) / float(INT_PART))
+	if intParts == 0:
+		return
+	var arrFound: Array[PackedFloat32Array] = []
+	arrFound.resize(intParts)
+	var mtxFound: Mutex = Mutex.new()
+	var intGroup: int = WorkerThreadPool.add_group_task(func(intPart: int) -> void:
+		# (With an object and a list of its own: threads that share one queue up for it.)
+		var objPart: RealHouses = RealHouses.new()
+		objPart.intRows = intRows.slice(intPart * INT_PART * INT_EACH, (intPart + 1) * INT_PART * INT_EACH)
+		var fltFound: PackedFloat32Array = objPart._near_roads(objGround.thread_view())
+		mtxFound.lock()
+		arrFound[intPart] = fltFound
+		mtxFound.unlock(), intParts, -1, false, "Houses by the roads")
+	var ndeTree: SceneTree = Engine.get_main_loop() as SceneTree
+	while not WorkerThreadPool.is_group_task_completed(intGroup):
+		await ndeTree.process_frame
+	WorkerThreadPool.wait_for_group_task_completion(intGroup)
+	for intPart: int in intParts:
+		var fltFound: PackedFloat32Array = arrFound[intPart]
+		for intItem: int in range(0, fltFound.size(), 4):
+			var intBox: int = intPart * INT_PART + int(fltFound[intItem])
+			if fltFound[intItem + 1] == 0.0:
+				intRows[intBox * INT_EACH + 2] = 0
+				intLeftOut += 1
+				continue
+			var vc2Moved: Vector2 = Vector2(fltFound[intItem + 2], fltFound[intItem + 3])
+			if vc2Moved != Vector2.ZERO:
+				var vc2At: Vector2 = middle(intBox) + vc2Moved
+				# (It stays in the list of its old square, a few metres off at most.)
+				intRows[intBox * INT_EACH] = roundi(vc2At.x * 100.0)
+				intRows[intBox * INT_EACH + 1] = roundi(vc2At.y * 100.0)
+				intMoved += 1
+			_list_near(intBox, middle(intBox), size(intBox))
+
+
+## The boxes that stand by a road, on a worker thread: for each its number, whether there is room for it (1 or 0),
+## and how far it is to be moved for that (x, z).
+func _near_roads(objGround: RoadGround) -> PackedFloat32Array:
+	var fltOut: PackedFloat32Array = PackedFloat32Array()
 	for intBox: int in count():
 		var vc2At: Vector2 = middle(intBox)
 		var vc2Size: Vector2 = size(intBox)
-		var bolBig: bool = maxf(vc2Size.x, vc2Size.y) > 50.0
-		if vc2Size == Vector2.ZERO or (not bolBig and objGround.distance(vc2At.x, vc2At.y) >= RoadGround.FLT_REACH):
+		if vc2Size == Vector2.ZERO:
+			continue
+		var fltPieces: PackedFloat32Array = objGround.close_to(vc2At.x, vc2At.y, vc2Size.length() * 0.5 + FLT_FROM_ROAD + FLT_MOST_MOVED + 1.0)
+		if fltPieces.is_empty():
+			if objGround.distance(vc2At.x, vc2At.y) < RoadGround.FLT_REACH: # Out of the way, whichever way it is turned.
+				fltOut.append_array([float(intBox), 1.0, 0.0, 0.0])
 			continue
 		var vc2Moved: Vector2 = Vector2.ZERO
 		var bolClear: bool = false
 		for intTry: int in 4:
-			var vc3Near: Vector3 = _nearest(intBox, vc2At + vc2Moved, objGround)
+			var vc3Near: Vector3 = _nearest(intBox, vc2At + vc2Moved, fltPieces)
 			if vc3Near.z >= FLT_FROM_ROAD:
 				bolClear = true
 				break
 			# Straight away from the road, by what is missing.
-			var vc2Away: Vector2 = Vector2(objGround.distance(vc3Near.x + 0.5, vc3Near.y) - objGround.distance(vc3Near.x - 0.5, vc3Near.y),
-					objGround.distance(vc3Near.x, vc3Near.y + 0.5) - objGround.distance(vc3Near.x, vc3Near.y - 0.5)).normalized()
+			var vc2Away: Vector2 = Vector2(RoadGround.distance_to(fltPieces, vc3Near.x + 0.5, vc3Near.y) - RoadGround.distance_to(fltPieces, vc3Near.x - 0.5, vc3Near.y),
+					RoadGround.distance_to(fltPieces, vc3Near.x, vc3Near.y + 0.5) - RoadGround.distance_to(fltPieces, vc3Near.x, vc3Near.y - 0.5)).normalized()
 			vc2Moved += vc2Away * (FLT_FROM_ROAD + 0.1 - vc3Near.z)
 			if vc2Away == Vector2.ZERO or vc2Moved.length() > FLT_MOST_MOVED:
 				break
-		if not bolClear:
-			intRows[intBox * INT_EACH + 2] = 0
-			intLeftOut += 1
-			continue
-		if vc2Moved != Vector2.ZERO:
-			vc2At += vc2Moved
-			# (It stays in the list of its old square, a few metres off at most.)
-			intRows[intBox * INT_EACH] = roundi(vc2At.x * 100.0)
-			intRows[intBox * INT_EACH + 1] = roundi(vc2At.y * 100.0)
-			intMoved += 1
-		_list_near(intBox, vc2At, vc2Size)
+		fltOut.append_array([float(intBox), 1.0 if bolClear else 0.0, vc2Moved.x, vc2Moved.y])
+	return fltOut
 
 
 ## The spot on a box's outline that is nearest to a road: its x and z, and how far that is.
-func _nearest(intBox: int, vc2At: Vector2, objGround: RoadGround) -> Vector3:
+func _nearest(intBox: int, vc2At: Vector2, fltPieces: PackedFloat32Array) -> Vector3:
 	var vc2Half: Vector2 = size(intBox) * 0.5
 	var trnBox: Transform2D = Transform2D(-turn(intBox), vc2At)
 	var vc3Best: Vector3 = Vector3(vc2At.x, vc2At.y, INF)
@@ -156,7 +194,7 @@ func _nearest(intBox: int, vc2At: Vector2, objGround: RoadGround) -> Vector3:
 	for intU: int in intAcross + 1:
 		for intV: int in intDown + 1:
 			var vc2Spot: Vector2 = trnBox * Vector2(vc2Half.x * (2.0 * float(intU) / float(intAcross) - 1.0), vc2Half.y * (2.0 * float(intV) / float(intDown) - 1.0))
-			var fltFar: float = objGround.distance(vc2Spot.x, vc2Spot.y)
+			var fltFar: float = RoadGround.distance_to(fltPieces, vc2Spot.x, vc2Spot.y)
 			if fltFar < vc3Best.z:
 				vc3Best = Vector3(vc2Spot.x, vc2Spot.y, fltFar)
 	return vc3Best

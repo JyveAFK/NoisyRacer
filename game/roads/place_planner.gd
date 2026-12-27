@@ -5,7 +5,8 @@ extends RoadPlanner
 ## turns them into the same nodes and roads that RoadPlanner gives.
 ##
 ## Drop it in: you don't; PlaceSettings hands one to RoadNet.fetch(). fault() says what is wrong with
-## the "course" of a map file, before anything is built from it.
+## the "course" of a map file, before anything is built from it. make_streets() and streets_fault() do the
+## same for the net of every street, for free riding.
 
 ## What the file says stands beside a road, as the kind of stretch it becomes; "open" is up to the land.
 const DIC_BESIDE: Dictionary[String, RoadSides.Kind] = {"terraces": RoadSides.Kind.TOWN, "houses": RoadSides.Kind.ESTATE, "few": RoadSides.Kind.VILLAGE}
@@ -14,6 +15,9 @@ const INT_LEAST_POINTS: int = 8
 const INT_MOST: int = 20000
 
 var dicCourse: Dictionary = {}
+## The streets instead (PlaceMap.dicStreets), if there are any, with their points.
+var dicStreets: Dictionary = {}
+var intPoints: PackedInt32Array = PackedInt32Array()
 
 
 static func make(dicFrom: Dictionary) -> PlacePlanner:
@@ -32,6 +36,18 @@ static func make(dicFrom: Dictionary) -> PlacePlanner:
 	return objPlanner
 
 
+static func make_streets(dicFrom: Dictionary, intFrom: PackedInt32Array) -> PlacePlanner:
+	var objPlanner: PlacePlanner = PlacePlanner.new()
+	objPlanner.dicStreets = dicFrom
+	objPlanner.intPoints = intFrom
+	var strNames: PackedStringArray = PackedStringArray()
+	for dicStart: Dictionary in dicFrom.starts as Array:
+		var strStart: String = route_name(str(dicStart.name), strNames)
+		strNames.append(strStart.to_lower())
+		objPlanner.arrStarts.append({"name": strStart, "at": Vector2(float(dicStart.x), float(dicStart.z)), "way": Vector2(float(dicStart.way[0]), float(dicStart.way[1])).normalized()})
+	return objPlanner
+
+
 ## A name that laps can be kept under (RideStats, GhostRider): no other route's, nor what they call something else.
 static func route_name(strWanted: String, strTaken: PackedStringArray) -> String:
 	var strPlain: String = strWanted.replace("[", "").replace("]", "").replace("\"", "").replace("\\", "").strip_escapes().strip_edges()
@@ -47,6 +63,9 @@ static func route_name(strWanted: String, strTaken: PackedStringArray) -> String
 
 func plan(resFrom: IslandSettings) -> void:
 	resIsland = resFrom
+	if not dicStreets.is_empty():
+		_plan_streets()
+		return
 	for dicFrom: Dictionary in dicCourse.nodes as Array:
 		var dicNode: Dictionary = {"name": str(dicFrom.name), "at": Vector3(float(dicFrom.x), float(dicFrom.y), float(dicFrom.z))}
 		if dicFrom.has("end"):
@@ -75,6 +94,79 @@ func plan(resFrom: IslandSettings) -> void:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
 		arrRoads.append(objRoad)
 	_cut()
+
+
+## Every street is a whole road of its own here, and no junction has a main road that goes straight on.
+func _plan_streets() -> void:
+	bolStreets = true
+	for dicFrom: Dictionary in dicStreets.nodes as Array:
+		var dicNode: Dictionary = {"name": str(dicFrom.name), "at": Vector3(float(dicFrom.x), float(dicFrom.y), float(dicFrom.z)), "street": true}
+		if dicFrom.has("end"):
+			dicNode["end"] = true
+		else:
+			dicNode["turn"] = float(dicFrom.turn)
+		if dicFrom.has("round"):
+			dicNode["round"] = str(dicFrom.round)
+			if dicFrom.has("size"):
+				dicNode["size"] = float(dicFrom.size)
+		arrNodes.append(dicNode)
+	for dicFrom: Dictionary in dicStreets.roads as Array:
+		var objRoad: RoadLine = RoadLine.new()
+		objRoad.strName = str(dicFrom.name)
+		objRoad.intFrom = int(dicFrom.from)
+		objRoad.intTo = int(dicFrom.to)
+		objRoad.fltStep = float(dicFrom.step)
+		objRoad.bolLane = bool(dicFrom.lane)
+		objRoad.intWhole = arrRoads.size()
+		var intCount: int = int(dicFrom.count)
+		var intFirst: int = int(dicFrom.first) * 3
+		objRoad.vc3Points.resize(intCount)
+		for intPoint: int in intCount:
+			var intAt: int = intFirst + intPoint * 3
+			objRoad.vc3Points[intPoint] = Vector3(float(intPoints[intAt]), float(intPoints[intAt + 1]), float(intPoints[intAt + 2])) * 0.001
+		for varBeside: Variant in dicFrom.beside as Array:
+			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
+		if objRoad.intLooks.is_empty():
+			objRoad.intLooks.append(-1)
+		arrRoads.append(objRoad)
+
+
+## Why the streets can't be used, or "". intNumbers is how many there are in the list of their points.
+static func streets_fault(varStreets: Variant, intNumbers: int) -> String:
+	if not varStreets is Dictionary or intNumbers % 3 != 0:
+		return "its streets are damaged"
+	var dicFrom: Dictionary = varStreets
+	for strList: String in ["starts", "nodes", "roads"]:
+		if not dicFrom.get(strList) is Array or (dicFrom[strList] as Array).size() > INT_MOST * 5:
+			return "its streets are damaged"
+	for varStart: Variant in dicFrom.starts as Array:
+		if not varStart is Dictionary or not varStart.has("name") or not _is_number(varStart.get("x")) or not _is_number(varStart.get("z")) or varStart.get("way") == null or not _start_is_good(varStart.get("way")):
+			return "one of its starts is damaged"
+	var intMet: PackedInt32Array = PackedInt32Array()
+	intMet.resize((dicFrom.nodes as Array).size())
+	for varRoad: Variant in dicFrom.roads as Array:
+		if not varRoad is Dictionary or not _street_is_good(varRoad as Dictionary, dicFrom.nodes as Array, intNumbers):
+			return "one of its streets is damaged"
+		intMet[int(varRoad.from)] += 1
+		intMet[int(varRoad.to)] += 1
+	for intNode: int in intMet.size():
+		var varNode: Variant = dicFrom.nodes[intNode]
+		if not varNode is Dictionary or varNode.has("trunk") or not _node_is_good(varNode as Dictionary, [] as Array[int]) or intMet[intNode] < (1 if varNode.has("end") else 2) \
+				or not (varNode.has("end") or (float(varNode.turn) > 1.0 and float(varNode.turn) < 200.0)):
+			return "one of its junctions is damaged"
+	return ""
+
+
+static func _street_is_good(dicRoad: Dictionary, arrNodesIn: Array, intNumbers: int) -> bool:
+	for strKey: String in ["from", "to", "first", "count", "step"]:
+		if not _is_number(dicRoad.get(strKey)):
+			return false
+	if not (dicRoad.has("name") and dicRoad.get("lane") is bool and dicRoad.get("beside") is Array):
+		return false
+	return _is_index(dicRoad.from, arrNodesIn.size()) and _is_index(dicRoad.to, arrNodesIn.size()) and int(dicRoad.from) != int(dicRoad.to) \
+			and arrNodesIn[int(dicRoad.from)] is Dictionary and not (arrNodesIn[int(dicRoad.from)] as Dictionary).has("end") \
+			and float(dicRoad.step) > 0.5 and int(dicRoad.first) >= 0 and int(dicRoad.count) >= INT_LEAST_POINTS and int(dicRoad.count) <= INT_MOST \
+			and (int(dicRoad.first) + int(dicRoad.count)) * 3 <= intNumbers
 
 
 ## Why a course can't be used, or "".
