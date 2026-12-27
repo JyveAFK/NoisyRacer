@@ -1,0 +1,71 @@
+class_name LandmarkView
+extends Node3D
+## Shows what a real place is known by from far off, always there: the bridges of its roads and its landmarks
+## (LandmarkMesh). There are few enough of them to be made at the start.
+##
+## Drop it in: TownView adds one. It needs nodTerrain and nodSides set, then show_all().
+
+## Drawn whole up to the first distance and gone by the second (m).
+const VC2_FADE: Vector2 = Vector2(9000.0, 11000.0)
+const VC2_FADE_BRIDGE: Vector2 = Vector2(2200.0, 2600.0)
+
+var nodTerrain: NoiseTerrain
+var nodSides: RoadSideView
+
+var _matFar: ShaderMaterial = null
+var _matBridge: ShaderMaterial = null
+
+
+func _ready() -> void:
+	nodTerrain.origin_shifted.connect(func(vc3Offset: Vector3) -> void:
+		for nodOne: Node in get_children():
+			(nodOne as Node3D).position -= vc3Offset
+		share_look())
+
+
+## Returns how many bridges and landmarks there are.
+func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
+	_matFar = nodSides.matSides.duplicate() as ShaderMaterial
+	_matBridge = nodSides.matSides.duplicate() as ShaderMaterial
+	share_look()
+	var vc2iCount: Vector2i = Vector2i.ZERO
+	for objRoad: RoadLine in objNet.arrRoads:
+		for vc2Bridge: Vector2 in objRoad.vc2Bridges:
+			var objMesh: LandmarkMesh = LandmarkMesh.new()
+			var arrMesh: Array = objMesh.bridge(objRoad, vc2Bridge)
+			_add(arrMesh, objMesh.vc3Middle, _matBridge, VC2_FADE_BRIDGE.y + 200.0)
+			vc2iCount.x += 1
+	for dicOne: Dictionary in arrLandmarks:
+		var vc2At: Vector2 = dicOne.at
+		var objMesh: LandmarkMesh = LandmarkMesh.new()
+		var arrMesh: Array = objMesh.landmark(str(dicOne.kind), Vector3(vc2At.x, nodTerrain.settings.height(vc2At.x, vc2At.y), vc2At.y), float(dicOne.turn))
+		if arrMesh.is_empty(): # A newer map file's: this game doesn't know it.
+			continue
+		_add(arrMesh, objMesh.vc3Middle, _matFar, VC2_FADE.y + 200.0)
+		vc2iCount.y += 1
+	return vc2iCount
+
+
+func _add(arrMesh: Array, vc3Middle: Vector3, matLook: ShaderMaterial, fltSeen: float) -> void:
+	var mshOne: ArrayMesh = ArrayMesh.new()
+	mshOne.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrMesh)
+	var nodOne: MeshInstance3D = MeshInstance3D.new()
+	nodOne.mesh = mshOne
+	nodOne.material_override = matLook
+	nodOne.visibility_range_end = fltSeen
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	nodOne.position = vc3Middle - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
+	add_child(nodOne)
+
+
+## The same look as the roadside, after that has changed.
+func share_look() -> void:
+	for matOne: ShaderMaterial in [_matFar, _matBridge]:
+		if matOne == null:
+			continue
+		for dicSetting: Dictionary in nodSides.matSides.shader.get_shader_uniform_list():
+			var varValue: Variant = nodSides.matSides.get_shader_parameter(str(dicSetting.name))
+			if varValue != null:
+				matOne.set_shader_parameter(str(dicSetting.name), varValue)
+		matOne.set_shader_parameter("fade", VC2_FADE if matOne == _matFar else VC2_FADE_BRIDGE)
+		matOne.set_shader_parameter("world_origin", nodTerrain.get_origin())

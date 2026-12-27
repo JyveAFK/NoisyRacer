@@ -105,6 +105,8 @@ func _outer_edge(fltSide: float, fltAt: float) -> float:
 
 
 func _add(intTree: Sort, fltSide: float, fltAt: float, fltOut: float, fltHigh: float, fltLeanDeg: float, fltRank: float, bolNotInWoods: bool = false) -> void:
+	if _objRoad.on_bridge(fltAt, RoadSides.FLT_PARAPET_MORE):
+		return
 	var vc3Road: Vector3 = _objRoad.at(fltAt)
 	var vc3Way: Vector3 = _objRoad.at(fltAt + 2.0) - _objRoad.at(fltAt - 2.0)
 	vc3Way = Vector3(vc3Way.x, 0.0, vc3Way.z).normalized()

@@ -11,7 +11,7 @@ extends RefCounted
 ## A place is a road's number, metres along it, and metres across (right of the middle is positive).
 
 enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST, ESTATE }
-enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL }
+enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL, PARAPET }
 
 const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast", "Housing estate"]
 
@@ -61,6 +61,12 @@ const FLT_LIST: float = 100.0
 const FLT_LEAST: float = 12.0
 const FLT_LEAST_ROOM: float = 20.0
 const FLT_LEAST_STREET: float = 5.0
+## A bridge's parapet stands this far out of the tarmac (m), is so wide and high, and goes on so far past its ends.
+## The strip between it and the tarmac is as high as the road. LandmarkMesh draws them.
+const FLT_PARAPET: float = 1.0
+const FLT_PARAPET_WIDE: float = 0.3
+const FLT_PARAPET_HIGH: float = 1.15
+const FLT_PARAPET_MORE: float = 12.0
 ## Half the width of a bike and rider against a wall (m).
 const FLT_BIKE: float = 0.35
 ## The bike can ride up a bank as far as this share of its width: nearly the top.
@@ -162,6 +168,9 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		for dicStretch: Dictionary in arrStretches[intRoad]:
 			_furnish(resIsland, objRoad, intRoad, dicStretch)
 		for fltSide: float in [-1.0, 1.0]:
+			for vc2Bridge: Vector2 in objRoad.vc2Bridges:
+				var objParapet: Run = _run(Part.PARAPET, FLT_PARAPET, FLT_PARAPET_WIDE, FLT_PARAPET_HIGH)
+				_keep(_whole(objParapet, kind_at(intRoad, vc2Bridge.x), intRoad, fltSide, maxf(vc2Bridge.x - FLT_PARAPET_MORE, 0.0), minf(vc2Bridge.y + FLT_PARAPET_MORE, objRoad.length()), PackedVector2Array()))
 			for vc2Part: Vector2 in RoadWidths.gravel_parts(objRoad, fltSide):
 				_keep(_whole(_run(Part.GRAVEL, 0.0, 1.0, 0.0, false), kind_at(intRoad, vc2Part.x), intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
 
@@ -459,6 +468,14 @@ static func _part_of(objWhole: Run, fltFrom: float, fltTo: float) -> Run:
 
 
 func _keep(objRun: Run) -> void:
+	if objRun.intPart != Part.PARAPET: # Nothing else is on a bridge.
+		for vc2Bridge: Vector2 in _arrRoads[objRun.intRoad].vc2Bridges:
+			var vc2Clear: Vector2 = Vector2(vc2Bridge.x - FLT_PARAPET_MORE, vc2Bridge.y + FLT_PARAPET_MORE)
+			if objRun.fltFrom < vc2Clear.y - 0.01 and objRun.fltTo > vc2Clear.x + 0.01:
+				for vc2Left: Vector2 in [Vector2(objRun.fltFrom, vc2Clear.x), Vector2(vc2Clear.y, objRun.fltTo)]:
+					if vc2Left.y > vc2Left.x:
+						_keep(_whole(_part_of(objRun, vc2Left.x, vc2Left.y), objRun.intKind, objRun.intRoad, objRun.fltSide, vc2Left.x, vc2Left.y, objRun.vc2Painted))
+				return
 	if objRun.fltTo - objRun.fltFrom < (FLT_LEAST_STREET if _bolStreets else FLT_LEAST):
 		return
 	var arrLists: Array = _arrLists[objRun.intRoad]

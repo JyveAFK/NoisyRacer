@@ -244,6 +244,12 @@ static func lay_gravel(resIsland: IslandSettings, arrRoads: Array[RoadLine], arr
 					var fltA: float = fltEnd + fltWay * (fltTurn + 9.0)
 					var fltB: float = fltEnd + fltWay * (fltTurn + 13.0)
 					_lay(objRoad, float(dicNode.side), minf(fltA, fltB), maxf(fltA, fltB), 8.0, FLT_MOUTH_WIDE)
+		for vc2Bridge: Vector2 in objRoad.vc2Bridges: # Nor on a bridge: its walls stand by the tarmac.
+			for fltEach: PackedFloat32Array in [objRoad.fltGravelLeft, objRoad.fltGravelRight]:
+				for intPoint: int in fltEach.size():
+					var fltAt: float = float(intPoint) * objRoad.fltStep
+					var fltFar: float = maxf(vc2Bridge.x - fltAt, fltAt - vc2Bridge.y) - RoadSides.FLT_PARAPET_MORE - objRoad.fltStep
+					fltEach[intPoint] = minf(fltEach[intPoint], maxf(fltFar / 8.0, 0.0))
 		_only_in_the_country(objRoad, intRoad, objSides)
 		if objRoad.intWhole == INT_VIEW_ROAD:
 			_at_the_view(objRoad, resIsland)

@@ -147,6 +147,16 @@ func _check_bad(strPath: String) -> void:
 		dicAbout["course"] = dicCourse
 		_write(strPath, dicAbout, _heights())
 		_expect(PlaceMap.open(strPath).strFault.is_empty() == bool(arrLanes[1]), "lanes %s are %s" % [arrLanes[0], "read" if bool(arrLanes[1]) else "refused"])
+	for arrBridges: Array in [[[[100.0, 160.0]], true], [[], true], [[[160.0, 100.0]], false], [[[100.0]], false], [["here"], false], [7, false]]:
+		var dicAbout: Dictionary = _about()
+		var dicCourse: Dictionary = _course()
+		dicCourse.roads[0]["bridges"] = arrBridges[0]
+		dicAbout["course"] = dicCourse
+		dicAbout["landmarks"] = [{"kind": "dock_tower", "name": "Tower", "x": 5.0, "z": 6.0, "turn": 0.5}, 3]
+		_write(strPath, dicAbout, _heights())
+		var objWith: PlaceMap = PlaceMap.open(strPath)
+		_expect(objWith.strFault.is_empty() == bool(arrBridges[1]), "bridges %s are %s" % [arrBridges[0], "read" if bool(arrBridges[1]) else "refused"])
+		_expect(not bool(arrBridges[1]) or (objWith.arrLandmarks.size() == 1 and objWith.arrLandmarks[0].at == Vector2(5.0, 6.0)), "and the one landmark")
 	# Roads that lead nowhere, and other nonsense.
 	for arrWrong: Array in [["routes", [{"name": "Gap", "roads": [0, 1]}]], ["routes", [{"name": "Far", "roads": [0, 7]}]], ["routes", [{"name": "Lost", "roads": [0, -2], "start": [1.0, "here"]}]], ["nodes", [{"name": "One"}]], ["roads", "none"],
 			["nodes", [_node(-500.0, {}), _node(500.0, {"trunk": 9, "side": 1, "point": 3})]], ["nodes", [_node(-500.0, {}), _node(500.0, {"round": "square"})]]]:

@@ -156,6 +156,13 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	got_on.emit(fltFrom)
 
 
+## Finds which road is there first: without it the height is that of the land, which is far below on a bridge.
+func place(trnTo: Transform3D, fltAtSpeed: float = 0.0) -> void:
+	if _objSides != null:
+		_objSides.find(nodTerrain.to_world(trnTo.origin), _objSpot)
+	super.place(trnTo, fltAtSpeed)
+
+
 ## On a free ride: another way ahead (RoadRoute.bolOpen), from the same place, which is this far along it.
 func follow(objOn: RoadRoute, fltFrom: float) -> void:
 	objRoute = objOn
@@ -384,6 +391,8 @@ func _height(fltX: float, fltZ: float) -> float:
 		if fltOn > 0.0: # Up the kerb of the grass in the middle.
 			return objRoute.at(fltHere).y + RoadSides.FLT_PATH_HIGH * clampf(fltOn / 0.15, 0.0, 1.0)
 		var fltOff: float = _off_tarmac(vc3At, fltHere)
+		if fltOff > 0.0 and _is_on_bridge(fltOff): # The strip as far as its walls: the land is far below.
+			return objRoute.at(fltHere).y
 		if fltOff < maxf(1.0, _path_beside(vc3At)):
 			var fltRoad: float = objRoute.at(fltHere).y
 			var fltPath: float = _path_beside(vc3At)
@@ -405,6 +414,8 @@ func _height_by_road(vc3At: Vector3) -> float:
 		return fltLand
 	var fltOff: float = absf(_objSpot.across(vc3At.x, vc3At.z)) - objRoad.half(fltHere)
 	var fltPath: float = _path_beside(vc3At)
+	if fltOff > 0.0 and _is_on_bridge(fltOff):
+		return objRoad.smooth(fltHere).y
 	if fltOff >= maxf(1.0, fltPath):
 		return fltLand
 	var fltRoad: float = objRoad.smooth(fltHere).y
@@ -414,6 +425,11 @@ func _height_by_road(vc3At: Vector3) -> float:
 	if fltPath > 0.0 and fltOff > 0.0:
 		return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOff / 0.15, 0.0, 1.0)
 	return fltRoad if fltOff <= 0.0 else lerpf(fltRoad, fltLand, fltOff)
+
+
+## Is a place this far off the tarmac still on a bridge that the bike is on?
+func _is_on_bridge(fltOff: float) -> bool:
+	return _objSpot.intRoad >= 0 and fltOff < RoadSides.FLT_PARAPET + 0.1 and _objNet.arrRoads[_objSpot.intRoad].on_bridge(_objSpot.fltAlong, 1.0)
 
 
 ## How far beyond the edge of the tarmac a place near this one on the route is; below 0 it is on it (m).

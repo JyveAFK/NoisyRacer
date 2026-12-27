@@ -113,7 +113,7 @@ func _check_shapes(objNet: RoadNet) -> void:
 				if not vc3At.is_finite() or not objSides.find(vc3At, objSpot) or absf(objSpot.fltAcross) < RoadNet.FLT_HALF_WIDTH - 1.1:
 					bolGood = false # (Street lamps reach a metre over the road.)
 	_expect(bolGood and intMost < 8000, "%d pieces built, none over the road, at most %d triangles each" % [intPieces, intMost])
-	_expect(dicParts.size() == RoadSides.Part.size(), "every part is used (%d)" % dicParts.size())
+	_expect(dicParts.size() == RoadSides.Part.size() - 1, "every part is used (%d), but for the walls of bridges: the island has none" % dicParts.size())
 
 
 ## Builds the trees of every third piece of road and looks where each one's leaves and trunk are.

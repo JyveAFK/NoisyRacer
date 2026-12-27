@@ -48,6 +48,7 @@ func _run() -> void:
 			resIsland = PlaceSettings.make(resIsland, objPlace)
 		await resIsland.prepare()
 		_check_lights(resIsland.objRoads)
+		_check_bridges(resIsland.objRoads, resIsland)
 		if resIsland.objRoads.bolStreets:
 			continue
 		_check_shapes(resIsland.objRoads)
@@ -467,3 +468,67 @@ func _check_paint(objNet: RoadNet) -> void:
 		for vc3Point: Vector3 in vc3Points:
 			bolGood = bolGood and vc3Point.is_finite() and absf(vc3Point.y) < (0.1 if objJunction.dicNode.get("lane") == null and objJunction.intRound == RoadJunction.Round.NONE else 8.0) # (A strip goes on up the road.)
 	_expect(bolGood and intMost < 9000, "junction lines lie flat, at most %d corners" % intMost)
+
+
+## Bridges: nothing of the land shows through them, a bank carries the road at both ends, their walls hold from both
+## sides, and no other road is in the way.
+func _check_bridges(objNet: RoadNet, resIsland: IslandSettings) -> void:
+	var intBridges: int = 0
+	var intOpen: int = 0
+	var strBad: PackedStringArray = PackedStringArray()
+	for intRoad: int in objNet.arrRoads.size():
+		var objRoad: RoadLine = objNet.arrRoads[intRoad]
+		for vc2Bridge: Vector2 in objRoad.vc2Bridges:
+			intBridges += 1
+			var strWhere: String = "%s at %s" % [objRoad.strName, objRoad.at((vc2Bridge.x + vc2Bridge.y) * 0.5).round()]
+			var fltRoom: float = 0.0
+			var fltAlong: float = vc2Bridge.x - 10.0
+			while fltAlong < vc2Bridge.y + 10.0:
+				var vc3At: Vector3 = objRoad.at(fltAlong)
+				var vc2Right: Vector2 = RoadSides._right(objRoad, fltAlong)
+				var fltHalf: float = objRoad.half(fltAlong)
+				for fltShare: float in [-1.05, -0.5, 0.0, 0.5, 1.05]:
+					var vc2At: Vector2 = Vector2(vc3At.x, vc3At.z) + vc2Right * fltShare * fltHalf
+					var fltBelow: float = vc3At.y - resIsland.height(vc2At.x, vc2At.y)
+					if fltAlong > 0.0 and fltAlong < objRoad.length() and fltBelow < 0.03:
+						strBad.append("%s: the land shows through, %.2f m" % [strWhere, -fltBelow])
+					if (fltAlong < vc2Bridge.x - 5.0 or fltAlong > vc2Bridge.y + 5.0) and fltBelow > 0.7:
+						strBad.append("%s: no bank under it, %.1f m, %.0f m along" % [strWhere, fltBelow, fltAlong])
+					fltRoom = maxf(fltRoom, fltBelow)
+				if fltAlong > maxf(vc2Bridge.x, 3.0) and fltAlong < minf(vc2Bridge.y, objRoad.length() - 3.0):
+					for fltSide: float in [-1.0, 1.0]:
+						var vc3In: Vector3 = vc3At + Vector3(vc2Right.x, 0.0, vc2Right.y) * fltSide * (fltHalf + RoadSides.FLT_PARAPET - 0.7)
+						var vc3Out: Vector3 = vc3At + Vector3(vc2Right.x, 0.0, vc2Right.y) * fltSide * (fltHalf + RoadSides.FLT_PARAPET - 0.1)
+						var vc3Far: Vector3 = vc3At + Vector3(vc2Right.x, 0.0, vc2Right.y) * fltSide * (fltHalf + RoadSides.FLT_PARAPET + 2.0)
+						var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+						objNet.objSides.find(vc3At, objSpot)
+						if objSpot.intRoad != intRoad:
+							strBad.append("%s: %s is as near" % [strWhere, objNet.arrRoads[objSpot.intRoad].strName])
+							break
+						if objNet.objSides.hit(objSpot, vc3In, vc3Out, 0.0).dot(vc2Right * fltSide) > -0.9:
+							strBad.append("%s: one rides off it, %.0f m along" % [strWhere, fltAlong])
+						if objNet.objSides.hit(objSpot, vc3Far, vc3Far.lerp(vc3In, 0.8), -5.0).dot(vc2Right * fltSide) < 0.9:
+							strBad.append("%s: one rides in under it, %.0f m along" % [strWhere, fltAlong])
+				fltAlong += 3.0
+			intOpen += 1 if fltRoom > 3.5 else 0
+			for objOther: RoadLine in objNet.arrRoads:
+				if objOther == objRoad or objOther.intFrom in [objRoad.intFrom, objRoad.intTo] or objOther.intTo in [objRoad.intFrom, objRoad.intTo]:
+					continue
+				for intPoint: int in objOther.vc3Points.size():
+					var vc3There: Vector3 = objOther.vc3Points[intPoint]
+					if vc3There.distance_squared_to(objRoad.at((vc2Bridge.x + vc2Bridge.y) * 0.5)) > pow((vc2Bridge.y - vc2Bridge.x) * 0.5 + 30.0, 2.0):
+						continue
+					var fltOn: float = vc2Bridge.x
+					while fltOn < vc2Bridge.y:
+						var vc3Here: Vector3 = objRoad.at(fltOn)
+						if Vector2(vc3Here.x - vc3There.x, vc3Here.z - vc3There.z).length() < objRoad.half(fltOn) + objOther.half(float(intPoint) * objOther.fltStep) + 1.0:
+							strBad.append("%s: %s is in the way" % [strWhere, objOther.strName])
+							break
+						fltOn += 4.0
+	var dicSeen: Dictionary = {}
+	for strOne: String in strBad:
+		dicSeen[strOne] = true
+	for strOne: String in dicSeen.keys().slice(0, 20):
+		print("[junction_check]     %s" % strOne)
+	print("[junction_check] %d bridges, %d with room to look through below" % [intBridges, intOpen])
+	_expect(strBad.is_empty(), "bridges stand clear, on banks at both ends, and their walls hold")
