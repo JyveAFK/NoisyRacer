@@ -1020,10 +1020,16 @@ func _cut() -> void:
 				var vc2Here: Vector2 = Vector2(maxf(vc2Bridge.x - objLength.fltBefore, 0.0), minf(vc2Bridge.y, float(intB) * objWhole.fltStep) - objLength.fltBefore)
 				if vc2Here.y - vc2Here.x > 1.0:
 					objLength.vc2Bridges.append(vc2Here)
+			# In between, where only side roads meet it, it is as big as it gets.
+			objLength.intRanks = PackedInt32Array([mini(objWhole.intRanks[0], objWhole.intRanks[1]), mini(objWhole.intRanks[0], objWhole.intRanks[1])])
 			if intLength == 0:
+				objLength.intRanks[0] = objWhole.intRanks[0]
+				objLength.bolGives[0] = objWhole.bolGives[0]
 				objLength.vc2iLanes[0] = objWhole.vc2iLanes[0]
 				objLength.strArrows[0] = objWhole.strArrows[0]
 			if intLength == arrCuts.size():
+				objLength.intRanks[1] = objWhole.intRanks[1]
+				objLength.bolGives[1] = objWhole.bolGives[1]
 				objLength.vc2iLanes[1] = objWhole.vc2iLanes[1]
 				objLength.strArrows[1] = objWhole.strArrows[1]
 			for dicPiece: Dictionary in objWhole.arrPieces:

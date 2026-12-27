@@ -113,7 +113,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.
 - `place_check.gd`: houses, signs and named corners, for any seeds. `--list` prints the corners along every route.
-- `junction_check.gd`: junctions, bridges, barriers, the start area, the painted lines, roundabouts, turning lanes, traffic lights and gravel, for any seeds; and roundabouts of many other shapes and sizes.
+- `junction_check.gd`: junctions, bridges, barriers, the start area, the painted lines, roundabouts, turning lanes, traffic lights, priority and gravel, for any seeds; and roundabouts of many other shapes and sizes.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
 - `free_check.gd`: the free ride, in a small town of its own and on the island: the title card, turning off, dead ends, crashes, and that lap times stay. `--file=` rides every start of a real map file by itself.
@@ -131,6 +131,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **The start and finish:** `start_line.tscn`, or your own scene in `scnLine` on `StartArea`.
 - **Painted lines and kerbs:** the numbers at the top of `road_paint.gd` (how far one must see for which middle line); which bends have black and white kerbs is `FLT_CURVE` in `road_sides.gd`. Check with `junction_check.gd`.
 - **Link roads, side roads, the estate:** `ARR_LINKS` in `road_planner.gd` for a road between two others; `_add_lanes()` and `_add_estate()` with the numbers at the top of the file for how many side roads, how long and how steep. Raise `RoadNet.INT_VERSION`. Check with `road_check.gd` on several seeds: not every island has room for every link.
+- **Which road has priority at a junction:** `_find_main()` in `road_junction.gd`; how big the roads are and who really gives way comes from a real place's map file. Check with `junction_check.gd`.
 - **Traffic lights:** the times and sizes at the top of `road_lights.gd`. Where they are comes from a real place's map file; the island has none. Check with `junction_check.gd`.
 - **Roundabouts:** `ARR_ROUND_AT` and `VC2_PAIR_AT` in `road_planner.gd` for where they are (then raise `RoadNet.INT_VERSION`), the sizes at the top of `road_junction.gd`. Check with `junction_check.gd`.
 - **Turning lanes and gravel:** the numbers at the top of `road_widths.gd`; how much gravel slows the bike is `FLT_GRAVEL` and `FLT_GRAVEL_DRAG` in `road_bike.gd`.

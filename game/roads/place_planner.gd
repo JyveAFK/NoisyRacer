@@ -15,6 +15,8 @@ const INT_LEAST_POINTS: int = 8
 const INT_MOST: int = 20000
 ## What the file calls the lanes at the start and the end of a road, and the most there can be one way.
 const ARR_LANES: Array[String] = ["lanes_from", "lanes_to"]
+const ARR_RANKS: Array[String] = ["rank_from", "rank_to"]
+const ARR_GIVES: Array[String] = ["gives_from", "gives_to"]
 const INT_MOST_LANES: int = 3
 
 var dicCourse: Dictionary = {}
@@ -101,6 +103,7 @@ func plan(resFrom: IslandSettings) -> void:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
 		objRoad.fltApart = _apart(dicFrom)
 		_read_lanes(objRoad, dicFrom)
+		_read_priority(objRoad, dicFrom)
 		_read_bridges(objRoad, dicFrom)
 		arrRoads.append(objRoad)
 	_cut()
@@ -118,6 +121,15 @@ static func _read_lanes(objRoad: RoadLine, dicRoad: Dictionary) -> void:
 		if varLanes is Array:
 			objRoad.vc2iLanes[intEnd] = Vector2i(int(varLanes[0]), int(varLanes[1]))
 			objRoad.strArrows[intEnd] = str(varLanes[2])
+
+
+## How big a road it is at its two ends, and where one gives way, if the file says so. (Not in older files.)
+static func _read_priority(objRoad: RoadLine, dicRoad: Dictionary) -> void:
+	for intEnd: int in 2:
+		var varRank: Variant = dicRoad.get(ARR_RANKS[intEnd], dicRoad.get("rank"))
+		objRoad.intRanks[intEnd] = int(varRank) if _is_number(varRank) else -1
+		var varGives: Variant = dicRoad.get(ARR_GIVES[intEnd])
+		objRoad.bolGives[intEnd] = varGives is bool and bool(varGives)
 
 
 ## Where it is on a bridge, if the file says so.
@@ -193,6 +205,7 @@ func _plan_streets() -> void:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
 		objRoad.fltApart = _apart(dicFrom)
 		_read_lanes(objRoad, dicFrom)
+		_read_priority(objRoad, dicFrom)
 		_read_bridges(objRoad, dicFrom)
 		if objRoad.intLooks.is_empty():
 			objRoad.intLooks.append(-1)

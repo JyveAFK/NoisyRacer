@@ -64,7 +64,7 @@ var fltTurn: float = RoadRoute.FLT_TURN
 var arrEnds: Array[Dictionary] = []
 ## For each end, the middle of its road where the strip stops.
 var vc3Ways: PackedVector3Array = PackedVector3Array()
-## The two ends that line up best: the main road. The others give way to it.
+## The two ends of the main road. The others give way to it. See _find_main().
 var intMainA: int = 0
 var intMainB: int = 0
 ## Is it in a town or village, and how wide its pavement is.
@@ -100,6 +100,10 @@ var _arrCorners: Array[RoundCorner] = []
 ## Its corners are drawn in so many steps. Small ones, of which the streets of a town have thousands, in fewer.
 var intCurve: int = 24
 const INT_CURVE_STREETS: int = 10
+## Which road has priority: a road that keeps its name may bend this much more than one that doesn't (radians), and one
+## step in how big a road is counts for more than any bend.
+const FLT_SAME_NAME: float = 0.7
+const FLT_BIGGER: float = 10.0
 ## A corner between roads of two widths needs at least this much of both (m).
 const FLT_LEAST_REACH: float = 2.5
 const FLT_EVEN: float = 0.05                      # two roads that end this near to equally far out do so equally far (m)
@@ -137,18 +141,7 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 		_strArrows.append(objHere.strArrows[0 if bool(dicEnd.start) else 1])
 		intRing = maxi(intRing, vc2iLanes[-1].x)
 		fltReserves.append(fltApart if fltApart >= RoadWidths.FLT_LEAST_RESERVE - 0.001 else 0.0)
-	var fltBest: float = -1.0
-	for intA: int in vc3Ways.size():
-		for intB: int in range(intA + 1, vc3Ways.size()):
-			var fltBetween: float = absf(angle_difference(_angle(vc3Ways[intA]), _angle(vc3Ways[intB])))
-			if next(intA) == intB or next(intB) == intA: # Of two as good, the one with every side road on one side.
-				fltBetween += 0.1
-			if fltReserves[intA] > 0.0 and fltReserves[intB] > 0.0: # The dual carriageway goes on.
-				fltBetween += PI
-			if fltBetween > fltBest:
-				fltBest = fltBetween
-				intMainA = intA
-				intMainB = intB
+	_find_main(objNet)
 	var objRoad: RoadLine = objNet.arrRoads[int(arrEnds[0].road)]
 	var intKind: RoadSides.Kind = objNet.objSides.kind_at(int(arrEnds[0].road), 0.0 if bool(arrEnds[0].start) else objRoad.length())
 	bolBuiltUp = RoadSides.is_built_up(intKind)
@@ -164,6 +157,41 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 	if bool(dicNode.get("lights", false)) and intRound == Round.NONE and arrEnds.size() > 2 and not dicNode.has("lane"):
 		objLights = RoadLights.new()
 		objLights.setup(self)
+
+
+## Which two ends are the main road, that has priority. First those where nobody really has to give way, then a dual
+## carriageway that goes on, then the bigger road, as far as the map file knows; then the two that line up best, where a
+## road that keeps its name may bend a little more. On an island only how they line up counts.
+func _find_main(objNet: RoadNet) -> void:
+	var bolGives: Array[bool] = []
+	var intRanks: PackedInt32Array = PackedInt32Array()
+	var strNames: PackedStringArray = PackedStringArray()
+	for dicEnd: Dictionary in arrEnds:
+		var objHere: RoadLine = objNet.arrRoads[int(dicEnd.road)]
+		var intEnd: int = 0 if bool(dicEnd.start) else 1
+		bolGives.append(objHere.bolGives[intEnd])
+		intRanks.append(objHere.intRanks[intEnd])
+		strNames.append(objHere.strName)
+	var bolSigns: bool = bolGives.count(false) >= 2 # (Else everyone gives way here, and that tells nothing.)
+	var bolRanks: bool = not intRanks.has(-1)
+	var fltBest: float = -INF
+	for intA: int in vc3Ways.size():
+		for intB: int in range(intA + 1, vc3Ways.size()):
+			var fltWorth: float = absf(angle_difference(_angle(vc3Ways[intA]), _angle(vc3Ways[intB])))
+			if next(intA) == intB or next(intB) == intA: # Of two as good, the one with every side road on one side.
+				fltWorth += 0.1
+			if bolRanks:
+				if strNames[intA] == strNames[intB] and not FreeRide.ARR_NO_NAME.has(strNames[intA]):
+					fltWorth += FLT_SAME_NAME
+				fltWorth -= float(maxi(intRanks[intA], intRanks[intB])) * FLT_BIGGER
+			if fltReserves[intA] > 0.0 and fltReserves[intB] > 0.0: # The dual carriageway goes on.
+				fltWorth += FLT_BIGGER * 10.0
+			if bolSigns and (bolGives[intA] or bolGives[intB]):
+				fltWorth -= FLT_BIGGER * 100.0
+			if fltWorth > fltBest:
+				fltBest = fltWorth
+				intMainA = intA
+				intMainB = intB
 
 
 static func is_large(dicAt: Dictionary) -> bool:

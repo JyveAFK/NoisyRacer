@@ -37,6 +37,7 @@ func _run() -> void:
 			for strSeed: String in strArg.trim_prefix("--seeds=").split(",", false):
 				intSeeds.append(int(strSeed))
 	_check_any_shape()
+	_check_priority()
 	for intSeed: int in intSeeds:
 		print("[junction_check] seed %d" % intSeed)
 		var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
@@ -48,6 +49,7 @@ func _run() -> void:
 			resIsland = PlaceSettings.make(resIsland, objPlace)
 		await resIsland.prepare()
 		_check_lights(resIsland.objRoads)
+		_check_main_roads(resIsland.objRoads)
 		_check_bridges(resIsland.objRoads, resIsland)
 		if resIsland.objRoads.bolStreets:
 			continue
@@ -141,6 +143,75 @@ func _check_any_shape() -> void:
 				if strWhy != "":
 					strBad.append("%.0f m with %d roads: %s" % [fltSize, intWays, strWhy])
 	_expect(strBad.is_empty(), "%d roundabouts of other shapes: 3 to 8 roads, up to 45 m, small and large %s" % [intMade, strBad.slice(0, 5)])
+
+
+## Which of the roads at one junction have priority. Each is [degrees, name, rank, does one give way there].
+func _check_priority() -> void:
+	var dicCases: Dictionary[String, Array] = {
+		"the bigger road, though the side street is straighter": [[[0.0, "Main", 1, false], [90.0, "Side", 5, false], [170.0, "Main", 1, false], [270.0, "Side", 5, false]], [0, 2]],
+		"the bigger road round a corner": [[[0.0, "Main", 1, false], [90.0, "Road", 1, false], [180.0, "Side", 5, false]], [0, 1]],
+		"the road that keeps its name": [[[0.0, "Side", 5, false], [30.0, "Main", 5, false], [180.0, "Main", 5, false]], [1, 2]],
+		"the straight one, not a corner of the same name": [[[0.0, "Side", 5, false], [90.0, "Crescent", 5, false], [180.0, "Crescent", 5, false]], [0, 2]],
+		"those where nobody gives way": [[[0.0, "Main", 3, true], [90.0, "Side", 5, false], [180.0, "Main", 3, true], [270.0, "Side", 5, false]], [1, 3]],
+		"the bigger road where everyone gives way": [[[0.0, "Side", 5, true], [90.0, "Main", 3, true], [180.0, "Side", 5, true], [270.0, "Main", 3, true]], [1, 3]],
+		"the straightest where nothing is known": [[[0.0, "Side", -1, false], [90.0, "Main", -1, false], [180.0, "Side", -1, false], [260.0, "Main", -1, false]], [0, 2]],
+	}
+	for strCase: String in dicCases:
+		var objNet: RoadNet = RoadNet.new()
+		objNet.objSides = RoadSides.new()
+		objNet.arrNodes.append({"at": Vector3.ZERO, "turn": 14.0})
+		for arrWay: Array in dicCases[strCase][0]:
+			var objRoad: RoadLine = RoadLine.new()
+			objRoad.intTo = objNet.arrNodes.size()
+			objRoad.intWhole = objNet.arrRoads.size()
+			objRoad.strName = arrWay[1]
+			objRoad.intRanks[0] = arrWay[2]
+			objRoad.bolGives[0] = arrWay[3]
+			for intPoint: int in 60:
+				objRoad.vc3Points.append(Vector3(cos(deg_to_rad(arrWay[0])), 0.0, sin(deg_to_rad(arrWay[0]))) * float(intPoint) * objRoad.fltStep)
+			objNet.arrNodes.append({"at": objRoad.vc3Points[-1], "end": true})
+			objNet.arrRoads.append(objRoad)
+			objNet.objSides.arrStretches.append([{"from": 0.0, "to": 240.0, "kind": RoadSides.Kind.FARMLAND}] as Array[Dictionary])
+		var objJunction: RoadJunction = RoadJunction.new()
+		objJunction.setup(objNet, 0)
+		var arrMain: Array = [int(objJunction.arrEnds[objJunction.intMainA].road), int(objJunction.arrEnds[objJunction.intMainB].road)]
+		arrMain.sort()
+		_expect(arrMain == dicCases[strCase][1], "priority for %s" % strCase)
+
+
+## No two roads give way to a smaller one, and none has priority where one really gives way, but for what else is known.
+func _check_main_roads(objNet: RoadNet) -> void:
+	var intKnown: int = 0
+	var intSigns: int = 0
+	var strBad: PackedStringArray = PackedStringArray()
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		if objJunction.intRound != RoadJunction.Round.NONE or objJunction.arrEnds.size() < 3:
+			continue
+		var intMain: int = -1
+		var intBigger: int = 0
+		var intFree: int = 0
+		var bolSign: bool = false
+		for intPass: int in 2:
+			for intEnd: int in objJunction.arrEnds.size():
+				var dicEnd: Dictionary = objJunction.arrEnds[intEnd]
+				var objRoad: RoadLine = objNet.arrRoads[int(dicEnd.road)]
+				var intSide: int = 0 if bool(dicEnd.start) else 1
+				if intPass == 0:
+					intFree += 0 if objRoad.bolGives[intSide] else 1
+					if not objJunction.gives_way(intEnd):
+						intMain = maxi(intMain, objRoad.intRanks[intSide])
+						bolSign = bolSign or objRoad.bolGives[intSide]
+				elif objRoad.intRanks[intSide] < intMain:
+					intBigger += 1
+		if intMain < 0:
+			continue
+		intKnown += 1
+		var bolSigns: bool = intFree < objJunction.arrEnds.size() and intFree >= 2
+		intSigns += 1 if bolSigns else 0
+		var bolDual: bool = objJunction.fltReserves[objJunction.intMainA] > 0.0 and objJunction.fltReserves[objJunction.intMainB] > 0.0
+		if (bolSigns and bolSign) or (not bolSigns and not bolDual and intBigger > 1):
+			strBad.append("%s" % objJunction.vc3At)
+	_expect(strBad.is_empty(), "the right road has priority at %d junctions where that is known, %d of them by their signs %s" % [intKnown, intSigns, strBad.slice(0, 5)])
 
 
 ## What is wrong with the one junction of this network, if anything.

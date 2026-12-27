@@ -27,6 +27,10 @@ var fltBefore: float = 0.0
 var bolLane: bool = false
 ## In a real place, how big a road it is: 0 is a main road, 6 a street people live on, 7 a lane. -1 is not known.
 var intRank: int = -1
+## The same at its start and at its end, where a road of a race route may have become another; and whether one really has
+## to give way or stop there. From the map file, for RoadJunction to tell which road has priority.
+var intRanks: PackedInt32Array = PackedInt32Array([-1, -1])
+var bolGives: Array[bool] = [false, false]
 ## It ends by itself at its last point, where its lines go across (not where it is shut); and how wide the pavement
 ## is that closes it there, or 0 for none (m). RoadSides fills them in.
 var bolDeadEnd: bool = false
