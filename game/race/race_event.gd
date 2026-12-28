@@ -67,6 +67,13 @@ const FLT_TOUCH_TIME: float = 0.7
 @export var vc2Mistakes: Vector2 = Vector2(0.09, 0.01)
 ## Seconds after Go before a rival is off, at skill 0 (x) and 1 (y), give or take a third.
 @export var vc2Reacts: Vector2 = Vector2(0.55, 0.2)
+## Where each likes to be in bends: metres from the racing line to the outside, or below 0 to the inside.
+@export var arrHabits: Array[float] = [0.0, 1.2, -1.2]
+## The chance that a rival of skill 1 covers the inside of a bend from somebody close behind. At 0.5 and below they never do.
+@export_range(0.0, 1.0, 0.05) var fltCovers: float = 0.6
+@export_group("Slipstream")
+## The share of the air's drag that is gone close behind another rider, for you and the rivals. 0 switches it off.
+@export_range(0.0, 0.6, 0.01) var fltSlipstream: float = 0.2
 
 ## Counts them, to tell one from the next.
 var intEvent: int = 0
@@ -228,6 +235,8 @@ func _add_rival(intRival: int) -> void:
 	nodRival.strRider = arrNames[intRival]
 	nodRival.fltSkill = skill_of(intRival)
 	nodRival.fltMistakes = lerpf(vc2Mistakes.x, vc2Mistakes.y, nodRival.fltSkill)
+	nodRival.fltHabit = arrHabits[intRival % arrHabits.size()] if not arrHabits.is_empty() else 0.0
+	nodRival.fltCovers = fltCovers * clampf(inverse_lerp(0.5, 1.0, nodRival.fltSkill), 0.0, 1.0)
 	nodRival.rngLuck.randomize()
 	nodRival.get_ready(lerpf(vc2Reacts.x, vc2Reacts.y, nodRival.fltSkill) * randf_range(0.67, 1.33))
 	nodRival.objRoute = objRoute.ridden_by(RivalBike.pace_for(nodBike, nodRival.fltSkill, vc4Slow, vc4Fast, fltSkillCurve))
@@ -279,6 +288,8 @@ func stop() -> void:
 	nodBike.arrOthers.clear()
 	nodBike.bolHeld = false
 	nodBike.bolEvent = false
+	nodBike.fltTowMost = 0.0
+	nodBike.fltTow = 0.0
 	nodBike.bolInputEnabled = true
 	if _strSaid != "":
 		_say("")
@@ -289,6 +300,7 @@ func stop() -> void:
 ## After every bike has moved.
 func step(fltDelta: float) -> void:
 	for objOne: Rider in arrRiders:
+		objOne.nodRides.fltTowMost = fltSlipstream if enmKind == Kind.RACE else 0.0
 		if not objOne.bolPlayer:
 			_share_weather(objOne.nodRides)
 	if enmState == State.COUNTING:

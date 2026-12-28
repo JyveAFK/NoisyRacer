@@ -2,7 +2,8 @@ class_name RivalBike
 extends RoadBike
 ## A computer rider in a race: the same bike as the player's, with a rider of its own skill. The skill gives it racing
 ## speeds of its own (pace_for()): how hard it brakes and corners, how fast it goes on the straights. It rides the racing line,
-## goes round the others (RaceTraffic), and now and then brakes too late for a bend and runs wide. It neither waits for the
+## or its own habit beside it (fltHabit), goes round the others (RaceTraffic), and now and then brakes too late for a bend and
+## runs wide. A good one with somebody close behind may cover the inside before a bend, once. It neither waits for the
 ## player nor catches up by magic.
 ##
 ## Drop it in: RaceEvent makes them, and has the numbers to change. By hand: new(), nodTerrain and nodSides, set_like() with the
@@ -19,23 +20,40 @@ const FLT_GATHER_TIME: float = 1.3
 ## Past the finish it eases off.
 const FLT_RIDE_IN: float = 0.7
 
+## Its habit and its covering are for bends at least this tight (1 / m), seen so many seconds ahead, and move it across
+## the road this fast (m/s).
+const FLT_LINE_BEND: float = 0.004
+const FLT_LINE_AHEAD: float = 3.4
+const FLT_LINE_MOVE: float = 1.2
+## Covers the inside this far from its line (m), from somebody at most this far behind (m).
+const FLT_COVER: float = 1.6
+const FLT_COVER_FROM: float = 22.0
+
 ## Who it is.
 var strRider: String = ""
 ## 0 to 1.
 var fltSkill: float = 0.5
 ## How likely it is to get a bend wrong.
 var fltMistakes: float = 0.0
+## Where it likes to be in bends: metres from the racing line, to the outside, or below 0 to the inside.
+var fltHabit: float = 0.0
+## How likely it is to cover the inside of a bend from somebody close behind.
+var fltCovers: float = 0.0
 ## Seconds after Go before it opens the throttle.
 var fltReacts: float = 0.2
 ## Has finished.
 var bolDone: bool = false
 var intMistakes: int = 0
+var intCovers: int = 0
 var rngLuck: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _bolInBend: bool = false
 var _fltMistake: float = 0.0
 var _fltWide: float = 0.0
 var _fltWaited: float = 0.0
+var _fltNext: float = 0.0                      # the way the next bend goes: 1 right, -1 left, 0 none near
+var _bolCover: bool = false
+var _fltOwnLine: float = 0.0
 
 
 func _init() -> void:
@@ -84,6 +102,10 @@ func get_ready(fltReaction: float) -> void:
 	_fltWaited = 0.0
 	_fltMistake = 0.0
 	_bolInBend = false
+	intCovers = 0
+	_fltNext = 0.0
+	_bolCover = false
+	_fltOwnLine = 0.0
 
 
 func _read_controls(fltDelta: float) -> void:
@@ -101,13 +123,43 @@ func _decide(fltDelta: float) -> void:
 		fltBrakeOverride = 0.0
 		fltThrottleOverride = 0.4 if bolHeld else 0.0
 		return
+	_choose_line(fltDelta)
 	_get_it_wrong(fltDelta)
 	if _fltMistake > FLT_GATHER_TIME:
 		ride_among(FLT_LATE, _fltWide * RoadRoute.FLT_MOST * 1.5, fltDelta)
 	elif _fltMistake > 0.0:
 		ride_among(FLT_GATHER, _fltWide * RoadRoute.FLT_MOST, fltDelta)
 	else:
-		ride_among(FLT_RIDE_IN if bolDone else 1.0, 0.0, fltDelta)
+		ride_among(FLT_RIDE_IN if bolDone else 1.0, _fltOwnLine, fltDelta)
+
+
+## Its habit in bends and the racing line between them. Whether to cover the inside is decided once, when a bend comes into
+## sight, and then it stays there: no weaving.
+func _choose_line(fltDelta: float) -> void:
+	var fltWay: float = 0.0
+	for intLook: int in 7:
+		var fltBend: float = objRoute.bend_at(fltAlong + fltSpeed * FLT_LINE_AHEAD * float(intLook) / 6.0)
+		if absf(fltBend) > FLT_LINE_BEND:
+			fltWay = signf(fltBend)
+			break
+	if fltWay != _fltNext:
+		_fltNext = fltWay
+		_bolCover = fltWay != 0.0 and not bolDone and _is_chased() and rngLuck.randf() < fltCovers
+		intCovers += int(_bolCover)
+	var fltWanted: float = FLT_COVER * fltWay if _bolCover else -fltHabit * fltWay
+	_fltOwnLine = move_toward(_fltOwnLine, 0.0 if bolDone else fltWanted, FLT_LINE_MOVE * fltDelta)
+
+
+## Somebody close behind who is no slower, and nobody alongside already.
+func _is_chased() -> bool:
+	var bolChased: bool = false
+	for nodOther: RoadBike in arrOthers:
+		var fltAhead: float = ahead(nodOther)
+		if absf(fltAhead) <= RaceTraffic.FLT_WHEEL:
+			return false
+		if fltAhead < 0.0 and fltAhead > -FLT_COVER_FROM and not nodOther.bolCrashed and nodOther.fltSpeed > fltSpeed - 1.0:
+			bolChased = true
+	return bolChased
 
 
 ## Luck decides once for each bend.
