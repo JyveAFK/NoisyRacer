@@ -30,6 +30,10 @@ const FLT_FOOT: float = 3.0
 const FLT_SQUARE: float = 16.0
 ## Telegraph poles stand this far apart, and bunting hangs this often (m).
 const FLT_POLES: float = 45.0
+## Their wires hang from this far above the road, droop this much halfway, and keep this far from a house (m).
+const FLT_WIRES: float = 7.7
+const FLT_DROOP: float = 0.6
+const FLT_WIRES_CLEAR: float = 1.0
 ## A string of flags has at most this to spare to the side for its road to count as straight (m).
 const FLT_FLAGS_BEND: float = 1.5
 ## A corner tighter than FLT_ARROWS (radius, m) gets arrow boards. One tighter than FLT_NAMED may get a
@@ -127,7 +131,7 @@ class Place:
 	var fltUp: float = 0.0
 	## 1: read by riders going up the road's numbers, -1: by those coming down.
 	var intFacing: int = 1
-	## Arrow boards: 1 points right as seen by the rider, -1 left.
+	## Arrow boards: 1 points right as seen by the rider, -1 left. Poles: 1 if wires go on to the next one, 0 if not.
 	var intPoints: int = 1
 	var strText: String = ""
 	## Of a level crossing's boards: from and to, metres along the road.
@@ -210,6 +214,7 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 	_name_corners()
 	if objReal == null:
 		_add_island_stops() # (Last, to keep clear of every sign.)
+		_clear_wires()
 
 
 ## The places that touch the FLT_LIST metres of road starting at intList times that.
@@ -263,10 +268,71 @@ func _build(intRoad: int, dicStretch: Dictionary) -> void:
 		return
 	if dicStretch.kind in [RoadSides.Kind.VILLAGE, RoadSides.Kind.HEDGES, RoadSides.Kind.FARMLAND]:
 		var fltPoleSide: float = 1.0 if (hash([_resIsland.seed, objRoad.intWhole, "poles"]) & 1) == 0 else -1.0
+		var objBefore: Place = null
 		for intPole: int in range(ceili(fltFrom / FLT_POLES), ceili(fltTo / FLT_POLES)):
 			var objPole: Place = _place(Sort.POLE, intRoad, float(intPole) * FLT_POLES, fltPoleSide, 2.45 if dicStretch.kind == RoadSides.Kind.VILLAGE else 3.0, Vector3(0.3, 8.0, 0.3))
-			# The wires go on to the next pole, if there is one.
-			objPole.intPoints = 1 if float(intPole + 1) * FLT_POLES < fltTo else 0
+			objPole.intPoints = 0
+			if arrPlaces.is_empty() or arrPlaces.back() != objPole: # Not put up, on a bridge or a railway: no wires to it either.
+				objBefore = null
+				continue
+			if objBefore != null:
+				objBefore.intPoints = 1
+			objBefore = objPole
+
+
+## Wires go straight from pole to pole, so on a bend one could go through a house of the island: it is left out.
+func _clear_wires() -> void:
+	var dicNear: Dictionary[Vector2i, Array] = houses_by_square()
+	for objPole: Place in arrPlaces:
+		if objPole.intSort == Sort.POLE and objPole.intPoints == 1 and wires_hit(objPole, dicNear):
+			objPole.intPoints = 0
+
+
+## The island's houses by the square of FLT_POLES they stand in, for wires_hit().
+func houses_by_square() -> Dictionary[Vector2i, Array]:
+	var dicNear: Dictionary[Vector2i, Array] = {}
+	for objHouse: House in arrHouses:
+		var vc2iAt: Vector2i = _pole_square(objHouse.trnAt.origin)
+		if not dicNear.has(vc2iAt):
+			dicNear[vc2iAt] = []
+		dicNear[vc2iAt].append(objHouse)
+	return dicNear
+
+
+static func _pole_square(vc3At: Vector3) -> Vector2i:
+	return Vector2i(floori(vc3At.x / FLT_POLES), floori(vc3At.z / FLT_POLES))
+
+
+## Do the wires from this pole to the next go through a house, or too close to one?
+func wires_hit(objPole: Place, dicNear: Dictionary[Vector2i, Array]) -> bool:
+	var vc3From: Vector3 = _wires_at(objPole, objPole.fltAlong)
+	var vc3To: Vector3 = _wires_at(objPole, objPole.fltAlong + FLT_POLES)
+	var vc2iMiddle: Vector2i = _pole_square(vc3From.lerp(vc3To, 0.5))
+	for intSquare: int in 9:
+		@warning_ignore("integer_division") # A row of three: rounding down is meant.
+		for objHouse: House in dicNear.get(vc2iMiddle + Vector2i(intSquare % 3 - 1, intSquare / 3 - 1), []):
+			var trnTo: Transform3D = objHouse.trnAt.affine_inverse()
+			var fltDeep: float = objHouse.vc3Size.z * 0.5
+			for intPart: int in 31:
+				var vc3In: Vector3 = trnTo * wire(vc3From, vc3To, float(intPart) / 30.0)
+				# (The roof comes down from the ridge to the front and the back.)
+				var fltTop: float = objHouse.vc3Size.y + objHouse.fltRoof * clampf(1.0 - (absf(vc3In.z) - FLT_WIRES_CLEAR) / fltDeep, 0.0, 1.0)
+				if absf(vc3In.x) < objHouse.vc3Size.x * 0.5 + FLT_WIRES_CLEAR and absf(vc3In.z) < fltDeep + FLT_WIRES_CLEAR and vc3In.y < fltTop:
+					return true
+	return false
+
+
+## The middle between the two wires where they hang from a pole.
+func _wires_at(objPole: Place, fltAlong: float) -> Vector3:
+	var objRoad: RoadLine = _arrRoads[objPole.intRoad]
+	var vc3Way: Vector3 = way(objRoad, fltAlong)
+	var vc3Out: Vector3 = Vector3(-vc3Way.z, 0.0, vc3Way.x) * objPole.fltSide
+	return objRoad.at(fltAlong) + vc3Out * (objRoad.edge(objPole.fltSide, fltAlong) + objPole.fltOut + objPole.vc3Size.z * 0.5) + Vector3(0.0, FLT_WIRES, 0.0)
+
+
+## A place on a wire that hangs between two others: 0 is the first, 1 the second.
+static func wire(vc3From: Vector3, vc3To: Vector3, fltShare: float) -> Vector3:
+	return vc3From.lerp(vc3To, fltShare) - Vector3(0.0, FLT_DROOP * 4.0 * fltShare * (1.0 - fltShare), 0.0)
 
 
 ## Strings of flags over the road in towns: all those near the start of a route, and one now and then on a long

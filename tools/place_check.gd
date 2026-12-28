@@ -186,6 +186,27 @@ func _check_solid(objNet: RoadNet) -> void:
 	_expect(intWrong == 0, "none of them stops one on the tarmac")
 
 
+## Wires go straight from one pole to another that is there.
+func _check_wires(objNet: RoadNet) -> void:
+	var dicPoles: Dictionary[Vector2i, bool] = {}
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort == RoadPlaces.Sort.POLE:
+			dicPoles[Vector2i(objPlace.intRoad, roundi(objPlace.fltAlong))] = true
+	var intWires: int = 0
+	var intLoose: int = 0
+	var intHouse: int = 0
+	var dicNear: Dictionary[Vector2i, Array] = objNet.objPlaces.houses_by_square()
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort != RoadPlaces.Sort.POLE or objPlace.intPoints == 0:
+			continue
+		intWires += 1
+		if not dicPoles.has(Vector2i(objPlace.intRoad, roundi(objPlace.fltAlong + RoadPlaces.FLT_POLES))):
+			intLoose += 1
+		if objNet.objPlaces.wires_hit(objPlace, dicNear):
+			intHouse += 1
+	_expect(intWires > 100 and intLoose == 0 and intHouse == 0, "wires from %d of %d poles, all to another pole (%d not) and past the houses (%d not)" % [intWires, dicPoles.size(), intLoose, intHouse])
+
+
 func _check_signs(objNet: RoadNet) -> void:
 	var intSorts: PackedInt32Array = PackedInt32Array()
 	intSorts.resize(RoadPlaces.Sort.size())
@@ -193,6 +214,7 @@ func _check_signs(objNet: RoadNet) -> void:
 		intSorts[objPlace.intSort] += 1
 	_expect(intSorts[RoadPlaces.Sort.LIMIT] > 5 and intSorts[RoadPlaces.Sort.LIMIT] == intSorts[RoadPlaces.Sort.LIMIT_END], "%d speed limits begin and as many end" % intSorts[RoadPlaces.Sort.LIMIT])
 	_expect(intSorts[RoadPlaces.Sort.ARROWS] > 0 and intSorts[RoadPlaces.Sort.POLE] > 100 and intSorts[RoadPlaces.Sort.BUNTING] > 3 and intSorts[RoadPlaces.Sort.BUNTING] < 60, "%d arrow boards, %d telegraph poles, %d lines of bunting" % [intSorts[RoadPlaces.Sort.ARROWS], intSorts[RoadPlaces.Sort.POLE], intSorts[RoadPlaces.Sort.BUNTING]])
+	_check_wires(objNet)
 	# On the left of its buses, so on both sides of the road; the towns' have shelters.
 	var bolLeft: bool = true
 	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
