@@ -1,13 +1,14 @@
 extends SceneTree
 ## Goes through the title, options and pause screens as a player would, and checks what each does:
 ## riding, pausing, looking round, the settings on the scene, saving them, and loading another seed.
-## godot --headless --path . -s tools/menu_check.gd [-- --seed=2 --out=FOLDER]
-## The player's own settings file is put back at the end, and the numbers of their rides are not touched. --out saves a picture of each screen (needs a
+## godot --headless --path . -s tools/menu_check.gd [-- --seed=2 --out=FOLDER --part=events]
+## --part=events does only the time trial and the race. The player's own settings file is put back at the end, and the numbers of their rides are not touched. --out saves a picture of each screen (needs a
 ## display). Another seed takes about 20 seconds the first time.
 
 const STR_TEST: String = "user://menu_check.cfg"
 const STR_STATS: String = "user://menu_check_stats"
 const STR_SHARE: String = "user://menu_check_share"
+const STR_EVENTS: String = "user://menu_check_events"
 
 var _intBad: int = 0
 var _strOut: String = ""
@@ -19,9 +20,12 @@ func _init() -> void:
 
 func _run() -> void:
 	var intOther: int = 2
+	var bolAll: bool = true
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--seed="):
 			intOther = int(strArg.trim_prefix("--seed="))
+		elif strArg == "--part=events":
+			bolAll = false
 		elif strArg.begins_with("--out="):
 			_strOut = strArg.trim_prefix("--out=")
 			DirAccess.make_dir_recursive_absolute(_strOut)
@@ -31,12 +35,15 @@ func _run() -> void:
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
 	_check_files()
 	RideStats.strFolder = STR_STATS
+	RaceRecords.strFolder = STR_EVENTS
 	GhostShare.strFolder = STR_SHARE # Nothing is shared, and no server asked.
 	GameSettings.intSeason = 2 # Summer and dry, whatever the date and the sky; _check_outside() has the rest.
 	GameSettings.intWeather = Weather.Mode.DRY
 	change_scene_to_file("res://game/main.tscn")
 	await _loaded()
-	await _check_menus(intOther)
+	await _check_events(current_scene as Main)
+	if bolAll:
+		await _check_menus(intOther)
 	if bolHad:
 		var objFile: FileAccess = FileAccess.open(GameSettings.STR_PATH, FileAccess.WRITE)
 		objFile.store_buffer(bytHad)
@@ -44,7 +51,7 @@ func _run() -> void:
 	elif FileAccess.file_exists(GameSettings.STR_PATH):
 		DirAccess.remove_absolute(GameSettings.STR_PATH)
 	current_scene.free() # (It saves on the way out.)
-	for strFolder: String in [STR_STATS, STR_SHARE]:
+	for strFolder: String in [STR_STATS, STR_SHARE, STR_EVENTS]:
 		if not DirAccess.dir_exists_absolute(strFolder):
 			continue
 		for strFile: String in DirAccess.get_files_at(strFolder):
@@ -481,6 +488,112 @@ func _check_about(ctlTitle: TitleMenu) -> void:
 	_expect(ctlTitle._pnlCard.visible and not ctlAbout.visible, "Esc leaves it")
 	var arrLines: Array[String] = AboutMenu.place_lines({"lat": 1.5, "lon": -0.25, "release": "May", "credits": ["Map data © OpenStreetMap contributors", "Heights: someone"], "warning": "Mine"})
 	_expect(arrLines == ["Middle of the map: 1.50000° north, 0.25000° west", "Map data of May", "Heights: someone", "Mine"], "a place's position and its other credits: %s" % "; ".join(arrLines))
+
+
+## A time trial and a race, from the title card to the results and back. (tools/race_check.gd rides them for real: here everybody is
+## set down near the finish.)
+func _check_events(nodMain: Main) -> void:
+	var nodRace: RaceEvent = nodMain.nodRace
+	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+	_expect(ctlTitle._optFree.item_count == 4 and ctlTitle._optFree.selected == 0 and not ctlTitle._optLaps.visible and not ctlTitle._rowRivals.visible, "practice at first, without laps or rivals to pick")
+	for intKind: int in [RaceEvent.Kind.RACE, RaceEvent.Kind.TRIAL]:
+		var bolRace: bool = intKind == RaceEvent.Kind.RACE
+		var strKind: String = "race" if bolRace else "trial"
+		ctlTitle = nodMain._ctlMenu as TitleMenu
+		ctlTitle._optFree.select(intKind)
+		ctlTitle._optFree.item_selected.emit(intKind)
+		ctlTitle._optLaps.select(1)
+		ctlTitle._optLaps.item_selected.emit(1)
+		await _frames(2)
+		_expect(ctlTitle._pnlCard.size.y < 880.0 and ctlTitle._optLaps.visible and ctlTitle._rowRivals.visible == bolRace, "the %s on the title card, which still fits: %s, \"%s\"" % [strKind, ctlTitle._pnlCard.get_global_rect(), ctlTitle._lblRoute.text])
+		await _picture("title_" + strKind)
+		ctlTitle._btnRide.pressed.emit()
+		await _frames(2)
+		_expect(nodRace.enmState == RaceEvent.State.READY and nodRace.intLaps == 2 and nodRace.arrRiders.size() == (4 if bolRace else 1), "it is set up behind the loading screen")
+		await _loaded()
+		await _frames(3)
+		var ctlHud: RaceHud = nodMain.nodHud.get_node("RaceHud") as RaceHud
+		_expect(nodRace.enmState == RaceEvent.State.COUNTING and ctlHud._lblBig.text == "3" and ctlHud._pnlTop.is_visible_in_tree(), "the countdown, once the ground is there")
+		await _picture("start_" + strKind)
+		_expect(ctlHud._pnlTop.get_global_rect().size.y < 100.0 and not ctlHud._pnlTop.get_global_rect().intersects(nodMain.nodMap.get_global_rect()), "with \"%s\" along the top" % ctlHud._lblMain.text)
+		_press(KEY_B)
+		_press(KEY_N)
+		_press(KEY_R)
+		await _frames(2)
+		_expect(nodMain.nodBike.objRoute == nodRace.objRoute and nodMain.nodRide.objRoute == null, "B, N and R do nothing now")
+		_press(KEY_ESCAPE)
+		await _frames(2)
+		_expect(paused and (nodMain._ctlMenu as PauseMenu).strEvent == strKind.replace("trial", "time trial"), "it can be paused")
+		await _picture("pause_" + strKind)
+		(nodMain._ctlMenu as PauseMenu).restart_pressed.emit()
+		await _loaded()
+		_expect(nodRace.enmState == RaceEvent.State.COUNTING and nodRace.arrRiders.size() == (4 if bolRace else 1) and nodRace.get_child_count() == nodRace.arrRiders.size() - 1, "and started again, with new rivals")
+		_move_event(nodMain, 3.2)
+		_expect(not nodMain.nodBike.bolHeld and ctlHud._lblBig.text == "GO!", "Go")
+		if bolRace:
+			_expect(nodMain.nodMap._arrRivals.size() == 3, "three dots on the map")
+			_move_event(nodMain, 4.0)
+			await _frames(1)
+			await _picture("riding_race")
+		for intLap: int in 2: # Near the line, the player in front of two of them.
+			for intRider: int in nodRace.arrRiders.size():
+				_set_down(nodRace.arrRiders[intRider], [-150.0, -120.0, -190.0, -260.0][intRider], 45.0)
+			_move_event(nodMain, 2.0)
+			if intLap == 0 and bolRace:
+				await _frames(1)
+				await _picture("bunch_race")
+			_move_event(nodMain, 4.5)
+			await _frames(1)
+			if intLap == 0:
+				_expect(ctlHud._lblWhere.visible and ctlHud._lblWhere.text.begins_with("Lap 1"), "over the line: \"%s\", \"%s\"" % [ctlHud._lblWhere.text, ctlHud._lblSplit.text])
+				await _picture("split_" + strKind)
+		_expect(nodRace.enmState == RaceEvent.State.FINISHED and not nodMain.can_pause() and nodMain.nodBike.is_auto(), "two laps, and the bike rides on by itself")
+		await _picture("flag_" + strKind)
+		while nodMain._ctlMenu == null:
+			await process_frame
+		await _frames(2)
+		var ctlResults: ResultsCard = nodMain._ctlMenu as ResultsCard
+		_expect(ctlResults._pnlCard.size.y < 880.0, "then the results, which fit: %s" % ctlResults._pnlCard.get_global_rect())
+		await _picture("results_" + strKind)
+		if bolRace:
+			_expect(ctlResults._grdRiders.get_child_count() == 16 and nodRace.place_of(nodRace.objPlayer) == 2, "with all four, and the player second")
+			ctlResults.again_pressed.emit()
+			await _loaded()
+			_expect(nodRace.enmState == RaceEvent.State.COUNTING and is_equal_approx(nodMain.nodBike.fltHelp, GameSettings.fltHelp) and nodMain.nodBike.bolInputEnabled and nodRace.objPlayer.fltLaps.is_empty(), "racing again starts afresh, with the player's own help")
+			_press(KEY_ESCAPE)
+			await _frames(2)
+			(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
+		else:
+			_press(KEY_ESCAPE)
+		await _loaded()
+		_expect(nodMain._ctlMenu is TitleMenu and not nodRace.is_on() and nodRace.get_child_count() == 0, "back on the title card, and the event is gone")
+	ctlTitle = nodMain._ctlMenu as TitleMenu
+	_expect(ctlTitle._lblRoute.text.contains("Best "), "with the time to beat: \"%s\"" % ctlTitle._lblRoute.text)
+	ctlTitle._optFree.select(0)
+	ctlTitle._optFree.item_selected.emit(0)
+	GameSettings.intLaps = 3
+	nodMain.nodMap._show_time(nodMain.nodBike) # (Hidden here, it still has room for the lap time.)
+
+
+## So many metres from the line on the same lap, already going.
+func _set_down(objOne: RaceEvent.Rider, fltFrom: float, fltAtSpeed: float) -> void:
+	var nodRides: RoadBike = objOne.nodRides
+	nodRides.start(nodRides.objRoute, nodRides.objRoute.length() + fltFrom, fltAtSpeed, [0.0, 1.0, -1.0, 0.5][(current_scene as Main).nodRace.arrRiders.find(objOne)])
+	nodRides.intLap = 1
+
+
+## Moves the event on by hand, quicker than real time.
+func _move_event(nodMain: Main, fltSeconds: float) -> void:
+	nodMain.nodBike.bolUseOverride = true
+	for intStep: int in roundi(fltSeconds * 60.0):
+		if not nodMain.nodBike.bolCrashed and nodMain.nodRace.enmState == RaceEvent.State.RUNNING:
+			nodMain.nodBike.ride_among(0.9, 0.0, 1.0 / 60.0)
+		for objOne: RaceEvent.Rider in nodMain.nodRace.arrRiders:
+			objOne.nodRides._process(1.0 / 60.0)
+		nodMain.nodRace._process(1.0 / 60.0)
+	nodMain.nodHud.get_node("RaceHud")._process(1.0 / 60.0)
+	nodMain.nodMap._process(1.0 / 60.0)
+	nodMain.nodBike.bolUseOverride = false
 
 
 ## The island loaded for a wet winter, and what the weather does to the bike.

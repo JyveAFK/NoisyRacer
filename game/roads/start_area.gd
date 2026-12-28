@@ -6,7 +6,8 @@ extends Node3D
 ## swap for your own: its origin is the middle of the road on the line, and riders set off along its -z.
 ## The road there is straight and level for 20 m ahead, but behind the line it bends round a junction, so
 ## anything tall belongs ahead of it (tools/junction_check.gd looks). What the bike should hit needs a
-## body on layer 3. Call stand_at() with the route (Main does).
+## body on layer 3. Call stand_at() with the route (Main does). A Label3D called Start shows the countdown of an event
+## (show_count()), and one called Finish faces who comes back round.
 
 @export var nodTerrain: NoiseTerrain
 @export var scnLine: PackedScene
@@ -15,12 +16,23 @@ extends Node3D
 const FLT_RIGHT: float = 6.0
 
 var _nodLine: Node3D = null
+var _strStart: String = ""
 
 
 func _ready() -> void:
 	nodTerrain.origin_shifted.connect(func(vc3Offset: Vector3) -> void:
 		if _nodLine != null:
 			_nodLine.position -= vc3Offset)
+
+
+## The countdown on the gantry, or "" for what is there otherwise.
+func show_count(strSays: String) -> void:
+	var lblStart: Label3D = _nodLine.get_node_or_null("Start") as Label3D if _nodLine != null else null
+	if lblStart == null:
+		return
+	if _strStart.is_empty():
+		_strStart = lblStart.text
+	lblStart.text = strSays if not strSays.is_empty() else _strStart
 
 
 ## On a dual carriageway (bolDual) it only spans the side one rides on, and what stands on its right past that is left out.

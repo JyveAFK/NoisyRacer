@@ -213,8 +213,9 @@ func _check_streets(nodRace: Main) -> void:
 	nodRace.nodStats._bolChanged = true
 	nodRace.nodStats.save()
 	var ctlTitle: TitleMenu = nodRace._ctlMenu as TitleMenu
-	ctlTitle._optFree.select(1)
-	ctlTitle._optFree.item_selected.emit(1)
+	var intFree: int = ctlTitle._optFree.item_count - 1
+	ctlTitle._optFree.select(intFree)
+	ctlTitle._optFree.item_selected.emit(intFree)
 	_expect(GameSettings.bolFree and nodRace.needs_loading() and ctlTitle._btnRide.text == "Load every street", "picking free ride offers to load every street")
 	ctlTitle._btnRide.pressed.emit()
 	await process_frame

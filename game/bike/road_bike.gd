@@ -16,6 +16,8 @@ signal moved
 ## Round the lap and over the line, this long after the last time or the start (s). The clock starts again after
 ## it. When intLap is still 0 it was no whole lap, only the way to the line.
 signal lapped(fltSeconds: float)
+## In an event (bolEvent): it had cut out part of the route, and is back where it left it.
+signal put_back
 
 ## How much help (fltHelp) is easy riding, the most that leaves the throttle alone, and how much rides by itself.
 const FLT_EASY: float = 0.5
@@ -47,6 +49,14 @@ const FLT_SHIFT: float = 3.5
 const FLT_CUT: float = 250.0
 ## On a free ride, a crash this far from the way ahead (m) goes on from the road nearest to it.
 const FLT_FAR_OFF: float = 12.0
+## On this side of so much (m) it counts as on the route, for where it is put back.
+const FLT_ON_ROUTE: float = 12.0
+## Going round another rider, its line moves across the road at this speed (m/s).
+const FLT_PASSING: float = 3.0
+## Back on after a crash, it keeps this far from the others along the road, or else beside them (m), and to one side if
+## somebody is coming within the last (m).
+const VC2_FREE: Vector2 = Vector2(7.0, 1.6)
+const FLT_COMING: float = 200.0
 ## Turning round by itself is done at this speed (m/s).
 const FLT_TURN_ROUND: float = 2.4
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
@@ -103,10 +113,20 @@ var bolOnGravel: bool = false
 ## The line easy and auto keep to: metres right of the middle, where the player left it. For a sidecar, of its racing line.
 var fltLine: float = 0.0
 
+## Held at the start: the engine answers the throttle, but it stays where it is and the clock stands still.
+var bolHeld: bool = false
+## In an event (RaceEvent): cutting out more than FLT_CUT puts it back where it left the route.
+var bolEvent: bool = false
+## Who else is on the road in a race. Rivals and auto ride round them (RaceTraffic).
+var arrOthers: Array[RoadBike] = []
+
 var _bolEasing: bool = false                   # straightening up after the player's lean
 var _fltTurning: float = 0.0                   # turning round by itself, to the left (-1) or the right
 
 var _fltWasAlong: float = 0.0
+var _fltOffAlong: float = 0.0                  # where it was last on the route, and how far it rode since (m)
+var _fltOffRidden: float = 0.0
+var _fltPass: float = 0.0                      # how far off its line it is to get round somebody (m, to the right)
 var _fltCorner: float = 0.0
 var _fltCornerWait: float = 0.0
 var _fltLostWait: float = 0.0
@@ -156,16 +176,19 @@ static func class_of(strLap: String) -> Class:
 	return Class.SUPERBIKE
 
 
-## On the bike, this far round the route and already going this fast.
-func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> void:
+## On the bike, this far round the route and already going this fast; fltOnLine metres to the right, for a grid.
+func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0, fltOnLine: float = 0.0) -> void:
 	objRoute = objOn
 	fltAlong = fltFrom
-	fltAcross = objRoute.aside(fltFrom, 0.0)
-	fltLine = 0.0
+	fltAcross = objRoute.aside(fltFrom, fltOnLine)
+	fltLine = fltOnLine
 	_bolEasing = false
 	fltClock = 0.0
 	fltRound = fltFrom
 	_fltWasAlong = fltFrom
+	_fltOffAlong = fltFrom
+	_fltOffRidden = 0.0
+	_fltPass = 0.0
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 and not objRoute.bolOpen else 0
 	bolWetLap = fltSurface < FLT_WET_LAP
@@ -178,7 +201,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	_objSpot = RoadSides.Spot.new()
 	if nodSides != null:
 		nodSides.stand_up()
-	place(_on_route(fltFrom), fltAtSpeed)
+	place(_on_route(fltFrom, fltOnLine), fltAtSpeed)
 	visible = true
 	set_process(true)
 	set_process_unhandled_input(true)
@@ -302,7 +325,7 @@ func _help(fltDelta: float) -> void:
 	elif fltPush > 0.03:
 		fltLine = clampf(fltAcross - _shift() + fltOut * FLT_LEAD, -FLT_MOST_LINE, FLT_MOST_LINE)
 	if bolAuto:
-		RoadRider.ride(self, objRoute, RoadRider.FLT_PACE, fltLine)
+		ride_among(RoadRider.FLT_PACE, fltLine, fltDelta)
 		if objRoute.bolOpen and absf(fltAcross - objRoute.aside(fltAlong, 0.0)) > 1.2 and fltSpeed < FLT_TURN_ROUND * 2.5: # Just turned round: back to the middle first.
 			fltThrottleOverride = minf(fltThrottleOverride, RoadRider.throttle(self, FLT_TURN_ROUND * 1.2))
 		fltBrakeOverride = maxf(fltBrakeOverride, fltOwnBrake)
@@ -319,6 +342,13 @@ func _help(fltDelta: float) -> void:
 		_bolEasing = true
 	elif _bolEasing:
 		_ease_straight(fltOut, fltShare)
+
+
+## Rides by itself on this line, but round whoever is in the way, or behind them where there is no room.
+func ride_among(fltPace: float, fltOnLine: float, fltDelta: float) -> void:
+	var vc2Plan: Vector2 = RaceTraffic.plan(self, fltOnLine)
+	_fltPass = move_toward(_fltPass, vc2Plan.x, FLT_PASSING * fltDelta)
+	RoadRider.ride(self, objRoute, fltPace, fltOnLine + _fltPass, vc2Plan.y)
 
 
 ## By itself, with the way ahead behind it: slowly round, towards the side with more room.
@@ -345,7 +375,16 @@ func _ease_straight(fltOut: float, fltShare: float) -> void:
 	fltSteerOverride = clampf(fltWanted / most_lean(fltWanted) + (fltWanted - fltLean) * 0.8, -1.0, 1.0) * fltShare
 
 
+## Held at the start, the throttle can still be heard.
+func _pose(fltDelta: float) -> void:
+	super(fltDelta)
+	if bolHeld:
+		fltRevs = lerpf(0.12, 0.75, fltThrottle)
+
+
 func step(fltDelta: float) -> void:
+	if bolHeld:
+		return
 	var vc3Before: Vector3 = nodTerrain.to_world(global_position)
 	_objSides.find(vc3Before, _objSpot)
 	super(fltDelta)
@@ -364,9 +403,15 @@ func step(fltDelta: float) -> void:
 		_fltLostWait = 1.0
 		fltNow = _nearest(vc3At, _search(vc3At))
 	fltAlong = objRoute.keep_on(fltNow)
+	fltAcross = _across(vc3At, fltAlong)
+	if bolEvent and _has_cut(fltDelta):
+		fltAlong = _fltOffAlong
+		if not bolCrashed: # (After a crash _back_on() goes there.)
+			fltAcross = objRoute.aside(fltAlong, 0.0)
+			place(_on_route(fltAlong), fltRestartSpeed)
+			put_back.emit()
 	if not objRoute.bolOpen:
 		_count_lap()
-	fltAcross = _across(vc3At, fltAlong)
 	if vc3At.y < nodTerrain.settings.sea_level - 0.4:
 		crash("in the sea")
 	_fltCornerWait -= fltDelta
@@ -376,13 +421,27 @@ func step(fltDelta: float) -> void:
 	moved.emit()
 
 
+## More than FLT_CUT further round the route, or back, than it has ridden since it was last on it?
+func _has_cut(fltDelta: float) -> bool:
+	_fltOffRidden += absf(fltSpeed) * fltDelta
+	var fltLap: float = objRoute.length()
+	if absf(wrapf(fltAlong - _fltOffAlong, -fltLap * 0.5, fltLap * 0.5)) - _fltOffRidden > FLT_CUT:
+		return true
+	if absf(fltAcross) < FLT_ON_ROUTE and not bolCrashed:
+		_fltOffAlong = fltAlong
+		_fltOffRidden = 0.0
+	return false
+
+
 ## Adds this step to the lap, and starts the next one at the line.
 func _count_lap() -> void:
 	var fltLap: float = objRoute.length()
 	var fltWent: float = wrapf(fltAlong - _fltWasAlong, -fltLap * 0.5, fltLap * 0.5)
 	_fltWasAlong = fltAlong
 	fltRound += fltWent
-	if absf(fltWent) > FLT_CUT:
+	if bolEvent:
+		pass # It can't have cut, and riding back only takes away.
+	elif absf(fltWent) > FLT_CUT:
 		fltRound = fltAlong
 		intLap = 0
 	elif fltRound < (0.0 if intLap == 0 else -fltLap * 0.5): # Back over the line without a time, or far round the wrong way.
@@ -593,18 +652,50 @@ func _back_on(vc3Crashed: Vector3) -> Transform3D:
 	if objRoute.bolOpen and cbLost.is_valid() and absf(_across(vc3At, _nearest(vc3At, fltAlong))) > FLT_FAR_OFF:
 		cbLost.call(vc3At)
 	if not objRoute.bolOpen and absf(_across(vc3At, _nearest(vc3At, fltAlong))) > FLT_LOST:
-		fltAlong = _search(vc3At)
+		fltAlong = _search(vc3At) if not bolEvent else _fltOffAlong
+		vc3At = objRoute.at(fltAlong)
 	fltAlong = objRoute.keep_on(_nearest(vc3At, fltAlong))
 	if objRoute.bolDeadEnd: # (It gets going again at some speed.)
 		fltAlong = minf(fltAlong, maxf(objRoute.length() - 40.0, 0.0))
-	fltAcross = objRoute.aside(fltAlong, 0.0)
-	return _on_route(fltAlong)
+	var fltFree: float = _free_line()
+	fltAcross = objRoute.aside(fltAlong, fltFree)
+	return _on_route(fltAlong, fltFree)
+
+
+## Where across the road nobody is, a little further back if need be, to get back on there. To one side if somebody is coming.
+func _free_line() -> float:
+	if arrOthers.is_empty():
+		return 0.0
+	var fltFrom: float = fltAlong
+	for intBack: int in arrOthers.size() + 1:
+		fltAlong = objRoute.keep_on(fltFrom - float(intBack) * VC2_FREE.x)
+		for fltTry: float in [-1.8, 1.8] if _is_coming() else [0.0, -1.8, 1.8]:
+			var bolFree: bool = true
+			for nodOther: RoadBike in arrOthers:
+				if absf(ahead(nodOther)) < VC2_FREE.x and absf(nodOther.fltAcross - objRoute.aside(fltAlong, fltTry)) < VC2_FREE.y + fltWider + nodOther.fltWider:
+					bolFree = false
+			if bolFree:
+				return fltTry
+	return 0.0
+
+
+func _is_coming() -> bool:
+	for nodOther: RoadBike in arrOthers:
+		if ahead(nodOther) < 0.0 and ahead(nodOther) > -FLT_COMING and not nodOther.bolCrashed:
+			return true
+	return false
+
+
+## How far ahead of this one another is along the route, or below 0 behind (m).
+func ahead(nodOther: RoadBike) -> float:
+	var fltLap: float = objRoute.length()
+	return wrapf(nodOther.fltAlong - fltAlong, -fltLap * 0.5, fltLap * 0.5)
 
 
 # ---------------------------------------------------------------- where it is on the route
 
-func _on_route(fltPlace: float) -> Transform3D:
-	var vc3At: Vector3 = objRoute.beside(fltPlace)
+func _on_route(fltPlace: float, fltOnLine: float = 0.0) -> Transform3D:
+	var vc3At: Vector3 = objRoute.beside(fltPlace, fltOnLine)
 	var vc3Way: Vector3 = objRoute.at(fltPlace + 2.0) - objRoute.at(fltPlace)
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	return Transform3D(Basis.looking_at(Vector3(vc3Way.x, 0.0, vc3Way.z)), vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y))
