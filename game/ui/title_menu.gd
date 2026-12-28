@@ -51,7 +51,7 @@ var _lblPick: Label
 var _rowPick: Control # These, and _btnLook, a real place with a route has too.
 var _rowRoute: Control
 var _rowHelp: Control
-var _rowBike: Control
+var _rowBike: Control # Shows whenever _rowPick does.
 var _optBike: OptionButton
 var _lblKeys: Label
 var _sldHelp: HSlider
@@ -80,7 +80,7 @@ func _ready() -> void:
 	var btnFolder: Button = Ui.button("Folder", _open_folder)
 	btnFolder.tooltip_text = "Where to put map files of real places"
 	btnFolder.size_flags_horizontal = Control.SIZE_FILL
-	btnFolder.visible = not GameSettings.is_handheld()
+	btnFolder.visible = not (GameSettings.is_handheld() or GameSettings.in_browser())
 	optMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boxCard.add_child(Ui.row("Map", Ui.side_by_side([optMap, btnFolder])))
 
@@ -178,7 +178,10 @@ func _ready() -> void:
 	_btnAbout = Ui.button("About", _show_about)
 	_btnShare = Ui.button("Friends", _show_share)
 	_btnShare.tooltip_text = "Share your best laps, and race the ghosts of friends"
-	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), _btnShare, _btnAbout, Ui.button("Quit", func() -> void: get_tree().quit())]))
+	var arrButtons: Array[Control] = [Ui.button("Options", _show_options), _btnShare, _btnAbout]
+	if not GameSettings.in_browser():
+		arrButtons.append(Ui.button("Quit", func() -> void: get_tree().quit()))
+	boxCard.add_child(Ui.side_by_side(arrButtons))
 	_lblKeys = Ui.text("", 16)
 	_lblKeys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	boxCard.add_child(_lblKeys)
@@ -219,7 +222,8 @@ func _show_choices() -> void:
 	# (With streets to load, or the routes again, it can be put back.)
 	_rowPick.visible = bolRide or (not GameSettings.strPlace.is_empty() and nodMain.get_place() != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and nodMain.get_place().bolHasStreets)
 	_optRoute.visible = bolRide
-	for ctlRow: Control in [_rowRoute, _rowBike, _rowHelp, _btnLook]:
+	_rowBike.visible = _rowPick.visible # (The bike can be chosen before the streets are loaded, and is kept.)
+	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
 	_optLaps.visible = event() != RaceEvent.Kind.PRACTICE
 	_chkStops.visible = _optLaps.visible and RaceEvent.can_stop(GameSettings.intLaps)

@@ -5,11 +5,15 @@ extends RefCounted
 ##
 ## Drop it in: nothing to add. Main calls setup() before the terrain starts; later calls do nothing.
 ## setup() also makes the Sound and Music audio buses, for when there is something to play on them.
-## On a phone or tablet everything starts at its fastest (use_phone_settings()), and in a computer's browser lighter than
-## in the game itself (use_browser_settings()); saved choices still win.
+## On a phone or tablet everything starts at its fastest (use_phone_settings()), and in the web build on a computer lighter
+## than in the game itself (use_browser_settings()); saved choices still win. What the web build starts with is on the
+## Main node, group "Web build". Of how much it draws, it only saves what the player picked (pick()), so new values
+## there count for everyone who did not, and AutoQuality can change the rest.
 ## apply() does what needs no scene (volume, fullscreen, frame rate limit); Main does the rest.
 
 const STR_PATH: String = "user://settings.cfg"
+## Where the web build keeps them when it is tried on a computer, so that the usual ones stay as they are.
+const STR_WEB_PATH: String = "user://settings_web.cfg"
 ## The island everyone starts with, and the title screen's button goes back to.
 const INT_FIRST_SEED: int = 1
 const INT_MOST_SEED: int = 999999
@@ -50,7 +54,8 @@ const ARR_CAMERA_TIMES: Array[float] = [0.8, 1.0, 1.35]     # times the bike's o
 const ARR_DETAIL_NAMES: Array[String] = ["Low: shorter view, faster", "Normal", "High: further view", "Phone: shortest view, fastest"]
 const ARR_DETAIL_CELLS: Array[int] = [5, 8, 11, 3]          # NoiseTerrain.view_cells
 const ARR_DETAIL_SIDES: Array[float] = [880.0, 880.0, 880.0, 480.0] # RoadSideView.fltNear (m)
-const ARR_DETAIL_CLOUDS: Array[int] = [16, 16, 16, 6]       # NoiseTerrainSky.cloud_steps
+const ARR_CLOUD_NAMES: Array[String] = ["Low: fastest", "Medium", "Normal"]
+const ARR_CLOUDS: Array[int] = [6, 10, 16]                  # NoiseTerrainSky.cloud_steps
 const ARR_SHADOW_NAMES: Array[String] = ["Off: fastest", "Short", "Normal", "Long"]
 const ARR_SHADOW_TIMES: Array[float] = [0.0, 0.5, 1.0, 2.0] # times the Sun's own shadow distance
 ## Shadows of trees further off than the real ones: on the ground, on the trees themselves, or both.
@@ -64,9 +69,10 @@ const ARR_TREE_TERRAIN: Array[Dictionary] = [
 	{"tree_detail_boost": 0, "tree_grid": 14, "tree_model_cell_size": 64.0, "cell_resolution": 32, "lod_distance": 1.3,
 		"impostor_normal_map": false, "cache_memory_mb": 40.0},
 ]
-## How sharp the island is drawn, in shares of the screen's own pixels. Menus are always at full sharpness.
-const ARR_SHARP_NAMES: Array[String] = ["Half: fastest", "Three quarters", "Full"]
-const ARR_SHARP: Array[float] = [0.5, 0.75, 1.0]
+## The least of fltSharp.
+const FLT_LEAST_SHARP: float = 0.3
+## The choices for it that versions up to 18 saved by number.
+const ARR_OLD_SHARP: Array[float] = [0.5, 0.75, 1.0]
 const ARR_SMOOTH_NAMES: Array[String] = ["Off: fastest", "2x", "4x", "8x"]
 const ARR_SMOOTH: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 const ARR_LIMIT_NAMES: Array[String] = ["As the screen", "30", "60", "120", "144"]
@@ -107,8 +113,10 @@ static var intDetail: int = 1
 static var intShadows: int = 2
 static var intFar: int = 3
 static var intTrees: int = 1
+static var intClouds: int = 2
 static var intSmooth: int = 1
-static var intSharp: int = 2
+## How sharp the island is drawn, in shares of the screen's own pixels. Menus are always at full sharpness.
+static var fltSharp: float = 1.0
 static var intLimit: int = 0
 static var intTouch: int = 0
 ## Not saved: every start has it hidden until F3.
@@ -123,17 +131,33 @@ static var bolFullscreen: bool = false
 ## Volume of each bus, 0 (silent) to 1.
 static var dicVolume: Dictionary = {"Master": 0.9, "Sound": 1.0, "Music": 0.6}
 
+## This is the web build, or it is being tried on a computer (Main.enmWebBuild).
+static var bolWeb: bool = false
+## The web build changes sharpness, clouds and smooth edges by the frame rate (AutoQuality).
+static var bolAuto: bool = true
+## What of how much is drawn the player has picked: the names it is saved by. Only the web build asks.
+static var dicPicked: Dictionary[String, bool] = {}
+
 static var _bolSetUp: bool = false
 
 
-static func setup() -> void:
+## dicWeb: what the web build starts with (Main.web_start()), or empty for the game itself.
+static func setup(dicWeb: Dictionary[String, Variant] = {}) -> void:
 	if _bolSetUp:
 		return
 	_bolSetUp = true
+	bolWeb = not dicWeb.is_empty()
+	if bolWeb:
+		use_browser_settings()
+		intClouds = dicWeb.clouds
+		intDetail = dicWeb.detail
+		fltSharp = dicWeb.sharp
+		intSmooth = 1 if dicWeb.smooth else 0
+		bolAuto = dicWeb.auto
 	if is_handheld():
 		use_phone_settings()
-	elif OS.has_feature("web"):
-		use_browser_settings()
+	if bolWeb:
+		AutoQuality.set_up(float(dicWeb.target_fps), float(dicWeb.lowest_sharp))
 	load_settings()
 	for strBus: String in ARR_BUSES:
 		if AudioServer.get_bus_index(strBus) < 0:
@@ -149,21 +173,33 @@ static func use_phone_settings() -> void:
 	intShadows = 0
 	intFar = 0
 	intTrees = INT_TREES_PHONE
+	intClouds = 0
 	intSmooth = 0
-	intSharp = 0
+	fltSharp = 0.5
 	intLimit = 2
 	intFalling = 1
 
 
-## What a computer's browser starts with: between a phone and the game itself.
+## What the web build starts with on a computer, between a phone and the game itself, besides what the Main node says.
 static func use_browser_settings() -> void:
-	intDetail = 0
 	intShadows = 0
 	intFar = 1
 	intTrees = INT_TREES_PHONE
-	intSmooth = 1
-	intSharp = 1
 	intFalling = 1
+
+
+## The player chose this one (by the name it is saved by): AutoQuality leaves it alone from now on, and it is saved.
+static func pick(strName: String) -> void:
+	dicPicked[strName] = true
+
+
+## A browser has its own way to leave a page, and shows no folders.
+static func in_browser() -> bool:
+	return OS.has_feature("web")
+
+
+static func path() -> String:
+	return STR_WEB_PATH if bolWeb and not in_browser() else STR_PATH
 
 
 ## Whether the Sun can throw real shadows. The web's and phones' renderer adds the light of a sun with shadows on top of the
@@ -188,7 +224,7 @@ static func apply() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if bolFullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
-static func save_settings(strPath: String = STR_PATH) -> void:
+static func save_settings(strPath: String = path()) -> void:
 	var cfgFile: ConfigFile = ConfigFile.new()
 	cfgFile.set_value("race", "seed", intSeed)
 	cfgFile.set_value("race", "place", strPlace)
@@ -204,15 +240,18 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("race", "season", intSeason)
 	cfgFile.set_value("race", "weather", intWeather)
 	cfgFile.set_value("race", "help_share", fltHelp)
-	cfgFile.set_value("options", "falling", intFalling)
+	_store(cfgFile, "falling", intFalling)
 	cfgFile.set_value("options", "tyre_warmth", bolWarmth)
 	cfgFile.set_value("options", "camera", intCamera)
-	cfgFile.set_value("options", "detail", intDetail)
-	cfgFile.set_value("options", "shadows", intShadows)
-	cfgFile.set_value("options", "far_shadows", intFar)
-	cfgFile.set_value("options", "trees", intTrees)
-	cfgFile.set_value("options", "smooth_edges", intSmooth)
-	cfgFile.set_value("options", "sharpness", intSharp)
+	_store(cfgFile, "detail", intDetail)
+	_store(cfgFile, "shadows", intShadows)
+	_store(cfgFile, "far_shadows", intFar)
+	_store(cfgFile, "trees", intTrees)
+	_store(cfgFile, "smooth_edges", intSmooth)
+	_store(cfgFile, "clouds", intClouds)
+	_store(cfgFile, "render_scale", fltSharp)
+	if bolWeb:
+		cfgFile.set_value("options", "auto_quality", bolAuto)
 	cfgFile.set_value("options", "frame_limit", intLimit)
 	cfgFile.set_value("options", "touch", intTouch)
 	cfgFile.set_value("options", "map_view", intMap)
@@ -228,8 +267,14 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 		push_warning("GameSettings: could not save %s (%s)" % [strPath, error_string(intError)])
 
 
+## One of how much is drawn: in the web build only if the player picked it.
+static func _store(cfgFile: ConfigFile, strName: String, varValue: Variant) -> void:
+	if not bolWeb or dicPicked.has(strName):
+		cfgFile.set_value("options", strName, varValue)
+
+
 ## Anything missing or out of range keeps its usual value.
-static func load_settings(strPath: String = STR_PATH) -> void:
+static func load_settings(strPath: String = path()) -> void:
 	var cfgFile: ConfigFile = ConfigFile.new()
 	if cfgFile.load(strPath) != OK:
 		return
@@ -261,7 +306,16 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intFar = _whole(cfgFile, "options", "far_shadows", intFar, ARR_FAR_NAMES.size())
 	intTrees = _whole(cfgFile, "options", "trees", intTrees, ARR_TREE_TERRAIN.size())
 	intSmooth = _whole(cfgFile, "options", "smooth_edges", intSmooth, ARR_SMOOTH.size())
-	intSharp = _whole(cfgFile, "options", "sharpness", intSharp, ARR_SHARP.size())
+	# (Up to version 18 the detail for phones, number 3, had the low clouds, and sharpness was one of three.)
+	intClouds = _whole(cfgFile, "options", "clouds", 0 if intDetail == 3 else intClouds, ARR_CLOUDS.size())
+	var intOldSharp: int = _whole(cfgFile, "options", "sharpness", -1, ARR_OLD_SHARP.size())
+	var varSharp: Variant = cfgFile.get_value("options", "render_scale", ARR_OLD_SHARP[intOldSharp] if intOldSharp >= 0 else fltSharp)
+	if varSharp is float or varSharp is int:
+		fltSharp = clampf(float(varSharp), FLT_LEAST_SHARP, 1.0)
+	bolAuto = cfgFile.get_value("options", "auto_quality", bolAuto) == true
+	for strName: String in ["falling", "detail", "shadows", "far_shadows", "trees", "smooth_edges", "clouds", "render_scale"]:
+		if cfgFile.has_section_key("options", strName):
+			pick(strName)
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
 	intTouch = _whole(cfgFile, "options", "touch", intTouch, ARR_TOUCH_NAMES.size())
 	intMap = _whole(cfgFile, "options", "map_view", 2 if cfgFile.get_value("options", "map", true) == false else intMap, ARR_MAP_NAMES.size())

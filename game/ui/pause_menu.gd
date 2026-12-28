@@ -61,7 +61,8 @@ func _ready() -> void:
 		boxCard.add_child(Ui.button(("Back to the start" if strEvent.is_empty() else "Restart the %s" % strEvent) if bolRiding else ("Ride" if bolFree else "Ride the route"), func() -> void: restart_pressed.emit()))
 	boxCard.add_child(Ui.button("Options", _show_options))
 	boxCard.add_child(Ui.button("Title screen", func() -> void: title_pressed.emit()))
-	boxCard.add_child(Ui.button("Quit", func() -> void: get_tree().quit()))
+	if not GameSettings.in_browser():
+		boxCard.add_child(Ui.button("Quit", func() -> void: get_tree().quit()))
 	_nodOptions = OptionsMenu.new()
 	_nodOptions.visible = false
 	add_child(_nodOptions)
