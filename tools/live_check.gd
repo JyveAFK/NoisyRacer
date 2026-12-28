@@ -328,6 +328,7 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	_expect(nodLive.dicRiders.is_empty() and arrTold[-1] == "Sam has left", "the friend leaves: %s" % arrTold[-1])
 	nodLive.leave()
 	_expect(not nodLive.is_on() and LiveRide.strRide.is_empty(), "and so does the player")
+	await create_timer(1.0).timeout # (The server hears of it a moment later; a friend who comes before that keeps the ride open.)
 	nodFriend.enter(nodMain.nodShare.nodServer.strCode)
 	await _until(func() -> bool: return nodFriend.strTrouble.contains("right now"))
 	_expect(nodFriend.enmState == LiveRoom.State.WAITING and nodFriend.strTrouble.contains("right now"), "nobody there any more: %s" % nodFriend.strTrouble)
