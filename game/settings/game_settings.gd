@@ -1,6 +1,6 @@
 class_name GameSettings
 extends RefCounted
-## The player's choices, kept between runs in user://settings.cfg: the island (seed), the route, the season, the
+## The player's choices, kept between runs in user://settings.cfg: the island (seed), the route, the bike, the season, the
 ## weather and the time of day from the title screen, and everything on the options card. Static, no autoload.
 ##
 ## Drop it in: nothing to add. Main calls setup() before the terrain starts; later calls do nothing.
@@ -74,6 +74,8 @@ static var intRoute: int = 0
 static var strPlaceRoute: String = ""
 ## Riding anywhere, with every road open, rather than round the route. That then says where it starts.
 static var bolFree: bool = false
+## The class of bike (MotorbikeController.Class).
+static var intBike: int = 0
 static var intTime: int = 2
 static var intSeason: int = 0
 static var intWeather: int = 0
@@ -174,6 +176,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("race", "route", intRoute)
 	cfgFile.set_value("race", "place_route", strPlaceRoute)
 	cfgFile.set_value("race", "free_ride", bolFree)
+	cfgFile.set_value("race", "bike", intBike)
 	cfgFile.set_value("race", "time", intTime)
 	cfgFile.set_value("race", "season", intSeason)
 	cfgFile.set_value("race", "weather", intWeather)
@@ -214,6 +217,7 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())
 	strPlaceRoute = str(cfgFile.get_value("race", "place_route", strPlaceRoute))
 	bolFree = cfgFile.get_value("race", "free_ride", bolFree) == true
+	intBike = _whole(cfgFile, "race", "bike", intBike, MotorbikeController.ARR_CLASS_NAMES.size())
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
 	intSeason = _whole(cfgFile, "race", "season", intSeason, ARR_SEASON_NAMES.size())
 	intWeather = _whole(cfgFile, "race", "weather", intWeather, ARR_WEATHER_NAMES.size())

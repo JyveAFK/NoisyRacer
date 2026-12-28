@@ -58,6 +58,9 @@ const FLT_CLIP_AGAIN: float = 1.0
 const FLT_WET_LAP: float = 0.93
 ## How warm the tyres are when getting on a bike that is already moving (fltTyreHeat).
 const FLT_WARM_ON_THE_WAY: float = 0.7
+## What the names of laps, ghosts and numbers start with, for each MotorbikeController.Class. The superbike's have
+## nothing in front: it is the bike there was before there were classes.
+const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_"]
 
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
@@ -93,7 +96,7 @@ var bolWetLap: bool = false
 
 ## On the gravel beside the road.
 var bolOnGravel: bool = false
-## The line easy and auto keep to: metres right of the middle, where the player left it.
+## The line easy and auto keep to: metres right of the middle, where the player left it. For a sidecar, of its racing line.
 var fltLine: float = 0.0
 
 var _bolEasing: bool = false                   # straightening up after the player's lean
@@ -124,6 +127,29 @@ func _ready() -> void:
 	if nodCamera != null:
 		nodCamera.clear_current(false)
 	stop()
+
+
+## What this class can do, for the racing speeds of a route: the usual ones (RoadNet), by how it differs from the superbike.
+func pace() -> RoadRoute.Pace:
+	var objOut: RoadRoute.Pace = RoadRoute.Pace.new()
+	var fltOwnTop: float = own_number("fltTopSpeed")
+	objOut.fltTop *= fltTopSpeed / fltOwnTop
+	objOut.fltCornering *= fltTyreGrip / own_number("fltTyreGrip")
+	objOut.fltBraking *= fltBraking / own_number("fltBraking")
+	objOut.fltAcceleration *= minf(fltLaunch / own_number("fltLaunch"), fltPower / own_number("fltPower") * fltOwnTop / fltTopSpeed)
+	objOut.fltWider = fltWider
+	if bolSidecar:
+		objOut.fltToLeft = fltChairTurn
+		objOut.bolLine = true
+	return objOut
+
+
+## The class that a lap of this name (GhostRider.dicBest, RideStats) was ridden in.
+static func class_of(strLap: String) -> Class:
+	for intOne: int in range(1, ARR_FILED.size()):
+		if strLap.begins_with(ARR_FILED[intOne]):
+			return intOne as Class
+	return Class.SUPERBIKE
 
 
 ## On the bike, this far round the route and already going this fast.
@@ -206,13 +232,18 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 
 func _read_controls(fltDelta: float) -> void:
 	if not is_helped() or bolUseOverride or bolCrashed or objRoute == null:
-		fltLine = clampf(fltAcross, -FLT_MOST_LINE, FLT_MOST_LINE) if not bolCrashed else 0.0
+		fltLine = clampf(fltAcross - _shift(), -FLT_MOST_LINE, FLT_MOST_LINE) if not bolCrashed else 0.0
 		super(fltDelta)
 		return
 	_help(fltDelta)
 	bolUseOverride = true
 	super(fltDelta)
 	bolUseOverride = false
+
+
+## The racing line here, metres right of the middle; 0 for a bike.
+func _shift() -> float:
+	return objRoute.shift_at(fltAlong) if objRoute != null else 0.0
 
 
 func is_helped() -> bool:
@@ -264,7 +295,7 @@ func _help(fltDelta: float) -> void:
 		if fltPush > 0.0 and not objRoute.bolOpen: # (On a free ride it chooses the next turning: FreeRide.)
 			fltLine = clampf(fltLine + fltOwn * FLT_SHIFT * fltDelta, -FLT_MOST_LINE, FLT_MOST_LINE)
 	elif fltPush > 0.03:
-		fltLine = clampf(fltAcross + fltOut * FLT_LEAD, -FLT_MOST_LINE, FLT_MOST_LINE)
+		fltLine = clampf(fltAcross - _shift() + fltOut * FLT_LEAD, -FLT_MOST_LINE, FLT_MOST_LINE)
 	if bolAuto:
 		RoadRider.ride(self, objRoute, RoadRider.FLT_PACE, fltLine)
 		if objRoute.bolOpen and absf(fltAcross - objRoute.aside(fltAlong, 0.0)) > 1.2 and fltSpeed < FLT_TURN_ROUND * 2.5: # Just turned round: back to the middle first.
@@ -300,13 +331,13 @@ func _turn_round(vc2Way: Vector2, vc2Facing: Vector2) -> void:
 ## The line is wherever the bike ends up once it has straightened, not one it must swing back to: that
 ## took as hard a lean the other way. With little help (fltShare) it does little of that.
 func _ease_straight(fltOut: float, fltShare: float) -> void:
-	var fltRoom: float = maxf((objRoute.aside(fltAlong, FLT_MOST_LINE * signf(fltOut)) - fltAcross) * signf(fltOut), 0.0) # (Less by an island.)
+	var fltRoom: float = maxf((objRoute.aside(fltAlong, FLT_MOST_LINE * signf(fltOut) - _shift()) - fltAcross) * signf(fltOut), 0.0) # (Less by an island.)
 	var fltTime: float = clampf(fltRoom / maxf(absf(fltOut), 0.01), FLT_STRAIGHTEN_LEAST, FLT_STRAIGHTEN)
-	fltLine = clampf(fltAcross + fltOut * fltTime, -FLT_MOST_LINE, FLT_MOST_LINE)
+	fltLine = clampf(fltAcross - _shift() + fltOut * fltTime, -FLT_MOST_LINE, FLT_MOST_LINE)
 	_bolEasing = absf(fltOut) > 0.12
 	var fltPull: float = fltSpeed * fltSpeed * objRoute.bend_at(fltAlong + fltSpeed * 0.2) - fltOut / fltTime
 	var fltWanted: float = atan(fltPull / FLT_GRAVITY)
-	fltSteerOverride = clampf(fltWanted / most_lean() + (fltWanted - fltLean) * 0.8, -1.0, 1.0) * fltShare
+	fltSteerOverride = clampf(fltWanted / most_lean(fltWanted) + (fltWanted - fltLean) * 0.8, -1.0, 1.0) * fltShare
 
 
 func step(fltDelta: float) -> void:
@@ -504,7 +535,7 @@ func _feel_posts(vc3Before: Vector3, vc3Now: Vector3) -> void:
 	var fltAcrossNow: float = _objSpot.across(vc3Now.x, vc3Now.z)
 	var fltSide: float = signf(fltAcrossNow)
 	var fltEdge: float = _objNet.arrRoads[_objSpot.intRoad].edge(fltSide, _objSpot.fltAlong)
-	if absf(fltAcrossNow) < fltEdge:
+	if absf(fltAcrossNow) < fltEdge - fltWider:
 		return
 	var objPosts: RoadSides.Run = _objSides.part_at(_objSpot, fltSide, RoadSides.Part.POSTS)
 	if objPosts == null:
@@ -517,12 +548,13 @@ func _feel_posts(vc3Before: Vector3, vc3Now: Vector3) -> void:
 	if fltPost >= maxf(_objSpot.fltAlong, _objSpot.fltAlong + fltWent) or fltPost < objPosts.fltFrom or fltPost > objPosts.fltTo:
 		return
 	var fltMiss: float = absf(absf(fltAcrossNow) - fltEdge - objPosts.fltOut - objPosts.fltWide * 0.5)
-	if fltMiss > FLT_CLIP or (nodSides != null and nodSides.is_down(_objSpot.intRoad, fltSide, intPost)):
+	if fltMiss > FLT_CLIP + fltWider or (nodSides != null and nodSides.is_down(_objSpot.intRoad, fltSide, intPost)):
 		return
 	if nodSides != null:
 		nodSides.knock_over(_objSpot.intRoad, fltSide, intPost, forward())
-	if fltMiss < FLT_SQUARE_ON or _fltSinceClip < FLT_CLIP_AGAIN:
-		crash("hit a post" if fltMiss < FLT_SQUARE_ON else "hit two posts")
+	var bolSquare: bool = fltMiss < FLT_SQUARE_ON + fltWider * 0.5
+	if bolSquare or _fltSinceClip < FLT_CLIP_AGAIN:
+		crash("hit a post" if bolSquare else "hit two posts")
 		return
 	_fltSinceClip = 0.0
 	fltSpeed *= FLT_CLIP_SPEED

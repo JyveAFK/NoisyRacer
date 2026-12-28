@@ -207,7 +207,7 @@ func _is_choosing(fltDelta: float) -> bool:
 	elif fltRoom > FLT_CHOOSE or nodBike.own_brake() < FLT_CHOOSE_BRAKE:
 		return false
 	# Slow enough for a corner by then?
-	if nodBike.fltSpeed * nodBike.fltSpeed - 60.0 > 2.0 * RoadNet.FLT_BRAKING * 0.85 * nodBike.hold() * fltRoom:
+	if nodBike.fltSpeed * nodBike.fltSpeed - 60.0 > 2.0 * objRoute.objPace.fltBraking * 0.85 * nodBike.hold() * fltRoom:
 		return false
 	var intNext: int = -1
 	var fltNow: float = INF

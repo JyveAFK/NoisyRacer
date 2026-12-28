@@ -2,9 +2,10 @@ extends SceneTree
 ## Checks the free ride, on a small real place of its own with every street in its file, and on the island: picks it on
 ## the title card as a player would, rides by itself, chooses a turning with the lean, and with the brakes too
 ## where it has less help, turns off without any, looks at the ends of the streets and their signs, comes back from a dead end, and goes back to racing.
-## godot --headless --path . -s tools/free_check.gd [-- --file=PATH --seconds=120 --part=place|island]
+## godot --headless --path . -s tools/free_check.gd [-- --file=PATH --seconds=120 --part=place|island --class=0]
 ## --file rides the streets of that map file by itself instead, for so long from each of its starts, and prints how
-## it went. The player's own settings and numbers are left alone.
+## it went. --class is the bike it rides there and on the island,
+## by MotorbikeController.Class. The player's own settings and numbers are left alone.
 
 const STR_FILE: String = "free-check.nrmap"
 const STR_STATS: String = "user://free-check"
@@ -17,6 +18,7 @@ const FLT_TICK: float = 1.0 / 60.0
 
 var _intBad: int = 0
 var _intCrashes: int = 0
+var _enmClass: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
 
 
 func _init() -> void:
@@ -32,6 +34,8 @@ func _run() -> void:
 			strFile = strArg.trim_prefix("--file=")
 		elif strArg.begins_with("--seconds="):
 			fltSeconds = float(strArg.trim_prefix("--seconds="))
+		elif strArg.begins_with("--class="):
+			_enmClass = int(strArg.trim_prefix("--class=")) as MotorbikeController.Class
 		elif strArg.begins_with("--part="):
 			strPart = strArg.trim_prefix("--part=")
 	RideStats.strFolder = STR_STATS
@@ -373,6 +377,7 @@ func _check_island() -> void:
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.nodFree.objRoute == null:
 		await process_frame
+	nodMain.choose_bike(_enmClass)
 	_expect(nodMain.nodBarriers.get_child_count() == 0 and not nodMain.nodStart.visible, "on the island the free ride has no barriers or start line")
 	_expect(nodMain.route_names().size() == nodMain.get_net().arrRoutes.size(), "and starts at any route")
 	for intStart: int in [0, 5]:
@@ -398,6 +403,7 @@ func _ride_file(strFile: String, fltSeconds: float) -> void:
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.nodFree.objRoute == null:
 		await process_frame
+	nodMain.choose_bike(_enmClass)
 	_expect(nodMain.get_net().bolStreets, "%s has every street: %d roads" % [strFile.get_file(), nodMain.get_net().arrRoads.size()])
 	for intStart: int in nodMain.route_names().size():
 		nodMain.choose_route(intStart)

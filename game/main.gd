@@ -154,6 +154,7 @@ func _ready() -> void:
 	_fltShadows = nodSun.directional_shadow_max_distance
 	_fltCast = nodTerrain.tree_cast_strength
 	_fltSunShade = nodTerrain.tree_sun_shade_strength
+	nodBike.set_class(GameSettings.intBike as MotorbikeController.Class)
 	_fltNear = nodBike.fltChaseNear
 	_fltFar = nodBike.fltChaseFar
 	GameSettings.fltZoomMiles = nodMap.fltZoomMiles
@@ -230,12 +231,14 @@ func choose_route(intWanted: int) -> void:
 	nodStart.visible = has_routes() and not bolFree
 	if not can_ride():
 		return
+	objNet.objPace = nodBike.pace()
 	if bolFree:
 		_choose_start(intWanted)
 		return
 	nodFree.stop()
 	intRoute = posmod(intWanted, objNet.arrRoutes.size())
 	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
+	objRoute.use_pace(objNet.objPace)
 	if bolShowTitle:
 		objRoute.prepare_slower()
 	nodBarriers.bolDetours = get_place() != null
@@ -248,6 +251,13 @@ func choose_route(intWanted: int) -> void:
 		nodRide.start(objRoute)
 	if nodBike.objRoute != null:
 		nodBike.start(objRoute)
+
+
+## Another class of bike, or the sidecar: the route's speeds, lap time and ghosts are then its own.
+func choose_bike(enmClass: MotorbikeController.Class) -> void:
+	nodBike.set_class(enmClass)
+	if can_ride():
+		choose_route(intRoute)
 
 
 ## A free ride: from this one of RoadNet.starts(), with every road open.
@@ -355,6 +365,7 @@ func _open_title() -> void:
 	ctlTitle.load_pressed.connect(func() -> void: get_tree().reload_current_scene())
 	ctlTitle.time_changed.connect(use_time)
 	ctlTitle.route_changed.connect(func() -> void: choose_route(wanted_route()))
+	ctlTitle.bike_changed.connect(func() -> void: choose_bike(GameSettings.intBike as MotorbikeController.Class))
 	ctlTitle.free_changed.connect(func() -> void: set_free(GameSettings.bolFree))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)
@@ -404,6 +415,7 @@ func pause() -> void:
 		ctlPause.nodStats = nodStats
 		ctlPause.strLand = (nodTerrain.settings as IslandSettings).title()
 		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName if not bolFree else ""
+		ctlPause.intBike = nodBike.enmClass
 		ctlPause.bolWet = nodWeather.grip() < RoadBike.FLT_WET_LAP
 		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))

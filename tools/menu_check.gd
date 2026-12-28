@@ -86,7 +86,9 @@ func _check_files() -> void:
 	GameSettings.intMap = RouteMap.View.ZOOMED
 	GameSettings.intZoom = 3
 	GameSettings.intDials = 1
+	GameSettings.intBike = 4
 	GameSettings.save_settings(STR_TEST)
+	GameSettings.intBike = 0
 	GameSettings.fltHelp = 0.0
 	GameSettings.intMap = RouteMap.View.FULL
 	GameSettings.intZoom = 2
@@ -96,6 +98,8 @@ func _check_files() -> void:
 	GameSettings.intFalling = 2
 	GameSettings.bolWarmth = true
 	GameSettings.load_settings(STR_TEST)
+	_expect(GameSettings.intBike == 4, "the bike is saved and loaded")
+	GameSettings.intBike = 0
 	_expect(GameSettings.intSeason == 4 and GameSettings.season() == Seasons.Season.WINTER and GameSettings.intWeather == 2 and GameSettings.intFalling == 0 and not GameSettings.bolWarmth, "season, weather and tyre warmth are saved and loaded")
 	GameSettings.intFalling = 2
 	GameSettings.bolWarmth = true

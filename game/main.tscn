@@ -20,6 +20,7 @@
 [ext_resource type="Script" path="res://game/camera/ride_camera.gd" id="14_ride"]
 [ext_resource type="Script" path="res://game/bike/road_bike.gd" id="15_bike"]
 [ext_resource type="Script" path="res://game/bike/motorbike_model.gd" id="16_model"]
+[ext_resource type="Script" path="res://game/bike/sidecar_model.gd" id="33_sidecar"]
 [ext_resource type="Script" path="res://game/title/title_camera.gd" id="17_title"]
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_fields.gd" id="20_fields"]
 [ext_resource type="Shader" path="res://game/shaders/road_side.gdshader" id="18_side"]
@@ -178,6 +179,9 @@ nodSides = NodePath("../RoadSides")
 
 [node name="Model" type="Node3D" parent="Bike"]
 script = ExtResource("16_model")
+
+[node name="SidecarModel" type="Node3D" parent="Bike"]
+script = ExtResource("33_sidecar")
 
 [node name="BikeShadow" type="Decal" parent="." node_paths=PackedStringArray("nodBike")]
 script = ExtResource("25_bike_shadow")
