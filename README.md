@@ -1,6 +1,6 @@
 # NoisyRacer
 
-Motorbike road racing, against the clock or three rivals, on an invented island, made from a seed. Made for Godot 4.8 (Forward+ on computers, Compatibility on phones).
+Motorbike road racing, against the clock or three rivals, on an invented island, made from a seed. Made for Godot 4.8 (Forward+ on computers, Compatibility on phones and the web).
 
 **So far:** the island in four seasons and all weathers, its public roads and what stands beside them, towns, villages and farms, five classes of motorbike to ride on them, a racing sidecar among them (alone, with help, or watching it ride), a ghost to race, time trials and races against three computer riders, and the title and options screens. No stops for fuel or tyres yet.
 
@@ -69,6 +69,13 @@ In a computer's browser the game starts with lighter settings than on the deskto
 ## On a phone
 
 A phone or tablet uses the Compatibility renderer and starts with everything at its fastest: the shortest view, no shadows, the fewest trees, a plain sea, half sharpness and at most 60 frames a second. If yours has speed to spare, turn things up in the options; Sharpness makes the biggest difference to the look. The first start takes longer than on a computer, as the island is worked out on the phone. The Android preset in `export_presets.cfg` makes an app for 64-bit phones with Android 7 or later; signing keys are not in the project.
+
+## In a browser
+
+- **Making it:** export with the **Web** preset (it has Thread Support on, which the game needs), then `python tools/serve_web.py FOLDER` shows it at `http://localhost:8060/` on your own computer. It can't be opened as a file, and a site that hosts it has to send the two cross-origin isolation headers (itch.io has a switch for that, SharedArrayBuffer support).
+- **Web Build**, a group on the `Main` node in `game/main.tscn`: **Auto** switches it on by itself in a browser, **On** does so on a computer too, to try it (add `--rendering-method gl_compatibility` for the browser's renderer; its settings are then in `user://settings_web.cfg`, apart from your own), and **Off** never. It starts with low clouds and detail, 80% sharpness and no smooth edges, all of which you can set there. A phone's browser starts as low as the app does. Players can change everything in the options, and what they pick is kept.
+- **Automatic quality** then changes sharpness, clouds and smooth edges during the ride to hold 60 frames a second (`Int Web Target Fps`, or the frame limit in the options if that is lower). A few seconds of slow frames and it draws less, down to 50% sharpness (`Flt Web Lowest Sharp`). After a while of good ones it tries more, a step at a time, and takes back what turns out too slow. If drawing less does not help, it goes back. What a player picks stays as it is; switching it off and on again in the options hands everything back to it. F3 shows what it is at, and lines with `[Timing]` in the browser's console (F12) say when it changed something and why.
+- There is no **Quit** or **Folder** button there, so real places can't be added yet. The island, settings and lap times are kept in the browser, until you clear its data for the site.
 
 ## The bike
 
