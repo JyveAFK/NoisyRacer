@@ -50,6 +50,28 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 ## The tools do this, so they give the same result on any computer.
 @export var bolShowTitle: bool = true
 
+## The web build: lighter settings to start with. AUTO: by itself in a browser. ON: on a computer too, to try it there; it then
+## keeps its settings in a file of its own. OFF: a browser gets the same as a computer. Players can still change the options, and
+## what they pick is kept. Colours are as on a computer everywhere (colour.gdshaderinc), so that needs no switch.
+enum WebBuild { AUTO, ON, OFF }
+@export_group("Web build")
+@export var enmWebBuild: WebBuild = WebBuild.AUTO
+## On a phone's browser this, the detail, sharpness and smooth edges are as low as in the app.
+@export_enum("Low", "Medium", "Normal") var intWebClouds: int = 0
+## How far one sees: one of GameSettings.ARR_DETAIL_NAMES.
+@export_enum("Low", "Normal", "High", "Phone") var intWebDetail: int = 0
+## Sharpness: the share of the screen's own pixels (render scale).
+@export_range(0.3, 1.0, 0.05) var fltWebSharp: float = 0.8
+@export var bolWebSmoothEdges: bool = false
+## Changes clouds, sharpness and smooth edges during the ride (AutoQuality): less when frames are slow, more when there is
+## room. They are then only where it starts. Off: they stay as set here.
+@export var bolWebAutoQuality: bool = true
+## The frame rate it tries to hold. A lower frame limit in the options counts instead.
+@export_range(20, 120, 1, "suffix:fps") var intWebTargetFps: int = 60
+## It never goes below this sharpness.
+@export_range(0.3, 1.0, 0.05) var fltWebLowestSharp: float = 0.5
+@export_group("")
+
 ## A map file of a real place to load instead of the island (PlaceMap). With the title screen it is the
 ## player's choice; a tool can set it before adding this to the tree.
 var strPlacePath: String = ""
@@ -99,7 +121,7 @@ func _enter_tree() -> void:
 		_use_season()
 		_use_place()
 		return
-	GameSettings.setup()
+	GameSettings.setup(web_start())
 	enmSeason = GameSettings.season()
 	_use_season()
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
@@ -115,6 +137,14 @@ func _enter_tree() -> void:
 	if _intTrees == GameSettings.INT_TREES_PHONE:
 		nodTerrain.water_material = ShaderMaterial.new()
 		nodTerrain.water_material.shader = load("res://game/shaders/sea_light.gdshader") as Shader
+
+
+## What the web build starts with, for GameSettings.setup(). Empty: this is not the web build.
+func web_start() -> Dictionary[String, Variant]:
+	if enmWebBuild == WebBuild.OFF or (enmWebBuild == WebBuild.AUTO and not GameSettings.in_browser()):
+		return {}
+	return {"clouds": intWebClouds, "detail": intWebDetail, "sharp": fltWebSharp, "smooth": bolWebSmoothEdges,
+		"auto": bolWebAutoQuality, "target_fps": intWebTargetFps, "lowest_sharp": fltWebLowestSharp}
 
 
 func _use_season() -> void:
@@ -163,6 +193,11 @@ func _ready() -> void:
 	nodSky.environment = nodSky.environment.duplicate(true) as Environment
 	nodHud.visible = false
 	nodShare.setup()
+	if AutoQuality.is_offered():
+		var nodAuto: AutoQuality = AutoQuality.new()
+		nodAuto.cbRiding = func() -> bool: return bolPlaying and _ctlMenu == null and not nodLoading.is_covering()
+		nodAuto.changed.connect(use_quality)
+		add_child(nodAuto)
 	use_options()
 	use_time()
 
@@ -537,7 +572,6 @@ func needs_loading() -> bool:
 func use_options() -> void:
 	nodTerrain.view_cells = GameSettings.ARR_DETAIL_CELLS[GameSettings.intDetail]
 	nodSides.fltNear = GameSettings.ARR_DETAIL_SIDES[GameSettings.intDetail]
-	nodClouds.cloud_steps = GameSettings.ARR_DETAIL_CLOUDS[GameSettings.intDetail]
 	var fltTimes: float = GameSettings.ARR_SHADOW_TIMES[GameSettings.intShadows] if GameSettings.can_shadow() else 0.0
 	nodSun.shadow_enabled = fltTimes > 0.0
 	if fltTimes > 0.0:
@@ -546,8 +580,7 @@ func use_options() -> void:
 	nodTerrain.tree_sun_shade_strength = _fltSunShade if GameSettings.intFar >= 2 else 0.0
 	nodBike.fltChaseNear = _fltNear * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
 	nodBike.fltChaseFar = _fltFar * GameSettings.ARR_CAMERA_TIMES[GameSettings.intCamera]
-	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]
-	get_viewport().scaling_3d_scale = GameSettings.ARR_SHARP[GameSettings.intSharp]
+	use_quality()
 	nodWeather.intMode = GameSettings.intWeather as Weather.Mode
 	nodWeather.fltDrawn = GameSettings.ARR_FALLING[GameSettings.intFalling]
 	nodBike.bolTyreWarmth = GameSettings.bolWarmth
@@ -559,6 +592,13 @@ func use_options() -> void:
 	nodDials.fltTimes = GameSettings.ARR_DIAL_TIMES[GameSettings.intDials]
 	nodDials.keep_high(GameSettings.touch_shown())
 	(nodHud.get_node("ViewHud") as ViewHud).visible = GameSettings.bolReadout
+
+
+## What AutoQuality also changes during the ride.
+func use_quality() -> void:
+	nodClouds.cloud_steps = GameSettings.ARR_CLOUDS[GameSettings.intClouds]
+	get_viewport().msaa_3d = GameSettings.ARR_SMOOTH[GameSettings.intSmooth]
+	get_viewport().scaling_3d_scale = GameSettings.fltSharp
 
 
 ## The light for the chosen time of day under the sky of this weather, and the headlight if it is dark.

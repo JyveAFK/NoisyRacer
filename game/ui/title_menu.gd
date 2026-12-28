@@ -79,7 +79,7 @@ func _ready() -> void:
 	var btnFolder: Button = Ui.button("Folder", _open_folder)
 	btnFolder.tooltip_text = "Where to put map files of real places"
 	btnFolder.size_flags_horizontal = Control.SIZE_FILL
-	btnFolder.visible = not GameSettings.is_handheld()
+	btnFolder.visible = not (GameSettings.is_handheld() or GameSettings.in_browser())
 	optMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boxCard.add_child(Ui.row("Map", Ui.side_by_side([optMap, btnFolder])))
 
@@ -172,7 +172,10 @@ func _ready() -> void:
 	_btnAbout = Ui.button("About", _show_about)
 	_btnShare = Ui.button("Friends", _show_share)
 	_btnShare.tooltip_text = "Share your best laps, and race the ghosts of friends"
-	boxCard.add_child(Ui.side_by_side([Ui.button("Options", _show_options), _btnShare, _btnAbout, Ui.button("Quit", func() -> void: get_tree().quit())]))
+	var arrButtons: Array[Control] = [Ui.button("Options", _show_options), _btnShare, _btnAbout]
+	if not GameSettings.in_browser():
+		arrButtons.append(Ui.button("Quit", func() -> void: get_tree().quit()))
+	boxCard.add_child(Ui.side_by_side(arrButtons))
 	_lblKeys = Ui.text("", 16)
 	_lblKeys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	boxCard.add_child(_lblKeys)

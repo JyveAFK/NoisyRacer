@@ -40,7 +40,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which the riding help and the cameras use.
 
 - `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed, season or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
-- `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there. On a phone or tablet it starts with `use_phone_settings()`: everything that costs speed at its fastest; in a computer's browser with `use_browser_settings()`. Project settings ending in `.mobile` (the Compatibility renderer) are only for phones too, so computers keep Forward+.
+- `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there. On a phone or tablet it starts with `use_phone_settings()`: everything that costs speed at its fastest; the web build on a computer with the `Main` node's group "Web build" and `use_browser_settings()`. Project settings ending in `.mobile` (the Compatibility renderer) are only for phones too, so computers keep Forward+.
 
 - `Seasons` dresses the island before the terrain starts (`Main._use_season()`): colours, trees, fields, and where snow lies. Summer is how everything is made, so it changes nothing. `Weather` then decides how bad the sky is and how wet the road, and tells the bike (`fltSurface`, the share of grip left) and the scene (`sky_changed`, for `Main.use_time()`). Every shader reads the same three global values, `snow_lie`, `road_wet` and `raining` (project settings, under Shader Globals), through `shaders/season.gdshaderinc`. Snow never lies on a road. With `bolShowTitle` off it is a dry summer, unless the tool sets something else.
 
@@ -52,6 +52,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | --- | --- |
 | `game/main.gd` | Connects the scene once the island is known: roads, the chosen route (N), the bike (B) and riding along (R); goes between the title screen, playing and the pause menu; uses the options. |
 | `game/settings/game_settings.gd` (`GameSettings`) | The player's choices and their tables (hours to choose, detail, shadows...), saved in `user://settings.cfg`; the audio buses. |
+| `game/settings/auto_quality.gd` (`AutoQuality`) | Web build only: changes sharpness, clouds and smooth edges by the frame rate during a ride, but never what the player picked. |
 | `game/settings/day_light.gd` (`DayLight`) | How the island is lit at any hour: sun, moon, haze, sky, and when the headlight is needed; shorter days and lower sun in other seasons, and a grey sky. |
 | `game/season/seasons.gd` (`Seasons`) | The four seasons in one table: snow line, colours, leaves, what falls, length of the day; and putting them on the terrain and roadside. |
 | `game/season/weather.gd` (`Weather`) | Rain, snow, leaves and petals round the camera (`shaders/falling.gdshader`), how grey it is, how wet the road is and what grip that leaves. |
@@ -144,6 +145,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `race_check.gd`: the countdown, a time trial, cutting across, riders touching, the slipstream (`--part=tow`), the rivals' lines (`--part=lines`), and whole races against rivals of any skill, on any route (`--route=all`), wet or dry, with any class of bike.
 - `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
 - `menu_check.gd`: goes through every screen as a player would, a time trial and a race among them (`--part=events` for only those), and loads another seed.
+- `web_check.gd`: the web build's settings, and its automatic quality on made-up slow and fast machines.
+- `serve_web.py` (Python): shows a web export in the browser on this computer, with the headers its threads need.
 - `screenshot.gd`: pictures from the viewpoints, along a route or on a free ride, in any season, weather and time of day (needs a display, so without `--headless`).
 
 ## Where to start for common jobs
@@ -171,6 +174,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Strings of flags:** `Strings of flags` in `island.tres`: how near the start and finish they hang, how far apart, and how long a straight elsewhere in a town needs to be for one.
 - **Another seed:** the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
+- **What the web build starts with:** the group "Web build" on the `Main` node: Auto (by itself in a browser), On (on a computer too, to try it) or Off, the starting values, and the frame rate `AutoQuality` holds. Of what is drawn it saves only what the player picked (`GameSettings.pick()`), so a new option of that kind needs its name in `load_settings()` and `_store()`. Check with `web_check.gd`.
+- **The web export:** the Web preset in `export_presets.cfg`, with threads, which the game needs. Look at it with `python tools/serve_web.py FOLDER`.
 - **What a phone starts with:** `use_phone_settings()` in `game_settings.gd`; what its trees and ground are is the last line of `ARR_TREE_TERRAIN`.
 - **The Android app:** the Android preset in `export_presets.cfg` (keys and passwords are never in it).
 - **The touch controls:** sizes and how far out is a full lean at the top of `touch_controls.gd`, where the buttons are in `buttons()`; when they show in `GameSettings.touch_shown()`. Check with `menu_check.gd`.

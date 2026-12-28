@@ -10,6 +10,11 @@ signal closed
 signal changed
 
 var _btnBack: Button
+# What AutoQuality changes, to show it.
+var _optClouds: OptionButton
+var _optSmooth: OptionButton
+var _sldSharp: HSlider
+var _bolShowing: bool = false # The values change by themselves, not by the player.
 
 
 func _ready() -> void:
@@ -35,18 +40,35 @@ func _ready() -> void:
 			GameSettings.dicVolume[strBus] = fltValue
 			_change())))
 
-	_add_choice(boxRight, "Detail", GameSettings.ARR_DETAIL_NAMES, GameSettings.intDetail, func(intPick: int) -> void: GameSettings.intDetail = intPick)
+	_add_choice(boxRight, "Detail", GameSettings.ARR_DETAIL_NAMES, GameSettings.intDetail, func(intPick: int) -> void: GameSettings.intDetail = intPick, "detail")
 	if not GameSettings.can_shadow():
 		var optNone: OptionButton = Ui.choice(["Not on the web or phones"], 0, func(_intPick: int) -> void: pass)
 		optNone.disabled = true
 		boxRight.add_child(Ui.row("Shadows", optNone))
 	else:
-		_add_choice(boxRight, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick)
-	_add_choice(boxRight, "Far tree shadows", GameSettings.ARR_FAR_NAMES, GameSettings.intFar, func(intPick: int) -> void: GameSettings.intFar = intPick)
-	_add_choice(boxRight, "Rain and snow", GameSettings.ARR_FALLING_NAMES, GameSettings.intFalling, func(intPick: int) -> void: GameSettings.intFalling = intPick)
-	_add_choice(boxRight, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick)
-	_add_choice(boxRight, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick)
-	_add_choice(boxRight, "Sharpness", GameSettings.ARR_SHARP_NAMES, GameSettings.intSharp, func(intPick: int) -> void: GameSettings.intSharp = intPick)
+		_add_choice(boxRight, "Shadows", GameSettings.ARR_SHADOW_NAMES, GameSettings.intShadows, func(intPick: int) -> void: GameSettings.intShadows = intPick, "shadows")
+	_add_choice(boxRight, "Far tree shadows", GameSettings.ARR_FAR_NAMES, GameSettings.intFar, func(intPick: int) -> void: GameSettings.intFar = intPick, "far_shadows")
+	_add_choice(boxRight, "Rain and snow", GameSettings.ARR_FALLING_NAMES, GameSettings.intFalling, func(intPick: int) -> void: GameSettings.intFalling = intPick, "falling")
+	_add_choice(boxRight, "Tree distance", GameSettings.ARR_TREE_NAMES, GameSettings.intTrees, func(intPick: int) -> void: GameSettings.intTrees = intPick, "trees")
+	if AutoQuality.is_offered():
+		var chkAuto: CheckButton = Ui.tick("Automatic quality", GameSettings.bolAuto, func(bolOn: bool) -> void:
+			AutoQuality.switch(bolOn)
+			_show_quality()
+			_change())
+		chkAuto.tooltip_text = "Changes clouds, smooth edges and sharpness during the ride to keep the frame rate up,
+except those you pick yourself. Off and on again hands them all back to it"
+		boxRight.add_child(chkAuto)
+	_optClouds = _add_choice(boxRight, "Clouds", GameSettings.ARR_CLOUD_NAMES, GameSettings.intClouds, func(intPick: int) -> void: GameSettings.intClouds = intPick, "clouds")
+	_optSmooth = _add_choice(boxRight, "Smooth edges", GameSettings.ARR_SMOOTH_NAMES, GameSettings.intSmooth, func(intPick: int) -> void: GameSettings.intSmooth = intPick, "smooth_edges")
+	var boxSharp: HBoxContainer = Ui.slider(0.05, GameSettings.fltSharp, _percent, func(fltValue: float) -> void:
+		if _bolShowing:
+			return
+		GameSettings.fltSharp = fltValue
+		GameSettings.pick("render_scale")
+		_change())
+	_sldSharp = boxSharp.get_child(0) as HSlider
+	_sldSharp.min_value = GameSettings.FLT_LEAST_SHARP
+	boxRight.add_child(Ui.row("Sharpness", boxSharp))
 	_add_choice(boxRight, "Frame limit", GameSettings.ARR_LIMIT_NAMES, GameSettings.intLimit, func(intPick: int) -> void: GameSettings.intLimit = intPick)
 	boxLeft.add_child(Ui.tick("Tyres need warming up", GameSettings.bolWarmth, func(bolOn: bool) -> void:
 		GameSettings.bolWarmth = bolOn
@@ -80,14 +102,28 @@ static func _percent(fltShare: float) -> String:
 
 ## Shows the card, ready for the keys or a gamepad.
 func open() -> void:
+	_show_quality()
 	visible = true
 	_btnBack.grab_focus.call_deferred()
 
 
-func _add_choice(boxCard: VBoxContainer, strLabel: String, arrNames: Array[String], intNow: int, cbPicked: Callable) -> void:
-	boxCard.add_child(Ui.row(strLabel, Ui.choice(arrNames, intNow, func(intPick: int) -> void:
+## strPick: for how much is drawn, the name it is saved by (GameSettings.pick()).
+func _add_choice(boxCard: VBoxContainer, strLabel: String, arrNames: Array[String], intNow: int, cbPicked: Callable, strPick: String = "") -> OptionButton:
+	var optNew: OptionButton = Ui.choice(arrNames, intNow, func(intPick: int) -> void:
 		cbPicked.call(intPick)
-		_change())))
+		if not strPick.is_empty():
+			GameSettings.pick(strPick)
+		_change())
+	boxCard.add_child(Ui.row(strLabel, optNew))
+	return optNew
+
+
+func _show_quality() -> void:
+	_bolShowing = true
+	_optClouds.select(GameSettings.intClouds)
+	_optSmooth.select(GameSettings.intSmooth)
+	_sldSharp.value = GameSettings.fltSharp
+	_bolShowing = false
 
 
 func _change() -> void:

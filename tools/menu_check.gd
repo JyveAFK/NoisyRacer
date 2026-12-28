@@ -96,9 +96,15 @@ func _check_files() -> void:
 	var cfgOld: ConfigFile = ConfigFile.new() # As versions up to 18 saved them.
 	cfgOld.set_value("race", "help", 1)
 	cfgOld.set_value("options", "map", false)
+	cfgOld.set_value("options", "detail", 3)
+	cfgOld.set_value("options", "sharpness", 1)
 	cfgOld.save(STR_TEST)
 	GameSettings.load_settings(STR_TEST)
 	_expect(GameSettings.fltHelp == RoadBike.FLT_EASY and GameSettings.intMap == RouteMap.View.OFF, "easy riding and the hidden map of an older settings file")
+	_expect(is_equal_approx(GameSettings.fltSharp, 0.75) and GameSettings.intClouds == 0, "and its sharpness and the clouds of its detail")
+	GameSettings.intDetail = 1
+	GameSettings.fltSharp = 1.0
+	GameSettings.intClouds = 2
 	GameSettings.fltHelp = 0.35
 	GameSettings.intSeason = 4
 	GameSettings.intWeather = 2
@@ -263,14 +269,15 @@ func _check_menus(intOther: int) -> void:
 	GameSettings.intDetail = 0
 	GameSettings.intSmooth = 2
 	GameSettings.intLimit = 2
-	GameSettings.intSharp = 0
+	GameSettings.fltSharp = 0.5
 	GameSettings.bolReadout = true
 	ctlTitle._nodOptions._change()
 	_expect(is_equal_approx(nodMain.nodSun.directional_shadow_max_distance, fltNormal * 0.5) and nodMain.nodSun.shadow_enabled, "shorter shadows")
 	_expect(nodMain.nodBike.fltChaseFar > nodMain._fltFar and nodMain.nodTerrain.view_cells == 5 and root.msaa_3d == Viewport.MSAA_4X and Engine.max_fps == 60 and (nodMain.nodHud.get_node("ViewHud") as Label).visible, "camera, detail, edges, frame limit and read-out")
 	_expect(is_equal_approx(root.scaling_3d_scale, 0.5), "half sharpness")
-	GameSettings.intSharp = 2
+	GameSettings.fltSharp = 1.0
 	GameSettings.intDetail = 3
+	GameSettings.intClouds = 0
 	GameSettings.intShadows = 0
 	ctlTitle._nodOptions._change()
 	_expect(nodMain.nodTerrain.view_cells == 3 and nodMain.nodSides.fltNear < 500.0 and nodMain.nodClouds.cloud_steps < 16 and root.scaling_3d_scale == 1.0, "the detail for phones, and full sharpness")
@@ -299,6 +306,7 @@ func _check_menus(intOther: int) -> void:
 	GameSettings.intShadows = 2
 	GameSettings.intCamera = 1
 	GameSettings.intDetail = 1
+	GameSettings.intClouds = 2
 	GameSettings.intSmooth = 1
 	GameSettings.intLimit = 0
 	GameSettings.bolReadout = false
