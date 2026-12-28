@@ -57,6 +57,17 @@ const FLT_PASSING: float = 3.0
 ## somebody is coming within the last (m).
 const VC2_FREE: Vector2 = Vector2(7.0, 1.6)
 const FLT_COMING: float = 200.0
+## The still air behind another rider: all of it as near as x and none from y, along the road and across it (m; a sidecar's is
+## wider). It takes about this long to get into it or out (s), and those ahead need to go this fast to leave any (m/s).
+const VC2_TOW_LONG: Vector2 = Vector2(9.0, 40.0)
+const VC2_TOW_WIDE: Vector2 = Vector2(0.7, 1.7)
+const FLT_TOW_TIME: float = 0.35
+const FLT_TOW_FROM: float = 20.0
+## With its help the automatic rider goes faster only where the road takes no more than this sideways (m/s2), and the racing
+## speed does not drop by more than this share, for so many seconds ahead.
+const FLT_TOW_SIDEWAYS: float = 4.0
+const FLT_TOW_DROP: float = 0.98
+const INT_TOW_AHEAD: int = 3
 ## Turning round by itself is done at this speed (m/s).
 const FLT_TURN_ROUND: float = 2.4
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
@@ -119,6 +130,9 @@ var bolHeld: bool = false
 var bolEvent: bool = false
 ## Who else is on the road in a race. Rivals and auto ride round them (RaceTraffic).
 var arrOthers: Array[RoadBike] = []
+## The share of the air's drag that is gone right behind another rider (0: no slipstream), and how much of it is gone now.
+var fltTowMost: float = 0.0
+var fltTow: float = 0.0
 
 var _bolEasing: bool = false                   # straightening up after the player's lean
 var _fltTurning: float = 0.0                   # turning round by itself, to the left (-1) or the right
@@ -189,6 +203,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0, fltO
 	_fltOffAlong = fltFrom
 	_fltOffRidden = 0.0
 	_fltPass = 0.0
+	fltTow = 0.0
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 and not objRoute.bolOpen else 0
 	bolWetLap = fltSurface < FLT_WET_LAP
@@ -348,7 +363,44 @@ func _help(fltDelta: float) -> void:
 func ride_among(fltPace: float, fltOnLine: float, fltDelta: float) -> void:
 	var vc2Plan: Vector2 = RaceTraffic.plan(self, fltOnLine)
 	_fltPass = move_toward(_fltPass, vc2Plan.x, FLT_PASSING * fltDelta)
-	RoadRider.ride(self, objRoute, fltPace, fltOnLine + _fltPass, vc2Plan.y)
+	RoadRider.ride(self, objRoute, fltPace, fltOnLine + _fltPass, vc2Plan.y, _fltPass != 0.0)
+
+
+## How much of the slipstream of the others it is in, 0 to 1: the best there is, not all of them together.
+func _tow_here() -> float:
+	var fltBest: float = 0.0
+	if bolCrashed:
+		return fltBest
+	for nodOther: RoadBike in arrOthers:
+		var fltAhead: float = ahead(nodOther)
+		if fltAhead <= 0.5 or fltAhead > VC2_TOW_LONG.y or nodOther.bolCrashed or nodOther.fltSpeed < FLT_TOW_FROM:
+			continue
+		var fltAside: float = absf(fltAcross - nodOther.fltAcross) - nodOther.fltWider
+		fltBest = maxf(fltBest, (1.0 - smoothstep(VC2_TOW_LONG.x, VC2_TOW_LONG.y, fltAhead)) * (1.0 - smoothstep(VC2_TOW_WIDE.x, VC2_TOW_WIDE.y, fltAside)))
+	return fltBest
+
+
+## Less air to push aside behind another rider: more speed, and less to slow it down as well.
+func _drive(fltDelta: float) -> void:
+	super(fltDelta)
+	fltTow = move_toward(fltTow, fltTowMost * _tow_here(), fltTowMost / FLT_TOW_TIME * fltDelta) if fltTowMost > 0.0 else 0.0
+	if fltTow > 0.0 and fltSpeed > 0.0:
+		fltSpeed += fltTow * fltPower / pow(fltTopSpeed, 3.0) * fltSpeed * fltSpeed * fltDelta
+
+
+## No bend, braking or slower stretch for the next moments: the place to use a slipstream.
+func is_flat_out() -> bool:
+	var fltNow: float = objRoute.speed_at(fltAlong)
+	for intLook: int in INT_TOW_AHEAD + 1:
+		var fltPlace: float = fltAlong + fltSpeed * float(intLook)
+		if fltSpeed * fltSpeed * absf(objRoute.bend_at(fltPlace)) > FLT_TOW_SIDEWAYS or objRoute.speed_at(fltPlace) < fltNow * FLT_TOW_DROP:
+			return false
+	return true
+
+
+## How much faster than racing speed the slipstream lets it go here (1: no faster).
+func tow_pace() -> float:
+	return pow(1.0 - fltTow, -1.0 / 3.0) if fltTow > 0.01 and is_flat_out() else 1.0
 
 
 ## By itself, with the way ahead behind it: slowly round, towards the side with more room.

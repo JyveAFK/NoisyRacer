@@ -17,21 +17,24 @@ const FLT_BACK: float = 6.0
 
 ## Sets the bike's overrides for a rider doing it all, fltLine metres right of the middle (or of the racing line that a
 ## sidecar has). fltPace is
-## the share of racing speed, and fltMost holds it back further (m/s).
-static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PACE, fltLine: float = 0.0, fltMost: float = INF) -> void:
+## the share of racing speed, and fltMost holds it back further (m/s). bolRound: the line is not the usual one but round somebody (steer()).
+static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PACE, fltLine: float = 0.0, fltMost: float = INF, bolRound: bool = false) -> void:
 	var fltWanted: float = minf(speed(nodBike, objRoute, fltLine) * fltPace, fltMost)
-	nodBike.fltSteerOverride = steer(nodBike, objRoute, fltLine)
+	nodBike.fltSteerOverride = steer(nodBike, objRoute, fltLine, 0.8, bolRound)
 	nodBike.fltThrottleOverride = throttle(nodBike, fltWanted)
 	nodBike.fltBrakeOverride = brake(nodBike, fltWanted)
 
 
 ## How far to lean (-1 to 1) to be fltLine metres right of the middle a moment from now, or as near as
 ## islands leave room for. fltFirm is how
-## firmly the lean there already is gets corrected.
-static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, fltFirm: float = 0.8) -> float:
+## firmly the lean there already is gets corrected. bolRound is for a line that moves to stay clear of somebody: it goes by where
+## that will be, not by how far off it is now, which in a bend would let it drift back towards them.
+static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, fltFirm: float = 0.8, bolRound: bool = false) -> float:
 	var fltAhead: float = 7.0 + nodBike.fltSpeed * 0.45
 	var fltAim: float = nodBike.fltAlong + fltAhead
 	var fltOff: float = nodBike.fltAcross - objRoute.aside(nodBike.fltAlong, fltLine)
+	if bolRound and absf(nodBike.fltAcross - objRoute.aside(fltAim, fltLine)) < absf(fltOff):
+		fltOff = nodBike.fltAcross - objRoute.aside(fltAim, fltLine)
 	var fltMost: float = FLT_BACK * fltAhead * fltAhead * 0.5 / maxf(nodBike.fltSpeed * nodBike.fltSpeed, 1.0)
 	var vc3Along: Vector3 = objRoute.at(fltAim + 1.0) - objRoute.at(fltAim - 1.0)
 	var vc3Aim: Vector3 = objRoute.beside(fltAim, fltLine) + Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized() * (fltOff - clampf(fltOff, -fltMost, fltMost))
@@ -46,10 +49,10 @@ static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, 
 	return clampf(fltLean / nodBike.most_lean(fltLean) + (fltLean - nodBike.fltLean) * fltFirm, -1.0, 1.0)
 
 
-## Racing speed a moment from now on that line, for the grip the tyres have now (wet road, cold tyres): the inside of a bend is tighter than its middle.
+## Racing speed a moment from now on that line, for the grip the tyres have now (wet road, cold tyres): the inside of a bend is tighter than its middle. More in a slipstream.
 static func speed(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0) -> float:
 	var fltPlace: float = nodBike.fltAlong + nodBike.fltSpeed * 0.25
-	return objRoute.speed_at(fltPlace, nodBike.hold()) * sqrt(clampf(1.0 - (objRoute.aside(fltPlace, fltLine) - objRoute.shift_at(fltPlace)) * objRoute.bend_at(fltPlace), 0.6, 1.0))
+	return objRoute.speed_at(fltPlace, nodBike.hold()) * sqrt(clampf(1.0 - (objRoute.aside(fltPlace, fltLine) - objRoute.shift_at(fltPlace)) * objRoute.bend_at(fltPlace), 0.6, 1.0)) * nodBike.tow_pace()
 
 
 static func throttle(nodBike: RoadBike, fltWanted: float) -> float:

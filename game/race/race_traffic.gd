@@ -1,7 +1,8 @@
 class_name RaceTraffic
 extends RefCounted
 ## How a rider that rides by itself gets past the others in a race: round them on the side with room, on straights
-## and under braking, and behind them in tight bends or where there is no room.
+## and under braking, and behind them in tight bends or where there is no room. On a straight it first tucks in behind them for
+## the slipstream (RoadBike.fltTow), and swings out once that has made it faster.
 ##
 ## Drop it in: nothing to add. RoadBike.ride_among() asks plan() before each step, for the rivals (RivalBike) and for the
 ## player's own bike on auto. Who the others are is RoadBike.arrOthers, set by RaceEvent.
@@ -22,6 +23,20 @@ const FLT_CRAWLING: float = 0.5
 const FLT_BRAKES: float = 7.0
 ## Further from the middle than this someone is off the road, and not in the way (m).
 const FLT_OFF_ROAD: float = 7.0
+## Someone who has got a wheel alongside keeps their room: this far behind is still beside (m).
+const FLT_WHEEL: float = 5.0
+## And so much more of it (m) in a bend towards them: a bike leaning in cuts nearer than the line it aims at.
+const FLT_LEAN_IN: float = 0.6
+const FLT_LEAN_BEND: float = 0.002
+## Tucking in behind someone up to this far ahead (m), if they go at least this fast (m/s).
+const FLT_TUCK: float = 38.0
+const FLT_TUCK_FROM: float = 28.0
+## It swings out this near (m) and so many seconds before it would be there, when it gains at least this much (m/s).
+const FLT_SWING: float = 7.5
+const FLT_SWING_TIME: float = 1.1
+const FLT_SWING_GAIN: float = 1.5
+## It closes up only as fast as it could lose again at this rate (m/s2).
+const FLT_CLOSING: float = 2.5
 
 
 ## For a rider who would like this line (as RoadRider's): how far to the right of it to ride (m), and the most speed (m/s, or INF).
@@ -33,15 +48,25 @@ static func plan(nodBike: RoadBike, fltLine: float) -> Vector2:
 	var fltLeast: float = objRoute.aside(fltAim, -100.0)
 	var fltRight: float = objRoute.aside(fltAim, 100.0)
 	var fltOwn: float = objRoute.aside(fltAim, fltLine)
+	var fltFree: float = objRoute.shift_at(fltAim) + fltLine # (The same without the edges of the road: what the answer is added to.)
 	var fltTo: float = fltOwn
 	var fltMost: float = INF
 	var bolTight: bool = absf(objRoute.bend_at(nodBike.fltAlong + nodBike.fltSpeed * 0.7)) > FLT_TIGHT
+	var fltTurn: float = objRoute.bend_at(fltAim)
+	var bolStraight: bool = nodBike.fltTowMost > 0.0 and nodBike.fltSpeed > FLT_TUCK_FROM and nodBike.is_flat_out()
+	if bolStraight:
+		var nodTowed: RoadBike = _to_tuck_in_behind(nodBike)
+		if nodTowed != null:
+			var fltGap: float = maxf(nodBike.ahead(nodTowed) - FLT_FOLLOW, 0.0)
+			return Vector2(clampf(nodTowed.fltAcross, fltLeast, fltRight) - fltFree, nodTowed.fltSpeed + sqrt(2.0 * FLT_CLOSING * fltGap))
 	var arrNear: Array[RoadBike] = nodBike.arrOthers.filter(func(nodOther: RoadBike) -> bool: return _is_near(nodBike, nodOther))
 	arrNear.sort_custom(func(nodOne: RoadBike, nodTwo: RoadBike) -> bool: return nodBike.ahead(nodOne) > nodBike.ahead(nodTwo)) # The nearest has the last word.
 	for nodOther: RoadBike in arrNear:
 		var fltAhead: float = nodBike.ahead(nodOther)
 		var fltClear: float = FLT_BESIDE + nodBike.fltWider + nodOther.fltWider
 		var fltOff: float = nodBike.fltAcross - nodOther.fltAcross # This one is so far to the right of the other.
+		if absf(fltAhead) <= FLT_WHEEL and fltTurn * signf(fltOff) < -FLT_LEAN_BEND:
+			fltClear += FLT_LEAN_IN
 		var bolLeft: bool = nodOther.fltAcross - fltClear >= fltLeast
 		var bolRight: bool = nodOther.fltAcross + fltClear <= fltRight
 		var fltSide: float = 1.0 if fltOff > 0.0 else -1.0
@@ -59,7 +84,33 @@ static func plan(nodBike: RoadBike, fltLine: float) -> Vector2:
 				fltTo = clampf(nodOther.fltAcross + fltSide * fltClear, fltLeast, fltRight)
 		if fltAhead > (FLT_LONG if bolRoom else 0.5) and fltOff * fltSide < fltClear * 0.75: # Not past until it is out from behind.
 			fltMost = minf(fltMost, _behind(nodOther, fltAhead))
-	return Vector2(fltTo - fltOwn, fltMost)
+	return Vector2(fltTo - fltFree if fltTo != fltOwn else 0.0, fltMost)
+
+
+## Whose slipstream to stay in on this straight: the next one ahead, until it is time to swing out. Null for nobody.
+static func _to_tuck_in_behind(nodBike: RoadBike) -> RoadBike:
+	var nodNext: RoadBike = null
+	var fltNext: float = FLT_TUCK
+	for nodOther: RoadBike in nodBike.arrOthers:
+		if nodOther.objRoute == null or nodOther.bolCrashed or absf(nodOther.fltAcross) > FLT_OFF_ROAD:
+			continue
+		var fltAhead: float = nodBike.ahead(nodOther)
+		if absf(fltAhead) <= FLT_WHEEL and absf(nodOther.fltAcross - nodBike.fltAcross) < FLT_BESIDE * 2.0: # Someone alongside: stay there.
+			return null
+		if fltAhead > 0.0 and fltAhead < fltNext:
+			nodNext = nodOther
+			fltNext = fltAhead
+	if nodNext == null or nodNext.fltSpeed < FLT_TUCK_FROM:
+		return null
+	var fltGains: float = nodBike.fltSpeed - nodNext.fltSpeed
+	var bolOut: bool = absf(nodBike.fltAcross - nodNext.fltAcross) > (FLT_BESIDE + nodBike.fltWider + nodNext.fltWider) * 0.6
+	if bolOut and fltNext < FLT_SWING * 2.0 and fltGains > -1.0: # On its way past.
+		return null
+	if fltGains > FLT_SWING_GAIN and fltNext < FLT_SWING + fltGains * FLT_SWING_TIME:
+		return null
+	if fltNext < FLT_SWING and nodBike.objRoute.speed_at(nodBike.fltAlong, nodBike.hold()) > nodNext.fltSpeed + FLT_SWING_GAIN:
+		return null
+	return nodNext
 
 
 ## Beside this one, or ahead and soon caught up with?
@@ -67,7 +118,7 @@ static func _is_near(nodBike: RoadBike, nodOther: RoadBike) -> bool:
 	if nodOther.objRoute == null or absf(nodOther.fltAcross) > FLT_OFF_ROAD:
 		return false
 	var fltAhead: float = nodBike.ahead(nodOther)
-	return fltAhead > -FLT_LONG and fltAhead < FLT_LONG + FLT_SEEN_MORE + maxf(nodBike.fltSpeed - nodOther.fltSpeed, 0.0) * FLT_SEEN
+	return fltAhead > -FLT_WHEEL and fltAhead < FLT_LONG + FLT_SEEN_MORE + maxf(nodBike.fltSpeed - nodOther.fltSpeed, 0.0) * FLT_SEEN
 
 
 ## The most speed to stay behind someone this far ahead.

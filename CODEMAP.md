@@ -18,6 +18,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - A time trial or a race is a `RaceEvent` (`Main.nodRace`) on top of the ride: `Main.start_ride()` calls its `prepare()` with what was picked on the title card (`GameSettings.intEvent`, `intLaps`, `fltRivals`), `go()` once the ground is there, and `stop()` on the way out. In practice, on a free ride and in the tools it stays off. It listens to the same signals of the bikes as the lap numbers and the ghost do. The rivals are more `RoadBike`s (`RivalBike`), each with a copy of the route that has racing speeds of its own (`RoadRoute.ridden_by()`); nothing but `RaceEvent` knows how many there are.
 - Whatever rides by itself, rivals and the player's bike on auto, goes through `RoadBike.ride_among()`: `RaceTraffic` moves its line and holds it back for those in the way (`arrOthers`), then `RoadRider` rides that.
+- The slipstream is in `RoadBike` (`_tow_here()`, `_drive()`), for every bike with `arrOthers`; `RaceEvent.fltSlipstream` says how strong, and only in a race.
 
 - `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision, and only the barriers are in the physics world (layer 3). Hedges, walls, railings and posts are solid because `RoadSides` says where they are (`cbWall`); grass banks are ridden up and along (`cbBank`, `RoadSides.climb()`).
 - What stands beside a road comes from `RoadSides`: every road is split into stretches of one `Kind`, picked from the land or set in `ARR_BY_HAND`, and `_furnish()` gives each kind its parts. It is worked out at every start, not saved.
@@ -67,8 +68,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/share/noisy_server.gd` (`NoisyServer`) | Talks to the server. A copy from JyveAFK/NoisyServer (`godot/`): fix it there and copy it back. |
 | `game/bike/ride_stats.gd` (`RideStats`) | The player's numbers for this island: laps, times and scores of each route for each bike class, distance, crashes; saved in `user://stats`. The score is `score()`. |
 | `game/race/race_event.gd` (`RaceEvent`) | A time trial or a race: grid, countdown, laps, split times, who is where (`order()`, `gap()`), riders touching, finish and score. Makes the rivals; their names, colours and skill numbers are on its node, `Race` in `main.tscn`. |
-| `game/race/rival_bike.gd` (`RivalBike`) | A computer rider: racing speeds by its skill (`pace_for()`), and bends it gets wrong. |
-| `game/race/race_traffic.gd` (`RaceTraffic`) | How riders that ride by themselves get past others, or stay behind them. |
+| `game/race/rival_bike.gd` (`RivalBike`) | A computer rider: racing speeds by its skill (`pace_for()`), its own line in bends, covering the inside (`_choose_line()`), and bends it gets wrong. |
+| `game/race/race_traffic.gd` (`RaceTraffic`) | How riders that ride by themselves get past others, stay behind them, or tuck into their slipstream and swing out. |
 | `game/race/race_records.gd` (`RaceRecords`) | The best time trials and how races ended, for each route, bike class, number of laps and a dry or wet road; saved in `user://events`. |
 | `game/race/race_hud.gd` (`RaceHud`), `results_card.gd` (`ResultsCard`) | What shows during an event (place, laps, gaps, countdown, splits, the flag), and the card after it. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
@@ -137,7 +138,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `class_check.gd`: the bike classes one against another: speed, grip, tipping in, the sidecar's two sides and turning round, the racing lines, and that laps, ghosts and numbers of each are kept apart. `bike_check.gd`, `help_check.gd` and `free_check.gd` take `--class=0` to `4` to ride one; for the sidecar use `bike_check.gd -- --only=lap`.
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
 - `free_check.gd`: the free ride, in a small town of its own and on the island: the title card, turning off, dead ends, crashes, and that lap times stay. `--file=` rides every start of a real map file by itself.
-- `race_check.gd`: the countdown, a time trial, cutting across, riders touching, and whole races against rivals of any skill, on any route (`--route=all`), wet or dry, with any class of bike.
+- `race_check.gd`: the countdown, a time trial, cutting across, riders touching, the slipstream (`--part=tow`), the rivals' lines (`--part=lines`), and whole races against rivals of any skill, on any route (`--route=all`), wet or dry, with any class of bike.
 - `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
 - `menu_check.gd`: goes through every screen as a player would, a time trial and a race among them (`--part=events` for only those), and loads another seed.
 - `screenshot.gd`: pictures from the viewpoints, along a route or on a free ride, in any season, weather and time of day (needs a display, so without `--headless`).
@@ -175,7 +176,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.
 - **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.
 - **How far the zoomed map shows:** `Flt Zoom Miles` on `HUD/RouteMap`; the options multiply it (`ARR_ZOOM_TIMES`).
-- **How good the rivals are:** the `Race` node: what riders of skill 0 and 1 do with speed, corners, brakes and throttle, how far the three are apart, how often they get a bend wrong. How they pass is the numbers at the top of `race_traffic.gd`. Check with `race_check.gd -- --part=race --route=all`.
+- **How good the rivals are:** the `Race` node: what riders of skill 0 and 1 do with speed, corners, brakes and throttle, how far the three are apart, how often they get a bend wrong. Where each likes to ride in bends is `arrHabits`, how often good ones cover the inside `fltCovers`. How they pass is the numbers at the top of `race_traffic.gd`. Check with `race_check.gd -- --part=race --route=all`.
+- **Slipstream:** `fltSlipstream` on the `Race` node (0.2 is about 9 mph on an 800 m straight, 0 is off); how far back and to the side it reaches is `VC2_TOW_LONG` and `VC2_TOW_WIDE` in `road_bike.gd`.
 - **More rivals, other names or colours:** the lists on the `Race` node, the best rider first. The grid takes them in rows of two; the road is only straight for 20 m, so more than six need another place for it.
 - **Countdown, split times, how hard riders may touch:** the numbers at the top of `race_event.gd`. Check with `race_check.gd`.
 - **How a lap scores:** `FLT_POINTS` and `score()` in `ride_stats.gd`, from the most help used in it (`RoadBike.fltLapHelp`). Files keep times and help, not scores, so old laps follow a change. Check with `help_check.gd -- --part=laps`.

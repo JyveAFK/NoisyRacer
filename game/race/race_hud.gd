@@ -14,6 +14,8 @@ const FLT_SPLIT_TIME: float = 4.0
 ## Each square of the flag (pixels), and how long it is there before the results (s).
 const FLT_SQUARE: float = 34.0
 const FLT_FLAG_TIME: float = 3.0
+## In at least this share of the slipstream there is, it says so.
+const FLT_TOW_SHOWN: float = 0.4
 const COL_BACK: Color = Color(0.06, 0.12, 0.1, 0.7)
 const COL_AHEAD: Color = Color(0.45, 0.95, 0.5)
 const COL_BEHIND: Color = Color(1.0, 0.5, 0.42)
@@ -148,6 +150,8 @@ func _show_top(nodRace: RaceEvent) -> void:
 		arrGaps.append("Ahead: %s%s" % [arrOrder[intAt - 1].strName, _gap(nodRace.gap(objYou, arrOrder[intAt - 1]))])
 	if intAt < arrOrder.size() - 1:
 		arrGaps.append("Behind: %s%s" % [arrOrder[intAt + 1].strName, _gap(nodRace.gap(arrOrder[intAt + 1], objYou))])
+	if nodRace.fltSlipstream > 0.0 and objYou.nodRides.fltTow > nodRace.fltSlipstream * FLT_TOW_SHOWN:
+		arrGaps.append("In the slipstream")
 	_lblGaps.text = "      ".join(arrGaps)
 
 
