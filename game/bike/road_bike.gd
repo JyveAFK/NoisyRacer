@@ -18,6 +18,8 @@ signal moved
 signal lapped(fltSeconds: float)
 ## In an event (bolEvent): it had cut out part of the route, and is back where it left it.
 signal put_back
+## Brushed a marker post, and stayed on.
+signal clipped
 
 ## How much help (fltHelp) is easy riding, the most that leaves the throttle alone, and how much rides by itself.
 const FLT_EASY: float = 0.5
@@ -798,6 +800,7 @@ func _feel_posts(vc3Before: Vector3, vc3Now: Vector3) -> void:
 		return
 	_fltSinceClip = 0.0
 	fltSpeed *= FLT_CLIP_SPEED
+	clipped.emit()
 
 
 func _grip_at(fltX: float, fltZ: float) -> float:
