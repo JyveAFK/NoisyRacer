@@ -71,6 +71,8 @@ const INT_TOW_AHEAD: int = 3
 ## Riding help leaves the bay to the player below this speed (m/s), from so far before it (m).
 const FLT_BAY_SPEED: float = 30.0
 const FLT_BAY_FROM: float = 25.0
+## This slow counts as standing in the bay: with the brake still held it rolls back a little (m/s).
+const FLT_BAY_STANDS: float = 2.5
 ## Turning round by itself is done at this speed (m/s).
 const FLT_TURN_ROUND: float = 2.4
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
@@ -350,6 +352,11 @@ func is_in_bay() -> bool:
 	return _bolInBay
 
 
+## In the bay and slow enough to have something done, which then holds the bike still.
+func stands_in_bay() -> bool:
+	return _bolInBay and absf(fltSpeed) < FLT_BAY_STANDS
+
+
 ## The racing line here, metres right of the middle; 0 for a bike.
 func _shift() -> float:
 	return objRoute.shift_at(fltAlong) if objRoute != null else 0.0
@@ -569,7 +576,7 @@ func _look_after(fltDelta: float) -> void:
 	_bolInBay = objNeeds != null and objRoute.objPit != null and not bolCrashed and objRoute.objPit.is_in(_objSpot)
 	if objNeeds == null:
 		return
-	if not _bolInBay or absf(fltSpeed) >= PitStop.FLT_STANDING:
+	if not stands_in_bay():
 		if not _bolInBay:
 			objNeeds.leave()
 		if not bolCrashed:

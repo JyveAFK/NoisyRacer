@@ -169,7 +169,7 @@ func _show_need(intNeed: int, strText: String, fltShare: float, bolBad: bool) ->
 
 func _show_jobs(nodBike: RoadBike) -> void:
 	var objNeeds: RideNeeds = nodBike.objNeeds
-	var bolStands: bool = absf(nodBike.fltSpeed) < PitStop.FLT_STANDING
+	var bolStands: bool = nodBike.stands_in_bay()
 	_lblJobs.text = "Hold a job until it is done, then ride on" if bolStands else "Stop here"
 	for intJob: int in ARR_JOBS.size():
 		_arrButtons[intJob].disabled = not bolStands or not objNeeds.can_do(intJob) or (objNeeds.is_away() and intJob != RideNeeds.Job.TOILET)

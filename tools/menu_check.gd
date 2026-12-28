@@ -640,6 +640,7 @@ func _check_stops(nodMain: Main) -> void:
 	var fltHas: float = nodBike.objNeeds.fltFuel
 	await _frames(5)
 	_expect(is_equal_approx(nodBike.objNeeds.fltFuel, fltHas) and nodBike.objNeeds.intDoing < 0, "and stops when it is let go")
+	nodBike.bolUseOverride = false
 	_press(KEY_ESCAPE)
 	await _frames(2)
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()

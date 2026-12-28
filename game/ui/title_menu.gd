@@ -63,7 +63,7 @@ func _ready() -> void:
 	theme = Ui.theme()
 	_pnlCard = PanelContainer.new()
 	add_child(_pnlCard)
-	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, 620.0)
+	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, 720.0) # (As wide as the row with the laps may get, so that it stays the same.)
 	boxCard.add_theme_constant_override("separation", 10) # (Many rows, on a screen that may be only 900 high.)
 	boxCard.add_child(Ui.title(str(ProjectSettings.get_setting("application/config/name")), 62))
 	_lblMotto = Ui.title("Closed public roads, against the clock", 20)
@@ -152,7 +152,7 @@ func _ready() -> void:
 		GameSettings.save_settings()
 		time_changed.emit())))
 
-	boxCard.add_child(Ui.row("Season", Ui.side_by_side([
+	var rowSeason: HBoxContainer = Ui.side_by_side([
 		Ui.choice(GameSettings.ARR_SEASON_NAMES, GameSettings.intSeason, func(intPick: int) -> void:
 			GameSettings.intSeason = intPick
 			GameSettings.save_settings()
@@ -160,7 +160,9 @@ func _ready() -> void:
 		Ui.choice(GameSettings.ARR_WEATHER_NAMES, GameSettings.intWeather, func(intPick: int) -> void:
 			GameSettings.intWeather = intPick
 			GameSettings.save_settings()
-			options_changed.emit())])))
+			options_changed.emit())])
+	(rowSeason.get_child(-1) as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boxCard.add_child(Ui.row("Season", rowSeason))
 
 	var boxHelp: HBoxContainer = Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
 		GameSettings.fltHelp = fltValue
@@ -297,11 +299,12 @@ func _about(objRoute: RoadRoute) -> String:
 		return _about_route(objRoute)
 	var strAll: String = "%.1f miles, about %s" % [objRoute.length() * float(GameSettings.intLaps) / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime * float(GameSettings.intLaps))]
 	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps, GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps) and objRoute.objPit != null)
+	var strNext: String = "\n" if _chkStops.visible else ". " # (Beside the pit stops there is less room.)
 	if event() == RaceEvent.Kind.TRIAL:
 		var objBest: RaceRecords.Trial = nodMain.nodRace.objRecords.trial(objRoute.strName, strKind)
-		return strAll + (". Best %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")
+		return strAll + (strNext + "Best %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")
 	var objRaces: RaceRecords.Races = nodMain.nodRace.objRecords.races(objRoute.strName, strKind)
-	return strAll + (". Won %d of %d" % [objRaces.wins(), objRaces.finished()] if objRaces.finished() > 0 else "")
+	return strAll + (strNext + "Won %d of %d" % [objRaces.wins(), objRaces.finished()] if objRaces.finished() > 0 else "")
 
 
 static func _about_route(objRoute: RoadRoute) -> String:
