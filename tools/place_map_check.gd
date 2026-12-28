@@ -202,6 +202,26 @@ func _check_water(strPath: String) -> void:
 			fltArea -= fltUp * 0.5
 		_expect(bolUp and fltArea > 10000.0 and fltArea < 10300.0, "its surface looks up and covers it")
 		_expect(WaterView.room(Vector2(100.0, 0.0), Vector2.LEFT, objWater, null) == PlaceWater.FLT_QUAY and not WaterMesh.new().quays(objWater.arrWaters[0], WaterView.room.bind(objWater, null)).is_empty(), "it has quay walls")
+		_check_barge(objWater)
+
+
+## A pub in a dock is a barge, on the water and with its right side to the quay; one beside it is a pub.
+func _check_barge(objWater: PlaceWater) -> void:
+	for intTurn: int in 4: # The same box, whichever way its front looks.
+		var intSize: int = (500 << 16 | 2700) if (intTurn & 1) == 0 else (2700 << 16 | 500) # (cm)
+		var intPub: int = intTurn * 8192 << 16 | RealHouses.Kind.PUB
+		var objReal: RealHouses = RealHouses.new()
+		objReal.setup(PackedInt32Array([10500, 0, intSize, 560 << 16, intPub, 9000, 0, intSize, 560 << 16, intPub]))
+		objReal.set_places([{"name": "The Test Inn", "box": 0}, {"name": "The Dry", "box": 1}] as Array[Dictionary])
+		var cbGround: Callable = func(_fltX: float, _fltZ: float) -> float: return 28.0
+		var objBarge: RoadPlaces.House = objReal.house(0, cbGround)
+		var objDry: RoadPlaces.House = objReal.house(1, cbGround)
+		BargeMesh.launch(objBarge, objWater)
+		BargeMesh.launch(objDry, objWater)
+		_expect(objBarge.bolAfloat and not objDry.bolAfloat, "a pub in the dock floats, one beside it does not")
+		_expect(is_equal_approx(objBarge.trnAt.origin.y, 28.0) and (objBarge.trnAt.basis * Vector3.LEFT).distance_to(Vector3.LEFT) < 0.001 and absf(objBarge.vc2Quay.x - 2.5) < 0.02, "it lies on the water with its right side to the quay")
+		var objMesh: BargeMesh = BargeMesh.new()
+		_expect(not objMesh.shells([objBarge] as Array[RoadPlaces.House], objBarge.trnAt.origin).is_empty() and not objMesh.trimmings([objBarge] as Array[RoadPlaces.House], objBarge.trnAt.origin).is_empty() and objMesh.arrWords.size() == 1 and str(objMesh.arrWords[0].text) == "THE TEST", "it has a hull and its name")
 
 
 func _check_bad(strPath: String) -> void:
