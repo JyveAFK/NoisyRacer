@@ -68,6 +68,11 @@ const FLT_TOW_FROM: float = 20.0
 const FLT_TOW_SIDEWAYS: float = 4.0
 const FLT_TOW_DROP: float = 0.98
 const INT_TOW_AHEAD: int = 3
+## Riding help leaves the bay to the player below this speed (m/s), from so far before it (m).
+const FLT_BAY_SPEED: float = 30.0
+const FLT_BAY_FROM: float = 25.0
+## This slow counts as standing in the bay: with the brake still held it rolls back a little (m/s).
+const FLT_BAY_STANDS: float = 2.5
 ## Turning round by itself is done at this speed (m/s).
 const FLT_TURN_ROUND: float = 2.4
 ## A marker post is clipped by a bike passing this near its middle, and hit squarely nearer than the
@@ -134,6 +139,16 @@ var arrOthers: Array[RoadBike] = []
 var fltTowMost: float = 0.0
 var fltTow: float = 0.0
 
+## In an event with stops (RaceEvent), and otherwise null: the fuel, tyres and so on, and who takes the bike into the bay when it
+## rides by itself.
+var objNeeds: RideNeeds = null
+var objStop: PitStop = null
+## The RideNeeds.Job held on to, or -1. It is only done while the bike stands in the bay.
+var intPitJob: int = -1
+
+var _bolServed: bool = false                   # stands in the bay with something being done
+var _bolInBay: bool = false
+var _bolAway: bool = false                     # nobody on the bike: off to the toilet
 var _bolEasing: bool = false                   # straightening up after the player's lean
 var _fltTurning: float = 0.0                   # turning round by itself, to the left (-1) or the right
 
@@ -204,6 +219,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0, fltO
 	_fltOffRidden = 0.0
 	_fltPass = 0.0
 	fltTow = 0.0
+	leave_event()
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 and not objRoute.bolOpen else 0
 	bolWetLap = fltSurface < FLT_WET_LAP
@@ -258,8 +274,27 @@ func own_brake() -> float:
 	return Input.get_action_strength("bike_brake") if bolInputEnabled else 0.0
 
 
+## No fuel, tyres or stops to look after any more.
+func leave_event() -> void:
+	objNeeds = null
+	objStop = null
+	intPitJob = -1
+	_bolServed = false
+	_bolInBay = false
+	_show_rider()
+
+
+## Nobody sits on it while the rider is off to the toilet (PitView shows them running).
+func _show_rider() -> void:
+	var bolNow: bool = objNeeds != null and objNeeds.is_away()
+	if bolNow != _bolAway:
+		_bolAway = bolNow
+		nodModel.nodRider.visible = not bolNow
+
+
 func stop() -> void:
 	objRoute = null
+	leave_event()
 	visible = false
 	set_process(false)
 	set_process_unhandled_input(false)
@@ -276,12 +311,50 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 func _read_controls(fltDelta: float) -> void:
 	if not is_helped() or bolUseOverride or bolCrashed or objRoute == null:
 		fltLine = clampf(fltAcross - _shift(), -FLT_MOST_LINE, FLT_MOST_LINE) if not bolCrashed else 0.0
+		var fltSway: float = _sway() if not bolCrashed else 0.0
+		if fltSway == 0.0:
+			super(fltDelta)
+			return
+		if not bolUseOverride:
+			_by_hand()
+		var bolWas: bool = bolUseOverride
+		bolUseOverride = true
+		fltSteerOverride += fltSway
 		super(fltDelta)
+		bolUseOverride = bolWas
 		return
 	_help(fltDelta)
 	bolUseOverride = true
+	fltSteerOverride += _sway()
 	super(fltDelta)
 	bolUseOverride = false
+
+
+## The player does it all.
+func _by_hand() -> void:
+	fltSteerOverride = own_lean()
+	fltThrottleOverride = Input.get_action_strength("bike_throttle") if bolInputEnabled else 0.0
+	fltBrakeOverride = own_brake()
+
+
+## A rider who needs the toilet is not quite steady; standing or walking it does not show.
+func _sway() -> float:
+	return objNeeds.sway() if objNeeds != null and fltSpeed > 8.0 else 0.0
+
+
+## Tyres hold what the road and their warmth leave, less when they are worn, and more or less by their kind.
+func hold() -> float:
+	return super() * (objNeeds.hold(fltSurface) if objNeeds != null else 1.0)
+
+
+## On the paving of the bay beside the start, off the road.
+func is_in_bay() -> bool:
+	return _bolInBay
+
+
+## In the bay and slow enough to have something done, which then holds the bike still.
+func stands_in_bay() -> bool:
+	return _bolInBay and absf(fltSpeed) < FLT_BAY_STANDS
 
 
 ## The racing line here, metres right of the middle; 0 for a bike.
@@ -328,10 +401,12 @@ func _help(fltDelta: float) -> void:
 	if bolAstray:
 		fltLine = 0.0
 		_bolEasing = false
-	if not bolAuto and (bolAstray or fltSpeed < 1.0): # Off somewhere, or turned round: up to the player.
-		fltSteerOverride = fltOwn
-		fltThrottleOverride = fltOwnThrottle
-		fltBrakeOverride = fltOwnBrake
+	var bolBay: bool = not bolAuto and _uses_bay(fltOwn)
+	if bolBay:
+		fltLine = 0.0
+		_bolEasing = false
+	if not bolAuto and (bolAstray or bolBay or fltSpeed < 1.0): # Off somewhere, or turned round, or stopping: up to the player.
+		_by_hand()
 		return
 	var fltPush: float = absf(fltOwn) if not bolAstray else 0.0
 	var fltOut: float = vc2Way.cross(vc2Facing) * fltSpeed # How fast it crosses the road, m/s to the right.
@@ -360,8 +435,21 @@ func _help(fltDelta: float) -> void:
 		_ease_straight(fltOut, fltShare)
 
 
+## The player is riding into the bay or in it, where the help would bring the bike back to the road.
+func _uses_bay(fltOwn: float) -> bool:
+	if objNeeds == null or objRoute.objPit == null or fltSpeed > FLT_BAY_SPEED:
+		return false
+	var fltInto: float = wrapf(fltAlong - objRoute.fltPit, -objRoute.length() * 0.5, objRoute.length() * 0.5)
+	if fltInto < -FLT_BAY_FROM or fltInto > PitBay.FLT_LONG:
+		return false
+	return fltAcross < -RoadNet.FLT_HALF_WIDTH + 0.5 or (fltOwn < -0.03 and fltInto < PitBay.FLT_LONG - PitBay.FLT_EASE)
+
+
 ## Rides by itself on this line, but round whoever is in the way, or behind them where there is no room.
 func ride_among(fltPace: float, fltOnLine: float, fltDelta: float) -> void:
+	if objStop != null and objStop.ride(self, fltPace, fltOnLine, fltDelta):
+		_fltPass = 0.0
+		return
 	var vc2Plan: Vector2 = RaceTraffic.plan(self, fltOnLine)
 	_fltPass = move_toward(_fltPass, vc2Plan.x, FLT_PASSING * fltDelta)
 	RoadRider.ride(self, objRoute, fltPace, fltOnLine + _fltPass, vc2Plan.y, _fltPass != 0.0)
@@ -383,6 +471,11 @@ func _tow_here() -> float:
 
 ## Less air to push aside behind another rider: more speed, and less to slow it down as well.
 func _drive(fltDelta: float) -> void:
+	if _bolServed:
+		fltSpeed = 0.0
+		return
+	if objNeeds != null and objNeeds.is_empty(): # What is left in the pipes.
+		fltThrottle *= clampf((RideNeeds.FLT_CRAWL + 0.3 - fltSpeed) * 0.7, 0.0, 1.0)
 	super(fltDelta)
 	fltTow = move_toward(fltTow, fltTowMost * _tow_here(), fltTowMost / FLT_TOW_TIME * fltDelta) if fltTowMost > 0.0 else 0.0
 	if fltTow > 0.0 and fltSpeed > 0.0:
@@ -433,6 +526,7 @@ func _pose(fltDelta: float) -> void:
 	super(fltDelta)
 	if bolHeld:
 		fltRevs = lerpf(0.12, 0.75, fltThrottle)
+	_show_rider()
 
 
 func step(fltDelta: float) -> void:
@@ -442,6 +536,7 @@ func step(fltDelta: float) -> void:
 	_objSides.find(vc3Before, _objSpot)
 	super(fltDelta)
 	_feel_gravel(fltDelta)
+	_look_after(fltDelta)
 	fltClock += fltDelta
 	bolWetLap = bolWetLap or fltSurface < FLT_WET_LAP
 	if not bolCrashed and absf(fltSpeed) > FLT_MOVING:
@@ -473,6 +568,25 @@ func step(fltDelta: float) -> void:
 		_fltCornerWait = 0.1
 		_look_ahead()
 	moved.emit()
+
+
+## Uses fuel and tyres, and has done in the bay what is wanted.
+func _look_after(fltDelta: float) -> void:
+	_bolServed = false
+	_bolInBay = objNeeds != null and objRoute.objPit != null and not bolCrashed and objRoute.objPit.is_in(_objSpot)
+	if objNeeds == null:
+		return
+	if not stands_in_bay():
+		if not _bolInBay:
+			objNeeds.leave()
+		if not bolCrashed:
+			var fltCornering: float = FLT_GRAVITY * tan(absf(fltLean)) / maxf(fltTyreGrip * hold(), 0.1)
+			objNeeds.ride(absf(fltSpeed) * fltDelta, fltThrottle, maxf(fltCornering, fltBrake), fltSurface, fltDelta)
+		return
+	var bolTyres: bool = intPitJob == RideNeeds.Job.ROAD_TYRES or intPitJob == RideNeeds.Job.WET_TYRES
+	if objNeeds.serve(intPitJob, fltDelta) and bolTyres:
+		fltTyreHeat = 0.0
+	_bolServed = objNeeds.intDoing >= 0 or objNeeds.is_away()
 
 
 ## More than FLT_CUT further round the route, or back, than it has ridden since it was last on it?
@@ -564,7 +678,7 @@ func _height_by_road(vc3At: Vector3) -> float:
 	var fltHere: float = _objSpot.fltAlong + fltAhead
 	if fltHere < -1.0 or fltHere > objRoad.length() + 1.0: # Past where the road stops.
 		return fltLand
-	var fltOff: float = absf(_objSpot.across(vc3At.x, vc3At.z)) - objRoad.half(fltHere)
+	var fltOff: float = _off_paved(objRoad, _objSpot.across(vc3At.x, vc3At.z), fltHere)
 	var fltPath: float = _path_beside(vc3At)
 	if fltOff > 0.0 and _is_on_bridge(fltOff):
 		return objRoad.smooth(fltHere).y
@@ -588,8 +702,13 @@ func _is_on_bridge(fltOff: float) -> bool:
 func _off_tarmac(vc3At: Vector3, fltHere: float) -> float:
 	# (The road knows best: it may be wider than usual, or the route keep to one side of it.)
 	if _objSpot.intRoad >= 0 and (objRoute.bolOpen or objRoute.uses(_objSpot.intRoad)):
-		return absf(_objSpot.across(vc3At.x, vc3At.z)) - _objNet.arrRoads[_objSpot.intRoad].half(_objSpot.fltAlong)
+		return _off_paved(_objNet.arrRoads[_objSpot.intRoad], _objSpot.across(vc3At.x, vc3At.z), _objSpot.fltAlong)
 	return absf(_across(vc3At, fltHere)) - RoadNet.FLT_HALF_WIDTH
+
+
+## How far beyond the tarmac of a road, or beyond the bay to stop in beside it, somebody this far across it is; below 0 is on it (m).
+static func _off_paved(objRoad: RoadLine, fltAcrossRoad: float, fltAlongRoad: float) -> float:
+	return absf(fltAcrossRoad) - objRoad.half(fltAlongRoad) - objRoad.pit(signf(fltAcrossRoad), fltAlongRoad)
 
 
 ## How far in from the edge of the kerbed grass in the middle of a dual carriageway a place near this one is, or 0 if it

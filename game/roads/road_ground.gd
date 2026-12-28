@@ -62,10 +62,13 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 			if objRoad.on_bridge(float(intPoint) * objRoad.fltStep + 0.1) and objRoad.on_bridge(float(mini(intPoint + 2, intLast)) * objRoad.fltStep - 0.1):
 				continue
 			var fltFlat: float = fltPlain
+			var fltBay: float = 0.0
 			for intHere: int in range(intPoint, mini(intPoint + 2, intLast) + 1): # Room for wider tarmac and gravel.
 				var fltAt: float = float(intHere) * objRoad.fltStep
-				fltFlat = maxf(fltFlat, fltPlain - RoadNet.FLT_HALF_WIDTH + maxf(objRoad.edge(-1.0, fltAt), objRoad.edge(1.0, fltAt)))
-			_add(objRoad.vc3Points[intPoint], objRoad.vc3Points[mini(intPoint + 2, intLast)], fltFlat, dicSquares)
+				fltFlat = maxf(fltFlat, fltPlain - RoadNet.FLT_HALF_WIDTH + objRoad.half(fltAt) + maxf(objRoad.gravel(-1.0, fltAt), objRoad.gravel(1.0, fltAt)))
+				fltBay = maxf(fltBay, maxf(objRoad.pit(-1.0, fltAt), objRoad.pit(1.0, fltAt)))
+			# (Room for a bay only on its own side: what is level moves over by half of it.)
+			_add(objRoad.vc3Points[intPoint] + _to_bay(objRoad, intPoint), objRoad.vc3Points[mini(intPoint + 2, intLast)] + _to_bay(objRoad, mini(intPoint + 2, intLast)), fltFlat + fltBay * 0.5, dicSquares)
 	for dicNode: Dictionary in arrNodes:
 		if not dicNode.has("end"):
 			var fltDisc: float = float(dicNode.turn) * FLT_TURNING if dicNode.has("turn") else FLT_JUNCTION
@@ -80,6 +83,16 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 		_intSquares[intSquare] = _intLists.size()
 		_intLists.append(intList.size())
 		_intLists.append_array(intList)
+
+
+## Half the width of a bay beside this point of a road, towards it.
+static func _to_bay(objRoad: RoadLine, intPoint: int) -> Vector3:
+	var fltAlong: float = float(intPoint) * objRoad.fltStep
+	var fltRight: float = objRoad.pit(1.0, fltAlong) - objRoad.pit(-1.0, fltAlong)
+	if fltRight == 0.0:
+		return Vector3.ZERO
+	var vc2Right: Vector2 = RoadSides._right(objRoad, fltAlong)
+	return Vector3(vc2Right.x, 0.0, vc2Right.y) * fltRight * 0.5
 
 
 func _add(vc3A: Vector3, vc3B: Vector3, fltFlat: float, dicSquares: Dictionary, vc2Deep: Vector2 = -Vector2.ONE) -> void:

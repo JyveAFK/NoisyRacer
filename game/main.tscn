@@ -39,6 +39,11 @@
 [ext_resource type="Script" path="res://game/season/weather.gd" id="29_weather"]
 [ext_resource type="Script" path="res://game/race/race_event.gd" id="34_race"]
 [ext_resource type="Script" path="res://game/race/race_hud.gd" id="35_race_hud"]
+[ext_resource type="Script" path="res://game/race/pit_view.gd" id="36_pits"]
+[ext_resource type="Script" path="res://game/race/pit_hud.gd" id="37_pit_hud"]
+[ext_resource type="PackedScene" path="res://game/race/pit_box.tscn" id="38_box"]
+[ext_resource type="PackedScene" path="res://game/race/pit_cabin.tscn" id="39_cabin"]
+[ext_resource type="PackedScene" path="res://game/race/pit_sign.tscn" id="40_sign"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -91,7 +96,7 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodFriend", "nodShare", "nodStats", "nodRace", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodBarriers", "nodFree", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodFriend", "nodShare", "nodStats", "nodRace", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodPits", "nodBarriers", "nodFree", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
@@ -106,6 +111,7 @@ nodRoads = NodePath("Roads")
 nodSides = NodePath("RoadSides")
 nodTowns = NodePath("Towns")
 nodStart = NodePath("StartArea")
+nodPits = NodePath("Pits")
 nodBarriers = NodePath("RaceBarriers")
 nodFree = NodePath("FreeRide")
 nodSun = NodePath("Sun")
@@ -241,6 +247,14 @@ script = ExtResource("23_start")
 nodTerrain = NodePath("../NoiseTerrain")
 scnLine = ExtResource("24_line")
 
+[node name="Pits" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain", "nodRace")]
+script = ExtResource("36_pits")
+nodTerrain = NodePath("../NoiseTerrain")
+nodRace = NodePath("../Race")
+scnBox = ExtResource("38_box")
+scnCabin = ExtResource("39_cabin")
+scnSign = ExtResource("40_sign")
+
 [node name="RaceBarriers" type="Node3D" parent="." node_paths=PackedStringArray("nodTerrain")]
 script = ExtResource("12_barriers")
 nodTerrain = NodePath("../NoiseTerrain")
@@ -278,6 +292,10 @@ nodMain = NodePath("../..")
 
 [node name="RaceHud" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
 script = ExtResource("35_race_hud")
+nodMain = NodePath("../..")
+
+[node name="PitHud" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
+script = ExtResource("37_pit_hud")
 nodMain = NodePath("../..")
 
 [node name="TouchControls" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]

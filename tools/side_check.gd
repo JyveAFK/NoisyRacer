@@ -79,10 +79,13 @@ func _check_stretches(objNet: RoadNet) -> void:
 		if objRun.intPart == RoadSides.Part.PATH and RoadSides.is_built_up(objRun.intKind):
 			fltFirst = objNet.turn_at(objRoad, true)
 			fltLast = objNet.turn_at(objRoad, false)
+		if objRun.intPart == RoadSides.Part.PIT: # Flat, like a path: only clear of the corners.
+			fltFirst = objNet.turn_at(objRoad, true)
+			fltLast = objNet.turn_at(objRoad, false)
 		if objRun.fltFrom < fltFirst - 0.01 or objRun.fltTo > objRoad.length() - fltLast + 0.01:
 			print("[side_check]     %s from %.0f to %.0f on %s, side %.0f" % [RoadSides.Part.keys()[objRun.intPart], objRun.fltFrom, objRun.fltTo, objRoad.strName, objRun.fltSide])
 		bolClear = bolClear and objRun.fltFrom >= fltFirst - 0.01 and objRun.fltTo <= objRoad.length() - fltLast + 0.01
-		bolRoom = bolRoom and objRun.fltOut >= (0.0 if objRun.intPart in [RoadSides.Part.PATH, RoadSides.Part.GRAVEL] else 0.1)
+		bolRoom = bolRoom and objRun.fltOut >= (0.0 if objRun.intPart in [RoadSides.Part.PATH, RoadSides.Part.GRAVEL, RoadSides.Part.PIT] else 0.1)
 	_expect(bolClear and bolRoom, "junctions and tarmac are clear")
 
 

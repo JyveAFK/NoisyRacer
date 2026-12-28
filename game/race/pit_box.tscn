@@ -1,0 +1,301 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="mat_white"]
+albedo_color = Color(0.92, 0.92, 0.89, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="mesh_1"]
+material = SubResource("mat_white")
+size = Vector3(0.1, 0.01, 5.4)
+
+[sub_resource type="BoxMesh" id="mesh_2"]
+material = SubResource("mat_white")
+size = Vector3(2.3, 0.01, 0.1)
+
+[sub_resource type="BoxMesh" id="mesh_3"]
+material = SubResource("mat_white")
+size = Vector3(2.3, 0.01, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="mat_yellow"]
+albedo_color = Color(0.93, 0.72, 0.1, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="mesh_4"]
+material = SubResource("mat_yellow")
+size = Vector3(1.2, 0.01, 0.28)
+
+[sub_resource type="StandardMaterial3D" id="mat_steel"]
+albedo_color = Color(0.45, 0.46, 0.48, 1)
+roughness = 0.6
+
+[sub_resource type="BoxMesh" id="mesh_5"]
+material = SubResource("mat_steel")
+size = Vector3(0.12, 2.7, 0.12)
+
+[sub_resource type="BoxMesh" id="mesh_6"]
+material = SubResource("mat_steel")
+size = Vector3(0.7, 0.12, 0.7)
+
+[sub_resource type="StandardMaterial3D" id="mat_red"]
+albedo_color = Color(0.74, 0.06, 0.05, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="mesh_7"]
+material = SubResource("mat_red")
+top_radius = 0.42
+bottom_radius = 0.42
+height = 1.05
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_8"]
+material = SubResource("mat_white")
+top_radius = 0.43
+bottom_radius = 0.43
+height = 0.16
+radial_segments = 16
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="mat_black"]
+albedo_color = Color(0.05, 0.05, 0.06, 1)
+roughness = 0.75
+
+[sub_resource type="CylinderMesh" id="mesh_9"]
+material = SubResource("mat_black")
+top_radius = 0.035
+bottom_radius = 0.035
+height = 1.9
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="mesh_10"]
+material = SubResource("mat_steel")
+size = Vector3(0.08, 0.3, 0.08)
+
+[sub_resource type="StandardMaterial3D" id="mat_rubber"]
+albedo_color = Color(0.07, 0.07, 0.075, 1)
+roughness = 0.9
+
+[sub_resource type="CylinderMesh" id="mesh_11"]
+material = SubResource("mat_rubber")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.17
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_12"]
+material = SubResource("mat_steel")
+top_radius = 0.17
+bottom_radius = 0.17
+height = 0.175
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_13"]
+material = SubResource("mat_rubber")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.17
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_14"]
+material = SubResource("mat_steel")
+top_radius = 0.17
+bottom_radius = 0.17
+height = 0.175
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_15"]
+material = SubResource("mat_rubber")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.17
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_16"]
+material = SubResource("mat_steel")
+top_radius = 0.17
+bottom_radius = 0.17
+height = 0.175
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_17"]
+material = SubResource("mat_rubber")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.17
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_18"]
+material = SubResource("mat_steel")
+top_radius = 0.17
+bottom_radius = 0.17
+height = 0.175
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_19"]
+material = SubResource("mat_rubber")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.17
+radial_segments = 16
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_20"]
+material = SubResource("mat_steel")
+top_radius = 0.17
+bottom_radius = 0.17
+height = 0.175
+radial_segments = 16
+rings = 1
+
+[sub_resource type="BoxMesh" id="mesh_21"]
+material = SubResource("mat_steel")
+size = Vector3(0.06, 1.5, 0.06)
+
+[sub_resource type="StandardMaterial3D" id="mat_blue"]
+albedo_color = Color(0.1, 0.24, 0.5, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="mesh_22"]
+material = SubResource("mat_blue")
+size = Vector3(0.05, 0.75, 0.75)
+
+[sub_resource type="BoxShape3D" id="shape_23"]
+size = Vector3(0.7, 3.2, 0.7)
+
+[sub_resource type="BoxShape3D" id="shape_24"]
+size = Vector3(0.7, 0.7, 1.5)
+
+[sub_resource type="BoxShape3D" id="shape_25"]
+size = Vector3(0.3, 2.2, 0.3)
+
+[node name="PitBox" type="Node3D"]
+
+[node name="Solid" type="StaticBody3D" parent="."]
+collision_layer = 4
+collision_mask = 0
+
+[node name="Shape1" type="CollisionShape3D" parent="Solid"]
+position = Vector3(-2.35, 1.6, -1.0)
+shape = SubResource("shape_23")
+
+[node name="Shape2" type="CollisionShape3D" parent="Solid"]
+position = Vector3(-2.28, 0.35, 0.7)
+shape = SubResource("shape_24")
+
+[node name="Shape3" type="CollisionShape3D" parent="Solid"]
+position = Vector3(-2.45, 1.1, 2.1)
+shape = SubResource("shape_25")
+
+[node name="LineOut" type="MeshInstance3D" parent="."]
+position = Vector3(-1.15, 0.02, 0)
+mesh = SubResource("mesh_1")
+cast_shadow = 0
+
+[node name="LineFront" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.02, -2.7)
+mesh = SubResource("mesh_2")
+cast_shadow = 0
+
+[node name="LineBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.02, 2.7)
+mesh = SubResource("mesh_3")
+cast_shadow = 0
+
+[node name="Stop" type="MeshInstance3D" parent="."]
+position = Vector3(0.2, 0.021, -1.75)
+mesh = SubResource("mesh_4")
+cast_shadow = 0
+
+[node name="TowerLeg" type="MeshInstance3D" parent="."]
+position = Vector3(-2.35, 1.35, -1.0)
+mesh = SubResource("mesh_5")
+
+[node name="TowerFoot" type="MeshInstance3D" parent="."]
+position = Vector3(-2.35, 0.06, -1.0)
+mesh = SubResource("mesh_6")
+
+[node name="Tank" type="MeshInstance3D" parent="."]
+position = Vector3(-2.35, 2.95, -1.0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("mesh_7")
+
+[node name="TankBand" type="MeshInstance3D" parent="."]
+position = Vector3(-2.35, 2.95, -1.0)
+rotation_degrees = Vector3(0, 0, 90)
+mesh = SubResource("mesh_8")
+
+[node name="Hose" type="MeshInstance3D" parent="."]
+position = Vector3(-2.22, 1.75, -0.8)
+rotation_degrees = Vector3(12, 0, 8)
+mesh = SubResource("mesh_9")
+
+[node name="Nozzle" type="MeshInstance3D" parent="."]
+position = Vector3(-2.08, 0.85, -0.6)
+mesh = SubResource("mesh_10")
+
+[node name="Tyre00" type="MeshInstance3D" parent="."]
+position = Vector3(-2.25, 0.09, 0.35)
+mesh = SubResource("mesh_11")
+
+[node name="Rim00" type="MeshInstance3D" parent="."]
+position = Vector3(-2.25, 0.09, 0.35)
+mesh = SubResource("mesh_12")
+
+[node name="Tyre01" type="MeshInstance3D" parent="."]
+position = Vector3(-2.25, 0.27, 0.35)
+mesh = SubResource("mesh_13")
+
+[node name="Rim01" type="MeshInstance3D" parent="."]
+position = Vector3(-2.25, 0.27, 0.35)
+mesh = SubResource("mesh_14")
+
+[node name="Tyre02" type="MeshInstance3D" parent="."]
+position = Vector3(-2.25, 0.44999999999999996, 0.35)
+mesh = SubResource("mesh_15")
+
+[node name="Rim02" type="MeshInstance3D" parent="."]
+position = Vector3(-2.25, 0.44999999999999996, 0.35)
+mesh = SubResource("mesh_16")
+
+[node name="Tyre10" type="MeshInstance3D" parent="."]
+position = Vector3(-2.3, 0.09, 1.05)
+mesh = SubResource("mesh_17")
+
+[node name="Rim10" type="MeshInstance3D" parent="."]
+position = Vector3(-2.3, 0.09, 1.05)
+mesh = SubResource("mesh_18")
+
+[node name="Tyre11" type="MeshInstance3D" parent="."]
+position = Vector3(-2.3, 0.27, 1.05)
+mesh = SubResource("mesh_19")
+
+[node name="Rim11" type="MeshInstance3D" parent="."]
+position = Vector3(-2.3, 0.27, 1.05)
+mesh = SubResource("mesh_20")
+
+[node name="BoardLeg" type="MeshInstance3D" parent="."]
+position = Vector3(-2.45, 0.75, 2.1)
+mesh = SubResource("mesh_21")
+
+[node name="Board" type="MeshInstance3D" parent="."]
+position = Vector3(-2.45, 1.75, 2.1)
+rotation_degrees = Vector3(0, -35, 0)
+mesh = SubResource("mesh_22")
+
+[node name="Number" type="Label3D" parent="."]
+position = Vector3(-2.41, 1.75, 2.13)
+rotation_degrees = Vector3(0, 55, 0)
+pixel_size = 0.004
+modulate = Color(0.95, 0.95, 0.92, 1)
+text = "1"
+font_size = 150
+outline_size = 0

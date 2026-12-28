@@ -58,6 +58,8 @@ func build(objRoad: RoadLine, arrRuns: Array[RoadSides.Run], fltFrom: float, flt
 				_lamps(objRun, fltA, fltB)
 			RoadSides.Part.GRAVEL:
 				_gravel(objRun, fltA, fltB)
+			RoadSides.Part.PIT:
+				_pit(objRun, fltA, fltB)
 	for intPart: int in objRoad.vc2Reserves.size():
 		_reserve(maxf(fltFrom, objRoad.vc2Reserves[intPart].x), minf(fltTo, objRoad.vc2Reserves[intPart].y), objRoad.vc2Reserves[intPart], objRoad.intNoses[intPart])
 	if objRoad.fltEndPath > 0.0 and fltTo > objRoad.length() - 0.01:
@@ -386,6 +388,21 @@ func _gravel(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
 			var fltFrom: float = [0.0, 1.0, 1.0][intStrip]
 			var fltTo: float = [1.0, 1.0, 0.0][intStrip]
 			_quad(arrRows[0][intStrip], arrRows[1][intStrip], arrRows[1][intStrip + 1], arrRows[0][intStrip + 1], Vector2(fltCuts[intCut], fltFrom), Vector2(fltCuts[intCut + 1], fltTo), Stuff.GRAVEL, false, Vector3.UP, Vector3.UP)
+
+
+## The paving of a bay to stop in, level with the tarmac.
+func _pit(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
+	_colTint = Color.BLACK
+	var fltCuts: PackedFloat32Array = _cuts(fltA, fltB, _objRoad.fltStep * 0.5)
+	for intCut: int in fltCuts.size() - 1:
+		var arrRows: Array[PackedVector3Array] = []
+		var fltWides: PackedFloat32Array = PackedFloat32Array()
+		for fltAt: float in [fltCuts[intCut], fltCuts[intCut + 1]]: # (Places are measured from its outer edge.)
+			var fltWide: float = _objRoad.pit(objRun.fltSide, fltAt)
+			fltWides.append(fltWide)
+			arrRows.append(PackedVector3Array([_place(objRun.fltSide, fltAt, -fltWide - 0.03, 0.012), _place(objRun.fltSide, fltAt, 0.0, 0.012), _place(objRun.fltSide, fltAt, 0.3, -0.35)]))
+		_quad(arrRows[0][0], arrRows[1][0], arrRows[1][1], arrRows[0][1], Vector2(fltCuts[intCut], 0.0), Vector2(fltCuts[intCut + 1], maxf(fltWides[0], fltWides[1])), Stuff.PATH, false, Vector3.UP, Vector3.UP)
+		_quad(arrRows[0][1], arrRows[1][1], arrRows[1][2], arrRows[0][2], Vector2(fltCuts[intCut], 0.0), Vector2(fltCuts[intCut + 1], 0.5), Stuff.PATH, false, Vector3.UP, Vector3.UP)
 
 
 # ---------------------------------------------------------------- gates

@@ -2,8 +2,9 @@ extends SceneTree
 ## Goes through the title, options and pause screens as a player would, and checks what each does:
 ## riding, pausing, looking round, the settings on the scene, saving them, and loading another seed.
 ## godot --headless --path . -s tools/menu_check.gd [-- --seed=2 --out=FOLDER --part=events]
-## --part=events does only the time trial and the race. The player's own settings file is put back at the end, and the numbers of their rides are not touched. --out saves a picture of each screen (needs a
-## display). Another seed takes about 20 seconds the first time.
+## --part=events does only the time trial, the race and the pit stops. The player's own settings file is put back at the end,
+## and the numbers of their rides are not touched. --out saves a picture of each screen (needs a display). Another seed takes
+## about 20 seconds the first time.
 
 const STR_TEST: String = "user://menu_check.cfg"
 const STR_STATS: String = "user://menu_check_stats"
@@ -587,10 +588,74 @@ func _check_events(nodMain: Main) -> void:
 		_expect(nodMain._ctlMenu is TitleMenu and not nodRace.is_on() and nodRace.get_child_count() == 0, "back on the title card, and the event is gone")
 	ctlTitle = nodMain._ctlMenu as TitleMenu
 	_expect(ctlTitle._lblRoute.text.contains("Best "), "with the time to beat: \"%s\"" % ctlTitle._lblRoute.text)
+	await _check_stops(nodMain)
+	ctlTitle = nodMain._ctlMenu as TitleMenu
 	ctlTitle._optFree.select(0)
 	ctlTitle._optFree.item_selected.emit(0)
 	GameSettings.intLaps = 3
 	nodMain.nodMap._show_time(nodMain.nodBike) # (Hidden here, it still has room for the lap time.)
+
+
+## Pit stops: the choice for three laps or more, the pits by the road and the display while riding, a job by its key, and all of
+## it gone again on the title card.
+func _check_stops(nodMain: Main) -> void:
+	var nodRace: RaceEvent = nodMain.nodRace
+	var nodBike: RoadBike = nodMain.nodBike
+	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+	var ctlPits: PitHud = nodMain.nodHud.get_node("PitHud") as PitHud
+	ctlTitle._optFree.select(RaceEvent.Kind.RACE)
+	ctlTitle._optFree.item_selected.emit(RaceEvent.Kind.RACE)
+	var bolFew: bool = ctlTitle._chkStops.visible
+	ctlTitle._optLaps.select(2)
+	ctlTitle._optLaps.item_selected.emit(2)
+	await _frames(2)
+	_expect(not bolFew and ctlTitle._chkStops.visible and not ctlTitle._chkStops.button_pressed and not GameSettings.bolStops, "pit stops can be picked from three laps on, and are off at first")
+	_expect(nodMain.nodPits.get_child_count() == 0 and not ctlPits.visible, "no pits by the road until then")
+	ctlTitle._chkStops.button_pressed = true
+	await _frames(2)
+	GameSettings.bolStops = false
+	GameSettings.load_settings()
+	_expect(GameSettings.bolStops and ctlTitle._pnlCard.size.y < 880.0, "picked, it is saved, and the card fits: %s" % ctlTitle._pnlCard.get_global_rect())
+	await _picture("title_stops")
+	ctlTitle._btnRide.pressed.emit()
+	await _loaded()
+	await _frames(3)
+	_expect(nodRace.bolStops and nodBike.objNeeds != null and nodMain.nodPits.get_child_count() > 5 and ctlPits.is_visible_in_tree() and not ctlPits._pnlJobs.visible, "the pits and the display are there")
+	_expect(not ctlPits._arrBars[2].get_global_rect().intersects(nodMain.nodMap.get_global_rect()), "clear of the map")
+	_move_event(nodMain, 3.2)
+	# Set down in the bay with half a tank, standing.
+	_stand_in(nodMain, PitBay.ARR_BOXES[0], PitBay.FLT_BOX_OUT)
+	nodBike.fltThrottleOverride = 0.0
+	nodBike.fltBrakeOverride = 1.0
+	nodBike.objNeeds.fltFuel = 0.5
+	nodBike.bolUseOverride = true
+	await _frames(3)
+	_expect(nodBike.is_in_bay() and ctlPits._pnlJobs.visible and ctlPits._arrButtons[0].text.begins_with("1"), "in the bay, the card with the jobs: %s" % ctlPits._pnlJobs.get_global_rect())
+	Input.action_press("pit_fuel")
+	await _frames(20)
+	_expect(nodBike.objNeeds.fltFuel > 0.5 and nodBike.objNeeds.intDoing == RideNeeds.Job.FUEL, "fuel goes in while its key is held")
+	await _picture("pit_jobs")
+	Input.action_release("pit_fuel")
+	await _frames(3)
+	var fltHas: float = nodBike.objNeeds.fltFuel
+	await _frames(5)
+	_expect(is_equal_approx(nodBike.objNeeds.fltFuel, fltHas) and nodBike.objNeeds.intDoing < 0, "and stops when it is let go")
+	nodBike.bolUseOverride = false
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
+	await _loaded()
+	_expect(nodMain._ctlMenu is TitleMenu and nodBike.objNeeds == null and not nodRace.bolStops and nodMain.nodPits.get_child_count() == 0 and not ctlPits.visible, "back on the title card it is all gone")
+	(nodMain._ctlMenu as TitleMenu)._chkStops.button_pressed = false
+
+
+## Sets the player down in the bay, so far into it and out from the road.
+func _stand_in(nodMain: Main, fltInto: float, fltOut: float) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var trnAt: Transform3D = nodBike.objRoute.objPit.place(fltInto, fltOut)
+	var vc2Origin: Vector2 = nodMain.nodTerrain.get_origin()
+	nodBike.fltAlong = nodBike.objRoute.objPit.along(fltInto)
+	nodBike.place(Transform3D(Basis.looking_at(Vector3(-trnAt.basis.z.x, 0.0, -trnAt.basis.z.z)), trnAt.origin - Vector3(vc2Origin.x, 0.0, vc2Origin.y)))
 
 
 ## So many metres from the line on the same lap, already going.

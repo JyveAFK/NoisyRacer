@@ -83,6 +83,9 @@ var fltRight: PackedFloat32Array = PackedFloat32Array()
 var fltLapTime: float = 0.0
 ## Whose speeds those are. Change it with use_pace().
 var objPace: Pace = Pace.new()
+## The bay to stop in, a little way past the line, or null; and how far round the route it begins (m).
+var objPit: PitBay = null
+var fltPit: float = 0.0
 ## The racing line, at every point: metres right of the middle. Empty without one.
 var fltShift: PackedFloat32Array = PackedFloat32Array()
 
@@ -136,7 +139,7 @@ func use_pace(objFor: Pace) -> void:
 ## The same route for another rider, with racing speeds of their own. The points and so on are shared, not copied.
 func ridden_by(objFor: Pace) -> RoadRoute:
 	var objOwn: RoadRoute = RoadRoute.new()
-	for strWhat: String in ["strName", "bolOpen", "bolDeadEnd", "fltEnds", "intRoads", "bolForward", "bolDual", "vc3Points", "fltLeft", "fltRight"]:
+	for strWhat: String in ["strName", "bolOpen", "bolDeadEnd", "fltEnds", "intRoads", "bolForward", "bolDual", "vc3Points", "fltLeft", "fltRight", "objPit", "fltPit"]:
 		objOwn.set(strWhat, get(strWhat))
 	objOwn.use_pace(objFor)
 	return objOwn

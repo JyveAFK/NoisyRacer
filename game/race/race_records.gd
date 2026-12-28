@@ -2,7 +2,7 @@ class_name RaceRecords
 extends RefCounted
 ## What the player has done in events on this island (seed) or in this real place: the best time trials, with when each
 ## part of the route was reached so that the next one can be compared on the way, and how the races ended. Apart for each
-## route, class of bike, number of laps, and a dry or a wet road.
+## route, class of bike, number of laps, a dry or a wet road, and with or without stops.
 ##
 ## Drop it in: RaceEvent has one. prepare() once the land is known; then trial() and races() read, add_trial() and add_race()
 ## write. Laps are RideStats' business.
@@ -54,9 +54,9 @@ class Races:
 		return 0
 
 
-## What an event is filed under.
-static func name_for(enmClass: MotorbikeController.Class, bolWet: bool, intLaps: int) -> String:
-	return "%s%s_%d" % [RoadBike.ARR_FILED[enmClass], "wet" if bolWet else "dry", intLaps]
+## What an event is filed under. With stops it is a race of its own.
+static func name_for(enmClass: MotorbikeController.Class, bolWet: bool, intLaps: int, bolStops: bool = false) -> String:
+	return "%s%s_%d%s" % [RoadBike.ARR_FILED[enmClass], "wet" if bolWet else "dry", intLaps, "_stops" if bolStops else ""]
 
 
 ## What was saved for this land, from before. Times on a road that has changed since are no use.

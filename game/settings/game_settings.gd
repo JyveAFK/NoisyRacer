@@ -97,6 +97,8 @@ static var intEvent: int = 0
 ## And how many laps a time trial or a race has, and how good the rivals are (0 to 1).
 static var intLaps: int = 3
 static var fltRivals: float = 0.5
+## With stops for fuel, tyres and the toilet, in events that are long enough.
+static var bolStops: bool = false
 static var intTime: int = 2
 static var intSeason: int = 0
 static var intWeather: int = 0
@@ -233,6 +235,7 @@ static func save_settings(strPath: String = path()) -> void:
 	cfgFile.set_value("race", "event", intEvent)
 	cfgFile.set_value("race", "laps", intLaps)
 	cfgFile.set_value("race", "rivals", fltRivals)
+	cfgFile.set_value("race", "stops", bolStops)
 	cfgFile.set_value("race", "time", intTime)
 	cfgFile.set_value("race", "season", intSeason)
 	cfgFile.set_value("race", "weather", intWeather)
@@ -287,6 +290,7 @@ static func load_settings(strPath: String = path()) -> void:
 	var varRivals: Variant = cfgFile.get_value("race", "rivals", fltRivals)
 	if varRivals is float or varRivals is int:
 		fltRivals = clampf(float(varRivals), 0.0, 1.0)
+	bolStops = cfgFile.get_value("race", "stops", bolStops) == true
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
 	intSeason = _whole(cfgFile, "race", "season", intSeason, ARR_SEASON_NAMES.size())
 	intWeather = _whole(cfgFile, "race", "weather", intWeather, ARR_WEATHER_NAMES.size())
