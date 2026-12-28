@@ -161,6 +161,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **The Android app:** the Android preset in `export_presets.cfg` (keys and passwords are never in it).
 - **The touch controls:** sizes and how far out is a full lean at the top of `touch_controls.gd`, where the buttons are in `buttons()`; when they show in `GameSettings.touch_shown()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
+- **The order of the bikes on the title screen and the pause card:** `ARR_BIKE_ORDER` in `game_settings.gd`. Not `ARR_CLASS_NAMES`: settings, laps and ghosts go by that one's order. Check with `menu_check.gd`.
 - **What a bike class changes:** `DIC_CLASSES` in `motorbike_controller.gd` (in VehicleControllers, then copied back); the superbike is what the `Bike` node says. Check with `class_check.gd`, and ride laps with `bike_check.gd -- --class=N --only=lap`.
 - **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.
 - **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.
