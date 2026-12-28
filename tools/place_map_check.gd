@@ -36,6 +36,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(PlaceMap.STR_FOLDER)
 	var strPath: String = PlaceMap.STR_FOLDER.path_join(STR_FILE)
 	_check_bad(strPath)
+	_check_water(strPath)
 	if strFrom.is_empty():
 		_write(strPath, _about(), _heights())
 	else:
@@ -162,6 +163,45 @@ func _check_landmarks() -> void:
 		var vc2At: Vector2 = Vector2(100.0, 50.0) + Vector2(fltX, fltZ).rotated(-PI * 0.5)
 		return objReal.hit(Vector3(vc2At.x, 0.0, vc2At.y), Vector3(vc2At.x, 0.0, vc2At.y), 0.0, 0.3)
 	_expect(cbHit.call(0.0, 0.0) == Vector2.ZERO and cbHit.call(-45.0, 50.0) == Vector2.ZERO and (cbHit.call(0.0, 40.0) as Vector2).is_equal_approx(Vector2(0.0, -1.0).rotated(-PI * 0.5)), "stands are solid, the pitch and the way to it are not")
+
+
+## A dock with an island in it and one side that is a bank, drawn either way round, among nonsense.
+func _check_water(strPath: String) -> void:
+	for bolTurn: bool in [false, true]:
+		var arrOuter: Array = [100.0, -50.0, 200.0, -50.0, 200.0, 50.0, 100.0, 50.0]
+		var arrQuay: Array = [1, 0, 1, 1] # (The bank is in the east.)
+		if bolTurn:
+			arrOuter = [100.0, 50.0, 200.0, 50.0, 200.0, -50.0, 100.0, -50.0]
+		var dicAbout: Dictionary = _about()
+		dicAbout["waters"] = [3, {"level": 5.0}, {"level": 28.0, "rings": [{"line": [0.0, 1.0, 2.0], "quay": [1, 1, 1]}]},
+			{"name": "Dock", "level": 28.0, "rings": [{"line": arrOuter, "quay": arrQuay}, {"line": [140.0, -10.0, 160.0, -10.0, 160.0, 10.0, 140.0, 10.0], "quay": [1, 1, 1, 1]}]}]
+		_write(strPath, dicAbout, _heights())
+		var objMap: PlaceMap = PlaceMap.open(strPath)
+		var resPlace: PlaceSettings = PlaceSettings.make(IslandSettings.new(), objMap)
+		resPlace._load_land()
+		var objWater: PlaceWater = resPlace.real_water()
+		_expect(objMap.strFault.is_empty() and objWater.arrWaters.size() == 1, "a dock is read, and nonsense left out")
+		if objWater.arrWaters.size() != 1:
+			continue
+		_expect(resPlace.water_level(120.0, 0.0) == 28.0 and resPlace.water_level(150.0, 0.0) == 0.0 and resPlace.water_level(90.0, 0.0) == 0.0, "there is water in it, not on its island or beside it")
+		_expect(resPlace.height(120.0, 0.0) == 26.0 and resPlace.height(170.0, -30.0) == 26.0, "it has a bed")
+		_expect(absf(resPlace.height(80.0, 0.0) - _slope(0) - 1330.0 / FLT_STEP * 0.1) < 0.02, "the land away from it is as it was")
+		_expect(resPlace.ride_height(99.5, 0.0) > 28.7 and resPlace.ride_height(97.0, 0.0) > 28.7 and resPlace.ride_height(100.5, 0.0) == 26.0, "one rides on the quay as far as its edge")
+		_expect(resPlace.height(150.0, 0.0) > 28.6, "the island is dry")
+		var fltBank: float = resPlace.height(200.0, 0.0)
+		_expect(fltBank > 26.5 and fltBank < 28.0 and resPlace.height(204.0, 0.0) > 28.3, "a bank slopes into it")
+		var resCopy: IslandSettings = resPlace.thread_copy() as IslandSettings
+		_expect(resCopy.height(99.0, 20.0) == resPlace.height(99.0, 20.0) and resCopy.by_water(97.0, 0.0, 6.0) and not resCopy.by_water(90.0, 0.0, 6.0), "threads see the same")
+		var objMesh: WaterMesh = WaterMesh.new()
+		var vc3Top: PackedVector3Array = objMesh.surface(objWater.arrWaters[0])[Mesh.ARRAY_VERTEX]
+		var bolUp: bool = true
+		var fltArea: float = 0.0
+		for intAt: int in range(0, vc3Top.size(), 3):
+			var fltUp: float = (vc3Top[intAt + 1] - vc3Top[intAt]).cross(vc3Top[intAt + 2] - vc3Top[intAt]).y
+			bolUp = bolUp and fltUp < 0.0 and vc3Top[intAt].y == 28.0
+			fltArea -= fltUp * 0.5
+		_expect(bolUp and fltArea > 10000.0 and fltArea < 10300.0, "its surface looks up and covers it")
+		_expect(WaterView.room(Vector2(100.0, 0.0), Vector2.LEFT, objWater, null) == PlaceWater.FLT_QUAY and not WaterMesh.new().quays(objWater.arrWaters[0], WaterView.room.bind(objWater, null)).is_empty(), "it has quay walls")
 
 
 func _check_bad(strPath: String) -> void:

@@ -30,6 +30,8 @@ const FLT_BELOW: float = 1.6
 ## The banks at its two ends come forward below it for so far (m), then go down this steeply.
 const FLT_UNDER_BRIDGE: float = 2.5
 const FLT_BRIDGE_BANK: float = 1.1
+## Beside water a road holds the ground up for so many metres past where it is level.
+const FLT_HELD: float = 2.5
 ## Numbers kept for each piece: x, height, z of both ends, how far it is level, and on a bridge how far each end of it
 ## is from the bridge's nearest end (elsewhere -1). A square's list has the pieces on bridges first.
 const INT_EACH: int = 9
@@ -168,6 +170,25 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 	if fltLeast > fltMost: # Two roads disagree: share the difference.
 		return (fltLeast + fltMost) * 0.5
 	return clampf(fltLand, fltLeast, fltMost)
+
+
+## 1 where a road holds the ground up, easing to 0 beside it. Not below or beside a bridge.
+func held(fltX: float, fltZ: float) -> float:
+	var intList: int = _list_at(fltX, fltZ)
+	var fltNear: float = FLT_HELD
+	for intItem: int in range(intList + 1, intList + 1 + _intLists[intList]):
+		var intAt: int = _intLists[intItem]
+		if _intPieces[intAt + 7] >= 0:
+			continue
+		var fltAx: float = float(_intPieces[intAt]) * FLT_UNIT
+		var fltAz: float = float(_intPieces[intAt + 2]) * FLT_UNIT
+		var fltBx: float = float(_intPieces[intAt + 3]) * FLT_UNIT - fltAx
+		var fltBz: float = float(_intPieces[intAt + 5]) * FLT_UNIT - fltAz
+		var fltT: float = clampf(((fltX - fltAx) * fltBx + (fltZ - fltAz) * fltBz) / maxf(fltBx * fltBx + fltBz * fltBz, 0.0001), 0.0, 1.0)
+		var fltOffX: float = fltAx + fltBx * fltT - fltX
+		var fltOffZ: float = fltAz + fltBz * fltT - fltZ
+		fltNear = minf(fltNear, sqrt(fltOffX * fltOffX + fltOffZ * fltOffZ) - float(_intPieces[intAt + 6]) * FLT_UNIT)
+	return 1.0 - maxf(fltNear, 0.0) / FLT_HELD
 
 
 ## The pieces of road within this many metres of a place, for distance_to(): from, to (x, z) and how much further out

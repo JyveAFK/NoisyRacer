@@ -32,6 +32,8 @@ var arrPlaces: Array[Dictionary] = []
 var arrStops: Array[Dictionary] = []
 ## The railway, for RailNet to read. Empty in older files, and where there is none.
 var dicRails: Dictionary = {}
+## Docks and rivers inside the land, for PlaceWater to read. Empty in older files, and where there are none.
+var arrWaters: Array = []
 ## The buildings, RealHouses.INT_EACH numbers for each box, or empty.
 var intBuildings: PackedInt32Array = PackedInt32Array()
 ## Where there is sand: 0 to 255 every fltSandStep metres, rows from north to south. Empty without beaches.
@@ -149,6 +151,8 @@ func _read(strPath: String, bolStreets: bool) -> String:
 				arrStops.append({"name": str(varOne.get("name", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "way": deg_to_rad(_number(varOne, "way")), "shelter": varOne.get("shelter") is bool and bool(varOne.shelter)})
 	if dicAbout.get("rails") is Dictionary:
 		dicRails = dicAbout.rails
+	if dicAbout.get("waters") is Array:
+		arrWaters = dicAbout.waters
 	if dicAbout.has("course"):
 		var strWrong: String = PlacePlanner.fault(dicAbout.course)
 		if not strWrong.is_empty():

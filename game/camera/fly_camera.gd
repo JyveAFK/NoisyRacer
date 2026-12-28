@@ -70,11 +70,17 @@ func go_to_view(intView: int) -> void:
 	var vc2At: Vector2 = dicView.at
 	var vc2To: Vector2 = dicView.to
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
-	var fltGround: float = maxf(nodTerrain.settings.height(vc2At.x, vc2At.y), nodTerrain.settings.sea_level)
+	var fltGround: float = _ground(vc2At)
 	global_position = Vector3(vc2At.x - vc2Origin.x, fltGround + float(dicView.up), vc2At.y - vc2Origin.y)
 	var vc2Look: Vector2 = vc2To - vc2At
 	rotation = Vector3(-deg_to_rad(float(dicView.down)), atan2(-vc2Look.x, -vc2Look.y), 0.0)
 	view_changed.emit(str(dicView.name))
+
+
+## The ground or the water here, whichever is higher.
+func _ground(vc2At: Vector2) -> float:
+	var resIsland: IslandSettings = nodTerrain.settings as IslandSettings
+	return maxf(resIsland.height(vc2At.x, vc2At.y), resIsland.water_level(vc2At.x, vc2At.y))
 
 
 func _process(fltDelta: float) -> void:
@@ -86,5 +92,5 @@ func _process(fltDelta: float) -> void:
 			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
 	var fltRate: float = fltSpeed * (fltFastTimes if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0)
 	global_position += global_basis * vc3Move.normalized() * fltRate * fltDelta
-	var fltGround: float = maxf(nodTerrain.get_height(global_position.x, global_position.z), nodTerrain.settings.sea_level)
+	var fltGround: float = _ground(Vector2(global_position.x, global_position.z) + nodTerrain.get_origin())
 	global_position.y = maxf(global_position.y, fltGround + fltClearance)

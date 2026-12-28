@@ -330,6 +330,21 @@ func _noise_height(fltX: float, fltZ: float) -> float:
 	return _objGround.shape(fltX, fltZ, fltLand) if _objGround != null else fltLand
 
 
+## How high the water is at a place that is in some; elsewhere the sea's. (Only a real place has any other.)
+func water_level(_fltX: float, _fltZ: float) -> float:
+	return sea_level
+
+
+## The ground for something that stands or rides on it.
+func ride_height(fltX: float, fltZ: float) -> float:
+	return height(fltX, fltZ)
+
+
+## Is this in or this near to a dock or river? (Only a real place has any.)
+func by_water(_fltX: float, _fltZ: float, _fltMetres: float) -> bool:
+	return false
+
+
 ## The land before the roads were cut into it.
 func natural_height(fltX: float, fltZ: float) -> float:
 	var fltH: float = 0.0
