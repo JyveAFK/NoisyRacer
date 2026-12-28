@@ -42,7 +42,9 @@ func _init() -> void:
 	_intClass = MotorbikeController.Class.SIDECAR
 	_fltRadius = FLT_SMALL_WHEEL
 	vc3Lamp = Vector3(0.3, 0.52, -1.24)
-	_vc3Tail = Vector3(0.3, 0.6, 1.17)
+	_fltTailTilt = atan(0.45) # As the back of BackCover slopes.
+	_vc3Tail = Vector3(0.3, 0.602, 1.162)
+	_vc3TailSize = Vector3(0.15, 0.066, 0.02)
 	_vc3Eyes = Vector3(0.3, 0.98, -0.3)
 
 
@@ -200,7 +202,8 @@ func _make_bike() -> Node3D:
 	nodNose.rotation.x = -PI * 0.5
 	for fltOut: float in [-1.0, 1.0]:
 		_add(nodRoot, "Side", _box(Vector3(0.05, 0.36, 1.0)), Vector3(FLT_LINE + fltOut * 0.3, 0.36, -0.28), matPaint)
-		_add(nodRoot, "Stripe", _box(Vector3(0.056, 0.07, 1.0)), Vector3(FLT_LINE + fltOut * 0.301, 0.4, -0.28), matStripe)
+		# (Shorter than the side: ends in one plane would flicker.)
+		_add(nodRoot, "Stripe", _box(Vector3(0.066, 0.07, 0.96)), Vector3(FLT_LINE + fltOut * 0.3, 0.4, -0.28), matStripe)
 	_add(nodRoot, "Cowl", _box(Vector3(0.6, 0.05, 0.42)), Vector3(FLT_LINE, 0.57, -0.98), matPaint).rotation.x = 0.12
 	var matGlass: StandardMaterial3D = _paint(Color(0.35, 0.42, 0.5, 0.4), 0.05)
 	matGlass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -215,7 +218,7 @@ func _make_bike() -> Node3D:
 	# The cover over the back wheel, which the passenger lies across.
 	_add(nodRoot, "BackCover", _wedge(Vector3(0.36, 0.2, 0.72), 0.75), Vector3(FLT_LINE, 0.56, 0.86), matPaint)
 	_add(nodRoot, "BackSide", _box(Vector3(0.04, 0.3, 0.66)), Vector3(FLT_LINE + 0.17, 0.36, 0.86), matPaint)
-	_add(nodRoot, "TailLight", _box(Vector3(0.1, 0.04, 0.02)), _vc3Tail + Vector3(0.0, 0.0, -0.005), _paint(Color(0.8, 0.03, 0.03), 0.3))
+	_add(nodRoot, "TailLight", _box(Vector3(0.14, 0.06, 0.02)), _vc3Tail - Vector3(0.0, 0.002, 0.005), _paint(Color(0.8, 0.03, 0.03), 0.3)).rotation.x = -_fltTailTilt
 	var nodPipe: MeshInstance3D = _add(nodRoot, "Exhaust", _tube(0.05, 0.5), Vector3(FLT_LINE + 0.26, 0.3, 0.82), matMetal)
 	nodPipe.rotation.x = PI * 0.5
 	# The chair: a small nose, the cover of its wheel and the handles.

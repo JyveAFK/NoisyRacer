@@ -51,7 +51,9 @@ var nodRider: Node3D
 
 var _arrWheels: Array[Node3D] = []
 var _fltRadius: float = FLT_WHEEL
-var _vc3Tail: Vector3 = Vector3(0.0, 0.93, 0.875) # the tail light
+var _vc3Tail: Vector3 = Vector3(0.0, 0.93, 0.875) # the tail light, lit
+var _vc3TailSize: Vector3 = Vector3(0.11, 0.045, 0.02)
+var _fltTailTilt: float = 0.0                     # leaning forward to lie on a sloping tail (radians)
 var _intClass: int = 0
 var _bolOwnPaint: bool = false
 var _scnShown: PackedScene = null               # the bike that is in use, or null for the placeholder
@@ -289,7 +291,7 @@ func _make_lamps() -> void:
 		matTail.emission_enabled = true
 		matTail.emission = Color(1.0, 0.04, 0.03)
 		matTail.emission_energy_multiplier = 3.0
-		_add(_nodLamps, "TailGlow", _box(Vector3(0.11, 0.045, 0.02)), _vc3Tail, matTail)
+		_add(_nodLamps, "TailGlow", _box(_vc3TailSize), _vc3Tail, matTail).rotation.x = -_fltTailTilt
 
 
 ## Into the corner: rolling with the bike would not show, as the beams are round. They swing level with
