@@ -127,6 +127,15 @@ func use_pace(objFor: Pace) -> void:
 			fltLapTime += FLT_STEP / fltSpeed
 
 
+## The same route for another rider, with racing speeds of their own. The points and so on are shared, not copied.
+func ridden_by(objFor: Pace) -> RoadRoute:
+	var objOwn: RoadRoute = RoadRoute.new()
+	for strWhat: String in ["strName", "bolOpen", "bolDeadEnd", "fltEnds", "intRoads", "bolForward", "bolDual", "vc3Points", "fltLeft", "fltRight"]:
+		objOwn.set(strWhat, get(strWhat))
+	objOwn.use_pace(objFor)
+	return objOwn
+
+
 ## How far right of the middle the racing line is here (m); 0 for those without one.
 func shift_at(fltAlong: float) -> float:
 	if fltShift.is_empty():

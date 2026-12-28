@@ -17,9 +17,9 @@ const FLT_BACK: float = 6.0
 
 ## Sets the bike's overrides for a rider doing it all, fltLine metres right of the middle (or of the racing line that a
 ## sidecar has). fltPace is
-## the share of racing speed.
-static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PACE, fltLine: float = 0.0) -> void:
-	var fltWanted: float = speed(nodBike, objRoute, fltLine) * fltPace
+## the share of racing speed, and fltMost holds it back further (m/s).
+static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PACE, fltLine: float = 0.0, fltMost: float = INF) -> void:
+	var fltWanted: float = minf(speed(nodBike, objRoute, fltLine) * fltPace, fltMost)
 	nodBike.fltSteerOverride = steer(nodBike, objRoute, fltLine)
 	nodBike.fltThrottleOverride = throttle(nodBike, fltWanted)
 	nodBike.fltBrakeOverride = brake(nodBike, fltWanted)

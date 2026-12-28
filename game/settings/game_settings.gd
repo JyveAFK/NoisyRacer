@@ -76,6 +76,11 @@ static var strPlaceRoute: String = ""
 static var bolFree: bool = false
 ## The class of bike (MotorbikeController.Class).
 static var intBike: int = 0
+## What kind of ride on a route: RaceEvent.Kind. (Practice is laps without end.)
+static var intEvent: int = 0
+## And how many laps a time trial or a race has, and how good the rivals are (0 to 1).
+static var intLaps: int = 3
+static var fltRivals: float = 0.5
 static var intTime: int = 2
 static var intSeason: int = 0
 static var intWeather: int = 0
@@ -178,6 +183,9 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("race", "place_route", strPlaceRoute)
 	cfgFile.set_value("race", "free_ride", bolFree)
 	cfgFile.set_value("race", "bike", intBike)
+	cfgFile.set_value("race", "event", intEvent)
+	cfgFile.set_value("race", "laps", intLaps)
+	cfgFile.set_value("race", "rivals", fltRivals)
 	cfgFile.set_value("race", "time", intTime)
 	cfgFile.set_value("race", "season", intSeason)
 	cfgFile.set_value("race", "weather", intWeather)
@@ -219,6 +227,11 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	strPlaceRoute = str(cfgFile.get_value("race", "place_route", strPlaceRoute))
 	bolFree = cfgFile.get_value("race", "free_ride", bolFree) == true
 	intBike = _whole(cfgFile, "race", "bike", intBike, MotorbikeController.ARR_CLASS_NAMES.size())
+	intEvent = _whole(cfgFile, "race", "event", intEvent, RaceEvent.Kind.size())
+	intLaps = maxi(_whole(cfgFile, "race", "laps", intLaps, RaceEvent.INT_MOST_LAPS + 1), 1)
+	var varRivals: Variant = cfgFile.get_value("race", "rivals", fltRivals)
+	if varRivals is float or varRivals is int:
+		fltRivals = clampf(float(varRivals), 0.0, 1.0)
 	intTime = _whole(cfgFile, "race", "time", intTime, ARR_TIME_HOURS.size())
 	intSeason = _whole(cfgFile, "race", "season", intSeason, ARR_SEASON_NAMES.size())
 	intWeather = _whole(cfgFile, "race", "weather", intWeather, ARR_WEATHER_NAMES.size())

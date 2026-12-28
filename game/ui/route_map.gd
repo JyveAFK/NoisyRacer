@@ -1,7 +1,7 @@
 class_name RouteMap
 extends Control
 ## A small map in the corner, in one of two views (View). FULL: the shape of the chosen route with the
-## start line, where you are, and the ghosts; north is up. ZOOMED: the road ahead, with the way you face
+## start line, where you are, the ghosts, and in a race the other riders; north is up. ZOOMED: the road ahead, with the way you face
 ## up and you near the bottom, the route bright and every other road faint. Only roads, not the land.
 ## On a free ride there is no route: it is the way ahead that is bright, the full map has every road of the land, and
 ## the name of the road stands where the time would.
@@ -55,6 +55,7 @@ var _ctlYou: Control
 var _ctlArrow: Control
 var _ctlGhost: Control
 var _ctlFriend: Control
+var _arrRivals: Array[Control] = []             # their dots, in the order of RaceEvent.arrRiders
 var _ctlRoads: Control                          # the zoomed map's roads, cut off at its edge
 var _ctlLine: Control                           # the full map's bright line, over its roads
 var _nodOther: MapRoads                         # every other road, on the zoomed map
@@ -231,14 +232,31 @@ func _process(fltDelta: float) -> void:
 	_ctlYou.visible = not bolZoomed and recMap.has_point(_ctlYou.position) # (The fly camera goes further.)
 	_show_ghost(_ctlGhost, nodMain.nodGhost, recMap)
 	_show_ghost(_ctlFriend, nodMain.nodFriend, recMap)
+	_show_rivals(recMap)
 
 
 func _show_ghost(ctlDot: Control, nodGhost: GhostBike, recMap: Rect2) -> void:
 	ctlDot.visible = nodGhost.visible
 	if ctlDot.visible:
-		var vc3Ghost: Vector3 = nodMain.nodTerrain.to_world(nodGhost._nodModel.global_position)
-		ctlDot.position = on_zoomed(vc3Ghost) if intView == View.ZOOMED else on_map(vc3Ghost)
-		ctlDot.visible = recMap.grow(-6.0).has_point(ctlDot.position)
+		_put_dot(ctlDot, nodGhost._nodModel, recMap)
+
+
+func _put_dot(ctlDot: Control, nodOn: Node3D, recMap: Rect2) -> void:
+	var vc3At: Vector3 = nodMain.nodTerrain.to_world(nodOn.global_position)
+	ctlDot.position = on_zoomed(vc3At) if intView == View.ZOOMED else on_map(vc3At)
+	ctlDot.visible = recMap.grow(-6.0).has_point(ctlDot.position)
+
+
+## In their own colours. New ones when the riders are others.
+func _show_rivals(recMap: Rect2) -> void:
+	var arrRiders: Array[RaceEvent.Rider] = nodMain.nodRace.arrRiders if nodMain.nodRace.is_race() else ([] as Array[RaceEvent.Rider])
+	while _arrRivals.size() > maxi(arrRiders.size() - 1, 0):
+		(_arrRivals.pop_back() as Control).queue_free()
+	for intRider: int in range(1, arrRiders.size()): # (The first is the player.)
+		if intRider > _arrRivals.size():
+			_arrRivals.append(_dot(4.5, arrRiders[intRider].colDot))
+			move_child(_arrRivals[-1], _ctlYou.get_index()) # Under you.
+		_put_dot(_arrRivals[intRider - 1], arrRiders[intRider].nodRides, recMap)
 
 
 ## The strip with the time is only there on the bike.

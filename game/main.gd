@@ -11,7 +11,7 @@ extends Node3D
 ## Keys once past the title screen: Esc (Start on a gamepad, the button of TouchControls, or going back on
 ## Android) pauses, and so does Tab on the bike or riding along. B gets on the bike at the start of the route (or takes over where the ride along is) and off
 ## again, R rides along the route and stops again, N picks the next route. F changes how much help you get:
-## none, easy, or the bike by itself (auto). On a free ride (bolFree) B gets on at the road nearest to the camera, N
+## none, easy, or the bike by itself (auto). In a time trial or a race (RaceEvent) B, R and N do nothing. On a free ride (bolFree) B gets on at the road nearest to the camera, N
 ## goes to the next start and R does nothing. M goes from the whole route on the map to the road ahead, to no map.
 
 ## In the worst weather: how much of the sky is cloud, and how many times thicker the haze is.
@@ -29,6 +29,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodFriend: FriendGhost
 @export var nodShare: GhostShare
 @export var nodStats: RideStats
+@export var nodRace: RaceEvent
 @export var nodRoads: RoadView
 @export var nodSides: RoadSideView
 @export var nodTowns: TownView
@@ -144,6 +145,7 @@ func _ready() -> void:
 	nodCamera.set_active(true)
 	nodLoading.finished.connect(_on_loaded)
 	nodWeather.sky_changed.connect(use_time)
+	nodRace.finished.connect(_on_finished)
 	add_child(_nodTimings)
 	if not bolShowTitle:
 		return
@@ -176,6 +178,7 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 		if bolShowTitle:
 			if can_ride():
 				nodStats.prepare(get_net())
+				nodRace.objRecords.prepare(get_net(), (nodTerrain.settings as IslandSettings).file_key())
 			choose_route(wanted_route())
 			_to_title()
 			_warm_up(false)
@@ -325,13 +328,13 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 		return
 	if evKey == null or not evKey.pressed or evKey.echo or not can_ride() or nodTerrain.get_cell_count() == 0:
 		return
-	if evKey.physical_keycode == KEY_R and not bolFree:
+	if evKey.physical_keycode == KEY_R and not bolFree and not nodRace.is_on():
 		ride(nodRide.objRoute == null)
-	elif evKey.physical_keycode == KEY_B:
+	elif evKey.physical_keycode == KEY_B and not nodRace.is_on():
 		ride_bike(nodBike.objRoute == null, true)
-	elif evKey.physical_keycode == KEY_N:
+	elif evKey.physical_keycode == KEY_N and not nodRace.is_on():
 		choose_route(intRoute + 1)
-	elif evKey.physical_keycode == KEY_F and nodBike.objRoute != null:
+	elif evKey.physical_keycode == KEY_F and nodBike.objRoute != null and nodRace.enmState != RaceEvent.State.FINISHED:
 		nodBike.fltHelp = RoadBike.next_help(nodBike.fltHelp)
 		if bolShowTitle:
 			GameSettings.fltHelp = nodBike.fltHelp
@@ -350,6 +353,7 @@ func _to_title() -> void:
 	_nodTimings.stop()
 	bolPlaying = false
 	nodHud.visible = false
+	nodRace.stop()
 	nodBike.stop()
 	nodRide.stop()
 	nodCamera.set_active(false)
@@ -371,14 +375,20 @@ func _open_title() -> void:
 	_show_menu(ctlTitle)
 
 
-## On the bike at the start of the chosen route, once the ground there is ready.
+## On the bike at the start of the chosen route, once the ground there is ready: for a time trial or a race, if that was
+## picked, and otherwise to ride as long as one likes.
 func start_ride() -> void:
 	_start_playing()
 	nodRide.stop()
+	nodRace.stop()
 	ride_bike(true)
+	if not bolFree:
+		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals)
+	_use_ghosts()
 	nodBike.set_process(false)
 	_cbReady = func() -> void:
 		nodBike.set_process(true)
+		nodRace.go()
 		_nodTimings.watch()
 	nodLoading.cover()
 	_warm_up(true)
@@ -388,6 +398,34 @@ func start_ride() -> void:
 func _warm_up(bolRide: bool) -> void:
 	if _nodWarmup != null:
 		_nodWarmup.start(self, bolRide, nodBike.nodModel.bolHeadlight)
+
+
+## No ghosts among rivals.
+func _use_ghosts() -> void:
+	nodGhost.bolOn = GameSettings.bolGhost and not nodRace.is_race()
+	nodFriend.bolOn = not nodRace.is_race()
+
+
+## Over the line for the last time: the flag first, and then the results, if nobody left in between.
+func _on_finished() -> void:
+	if not bolShowTitle:
+		return
+	var intEvent: int = nodRace.intEvent
+	await get_tree().create_timer(RaceHud.FLT_FLAG_TIME, false).timeout
+	if intEvent != nodRace.intEvent or nodRace.enmState != RaceEvent.State.FINISHED:
+		return
+	var ctlResults: ResultsCard = ResultsCard.new()
+	ctlResults.nodRace = nodRace
+	ctlResults.again_pressed.connect(start_ride)
+	ctlResults.title_pressed.connect(_leave_for_title)
+	_show_menu(ctlResults)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _leave_for_title() -> void:
+	_show_menu(null)
+	_to_title()
+	nodLoading.cover()
 
 
 func look_round() -> void:
@@ -411,6 +449,7 @@ func pause() -> void:
 	var ctlPause: PauseMenu = PauseMenu.new()
 	ctlPause.bolRiding = nodBike.objRoute != null
 	ctlPause.bolFree = bolFree
+	ctlPause.strEvent = RaceEvent.ARR_KIND_NAMES[nodRace.enmKind].to_lower() if nodRace.is_on() else ""
 	if can_ride(): # Without, the card has no numbers.
 		ctlPause.nodStats = nodStats
 		ctlPause.strLand = (nodTerrain.settings as IslandSettings).title()
@@ -420,10 +459,7 @@ func pause() -> void:
 		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))
 	ctlPause.restart_pressed.connect(start_ride)
-	ctlPause.title_pressed.connect(func() -> void:
-		_show_menu(null)
-		_to_title()
-		nodLoading.cover())
+	ctlPause.title_pressed.connect(_leave_for_title)
 	ctlPause.options_changed.connect(use_options)
 	_show_menu(ctlPause)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -448,7 +484,7 @@ func _on_loaded() -> void:
 
 
 func can_pause() -> bool:
-	return bolShowTitle and bolPlaying and _ctlMenu == null and not nodLoading.is_covering()
+	return bolShowTitle and bolPlaying and _ctlMenu == null and not nodLoading.is_covering() and nodRace.enmState != RaceEvent.State.FINISHED
 
 
 static func is_pause(evInput: InputEvent) -> bool:
@@ -516,7 +552,7 @@ func use_options() -> void:
 	nodWeather.fltDrawn = GameSettings.ARR_FALLING[GameSettings.intFalling]
 	nodBike.bolTyreWarmth = GameSettings.bolWarmth
 	nodBike.fltHelp = GameSettings.fltHelp
-	nodGhost.bolOn = GameSettings.bolGhost
+	_use_ghosts()
 	nodMap.fltZoomTimes = GameSettings.ARR_ZOOM_TIMES[GameSettings.intZoom]
 	nodMap.show_view(GameSettings.intMap as RouteMap.View)
 	nodMap.keep_high(GameSettings.touch_shown())

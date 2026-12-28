@@ -1,6 +1,8 @@
 class_name TitleMenu
 extends Control
-## The title card: which map (an island made from a seed, or the file of a real place), route, class of bike, time of day and how much help, then Ride. Another seed or season has to be loaded
+## The title card: which map (an island made from a seed, or the file of a real place), what kind of ride (practice, a time
+## trial, a race or a free ride) on which route, how many laps against how good rivals, class of bike, time of day and how much
+## help, then Ride. Another seed or season has to be loaded
 ## before its routes are known, so the main button then loads it and comes back here. The same goes
 ## for the tree distance on the options card. Every choice is saved when it is made.
 ##
@@ -34,7 +36,10 @@ var _nodShare: ShareMenu
 var _btnShare: Button
 var _spnSeed: SpinBox
 var _btnFirst: Button
-var _optFree: OptionButton
+var _optFree: OptionButton # Practice, time trial, race, free ride.
+var _optLaps: OptionButton
+var _rowRivals: Control
+var _lblMotto: Label
 var _btnRide: Button
 var _btnLook: Button
 var _optRoute: OptionButton
@@ -60,7 +65,8 @@ func _ready() -> void:
 	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, 620.0)
 	boxCard.add_theme_constant_override("separation", 10) # (Many rows, on a screen that may be only 900 high.)
 	boxCard.add_child(Ui.title(str(ProjectSettings.get_setting("application/config/name")), 62))
-	boxCard.add_child(Ui.title("Closed public roads, against the clock", 20))
+	_lblMotto = Ui.title("Closed public roads, against the clock", 20)
+	boxCard.add_child(_lblMotto)
 
 	_arrFiles = PlaceMap.files()
 	var arrMaps: Array[String] = ["Island from a seed"]
@@ -92,12 +98,17 @@ func _ready() -> void:
 	_arrRideRows.append(Ui.row("Island seed", Ui.side_by_side([_spnSeed, btnRandom, _btnFirst])))
 	boxCard.add_child(_arrRideRows[-1])
 
-	_optFree = Ui.choice(["Race", "Free ride"], int(GameSettings.bolFree), func(intPick: int) -> void:
-		GameSettings.bolFree = intPick == 1
+	var arrRides: Array[String] = ["Practice", "Time trial", "Race of %d" % (nodMain.nodRace.arrNames.size() + 1), "Free ride"]
+	_optFree = Ui.choice(arrRides, GameSettings.intEvent if not GameSettings.bolFree else arrRides.size() - 1, func(intPick: int) -> void:
+		var bolWas: bool = GameSettings.bolFree
+		GameSettings.bolFree = intPick == arrRides.size() - 1
+		if not GameSettings.bolFree:
+			GameSettings.intEvent = intPick
 		GameSettings.save_settings()
-		free_changed.emit()
+		if GameSettings.bolFree != bolWas:
+			free_changed.emit()
 		_show_choices())
-	_optFree.tooltip_text = "Race round a closed route, or ride anywhere with every road open"
+	_optFree.tooltip_text = "Practice: laps without end on a closed route. Time trial: alone against the clock. Race: against computer riders. Free ride: anywhere, with every road open"
 	_optFree.size_flags_horizontal = Control.SIZE_FILL
 	_optRoute = Ui.choice([], -1, _on_route)
 	_optRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -107,8 +118,22 @@ func _ready() -> void:
 	_lblPick = _rowPick.get_child(0) as Label
 	boxCard.add_child(_rowPick)
 	_lblRoute = Ui.text("", 18)
-	_rowRoute = Ui.row("", _lblRoute)
+	var arrLaps: Array[String] = []
+	for intLaps: int in range(1, RaceEvent.INT_MOST_LAPS + 1):
+		arrLaps.append("%d lap%s" % [intLaps, "" if intLaps == 1 else "s"])
+	_optLaps = Ui.choice(arrLaps, GameSettings.intLaps - 1, func(intPick: int) -> void:
+		GameSettings.intLaps = intPick + 1
+		GameSettings.save_settings()
+		_show_choices())
+	_optLaps.size_flags_horizontal = Control.SIZE_FILL
+	_lblRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rowRoute = Ui.row("", Ui.side_by_side([_optLaps, _lblRoute]))
 	boxCard.add_child(_rowRoute)
+	_rowRivals = Ui.row("Rivals", Ui.slider(0.05, GameSettings.fltRivals, func(fltValue: float) -> String: return "%.2f" % fltValue, func(fltValue: float) -> void:
+		GameSettings.fltRivals = fltValue
+		GameSettings.save_settings()))
+	_rowRivals.tooltip_text = "How good they are: 0 slow and careful, 0.5 about as quick as auto, 1 close to the limit"
+	boxCard.add_child(_rowRivals)
 	_optBike = Ui.choice(MotorbikeController.ARR_CLASS_NAMES, GameSettings.intBike, func(intPick: int) -> void:
 		GameSettings.intBike = intPick
 		GameSettings.save_settings()
@@ -190,6 +215,10 @@ func _show_choices() -> void:
 	_optRoute.visible = bolRide
 	for ctlRow: Control in [_rowRoute, _rowBike, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
+	_optLaps.visible = event() != RaceEvent.Kind.PRACTICE
+	(_rowRoute.get_child(0) as Label).text = "Laps" if _optLaps.visible else ""
+	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE
+	_lblMotto.visible = not _rowRivals.visible # (Or the card would be higher than the screen.)
 	_btnLook.text = "Look round the island"
 	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)
 	if not GameSettings.strPlace.is_empty():
@@ -200,7 +229,7 @@ func _show_choices() -> void:
 	_btnLook.disabled = bolLoad
 	_lblKeys.text = _riding_keys()
 	_btnRide.disabled = false
-	_btnRide.text = "Ride"
+	_btnRide.text = _ride_text()
 	if bolLoad:
 		_btnRide.text = "Load the new tree distance"
 		if not bolSameIsland:
@@ -211,7 +240,7 @@ func _show_choices() -> void:
 		_lblRoute.text = STR_FREE
 	elif bolSameIsland:
 		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[GameSettings.intRoute]
-		_lblRoute.text = _about_route(objRoute)
+		_lblRoute.text = _about(objRoute)
 	else:
 		_lblRoute.text = "Its length shows once the island is made"
 
@@ -242,6 +271,28 @@ func _on_route(intPick: int) -> void:
 	route_changed.emit()
 
 
+## What kind of ride on a route is picked, if any.
+static func event() -> RaceEvent.Kind:
+	return GameSettings.intEvent as RaceEvent.Kind if not GameSettings.bolFree else RaceEvent.Kind.PRACTICE
+
+
+static func _ride_text() -> String:
+	return ["Ride", "Start the time trial", "Start the race"][event()]
+
+
+## In an event: all its laps together, and what there is to beat.
+func _about(objRoute: RoadRoute) -> String:
+	if event() == RaceEvent.Kind.PRACTICE:
+		return _about_route(objRoute)
+	var strAll: String = "%.1f miles, about %s" % [objRoute.length() * float(GameSettings.intLaps) / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime * float(GameSettings.intLaps))]
+	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps)
+	if event() == RaceEvent.Kind.TRIAL:
+		var objBest: RaceRecords.Trial = nodMain.nodRace.objRecords.trial(objRoute.strName, strKind)
+		return strAll + (". Best %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")
+	var objRaces: RaceRecords.Races = nodMain.nodRace.objRecords.races(objRoute.strName, strKind)
+	return strAll + (". Won %d of %d" % [objRaces.wins(), objRaces.finished()] if objRaces.finished() > 0 else "")
+
+
 static func _about_route(objRoute: RoadRoute) -> String:
 	return "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
 
@@ -266,11 +317,11 @@ func _show_place(bolLoad: bool) -> void:
 	_btnRide.text = "Fly over %s" % objPlace.strName
 	var strKeys: String = "This map has no route to ride. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints."
 	if nodMain.can_ride():
-		_btnRide.text = "Ride"
+		_btnRide.text = _ride_text()
 		_btnLook.text = "Look round %s" % objPlace.strName
 		_btnLook.disabled = false
 		if not nodMain.bolFree:
-			_lblRoute.text = _about_route(nodMain.get_net().arrRoutes[nodMain.wanted_route()])
+			_lblRoute.text = _about(nodMain.get_net().arrRoutes[nodMain.wanted_route()])
 		elif objPlace.bolHasStreets:
 			_lblRoute.text = STR_FREE
 		else:
