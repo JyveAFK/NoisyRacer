@@ -3,7 +3,7 @@ extends Label
 ## The debug read-out while looking round the island: version, frame rate, place, height, the chosen route
 ## and the keys. While riding: speed, distance and time round the lap, and the name of the corner ahead.
 ##
-## Drop it in: a Label with nodMain set. F3 shows and hides it; it is hidden at first.
+## Drop it in: a Label with nodMain set. F3 shows and hides it; it is hidden at every start.
 
 const FLT_MPH: float = 2.236936
 const FLT_MILE: float = 1609.344
@@ -44,8 +44,6 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 	if evKey != null and evKey.pressed and not evKey.echo and evKey.physical_keycode == KEY_F3:
 		visible = not visible
 		GameSettings.bolReadout = visible
-		if nodMain.bolShowTitle:
-			GameSettings.save_settings()
 
 
 func _process(_fltDelta: float) -> void:

@@ -56,7 +56,7 @@ Open the project and press Play. The first start works out the island and its ro
 | Tab | On the bike or riding along: pause, with your numbers |
 | Right mouse or Tab | While flying: look |
 | W A S D, E, Q, Shift | Fly, up, down, fast |
-| F3 | Show the debug read-out (version, frame rate, speed, place, keys), and hide it again. Hidden at first |
+| F3 | Show the debug read-out (version, frame rate, speed, place, keys), and hide it again. Hidden every time the game starts, also if it was on when you quit |
 
 A gamepad works too: triggers, left stick, and Y for the view.
 
