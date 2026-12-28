@@ -123,7 +123,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.
-- `place_check.gd`: houses, signs, named corners, and the pubs, churches and so on of the towns, for any seeds. `--list` prints the corners along every route and where those stand.
+- `place_check.gd`: houses, signs, power wires, named corners, and the pubs, churches and so on of the towns, for any seeds. `--list` prints the corners along every route and where those stand.
 - `junction_check.gd`: junctions, bridges, barriers, the start area, the painted lines, roundabouts, turning lanes, traffic lights, priority and gravel, for any seeds; and roundabouts of many other shapes and sizes.
 - `ground_check.gd`: flies along every route and counts the pieces of ground and trees, which must fit in `global_shader_variables/buffer_size` (`project.godot`). When it is full, ground comes up over the road.
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.

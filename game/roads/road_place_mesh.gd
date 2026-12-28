@@ -248,13 +248,14 @@ func _pole(objPlace: RoadPlaces.Place) -> void:
 	_block(trnAt, Vector3(0.0, 7.6, 0.0), Vector3(1.5, 0.12, 0.12), Stuff.WOOD, Color.BLACK)
 	if objPlace.intPoints == 0:
 		return
-	# The wires hang to the next pole.
+	# The wires go straight to the arm of the next pole, whatever the road does in between.
 	for fltAcross: float in [-0.65, 0.65]:
+		var fltOut: float = objPlace.fltOut + objPlace.vc3Size.z * 0.5 + fltAcross * objPlace.fltSide
+		var vc3First: Vector3 = _place(objPlace.fltSide, objPlace.fltAlong, fltOut, RoadPlaces.FLT_WIRES)
+		var vc3Last: Vector3 = _place(objPlace.fltSide, objPlace.fltAlong + RoadPlaces.FLT_POLES, fltOut, RoadPlaces.FLT_WIRES)
 		var vc3From: Vector3 = Vector3.ZERO
 		for intStep: int in 6:
-			var fltShare: float = float(intStep) / 5.0
-			var fltAt: float = objPlace.fltAlong + RoadPlaces.FLT_POLES * fltShare
-			var vc3To: Vector3 = _place(objPlace.fltSide, fltAt, objPlace.fltOut + 0.15 + fltAcross * objPlace.fltSide, 7.7 - 1.1 * 4.0 * fltShare * (1.0 - fltShare))
+			var vc3To: Vector3 = RoadPlaces.wire(vc3First, vc3Last, float(intStep) / 5.0)
 			if intStep > 0:
 				_colTint = COL_BLACK
 				var vc3Thick: Vector3 = Vector3(0.0, 0.03, 0.0)
