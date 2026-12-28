@@ -1,7 +1,8 @@
 class_name FriendGhost
 extends GhostBike
 ## A friend's lap to race against: a ghost in another colour than the player's own, with the friend's name and
-## time above it. The lap is one that GhostShare fetched, and is ridden whatever class, help or weather the player has.
+## time above it. The lap is one that GhostShare fetched, and is ridden whatever class or weather the player has. As with
+## the player's own ghost, a difference in riding help makes it slower or faster; the name then says so.
 ##
 ## Drop it in: a Node3D with nodTerrain and nodBike set, and bolOn. Give it a lap with race().
 
@@ -10,8 +11,8 @@ const COL_FRIEND: Color = Color(1.0, 0.58, 0.78)
 const FLT_NAME_HIGH: float = 2.5
 const FLT_NAME_FAR: float = 400.0
 
-## {"name": whose, "code": their share code, "slot": one of GhostRider.lap_names(), "time": seconds, "notes":
-## PackedFloat32Array}, or empty.
+## {"name": whose, "code": their share code, "slot": one of GhostRider.lap_names(), "time": seconds,
+## "help": the most riding help it had, if that is known, "notes": PackedFloat32Array}, or empty.
 var dicLap: Dictionary = {}
 
 var _lblName: Label3D = null
@@ -31,6 +32,10 @@ func _to_race() -> PackedFloat32Array:
 	return dicLap.notes if not dicLap.is_empty() else PackedFloat32Array()
 
 
+func _help_raced() -> float:
+	return GhostRider.known_help(str(dicLap.get("slot", "")), dicLap.get("help"))
+
+
 func _class_raced() -> MotorbikeController.Class:
 	return RoadBike.class_of(str(dicLap.get("slot", "")))
 
@@ -41,7 +46,8 @@ func _show() -> void:
 		return
 	if _lblName == null:
 		_make_name()
-	_lblName.text = "%s  %s" % [who(dicLap), RideStats.time_text(float(dicLap.time))]
+	var intSlower: int = roundi((1.0 - pace()) * 100.0)
+	_lblName.text = "%s  %s%s" % [who(dicLap), RideStats.time_text(float(dicLap.time)), "" if intSlower == 0 else "\n%d%% %s" % [absi(intSlower), "slower" if intSlower > 0 else "faster"]]
 	_lblName.global_position = _nodModel.global_position + Vector3(0.0, FLT_NAME_HIGH, 0.0)
 	var camNow: Camera3D = get_viewport().get_camera_3d()
 	if camNow != null:
@@ -65,4 +71,5 @@ func _make_name() -> void:
 	_lblName.outline_size = 18
 	_lblName.modulate = COL_FRIEND.lightened(0.25)
 	_lblName.outline_modulate = Color.BLACK
+	_lblName.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	add_child(_lblName)

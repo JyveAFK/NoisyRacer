@@ -1,9 +1,11 @@
 class_name GhostRider
 extends GhostBike
 ## The ghost to race against: a see-through bike that rides the player's own best lap of the route again.
-## Every lap ridden is recorded, whether the ghost is on or off. The best one from a standing start and
-## the best flying one are kept, with each class of bike, laps ridden with any help, and those on a wet road, apart from the rest. A lap with a crash is not
-## kept, nor one that missed out part of the route, or that the bike rode by itself.
+## Every lap ridden is recorded, whether the ghost is on or off. The ones with the best score (RideStats.score()) from a
+## standing start and from a flying one are kept, with each class of bike, laps ridden with any help, and those on a wet
+## road, apart from the rest. The one raced is the better of those with and without help, at a pace that evens out the
+## help (GhostBike.pace()). A lap with a crash is not kept, nor one that missed out part of the route, or that the
+## bike rode by itself.
 ##
 ## Drop it in: a Node3D with nodTerrain and nodBike set. Call prepare() with the route, and set bolOn.
 
@@ -22,13 +24,13 @@ const ARR_LAPS: Array[String] = ["own_standing", "own_flying", "easy_standing", 
 signal best_kept
 
 ## The laps kept for this route: "own_standing", "own_flying", "easy_standing" and "easy_flying" (easy
-## for any help short of auto), the same after "wet_" for a wet road, and all of those after the name of a class, each with {"time": seconds, "notes": PackedFloat32Array}, or not there yet.
+## for any help short of auto), the same after "wet_" for a wet road, and all of those after the name of a class, each with
+## {"time": seconds, "help": the most used in it (none noted in laps from before there were scores), "notes": PackedFloat32Array}, or not there yet.
 var dicBest: Dictionary = {}
 
 ## The lap being ridden now: its notes, whether it can be kept, and how it was ridden.
 var _fltNew: PackedFloat32Array = PackedFloat32Array()
 var _bolGood: bool = false
-var _bolEasy: bool = false
 var _bolStanding: bool = false
 var _fltRidden: float = 0.0
 var _fltFurthest: float = 0.0
@@ -59,18 +61,42 @@ func prepare(objFor: RoadRoute) -> void:
 
 # ---------------------------------------------------------------- racing it
 
-## The lap to race now: one like this lap if there is one, or else the other kind.
 func _to_race() -> PackedFloat32Array:
+	return _lap_raced().get("notes", PackedFloat32Array())
+
+
+func _help_raced() -> float:
+	return known_help("", _lap_raced().get("help"))
+
+
+## The help that a lap of this name had, if this is what was noted of it. Never trusts what comes from a file or the server.
+static func known_help(strName: String, varHelp: Variant) -> float:
+	if strName.contains("own_"):
+		return 0.0
+	return float(varHelp) if varHelp is float and float(varHelp) >= 0.0 and float(varHelp) < RoadBike.FLT_AUTO else RideStats.FLT_UNKNOWN
+
+
+func _scored(dicLap: Dictionary) -> RideStats.Lap:
+	return RideStats.Lap.new(float(dicLap.time), known_help("", dicLap.get("help")), objRoute.length())
+
+
+## The lap to race now, from dicBest: one like this lap if there is one, or else the other kind. With or without help,
+## whichever has the better score. Empty for none.
+func _lap_raced() -> Dictionary:
 	if nodBike.is_auto():
-		return PackedFloat32Array()
+		return {}
 	var arrKinds: Array[String] = ["standing", "flying"]
 	if nodBike.intLap > 1:
 		arrKinds.reverse()
 	for strKind: String in arrKinds:
-		var strName: String = _name_for(nodBike.enmClass, nodBike.bolWetLap, nodBike.is_helped(), strKind)
-		if dicBest.has(strName):
-			return (dicBest[strName] as Dictionary).notes
-	return PackedFloat32Array()
+		var dicOwn: Dictionary = dicBest.get(_name_for(nodBike.enmClass, nodBike.bolWetLap, false, strKind), {})
+		var dicHelped: Dictionary = dicBest.get(_name_for(nodBike.enmClass, nodBike.bolWetLap, true, strKind), {})
+		if dicOwn.is_empty() and dicHelped.is_empty():
+			continue
+		if dicOwn.is_empty() or (not dicHelped.is_empty() and _scored(dicHelped).is_better(_scored(dicOwn))):
+			return dicHelped
+		return dicOwn
+	return {}
 
 
 static func _name_for(enmClass: MotorbikeController.Class, bolWet: bool, bolEasy: bool, strKind: String) -> String:
@@ -87,9 +113,10 @@ static func lap_names() -> Array[String]:
 
 
 ## How a lap of this name was ridden, in words.
-static func about_lap(strName: String) -> String:
+static func about_lap(strName: String, fltHelp: float = RideStats.FLT_UNKNOWN) -> String:
+	var strHelp: String = "with riding help" if fltHelp <= 0.0 else "riding help %.2f" % fltHelp
 	return "%s, %s, %s road, %s" % [MotorbikeController.ARR_CLASS_NAMES[RoadBike.class_of(strName)], "standing start" if strName.ends_with("standing") else "flying start",
-			"wet" if strName.contains("wet_") else "dry", "with riding help" if strName.contains("easy_") else "riding alone"]
+			"wet" if strName.contains("wet_") else "dry", strHelp if strName.contains("easy_") else "riding alone"]
 
 
 # ---------------------------------------------------------------- recording
@@ -98,7 +125,6 @@ static func about_lap(strName: String) -> String:
 func _begin(bolFromLine: bool, bolStanding: bool) -> void:
 	_fltNew = PackedFloat32Array()
 	_bolGood = bolFromLine and nodBike.objRoute != null and nodBike.objRoute == objRoute
-	_bolEasy = false
 	_bolStanding = bolStanding
 	_fltRidden = 0.0
 	_fltFurthest = 0.0
@@ -117,10 +143,9 @@ func _now() -> PackedFloat32Array:
 func _on_moved() -> void:
 	if not _bolGood:
 		return
-	if nodBike.is_auto():
+	if nodBike.fltLapHelp > RoadBike.FLT_AUTO - 0.001:
 		_bolGood = false
 		return
-	_bolEasy = _bolEasy or nodBike.is_helped()
 	_ride_to(nodBike.fltAlong, nodBike.fltClock)
 
 
@@ -150,9 +175,10 @@ func _on_lapped(fltSeconds: float) -> void:
 		_ride_to(0.0, fltSeconds)
 	if _bolGood and _fltRidden > objRoute.length() - FLT_SHORT:
 		_fltNew.append_array(_fltWas) # One more, so that the ghost gets to the line.
-		var strName: String = _name_for(nodBike.enmClass, nodBike.bolWetLap, _bolEasy, "standing" if _bolStanding else "flying")
-		if not dicBest.has(strName) or fltSeconds < float((dicBest[strName] as Dictionary).time):
-			dicBest[strName] = {"time": fltSeconds, "notes": _fltNew}
+		var strName: String = _name_for(nodBike.enmClass, nodBike.bolWetLap, nodBike.fltLapHelp > 0.001, "standing" if _bolStanding else "flying")
+		var dicNew: Dictionary = {"time": fltSeconds, "help": nodBike.fltLapHelp, "notes": _fltNew}
+		if not dicBest.has(strName) or _scored(dicNew).is_better(_scored(dicBest[strName])):
+			dicBest[strName] = dicNew
 			_save()
 			best_kept.emit()
 	_begin(true, false)
@@ -199,4 +225,5 @@ func _load() -> void:
 	for strName: String in lap_names():
 		var varLap: Variant = dicAll.get(strName)
 		if varLap is Dictionary and (varLap as Dictionary).get("notes") is PackedFloat32Array and (varLap as Dictionary).get("time") is float:
+			(varLap as Dictionary)["help"] = known_help(strName, (varLap as Dictionary).get("help"))
 			dicBest[strName] = varLap

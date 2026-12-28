@@ -20,6 +20,8 @@ signal lapped(fltSeconds: float)
 ## How much help (fltHelp) is easy riding, the most that leaves the throttle alone, and how much rides by itself.
 const FLT_EASY: float = 0.5
 const FLT_AUTO: float = 1.0
+## Help counts towards the lap (fltLapHelp) once the bike goes faster than this (m/s): choosing it before setting off does not.
+const FLT_MOVING: float = 0.5
 ## Tyres hold this much on grass, against 1 on tarmac.
 const FLT_GRASS: float = 0.45
 ## And on gravel, or the paving in the middle of a roundabout, which both slow it as well (m/s2): running
@@ -93,6 +95,8 @@ var intLap: int = 0
 
 ## Some of this lap was on a wet road. Its time is kept apart from those in the dry.
 var bolWetLap: bool = false
+## The most help there has been while riding this lap.
+var fltLapHelp: float = 0.0
 
 ## On the gravel beside the road.
 var bolOnGravel: bool = false
@@ -165,6 +169,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> v
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 and not objRoute.bolOpen else 0
 	bolWetLap = fltSurface < FLT_WET_LAP
+	fltLapHelp = 0.0
 	fltTyreHeat = 0.0 if fltAtSpeed == 0.0 else FLT_WARM_ON_THE_WAY
 	_fltCornerWait = 0.0
 	_fltSinceClip = INF
@@ -347,6 +352,8 @@ func step(fltDelta: float) -> void:
 	_feel_gravel(fltDelta)
 	fltClock += fltDelta
 	bolWetLap = bolWetLap or fltSurface < FLT_WET_LAP
+	if not bolCrashed and absf(fltSpeed) > FLT_MOVING:
+		fltLapHelp = maxf(fltLapHelp, fltHelp)
 	var vc3At: Vector3 = nodTerrain.to_world(global_position)
 	_fltSinceClip += fltDelta
 	if not bolCrashed:
@@ -387,6 +394,7 @@ func _count_lap() -> void:
 	lapped.emit(fltClock)
 	fltClock = 0.0
 	bolWetLap = fltSurface < FLT_WET_LAP
+	fltLapHelp = 0.0
 	intJumps = 0
 	intLap = maxi(intLap, 1) + 1
 

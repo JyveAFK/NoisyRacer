@@ -57,12 +57,12 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/motorbike_controller.gd`, `motorbike_model.gd`, `sidecar_model.gd` | How the bike rides, its classes (`DIC_CLASSES`) and its cameras; the bike and rider you see; and the sidecar with its driver and passenger. Copies from JyveAFK/VehicleControllers: fix them there and copy them back. |
 | `game/bike/bike_shadow.gd` (`BikeShadow`) | The soft dark patch under the bike and rider, in place of a real shadow. |
 | `game/bike/road_rider.gd` (`RoadRider`) | The automatic rider: steering, throttle and brakes that follow a route. Used by the riding help (`RoadBike.fltHelp`, 0 to 1) and the checks. |
-| `game/bike/ghost_bike.gd` (`GhostBike`) | A see-through bike that rides recorded notes again by the player's clock, and says how far in front it is. The two below extend it. |
-| `game/bike/ghost_rider.gd` (`GhostRider`) | The player's own ghost: records every lap they ride, keeps the best ones in `user://ghosts`, and picks the one to race. |
+| `game/bike/ghost_bike.gd` (`GhostBike`) | A see-through bike that rides recorded notes again by the player's clock, and says how far in front it is. Its speed evens out the riding help (`pace()`). The two below extend it. |
+| `game/bike/ghost_rider.gd` (`GhostRider`) | The player's own ghost: records every lap they ride, keeps those with the best score in `user://ghosts`, and picks the one to race. |
 | `game/bike/friend_ghost.gd` (`FriendGhost`) | A friend's ghost, in another colour, with a name and time above it. |
 | `game/share/ghost_share.gd` (`GhostShare`) | Sends the best laps to a server and fetches friends' laps; which map, route and roads a lap belongs to, and whether what comes in is a lap at all. Keeps `user://share`. |
 | `game/share/noisy_server.gd` (`NoisyServer`) | Talks to the server. A copy from JyveAFK/NoisyServer (`godot/`): fix it there and copy it back. |
-| `game/bike/ride_stats.gd` (`RideStats`) | The player's numbers for this island: laps and times of each route for each bike class, distance, crashes; saved in `user://stats`. |
+| `game/bike/ride_stats.gd` (`RideStats`) | The player's numbers for this island: laps, times and scores of each route for each bike class, distance, crashes; saved in `user://stats`. The score is `score()`. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/place_map.gd` (`PlaceMap`) | Reads the map file of a real place (`.nrmap` in `user://places`, made with JyveAFK/NoisyMapMaker, whose FORMAT.md says what is in it: land, roads, buildings, bus stops, railway, beaches), and says what is wrong with a bad one. |
@@ -165,6 +165,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.
 - **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.
 - **How far the zoomed map shows:** `Flt Zoom Miles` on `HUD/RouteMap`; the options multiply it (`ARR_ZOOM_TIMES`).
+- **How a lap scores:** `FLT_POINTS` and `score()` in `ride_stats.gd`, from the most help used in it (`RoadBike.fltLapHelp`). Files keep times and help, not scores, so old laps follow a change. Check with `help_check.gd -- --part=laps`.
 - **Another number on the pause card:** count it in `ride_stats.gd` (a var, and a line in `save()` and `prepare()`), show it in `totals()` in `stats_panel.gd`. Check with `help_check.gd -- --part=laps`.
 - **Sharing laps:** changed what a lap's notes hold? Raise `GhostRider.INT_VERSION`: laps of other versions then have a board of their own on the server (`GhostShare.board()`), as they do for another `RoadNet.INT_VERSION`. Check with `share_check.gd`.
 - **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.

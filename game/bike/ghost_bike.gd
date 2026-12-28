@@ -2,6 +2,8 @@ class_name GhostBike
 extends Node3D
 ## A see-through bike that rides a recorded lap again, by the clock of the player's bike. What it rides is up to
 ## the scripts that extend it: GhostRider (the player's own best lap) and FriendGhost (a friend's).
+## It rides slower when the player has less riding help than that lap had, and faster when they have more, by the
+## difference: a lap with 0.3 raced at 0.2 is ridden 10% slower (pace()).
 ##
 ## Drop it in: extend it, and give the notes of the lap to ride in _to_race(). Set nodTerrain, nodBike, objRoute and bolOn.
 
@@ -24,6 +26,12 @@ var _nodModel: MotorbikeModel = null
 var _enmModel: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
 var _arrMeshes: Array[MeshInstance3D] = []
 var _fltFaint: float = -1.0
+## How fast it rides the lap (pace()), the help that lap had, and since when: what the player's clock said, and how far into
+## the recording that was. So help changed on the way changes its speed from there on, and it never jumps.
+var _fltPace: float = 1.0
+var _fltPaceHelp: float = RideStats.FLT_UNKNOWN
+var _fltSinceClock: float = 0.0
+var _fltSinceMoment: float = 0.0
 
 
 func _process(_fltDelta: float) -> void:
@@ -40,11 +48,42 @@ func _class_raced() -> MotorbikeController.Class:
 	return nodBike.enmClass
 
 
+## The most riding help that lap had, or RideStats.FLT_UNKNOWN.
+func _help_raced() -> float:
+	return RideStats.FLT_UNKNOWN
+
+
+## How fast the ghost rides against how the lap was ridden: 1 is the same. It goes by the most help the player has had in this
+## lap, as the score does. Auto has no score, so nothing to even out.
+func pace() -> float:
+	var fltRaced: float = _help_raced()
+	var fltPlayer: float = maxf(nodBike.fltLapHelp, nodBike.fltHelp)
+	if fltRaced < 0.0 or fltPlayer > RoadBike.FLT_AUTO - 0.001:
+		return 1.0
+	return 1.0 + fltPlayer - fltRaced
+
+
+## Notes when the pace changes. Another lap to race, or a new one for the player, starts from the line.
+func _keep_pace() -> void:
+	var fltRaced: float = _help_raced()
+	var fltNow: float = pace()
+	if nodBike.fltClock < _fltSinceClock or fltRaced != _fltPaceHelp:
+		_fltSinceClock = 0.0
+		_fltSinceMoment = 0.0
+		_fltPace = fltNow
+		_fltPaceHelp = fltRaced
+	elif fltNow != _fltPace:
+		_fltSinceMoment += (nodBike.fltClock - _fltSinceClock) * _fltPace
+		_fltSinceClock = nodBike.fltClock
+		_fltPace = fltNow
+
+
 ## The moment in the recording that the player's clock stands at, or -1 when there is no lap to compare.
 func _moment() -> float:
+	_keep_pace()
 	if not bolOn or nodBike.objRoute == null or nodBike.objRoute != objRoute or nodBike.intLap < 1 or _fltNotes.is_empty():
 		return -1.0
-	return nodBike.fltClock
+	return _fltSinceMoment + (nodBike.fltClock - _fltSinceClock) * _fltPace
 
 
 func _show() -> void:
@@ -66,7 +105,7 @@ func _show() -> void:
 	_nodModel.global_transform = Transform3D(Basis(Vector3.UP, fltHeading), vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y))
 	var vc3Went: Vector3 = vc3To - vc3From
 	var fltFlat: float = Vector2(vc3Went.x, vc3Went.z).length()
-	var fltSpeed: float = fltFlat / FLT_EVERY
+	var fltSpeed: float = fltFlat / FLT_EVERY * _fltPace
 	_nodModel.pose({
 		"lean": lerpf(_note(intNote, 4), _note(intNote + 1, 4), fltPart), "slope": atan2(vc3Went.y, fltFlat) if fltFlat > 0.5 else 0.0, "wheelie": 0.0, "dip": 0.0, "dive": 0.0, "steer": 0.0,
 		"tuck": smoothstep(0.35, 0.75, fltSpeed / nodBike.fltTopSpeed), "speed": fltSpeed, "air": false, "standing": false,
@@ -101,7 +140,7 @@ func gap() -> float:
 			intHigh = intMiddle
 	var fltWent: float = _note(intHigh, 5) - _note(intLow, 5)
 	var fltThen: float = (float(intLow) + clampf((fltAlong - _note(intLow, 5)) / maxf(fltWent, 0.001), 0.0, 1.0)) * FLT_EVERY
-	return _moment() - fltThen
+	return (_moment() - fltThen) / _fltPace
 
 
 func _note(intNote: int, intWhat: int) -> float:

@@ -310,7 +310,7 @@ func _check_ghost(nodMain: Main) -> void:
 	_ride_laps(nodMain, 1, 0.88)
 	_expect(nodGhost.dicBest.own_standing.time < fltStanding, "ghost: a quicker one does (%.1f s quicker)" % (fltStanding - float(nodGhost.dicBest.own_standing.time)))
 	_ride_laps(nodMain, 1, 0.8, RoadBike.FLT_EASY)
-	_expect(nodGhost.dicBest.has("easy_standing"), "ghost: easy laps are kept apart")
+	_expect(nodGhost.dicBest.has("easy_standing") and is_equal_approx(nodGhost.dicBest.easy_standing.help, RoadBike.FLT_EASY), "ghost: easy laps are kept apart, with the help they had")
 	nodBike.fltSurface = 0.75
 	_ride_laps(nodMain, 1, 0.85)
 	nodBike.fltSurface = 1.0
@@ -326,6 +326,7 @@ func _check_ghost(nodMain: Main) -> void:
 	nodGhost.dicBest = {}
 	nodGhost._load()
 	_expect(nodGhost.dicBest == dicKept, "ghost: kept on the disk (%.0f KB)" % (float(FileAccess.get_file_as_bytes(nodGhost._path()).size()) / 1024.0))
+	_check_pace(nodMain)
 	# Racing it: on the bike at the start, then far round.
 	nodGhost.bolOn = true
 	nodBike.start(objRoute)
@@ -429,30 +430,43 @@ func _check_stats(nodMain: Main) -> void:
 	var cbLapped: Callable = func(fltSeconds: float) -> void: arrTimes.append(fltSeconds)
 	nodBike.lapped.connect(cbLapped)
 	_ride_laps(nodMain, 2, 0.85, 0.0, 20.0)
-	var objAlone: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_ALONE)
-	_expect(arrTimes.size() == 2 and objAlone.intCount == 2 and is_equal_approx(objAlone.fltBest, arrTimes.min()) and is_equal_approx(objAlone.average(), (arrTimes[0] + arrTimes[1]) * 0.5), "stats: two laps, the first with a crash: quickest %s, average %s" % [RideStats.time_text(objAlone.fltBest), RideStats.time_text(objAlone.average())])
+	var objDry: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_DRY)
+	var intTop: int = objDry.arrBest[0].intScore
+	_expect(arrTimes.size() == 2 and objDry.intCount == 2 and is_equal_approx(objDry.objQuickest.fltSeconds, arrTimes.min()) and intTop == RideStats.score(objRoute.length(), arrTimes.min(), 0.0) and absi(objDry.average() * 2 - intTop - objDry.arrBest[1].intScore) <= 1, "stats: two laps, the first with a crash: quickest %s, score %d, average %d" % [RideStats.time_text(objDry.objQuickest.fltSeconds), intTop, objDry.average()])
 	_expect(nodStats.intCrashes == 1 and absf(nodStats.fltMetres - objRoute.length() * 2.0) < objRoute.length() * 0.02, "stats: 1 crash, %.2f miles for 2 laps of %.2f" % [nodStats.fltMetres / ViewHud.FLT_MILE, objRoute.length() / ViewHud.FLT_MILE])
 	_ride_laps(nodMain, 1, 0.8, 0.3)
-	var objHelped: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_HELPED)
-	_expect(objHelped.intCount == 1 and objAlone.intCount == 2, "stats: a lap with help is kept apart")
+	_expect(objDry.intCount == 3 and objDry.arrBest.size() == 3 and is_equal_approx(objDry.arrBest[2].fltHelp, 0.3) and objDry.arrBest[2].intScore == RideStats.score(objRoute.length(), arrTimes[2], 0.3), "stats: a lap with help is in the same list, for fewer points (%d)" % objDry.arrBest[-1].intScore)
+	_check_scores()
+	# The most help counts, also when it is gone before the line, but not what was chosen before setting off.
+	nodBike.start(objRoute)
+	nodBike.set_process(false)
+	nodBike.fltHelp = 0.9
+	nodBike.step(1.0 / 60.0)
+	var bolStill: bool = nodBike.fltLapHelp == 0.0
+	for fltUsed: float in [0.2, 0.6, 0.1]:
+		nodBike.fltHelp = fltUsed
+		nodBike.fltSpeed = 20.0
+		nodBike.step(1.0 / 60.0)
+	_expect(bolStill and is_equal_approx(nodBike.fltLapHelp, 0.6), "stats: the most help used in the lap counts, not what was set before riding off (%.2f)" % nodBike.fltLapHelp)
+	nodBike.fltHelp = 0.0
 	nodBike.fltSurface = 0.75
 	nodBike.bolTyreWarmth = true
 	_ride_laps(nodMain, 1, 0.8)
-	_expect(objAlone.intCount == 2 and nodStats.laps(objRoute.strName, RideStats.STR_WET + RideStats.STR_ALONE).intCount == 1 and nodStats.intCrashes == 1, "stats: a lap on a wet road is kept apart, ridden on cold tyres without a crash")
+	_expect(objDry.intCount == 3 and nodStats.laps(objRoute.strName, RideStats.STR_WET).intCount == 1 and nodStats.intCrashes == 1, "stats: a lap on a wet road is kept apart, ridden on cold tyres without a crash")
 	nodBike.fltSurface = 1.0
 	nodBike.bolTyreWarmth = false
 	var fltMetres: float = nodStats.fltMetres
 	_ride_laps(nodMain, 1, 0.92, RoadBike.FLT_AUTO)
-	_expect(objHelped.intCount == 1 and objAlone.intCount == 2 and nodStats.fltMetres == fltMetres, "stats: auto counts for nothing")
+	_expect(objDry.intCount == 3 and nodStats.fltMetres == fltMetres, "stats: auto counts for nothing")
 	nodBike.lapped.disconnect(cbLapped)
 	for intLap: int in 6:
-		objAlone.add(1000.0 + float(intLap))
-	_expect(is_equal_approx(objAlone.average(), 1003.0) and objAlone.intCount == 8, "stats: the average is of the last 5")
+		objDry.add(1000.0 + float(intLap), 0.0)
+	_expect(absi(objDry.average() - RideStats.score(objRoute.length(), 1003.0, 0.0)) <= 1 and objDry.intCount == 9 and objDry.arrBest.size() == RideStats.INT_BEST and objDry.arrBest[0].intScore == intTop, "stats: the average is of the last 5, and the best 5 are kept")
 	nodStats._bolChanged = true
 	nodStats.save()
 	nodStats.prepare(objNet)
-	var objLoaded: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_ALONE)
-	_expect(objLoaded != objAlone and objLoaded.intCount == 8 and is_equal_approx(objLoaded.fltBest, objAlone.fltBest) and objLoaded.fltLast == objAlone.fltLast and nodStats.laps(objRoute.strName, RideStats.STR_HELPED).intCount == 1 and is_equal_approx(nodStats.fltMetres, fltMetres) and nodStats.intCrashes == 1, "stats: kept on the disk")
+	var objLoaded: RideStats.Laps = nodStats.laps(objRoute.strName, RideStats.STR_DRY)
+	_expect(objLoaded != objDry and objLoaded.intCount == 9 and objLoaded.objQuickest.fltSeconds == objDry.objQuickest.fltSeconds and RideStats._pack(objLoaded.arrBest) == RideStats._pack(objDry.arrBest) and RideStats._pack(objLoaded.arrLast) == RideStats._pack(objDry.arrLast) and objLoaded.arrBest[0].intScore == intTop and nodStats.laps(objRoute.strName, RideStats.STR_WET).intCount == 1 and is_equal_approx(nodStats.fltMetres, fltMetres) and nodStats.intCrashes == 1, "stats: kept on the disk")
 	var cfgFile: ConfigFile = ConfigFile.new()
 	cfgFile.load(strFile)
 	cfgFile.set_value(objRoute.strName, "key", 5)
@@ -460,13 +474,92 @@ func _check_stats(nodMain: Main) -> void:
 	cfgFile.set_value("island", "crashes", -3)
 	cfgFile.save(strFile)
 	nodStats.prepare(objNet)
-	objLoaded = nodStats.laps(objRoute.strName, RideStats.STR_ALONE)
-	_expect(objLoaded.intCount == 8 and is_inf(objLoaded.fltBest) and is_inf(objLoaded.average()), "stats: on a road that has changed the laps stay, the times go")
+	objLoaded = nodStats.laps(objRoute.strName, RideStats.STR_DRY)
+	_expect(objLoaded.intCount == 9 and is_inf(objLoaded.objQuickest.fltSeconds) and objLoaded.arrBest.is_empty() and objLoaded.average() == -1, "stats: on a road that has changed the laps stay, the times go")
 	_expect(nodStats.fltMetres == 0.0 and nodStats.intCrashes == 0, "stats: nonsense in the file is ignored")
+	# From before there were scores.
+	cfgFile = ConfigFile.new()
+	cfgFile.set_value("island", "version", RideStats.INT_VERSION)
+	cfgFile.set_value(objRoute.strName, "key", hash(objRoute.vc3Points))
+	for strOld: String in ["alone", "helped", "sidecar_wet_helped"]:
+		cfgFile.set_value(objRoute.strName, strOld + "_laps", 7)
+		cfgFile.set_value(objRoute.strName, strOld + "_best", 390.0 if strOld == "helped" else 400.0)
+		cfgFile.set_value(objRoute.strName, strOld + "_last", PackedFloat64Array([410.0, 420.0]))
+	cfgFile.save(strFile)
+	for intTime: int in 2: # Read the old way, then as saved the new way.
+		nodStats.prepare(objNet)
+		objLoaded = nodStats.laps(objRoute.strName, RideStats.STR_DRY)
+		var objSide: RideStats.Laps = nodStats.laps(objRoute.strName, "sidecar_wet")
+		_expect(objLoaded.intCount == 14 and objLoaded.arrBest.size() == 3 and objLoaded.arrBest[0].intScore == RideStats.score(objRoute.length(), 400.0, 0.0) and objLoaded.objQuickest.fltSeconds == 390.0 and objLoaded.objQuickest.intScore == -1, "stats: older laps ridden alone have scores, those with help only times%s" % (", also once saved again" if intTime == 1 else ""))
+		_expect(objSide.intCount == 7 and objSide.arrBest.is_empty() and objSide.average() == -1 and objSide.objQuickest.fltSeconds == 400.0, "stats: and each stays with its bike and road")
+		nodStats._bolChanged = true
+		nodStats.save()
 	nodStats._bolReady = false # (So it is not saved again on the way out.)
 	DirAccess.remove_absolute(strFile)
 	DirAccess.remove_absolute(RideStats.strFolder)
 	RideStats.strFolder = strWas
+
+
+## The points of a lap, and the order of the list.
+func _check_scores() -> void:
+	var fltHour: float = ViewHud.FLT_MILE * 100.0 # 100 miles in an hour.
+	_expect(RideStats.score(fltHour, 3600.0, 0.0) == 1000 and RideStats.score(fltHour, 3600.0, 0.3) == 700 and RideStats.score(fltHour, 3600.0, 0.9) == 100 and RideStats.score(fltHour, 3600.0, 1.0) == 0, "stats: 100 mph is 1000 points, 700 with 0.3 help, 100 with 0.9 and none on auto")
+	var objLaps: RideStats.Laps = RideStats.Laps.new()
+	objLaps.fltLong = fltHour
+	for arrLap: Array in [[3600.0, 0.3], [3000.0, 0.9], [4000.0, 0.0], [3500.0, RideStats.FLT_UNKNOWN], [2000.0, 0.95]]:
+		objLaps.add(arrLap[0], arrLap[1])
+	var arrTimes: Array = objLaps.arrBest.map(func(objLap: RideStats.Lap) -> float: return objLap.fltSeconds)
+	_expect(arrTimes == [4000.0, 3600.0, 3000.0, 2000.0] and objLaps.objQuickest.fltSeconds == 2000.0 and objLaps.intCount == 5, "stats: ranked by score, not by time")
+
+
+## The pace of a ghost with another amount of help than the player.
+func _check_pace(nodMain: Main) -> void:
+	var nodGhost: GhostRider = nodMain.nodGhost
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var fltNotes: PackedFloat32Array = nodGhost.dicBest.own_standing.notes
+	var dicKept: Dictionary = nodGhost.dicBest
+	nodGhost.dicBest = {"easy_standing": {"time": 100.0, "help": 0.3, "notes": fltNotes}}
+	nodGhost.bolOn = true
+	var fltMoments: Array[float] = []
+	for fltHelp: float in [0.2, 0.3, 0.0, 0.5]:
+		nodBike.start(objRoute)
+		nodBike.set_process(false)
+		nodBike.fltHelp = fltHelp
+		nodGhost._show()
+		nodBike.fltClock = 50.0
+		nodGhost._show()
+		fltMoments.append(snappedf(nodGhost._moment(), 0.01))
+	_expect(fltMoments == [45.0, 50.0, 35.0, 60.0], "ghost: ridden with 0.3 help, after 50 s against 0.2, 0.3, none and 0.5 it has come as far as in %s s" % [fltMoments])
+	nodBike.fltAlong = nodGhost._note(500, 5)
+	_expect(absf(nodGhost.gap() - 10.0 / 1.2) < 0.1, "ghost: and is in front by the player's clock (%.1f s)" % nodGhost.gap())
+	# More help on the way: faster from there on, without a jump. Less again changes nothing.
+	nodBike.start(objRoute)
+	nodBike.set_process(false)
+	nodBike.fltHelp = 0.3
+	nodGhost._show()
+	nodBike.fltClock = 50.0
+	nodBike.fltHelp = 0.5
+	nodBike.fltLapHelp = 0.5
+	nodGhost._show()
+	var fltThen: float = nodGhost._moment()
+	nodBike.fltHelp = 0.3
+	nodBike.fltClock = 60.0
+	nodGhost._show()
+	var fltLater: float = nodGhost._moment()
+	nodBike.fltLapHelp = 0.0
+	nodBike.fltClock = 1.0
+	nodGhost._show()
+	_expect(is_equal_approx(fltThen, 50.0) and is_equal_approx(fltLater, 62.0) and is_equal_approx(nodGhost._moment(), 1.0), "ghost: help added on the way speeds it up from there, until the next lap")
+	# With and without help: the better score is raced. Of a lap from before, the help is not known.
+	nodGhost.dicBest = {"own_standing": {"time": 100.0, "help": 0.0, "notes": fltNotes}, "easy_standing": {"time": 80.0, "help": 0.1, "notes": fltNotes}}
+	var bolHelped: bool = nodGhost._lap_raced().time == 80.0
+	nodGhost.dicBest.easy_standing.help = 0.4
+	var bolAlone: bool = nodGhost._lap_raced().time == 100.0
+	nodGhost.dicBest = {"easy_standing": {"time": 80.0, "notes": fltNotes}}
+	_expect(bolHelped and bolAlone and nodGhost.pace() == 1.0, "ghost: the lap with the better score is raced, and an old one with help as it was ridden")
+	nodBike.fltHelp = 0.0
+	nodGhost.dicBest = dicKept
 
 
 func _check_map(nodMain: Main) -> void:
