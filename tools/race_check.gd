@@ -298,6 +298,7 @@ func _check_race(nodMain: Main, fltSkill: float) -> void:
 	var fltGrass: float = 0.0
 	var intChanges: int = 0
 	var strOrder: String = ""
+	var fltWorstGap: float = 0.0
 	while fltClock < fltLong * 2.0 and not nodRace.arrRiders.all(func(objOne: RaceEvent.Rider) -> bool: return objOne.is_done()):
 		_frame(nodMain, RoadRider.FLT_PACE)
 		fltClock += FLT_FRAME
@@ -307,6 +308,14 @@ func _check_race(nodMain: Main, fltSkill: float) -> void:
 				strNow += objOne.strName.left(1)
 			intChanges += int(strNow != strOrder and not strOrder.is_empty())
 			strOrder = strNow
+			# The gaps on the screen, against how far apart they are now at the speed of the one behind.
+			var arrOrder: Array[RaceEvent.Rider] = nodRace.order()
+			for intAt: int in range(1, arrOrder.size()):
+				var nodBack: RoadBike = arrOrder[intAt].nodRides
+				var fltApart: float = arrOrder[intAt - 1].progress() - arrOrder[intAt].progress()
+				if fltApart > 5.0 and fltApart < 60.0 and nodBack.fltSpeed > 20.0 and not arrOrder[intAt - 1].is_done() and not arrOrder[intAt - 1].nodRides.bolCrashed:
+					var fltGap: float = nodRace.gap(arrOrder[intAt], arrOrder[intAt - 1])
+					fltWorstGap = maxf(fltWorstGap, absf(fltGap - fltApart / nodBack.fltSpeed)) if not is_nan(fltGap) else INF
 		for objOne: RaceEvent.Rider in nodRace.arrRiders:
 			if not objOne.nodRides.bolCrashed and objOne.nodRides.fltGrip < 0.9 and not objOne.bolPlayer:
 				fltGrass += FLT_FRAME
@@ -324,5 +333,6 @@ func _check_race(nodMain: Main, fltSkill: float) -> void:
 	print("[race_check]      %s" % ", ".join(arrTold))
 	_expect(is_finite(fltLast) and is_finite(nodRace.objPlayer.fltTotal), "%s, skill %.2f%s: all home, the best rival at %.0f%% of a lap at auto's speeds, %d touches, %d changes of order, %.0f s on the grass (%.0f s)" % [
 			nodRace.objRoute.strName, fltSkill, ", wet" if _bolWet else "", fltBest / fltLong * 100.0, intTouches[0], intChanges, fltGrass, float(Time.get_ticks_msec() - intStart) * 0.001])
+	_expect(fltWorstGap < 1.5, "gaps between those close together are right within %.2f s" % fltWorstGap)
 	_expect(intCrashes <= maxi(_intLaps, 2), "%d crashes of rivals" % intCrashes)
 	nodRace.stop()

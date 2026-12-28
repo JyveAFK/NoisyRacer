@@ -123,6 +123,14 @@ class Rider:
 	func progress() -> float:
 		return float(fltLaps.size()) * nodRides.objRoute.length() + nodRides.fltRound
 
+	## Seconds from Go until it got this far, or NAN if that is still to come. Since the last note it goes by where it is now.
+	func reached(fltMetres: float) -> float:
+		var fltThen: float = RaceEvent.time_at(fltPassed, fltMetres)
+		if not is_nan(fltThen) or fltPassed.is_empty() or is_done() or progress() < fltMetres:
+			return fltThen
+		var fltNoted: float = float(fltPassed.size() - 1) * FLT_NOTE
+		return remap(fltMetres, fltNoted, progress(), fltPassed[-1], time()) if progress() > fltNoted else time()
+
 	func is_done() -> bool:
 		return is_finite(fltTotal)
 
@@ -349,7 +357,9 @@ func _on_lapped(fltSeconds: float, objOne: Rider) -> void:
 		return
 	objOne.fltTotal = objOne.fltBefore
 	objOne.fltOrder = objOne.fltBefore - clampf(objOne.nodRides.fltRound / maxf(objOne.nodRides.fltSpeed, 1.0), 0.0, 0.1)
-	objOne.fltPassed.append(objOne.fltBefore) # (For what is left of the last piece.)
+	# The next note is a little past the line: when it would have got there.
+	var fltRest: float = float(objOne.fltPassed.size()) * FLT_NOTE - objRoute.length() * float(intLaps)
+	objOne.fltPassed.append(objOne.fltBefore + fltRest / maxf(objOne.nodRides.fltSpeed, 1.0))
 	if not objOne.bolPlayer:
 		(objOne.nodRides as RivalBike).bolDone = true
 
@@ -420,8 +430,8 @@ static func time_at(fltPassed: PackedFloat32Array, fltMetres: float) -> float:
 func gap(objBehind: Rider, objAhead: Rider) -> float:
 	if objBehind.is_done() and objAhead.is_done():
 		return objBehind.fltTotal - objAhead.fltTotal
-	var fltThen: float = time_at(objAhead.fltPassed, objBehind.progress())
-	return maxf(objBehind.time() - fltThen, 0.0) if objBehind.progress() > FLT_NOTE else NAN
+	var fltThen: float = objAhead.reached(objBehind.progress())
+	return maxf(objBehind.time() - fltThen, 0.0) if objBehind.progress() > FLT_NOTE and not is_nan(fltThen) else NAN
 
 
 ## Seconds the player is behind the best time trial like this one (below 0: ahead), or NAN without one.
