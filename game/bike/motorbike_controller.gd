@@ -70,6 +70,12 @@ const FLT_GRAVITY: float = 9.8
 const FLT_STEP: float = 1.0 / 120.0
 ## Closer to the ground than this still counts as on it (m): the suspension's reach.
 const FLT_TOUCHING: float = 0.07
+## The front starts to lift where a crest takes this share of the weight off the wheels, before they leave the
+## road; and once it does, this quickly (per second).
+const FLT_LIGHT: float = 0.6
+const FLT_LIFT_RATE: float = 10.0
+## Higher off the ground than this the chase camera stays back no further (m).
+const FLT_JUMP_SEEN: float = 3.0
 ## The ray for ground with collision starts this far above the wheels (m): the highest step up.
 const FLT_STEP_UP: float = 0.6
 ## Speeds at the top of each gear, as a share of the top speed (for the read-out and the sound).
@@ -144,6 +150,9 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export var fltFastFov: float = 88.0            # at top speed
 @export_range(0.0, 1.0) var fltChaseLean: float = 0.25  # share of the lean each view tilts with
 @export_range(0.0, 1.0) var fltRiderLean: float = 0.55
+## The share of a jump's height that the chase camera stays below it, so that you see the bike go up. 0: it goes
+## up with the bike, and only the road drops away.
+@export_range(0.0, 1.0) var fltJumpShows: float = 0.5
 
 # --- your ground -----------------------------------------------------------
 var cbGroundHeight: Callable
@@ -189,11 +198,14 @@ var _bolRolledIn: bool = false                  # has been faster than fltStandS
 var _fltContact: float = 0.0
 var _fltSliding: float = 0.0
 var _fltDip: float = 0.0
+var _fltLight: float = 0.0                      # weight a crest takes off the wheels, 0 .. 1; only for the pose
+var _fltGroundRise: float = 0.0                 # m/s the ground under it went up in the last step
 var _fltPull: float = 0.0                       # m/s² along the road, smoothed, for the pose
 var _fltCloseness: float = 0.0
 var _fltCamHeading: float = 0.0
 var _fltCamLean: float = 0.0
 var _fltCamY: float = 0.0
+var _fltCamBelow: float = 0.0                   # how far the chase camera stays below a jump (m)
 var _vc3Slide: Vector3 = Vector3.ZERO           # the crash: the bike's velocity
 var _vc3Rider: Vector3 = Vector3.ZERO           # where the rider is, and how fast
 var _vc3RiderSpeed: Vector3 = Vector3.ZERO
@@ -259,6 +271,9 @@ func place(trnTo: Transform3D, fltAtSpeed: float = 0.0) -> void:
 	_fltSliding = 0.0
 	_fltDip = 0.0
 	_fltPull = 0.0
+	_fltLight = 0.0
+	_fltGroundRise = 0.0
+	_fltCamBelow = 0.0
 	global_position = trnTo.origin
 	_fltContact = _contact(global_position)
 	if is_finite(_fltContact):
@@ -511,6 +526,8 @@ func _follow_ground(fltDelta: float) -> void:
 	var fltGround: float = _contact(global_position)
 	var fltGroundRise: float = clampf((fltGround - _fltContact) / fltDelta, -absf(fltSpeed), absf(fltSpeed) * 0.35) # (A kerb is a hop, not a launch.)
 	_fltContact = fltGround
+	_fltLight = lerpf(_fltLight, clampf((_fltGroundRise - fltGroundRise) / (fltDelta * FLT_GRAVITY), 0.0, 1.0), _ease(20.0, fltDelta))
+	_fltGroundRise = fltGroundRise
 	fltRise -= FLT_GRAVITY * fltDelta
 	global_position.y += fltRise * fltDelta
 	fltAir = global_position.y - fltGround
@@ -619,13 +636,16 @@ func _pose(fltDelta: float) -> void:
 	if bolCrashed:
 		nodModel.pose_crash(fltCrashClock, _vc3Slide.length(), _vc3Rider, _vc3RiderSpeed, fltShownLean)
 		return
-	# The front lifts under hard acceleration, more so over a crest, and dives under the brakes.
+	# The front lifts under hard acceleration and over a crest, and dives under the brakes.
 	var fltLift: float = 0.0
 	if bolGrounded:
 		fltLift = deg_to_rad(16.0) * smoothstep(6.0, 9.5, _fltPull) * (1.0 - absf(fltLean) / deg_to_rad(fltMaxLeanDeg))
 	else:
 		fltLift = clampf(deg_to_rad(4.0) + fltThrottle * deg_to_rad(7.0) - fltAirTime * 0.05, -0.1, 0.25)
-	fltWheelie = lerpf(fltWheelie, fltLift, _ease(3.5, fltDelta))
+	if bolGrounded: # As in a jump already, before the wheels leave the road, or it looks late. Not at walking pace, off a kerb.
+		var fltJump: float = deg_to_rad(4.0) + fltThrottle * deg_to_rad(7.0)
+		fltLift = maxf(fltLift, fltJump * smoothstep(FLT_LIGHT, 1.0, _fltLight) * smoothstep(8.0, 25.0, fltSpeed))
+	fltWheelie = lerpf(fltWheelie, fltLift, _ease(3.5 if bolGrounded and _fltLight < FLT_LIGHT else FLT_LIFT_RATE, fltDelta))
 	_fltDip = lerpf(_fltDip, 0.0, _ease(7.0, fltDelta))
 	nodModel.pose({
 		"lean": fltShownLean, "slope": fltSlope, "wheelie": fltWheelie, "dip": _fltDip,
@@ -658,8 +678,11 @@ func _place_camera(fltDelta: float) -> void:
 	var fltRate: float = 2.2 if fltClose > _fltCloseness else 0.8
 	_fltCloseness = lerpf(_fltCloseness, clampf(fltClose, 0.0, 1.0), _ease(fltRate, fltDelta) if fltDelta > 0.0 else 1.0)
 	_fltCamHeading = lerp_angle(_fltCamHeading, fltHeading, _ease(6.5, fltDelta) if fltDelta > 0.0 else 1.0)
-	# (The height lags a little: a crest lifts the bike up the screen, and a jump shows.)
-	_fltCamY = lerpf(_fltCamY, global_position.y, _ease(9.0 if bolGrounded else 5.0, fltDelta) if fltDelta > 0.0 else 1.0)
+	# (The height lags a little, and stays below a jump: the bike goes up the screen.)
+	var fltBelow: float = minf(fltAir, FLT_JUMP_SEEN) * fltJumpShows if not bolGrounded and not bolCrashed else 0.0
+	_fltCamBelow = lerpf(_fltCamBelow, fltBelow, _ease(20.0, fltDelta))
+	var fltFollow: float = global_position.y - _fltCamBelow
+	_fltCamY = lerpf(_fltCamY, fltFollow, _ease(9.0, fltDelta) if fltDelta > 0.0 else 1.0)
 	_fltCamY = clampf(_fltCamY, global_position.y - 2.5, global_position.y + 1.5)
 	var fltBack: float = lerpf(fltChaseFar, fltChaseNear, _fltCloseness) + (2.5 if bolCrashed else 0.0)
 	var fltUp: float = lerpf(fltChaseHeight * 1.25, fltChaseHeight * 0.92, _fltCloseness)
@@ -667,7 +690,7 @@ func _place_camera(fltDelta: float) -> void:
 	var vc3At: Vector3 = Vector3(global_position.x, _fltCamY, global_position.z) + vc3Behind * fltBack
 	vc3At.y += fltUp - sin(fltSlope) * fltBack
 	vc3At.y = maxf(vc3At.y, ground_at(vc3At) + 0.6)
-	var vc3Look: Vector3 = global_position - vc3Behind * fltChaseLookAhead + Vector3.UP * (fltChaseLookHeight + sin(fltSlope) * fltChaseLookAhead)
+	var vc3Look: Vector3 = Vector3(global_position.x, fltFollow, global_position.z) - vc3Behind * fltChaseLookAhead + Vector3.UP * (fltChaseLookHeight + sin(fltSlope) * fltChaseLookAhead)
 	nodCamera.global_transform = Transform3D(Basis.looking_at(vc3Look - vc3At) * Basis(Vector3.FORWARD, _fltCamLean * fltChaseLean), vc3At)
 
 
