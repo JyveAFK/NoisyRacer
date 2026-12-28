@@ -109,8 +109,8 @@ func _ready() -> void:
 	_lblRoute = Ui.text("", 18)
 	_rowRoute = Ui.row("", _lblRoute)
 	boxCard.add_child(_rowRoute)
-	_optBike = Ui.choice(MotorbikeController.ARR_CLASS_NAMES, GameSettings.intBike, func(intPick: int) -> void:
-		GameSettings.intBike = intPick
+	_optBike = Ui.bike_choice(GameSettings.intBike, func(intClass: int) -> void:
+		GameSettings.intBike = intClass
 		GameSettings.save_settings()
 		bike_changed.emit()
 		_show_choices())

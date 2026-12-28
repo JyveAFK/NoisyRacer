@@ -177,6 +177,35 @@ func _check_friends(nodMain: Main, ctlTitle: TitleMenu) -> void:
 	_expect(ctlTitle._pnlCard.visible, "and Esc leaves it")
 
 
+## The list of bikes is in an order of its own (GameSettings.ARR_BIKE_ORDER): each name must still mean its own class.
+func _check_bikes(nodMain: Main, ctlTitle: TitleMenu) -> void:
+	var optBike: OptionButton = ctlTitle._optBike
+	var bolAll: bool = GameSettings.ARR_BIKE_ORDER.size() == MotorbikeController.ARR_CLASS_NAMES.size() and optBike.item_count == GameSettings.ARR_BIKE_ORDER.size()
+	for intClass: int in MotorbikeController.ARR_CLASS_NAMES.size():
+		bolAll = bolAll and GameSettings.ARR_BIKE_ORDER.count(intClass) == 1
+	_expect(bolAll and optBike.get_item_text(optBike.selected) == MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike], "every bike is in the list once, and the chosen one shows (%s)" % optBike.get_item_text(optBike.selected))
+	var bolRight: bool = true
+	var arrShown: Array[String] = []
+	for intPlace: int in optBike.item_count:
+		optBike.select(intPlace)
+		optBike.item_selected.emit(intPlace)
+		await _frames(1)
+		arrShown.append(optBike.get_item_text(intPlace))
+		bolRight = bolRight and MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike] == arrShown[-1] and nodMain.nodBike.enmClass == GameSettings.intBike
+		var pnlStats: StatsPanel = StatsPanel.new()
+		pnlStats.nodStats = nodMain.nodStats
+		pnlStats.intBike = GameSettings.intBike
+		root.add_child(pnlStats)
+		var optLaps: OptionButton = pnlStats.find_children("*", "OptionButton", true, false)[0] as OptionButton
+		bolRight = bolRight and optLaps.get_item_text(optLaps.selected) == arrShown[-1]
+		optLaps.item_selected.emit(0)
+		bolRight = bolRight and pnlStats.intBike == int(GameSettings.ARR_BIKE_ORDER[0])
+		pnlStats.free()
+	_expect(bolRight, "each name picks its own bike and its own laps: %s" % ", ".join(arrShown))
+	GameSettings.intBike = 0
+	ctlTitle.bike_changed.emit()
+
+
 func _check_menus(intOther: int) -> void:
 	var nodMain: Main = current_scene as Main
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
@@ -186,6 +215,7 @@ func _check_menus(intOther: int) -> void:
 	_press(KEY_B)
 	await _frames(2)
 	_expect(nodMain.nodBike.objRoute == null, "the riding keys do nothing there")
+	await _check_bikes(nodMain, ctlTitle)
 	# The time of day and the route.
 	for intTime: int in GameSettings.ARR_TIME_HOURS.size():
 		GameSettings.intTime = intTime

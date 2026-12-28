@@ -18,6 +18,16 @@ const ARR_TIME_NAMES: Array[String] = ["Morning", "Midday", "Afternoon", "Evenin
 ## The hour each stands for (see DayLight). Below 0: the computer's own clock.
 const ARR_TIME_HOURS: Array[float] = [8.0, 12.5, 16.0, 19.5, 0.0, -1.0]
 
+## The order of the bikes in the lists on the title screen and the pause card. Move them round as you like, each one once:
+## what is saved goes by the class itself, so settings, lap times and ghosts stay as they are.
+const ARR_BIKE_ORDER: Array[MotorbikeController.Class] = [
+	MotorbikeController.Class.SPORTBIKE,
+	MotorbikeController.Class.SUPERSPORT,
+	MotorbikeController.Class.SUPERSTOCK,
+	MotorbikeController.Class.SUPERBIKE,
+	MotorbikeController.Class.SIDECAR,
+]
+
 ## The season: the one outside by the date, or one of Seasons.Season, plus 1.
 const ARR_SEASON_NAMES: Array[String] = ["By the date", "Spring", "Summer", "Autumn", "Winter"]
 ## In the order of Weather.Mode.
