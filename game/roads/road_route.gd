@@ -24,6 +24,8 @@ const FLT_CREST_BEND: float = 0.0004
 const INT_CREST_AHEAD: int = 20
 ## How fast to be where the road stops (m/s).
 const FLT_DEAD_END: float = 2.0
+## Faster than any bike: where no bend ahead holds it back (m/s).
+const FLT_NO_BEND: float = 1000.0
 ## The racing line (Pace.bolLine): the road smoothed over this many points to each side, three times, less the same over
 ## INT_LINE_WIDE, which is what takes it wide before and after a bend.
 const INT_LINE_NEAR: int = 5
@@ -70,6 +72,9 @@ var vc3Points: PackedVector3Array = PackedVector3Array()
 var fltSpeeds: PackedFloat32Array = PackedFloat32Array()
 ## The same with only ARR_HOLDS of that grip, worked out when first asked for.
 var _dicSlower: Dictionary[float, PackedFloat32Array] = {}
+## For each share of the grip that there are racing speeds for: what the bends and the braking for them allow, and
+## nothing else, so it is far above any top speed on a straight.
+var _dicBends: Dictionary[float, PackedFloat32Array] = {}
 ## At every point, how far left (below 0) and right of the line there is room to ride (m). Both are left of it
 ## where an island stands in the middle of the road.
 var fltLeft: PackedFloat32Array = PackedFloat32Array()
@@ -118,6 +123,7 @@ func use_pace(objFor: Pace) -> void:
 		return
 	objPace = objFor
 	_dicSlower.clear()
+	_dicBends.clear()
 	fltShift = PackedFloat32Array() # (Not in the way while the new one is worked out.)
 	fltShift = _racing_line() if objPace.bolLine and not bolOpen else PackedFloat32Array()
 	fltSpeeds = racing_speeds(1.0)
@@ -217,13 +223,24 @@ func beside(fltAlong: float, fltLine: float = 0.0) -> Vector3:
 
 ## Racing speed here (m/s), when the tyres have this share of their full grip.
 func speed_at(fltAlong: float, fltHold: float = 1.0) -> float:
+	return _blended(_speeds_for, fltAlong, fltHold)
+
+
+## The most that the bends allow here with room to brake for the next one (m/s), whatever the bike's top speed is and
+## however fast it came out of the last one.
+func bend_speed_at(fltAlong: float, fltHold: float = 1.0) -> float:
+	return _blended(_bends_for, fltAlong, fltHold)
+
+
+## cbSpeeds gives the speeds at every point for one of ARR_HOLDS.
+func _blended(cbSpeeds: Callable, fltAlong: float, fltHold: float) -> float:
 	if fltHold >= 0.999:
-		return _speed_in(fltSpeeds, fltAlong)
+		return _speed_in(cbSpeeds.call(ARR_HOLDS[0]), fltAlong)
 	var intLess: int = 1
 	while intLess < ARR_HOLDS.size() - 1 and fltHold < ARR_HOLDS[intLess]:
 		intLess += 1
 	var fltShare: float = clampf(inverse_lerp(ARR_HOLDS[intLess], ARR_HOLDS[intLess - 1], fltHold), 0.0, 1.0)
-	return lerpf(_speed_in(_speeds_for(ARR_HOLDS[intLess]), fltAlong), _speed_in(_speeds_for(ARR_HOLDS[intLess - 1]), fltAlong), fltShare)
+	return lerpf(_speed_in(cbSpeeds.call(ARR_HOLDS[intLess]), fltAlong), _speed_in(cbSpeeds.call(ARR_HOLDS[intLess - 1]), fltAlong), fltShare)
 
 
 func _speed_in(fltIn: PackedFloat32Array, fltAlong: float) -> float:
@@ -237,6 +254,12 @@ func _speeds_for(fltHold: float) -> PackedFloat32Array:
 	if not _dicSlower.has(fltHold):
 		_dicSlower[fltHold] = racing_speeds(fltHold)
 	return _dicSlower[fltHold]
+
+
+func _bends_for(fltHold: float) -> PackedFloat32Array:
+	if not _dicBends.has(fltHold):
+		_speeds_for(fltHold) # (Works out both.)
+	return _dicBends[fltHold]
 
 
 ## Works out the slower speeds now, so that the first wet corner doesn't have to wait for them.
@@ -272,7 +295,7 @@ func racing_speeds(fltHold: float) -> PackedFloat32Array:
 		var vc3After: Vector3 = vc3Line[(intPoint + 3) % intCount]
 		var fltTurn: float = RoadPlanner.bend(vc3Before, vc3Line[intPoint], vc3After)
 		var fltBend: float = absf(fltTurn)
-		fltOut[intPoint] = minf(sqrt(objPace.cornering(fltTurn) * fltHold / maxf(fltBend, 0.0001)), objPace.fltTop)
+		fltOut[intPoint] = sqrt(objPace.cornering(fltTurn) * fltHold / maxf(fltBend, 0.0001))
 		if fltBend >= FLT_CREST_BEND:
 			intLastBend = intRound
 		if intRound - intLastBend <= INT_CREST_AHEAD:
@@ -282,6 +305,7 @@ func racing_speeds(fltHold: float) -> PackedFloat32Array:
 		var intPoint: int = intCount - 1 - intRound % intCount
 		var fltNext: float = fltOut[(intPoint + 1) % intCount]
 		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(fltNext * fltNext + 2.0 * objPace.fltBraking * fltHold * FLT_STEP))
+	fltOut = _keep_bends(fltHold, fltOut)
 	for intRound: int in intCount * 2:
 		var intPoint: int = intRound % intCount
 		var intBefore: int = (intPoint - 1 + intCount) % intCount
@@ -293,13 +317,22 @@ func racing_speeds(fltHold: float) -> PackedFloat32Array:
 	return fltOut
 
 
+## Notes these as what the bends allow. The answer is the same, but no faster than the bike goes.
+func _keep_bends(fltHold: float, fltBends: PackedFloat32Array) -> PackedFloat32Array:
+	_dicBends[fltHold] = fltBends
+	var fltOut: PackedFloat32Array = fltBends.duplicate()
+	for intPoint: int in fltOut.size():
+		fltOut[intPoint] = minf(fltOut[intPoint], objPace.fltTop)
+	return fltOut
+
+
 ## The same for an open way, whose two ends have nothing to do with each other: down to walking pace where the road
 ## stops.
 func _open_speeds(fltHold: float) -> PackedFloat32Array:
 	var intCount: int = vc3Points.size()
 	var fltOut: PackedFloat32Array = PackedFloat32Array()
 	fltOut.resize(intCount)
-	var fltAfter: float = FLT_DEAD_END if bolDeadEnd else objPace.fltTop
+	var fltAfter: float = FLT_DEAD_END if bolDeadEnd else FLT_NO_BEND
 	var fltTight: PackedFloat32Array = PackedFloat32Array() # Street corners are short: seen from closer by.
 	fltTight.resize(intCount)
 	for intPoint: int in range(2, intCount - 2):
@@ -308,7 +341,7 @@ func _open_speeds(fltHold: float) -> PackedFloat32Array:
 	for intPoint: int in range(intCount - 1, -1, -1):
 		var vc3Before: Vector3 = vc3Points[maxi(intPoint - 3, 0)]
 		var vc3After: Vector3 = vc3Points[mini(intPoint + 3, intCount - 1)]
-		var fltMost: float = objPace.fltTop
+		var fltMost: float = FLT_NO_BEND
 		if intPoint >= 3 and intPoint < intCount - 3:
 			var fltBend: float = absf(RoadPlanner.bend(vc3Before, vc3Points[intPoint], vc3After))
 			var fltCorner: float = maxf(fltBend, maxf(fltTight[intPoint], maxf(fltTight[intPoint - 1], fltTight[intPoint + 1]))) # (No faster before it is through.)
@@ -322,6 +355,7 @@ func _open_speeds(fltHold: float) -> PackedFloat32Array:
 			fltMost = FLT_DEAD_END
 		fltAfter = minf(fltMost, sqrt(fltAfter * fltAfter + 2.0 * objPace.fltBraking * fltHold * FLT_STEP))
 		fltOut[intPoint] = fltAfter
+	fltOut = _keep_bends(fltHold, fltOut)
 	for intPoint: int in range(1, intCount):
 		var fltBefore: float = fltOut[intPoint - 1]
 		var fltClimb: float = (vc3Points[intPoint].y - vc3Points[intPoint - 1].y) / FLT_STEP

@@ -51,8 +51,23 @@ static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, 
 
 ## Racing speed a moment from now on that line, for the grip the tyres have now (wet road, cold tyres): the inside of a bend is tighter than its middle. More in a slipstream.
 static func speed(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0) -> float:
-	var fltPlace: float = nodBike.fltAlong + nodBike.fltSpeed * 0.25
-	return objRoute.speed_at(fltPlace, nodBike.hold()) * sqrt(clampf(1.0 - (objRoute.aside(fltPlace, fltLine) - objRoute.shift_at(fltPlace)) * objRoute.bend_at(fltPlace), 0.6, 1.0)) * nodBike.tow_pace()
+	var fltPlace: float = _soon(nodBike)
+	return objRoute.speed_at(fltPlace, nodBike.hold()) * _on_line(objRoute, fltPlace, fltLine) * nodBike.tow_pace()
+
+
+## The same, but only what the bends ahead allow: on a straight it is faster than any bike goes.
+static func bend_speed(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0) -> float:
+	var fltPlace: float = _soon(nodBike)
+	return objRoute.bend_speed_at(fltPlace, nodBike.hold()) * _on_line(objRoute, fltPlace, fltLine)
+
+
+static func _soon(nodBike: RoadBike) -> float:
+	return nodBike.fltAlong + nodBike.fltSpeed * 0.25
+
+
+## The share of the speed in the middle of the road (or on the racing line) that this line takes.
+static func _on_line(objRoute: RoadRoute, fltPlace: float, fltLine: float) -> float:
+	return sqrt(clampf(1.0 - (objRoute.aside(fltPlace, fltLine) - objRoute.shift_at(fltPlace)) * objRoute.bend_at(fltPlace), 0.6, 1.0))
 
 
 static func throttle(nodBike: RoadBike, fltWanted: float) -> float:
