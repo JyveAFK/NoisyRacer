@@ -115,6 +115,10 @@ class House:
 	## How far the tarmac goes on round a roof over petrol pumps, or in front of a building (m).
 	var fltPaved: float = 0.0
 	var strName: String = ""
+	## A pub on a barge (BargeMesh): trnAt is then on the water, with +z to the bow. How far off the quay is, less than 0
+	## without one, and how high over the water (m).
+	var bolAfloat: bool = false
+	var vc2Quay: Vector2 = Vector2.ZERO
 
 
 ## Something at a place along a road. fltOut is from the tarmac's edge to its near side (m).

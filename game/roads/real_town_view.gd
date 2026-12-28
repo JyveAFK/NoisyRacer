@@ -163,12 +163,15 @@ func _build(vc3iKey: Vector3i) -> void:
 	vc3Middle.y = roundf(resLand.height(vc3Middle.x, vc3Middle.z))
 	var cbGround: Callable = func(fltX: float, fltZ: float) -> float: # What is in a dock is a boat.
 		return maxf(resLand.ride_height(fltX, fltZ), resLand.water_level(fltX, fltZ))
+	var objWater: PlaceWater = (resLand as PlaceSettings).real_water() if resLand is PlaceSettings else null
 	var arrAll: Array[RoadPlaces.House] = []
 	var arrTrimmed: Array[RoadPlaces.House] = []
 	for intU: int in intEach:
 		for intV: int in intEach:
 			for intBox: int in objHouses.boxes_in(Vector2i(vc3iKey.x * intEach + intU, vc3iKey.y * intEach + intV)):
 				var objHouse: RoadPlaces.House = objHouses.house(intBox, cbGround)
+				if objWater != null:
+					BargeMesh.launch(objHouse, objWater)
 				if vc3iKey.z == 1 and objHouse.intKind in [RealHouses.Kind.CANOPY, RealHouses.Kind.CARPARK]: # As a block it would be a hall.
 					continue
 				arrAll.append(objHouse)
@@ -184,8 +187,8 @@ func _build(vc3iKey: Vector3i) -> void:
 	if vc3iKey.z == 1:
 		dicDone["buffers"] = [_blocks(arrAll, vc3Middle, true), _blocks(arrAll, vc3Middle, false)]
 	else:
-		var objTrimmings: RoadCivicMesh = RoadCivicMesh.new()
-		dicDone["arrays"] = [RoadCivicMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
+		var objTrimmings: BargeMesh = BargeMesh.new()
+		dicDone["arrays"] = [BargeMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
 		dicDone["words"] = objTrimmings.arrWords
 	_mtxDone.lock()
 	_arrDone.append(dicDone)
