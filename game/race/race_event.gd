@@ -24,6 +24,8 @@ enum State { OFF, READY, COUNTING, RUNNING, FINISHED }
 
 const ARR_KIND_NAMES: Array[String] = ["Practice", "Time trial", "Race"]
 const INT_MOST_LAPS: int = 6
+## Stops are only for events of this many laps or more.
+const INT_STOP_LAPS: int = 3
 ## When each rider got this far is noted every so many metres.
 const FLT_NOTE: float = 50.0
 ## Times are compared this often in a lap, the last one at the line.
@@ -74,6 +76,16 @@ const FLT_TOUCH_TIME: float = 0.7
 @export_group("Slipstream")
 ## The share of the air's drag that is gone close behind another rider, for you and the rivals. 0 switches it off.
 @export_range(0.0, 0.6, 0.01) var fltSlipstream: float = 0.2
+@export_group("Stops")
+## Seconds for a whole tank of fuel, a set of tyres, and the toilet.
+@export_range(1.0, 30.0, 0.5) var fltFuelTime: float = 8.0
+@export_range(1.0, 30.0, 0.5) var fltTyreTime: float = 6.0
+@export_range(1.0, 30.0, 0.5) var fltToiletTime: float = 5.0
+## The share of their grip that worn out tyres have left, and the share of the event that a set lasts.
+@export_range(0.5, 1.0, 0.01) var fltWornGrip: float = 0.85
+@export_range(0.5, 3.0, 0.05) var fltTyresLast: float = 1.25
+## The share of the event after which a rider starts to get unsteady without a stop at the toilet.
+@export_range(0.2, 1.0, 0.05) var fltPressingAt: float = 0.55
 
 ## Counts them, to tell one from the next.
 var intEvent: int = 0
@@ -81,6 +93,8 @@ var enmKind: Kind = Kind.PRACTICE
 var enmState: State = State.OFF
 var intLaps: int = 3
 var fltSkill: float = 0.5
+## Fuel, tyres and the toilet matter, and there is a bay to stop in (PitBay).
+var bolStops: bool = false
 var objRoute: RoadRoute = null
 ## Everybody, the player first; order() has them by place.
 var arrRiders: Array[Rider] = []
@@ -121,6 +135,8 @@ class Rider:
 	var fltOrder: float = INF
 	## When it got to every FLT_NOTE metres (s).
 	var fltPassed: PackedFloat32Array = PackedFloat32Array()
+	## In an event with stops: the fuel, tyres and so on, and how often and how long it stopped.
+	var objNeeds: RideNeeds = null
 
 	## Seconds since Go.
 	func time() -> float:
@@ -165,8 +181,9 @@ func is_race() -> bool:
 	return is_on() and enmKind == Kind.RACE
 
 
-## The player's bike is at the start of the route: puts everybody on the grid.
-func prepare(enmWhat: Kind, intOfLaps: int, fltOfRivals: float) -> void:
+## The player's bike is at the start of the route: puts everybody on the grid. With bolWithStops they have to look after their fuel,
+## tyres and so on, if there are laps enough for that.
+func prepare(enmWhat: Kind, intOfLaps: int, fltOfRivals: float, bolWithStops: bool = false) -> void:
 	stop()
 	if enmWhat == Kind.PRACTICE:
 		return
@@ -198,8 +215,34 @@ func prepare(enmWhat: Kind, intOfLaps: int, fltOfRivals: float) -> void:
 	for objOne: Rider in arrRiders:
 		objOne.nodRides.bolHeld = true
 		objOne.nodRides.bolEvent = true
-	_strFiled = RaceRecords.name_for(nodBike.enmClass, nodBike.bolWetLap, intLaps)
+	bolStops = bolWithStops and can_stop(intLaps) and objRoute.objPit != null
+	if bolStops:
+		_fill_up()
+	_strFiled = RaceRecords.name_for(nodBike.enmClass, nodBike.bolWetLap, intLaps, bolStops)
 	objBest = objRecords.trial(objRoute.strName, _strFiled)
+
+
+## Is an event of so many laps long enough for stops?
+static func can_stop(intOfLaps: int) -> bool:
+	return intOfLaps >= INT_STOP_LAPS
+
+
+## Everybody starts with a full tank and new tyres for the road as it is. The rivals share the laps to stop on among them.
+func _fill_up() -> void:
+	var intStopLaps: Array = Array(PitStop.laps_for(intLaps))
+	intStopLaps.shuffle()
+	for intRider: int in arrRiders.size():
+		var nodRides: RoadBike = arrRiders[intRider].nodRides
+		var objNeeds: RideNeeds = RideNeeds.new()
+		objNeeds.fltTimes = PackedFloat32Array([fltFuelTime, fltTyreTime, fltTyreTime, fltToiletTime])
+		objNeeds.fltWornGrip = fltWornGrip
+		objNeeds.fltTyresLast = fltTyresLast
+		objNeeds.fltPressingAt = fltPressingAt
+		objNeeds.setup(objRoute.length(), intLaps, nodBike.fltSurface)
+		arrRiders[intRider].objNeeds = objNeeds
+		nodRides.objNeeds = objNeeds
+		nodRides.objStop = PitStop.new()
+		nodRides.objStop.setup(nodRides, intLaps, int(intStopLaps[intRider % intStopLaps.size()]))
 
 
 func _enter(strName: String, colDot: Color, nodRides: RoadBike) -> Rider:
@@ -288,6 +331,8 @@ func stop() -> void:
 	nodBike.arrOthers.clear()
 	nodBike.bolHeld = false
 	nodBike.bolEvent = false
+	nodBike.leave_event()
+	bolStops = false
 	nodBike.fltTowMost = 0.0
 	nodBike.fltTow = 0.0
 	nodBike.bolInputEnabled = true
@@ -372,6 +417,7 @@ func _on_lapped(fltSeconds: float, objOne: Rider) -> void:
 	# The next note is a little past the line: when it would have got there.
 	var fltRest: float = float(objOne.fltPassed.size()) * FLT_NOTE - objRoute.length() * float(intLaps)
 	objOne.fltPassed.append(objOne.fltBefore + fltRest / maxf(objOne.nodRides.fltSpeed, 1.0))
+	objOne.nodRides.leave_event()
 	if not objOne.bolPlayer:
 		(objOne.nodRides as RivalBike).bolDone = true
 
@@ -387,7 +433,7 @@ func _finish() -> void:
 	_fltHelpWas = nodBike.fltHelp
 	nodBike.fltHelp = RoadBike.FLT_AUTO
 	nodBike.bolInputEnabled = false
-	_strFiled = RaceRecords.name_for(nodBike.enmClass, objPlayer.bolWet, intLaps)
+	_strFiled = RaceRecords.name_for(nodBike.enmClass, objPlayer.bolWet, intLaps, bolStops)
 	objBest = objRecords.trial(objRoute.strName, _strFiled)
 	if has_result():
 		intScore = RideStats.score(objRoute.length() * float(intLaps), objPlayer.fltTotal, objPlayer.fltHelp)

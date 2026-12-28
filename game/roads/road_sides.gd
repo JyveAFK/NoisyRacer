@@ -11,7 +11,7 @@ extends RefCounted
 ## A place is a road's number, metres along it, and metres across (right of the middle is positive).
 
 enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST, ESTATE }
-enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL, PARAPET }
+enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL, PARAPET, PIT }
 
 const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast", "Housing estate"]
 
@@ -127,7 +127,8 @@ const INT_SKIP_STREETS: int = 2
 var _bolStreets: bool = false
 
 
-func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
+## arrRoutes are those that get a bay to stop in, by their start (PitBay).
+func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], arrRoutes: Array[RoadRoute] = []) -> void:
 	_arrRoads = arrRoads
 	_arrNodes = arrNodes
 	arrStretches.clear()
@@ -160,6 +161,7 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		if objRoad.bolDeadEnd and not objRoad.bolLane:
 			objRoad.fltEndPath = DIC_END_PATH.get(arrStretches[intRoad][-1].kind, 0.0)
 	RoadWidths.lay_gravel(resIsland, arrRoads, arrNodes, self)
+	var arrBays: Array[PitBay] = PitBay.lay(arrRoads, arrNodes, arrRoutes, self)
 	for intRoad: int in arrRoads.size():
 		var objRoad: RoadLine = arrRoads[intRoad]
 		var arrLists: Array[PackedInt32Array] = []
@@ -174,6 +176,8 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 				_keep(_whole(objParapet, kind_at(intRoad, vc2Bridge.x), intRoad, fltSide, vc2Stands.x, vc2Stands.y, PackedVector2Array()))
 			for vc2Part: Vector2 in RoadWidths.gravel_parts(objRoad, fltSide):
 				_keep(_whole(_run(Part.GRAVEL, 0.0, 1.0, 0.0, false), kind_at(intRoad, vc2Part.x), intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
+	for objBay: PitBay in arrBays:
+		_keep(_whole(_run(Part.PIT, 0.0, PitBay.FLT_WIDE, 0.0, false), kind_at(objBay.intRoad, objBay.fltFrom), objBay.intRoad, objBay.fltSide, objBay.fltFrom, objBay.fltTo, PackedVector2Array()))
 
 
 static func is_built_up(intKind: Kind) -> bool:

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Checks events: the countdown, a time trial and what is kept of it, cutting across, a race against the computer riders at any
-## skill, riders touching, getting back on among others, the slipstream, and the rivals' own lines.
-## godot --headless --path . -s tools/race_check.gd [-- --part=start|trial|cut|touch|tow|lines|race --route=4 --class=0 --seed=1 --skill=0,0.5,1 --laps=1 --wet --place=FILE --no-tow --no-lines]
+## skill, riders touching, getting back on among others, the slipstream, the rivals' own lines, and stops for fuel, tyres and
+## the toilet: what they do by hand (needs), and whole races with them (stops).
+## godot --headless --path . -s tools/race_check.gd [-- --part=start|trial|cut|touch|tow|lines|needs|stops|race --route=4 --class=0 --seed=1 --skill=0,0.5,1 --laps=1 --wet --place=FILE --no-tow --no-lines]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time. --route=all races on every
 ## route in turn; with --part=race that is the way to see how rivals of a skill get round.
 
@@ -92,6 +93,11 @@ func _run() -> void:
 			_check_tow(nodMain)
 		if _strPart in ["", "lines"]:
 			_check_lines(nodMain)
+		if _strPart in ["", "needs"]:
+			_check_needs(nodMain)
+		if _strPart in ["", "stops"]:
+			for fltSkill: float in _fltSkills if _strPart == "stops" else PackedFloat64Array([0.5]):
+				_check_stops(nodMain, fltSkill)
 		if _strPart in ["", "race"]:
 			for fltSkill: float in _fltSkills:
 				_check_race(nodMain, fltSkill)
@@ -111,7 +117,7 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 
 
 ## On the grid, with everything that is counted here from zero.
-func _line_up(nodMain: Main, enmKind: RaceEvent.Kind, intLaps: int, fltSkill: float = 0.5) -> void:
+func _line_up(nodMain: Main, enmKind: RaceEvent.Kind, intLaps: int, fltSkill: float = 0.5, bolStops: bool = false) -> void:
 	_arrSaid.clear()
 	_arrSplits.clear()
 	_intFinished = 0
@@ -119,7 +125,7 @@ func _line_up(nodMain: Main, enmKind: RaceEvent.Kind, intLaps: int, fltSkill: fl
 	nodMain.nodBike.stop()
 	nodMain.nodBike.fltHelp = 0.0
 	nodMain.ride_bike(true)
-	nodMain.nodRace.prepare(enmKind, intLaps, fltSkill)
+	nodMain.nodRace.prepare(enmKind, intLaps, fltSkill, bolStops)
 	nodMain.nodRace.go()
 	for objOne: RaceEvent.Rider in nodMain.nodRace.arrRiders:
 		objOne.nodRides.set_process(false)
@@ -381,6 +387,160 @@ func _check_lines(nodMain: Main) -> void:
 		if float(arrTry[2]) < 5.0:
 			_expect(fltNearest > RaceEvent.FLT_BIKE_WIDE + nodYou.fltWider * 2.0 and intCovered[-1] == 0, "with somebody alongside it leaves them room: never nearer than %.1f m" % fltNearest)
 	_expect(intCovered[0] == 0 and intCovered[1] == 1 and fltAt[1] > fltAt[0] + 0.4, "somebody close behind: covers the inside once, %.1f m further in than its line (%.1f m without)" % [fltAt[1], fltAt[0]])
+	nodRace.stop()
+
+
+## Fuel, tyres and the toilet by hand: how long each lasts, what happens without, and the jobs in the bay.
+func _check_needs(nodMain: Main) -> void:
+	var nodRace: RaceEvent = nodMain.nodRace
+	var nodBike: RoadBike = nodMain.nodBike
+	_line_up(nodMain, RaceEvent.Kind.TRIAL, 2, 0.5, true)
+	_expect(not nodRace.bolStops and nodBike.objNeeds == null, "two laps are too few for stops")
+	_line_up(nodMain, RaceEvent.Kind.TRIAL, 3)
+	_expect(nodBike.objNeeds == null and nodBike.hold() == nodBike.fltSurface * nodBike.fltColdGrip, "and without them nothing changes")
+	for intLaps: int in range(RaceEvent.INT_STOP_LAPS, RaceEvent.INT_MOST_LAPS + 1):
+		var strLasts: String = ""
+		var bolGood: bool = true
+		for fltThrottle: float in [0.0, 1.0]:
+			var objTank: RideNeeds = RideNeeds.new()
+			objTank.setup(1000.0, intLaps, 1.0)
+			while not objTank.is_empty():
+				objTank.ride(10.0, fltThrottle, 0.5, 1.0, 0.1)
+				strLasts = strLasts if not objTank.is_empty() else strLasts + " %.2f" % (float(intLaps) * (objTank.fltWear * objTank.fltTyresLast))
+			bolGood = bolGood and objTank.fltWear * objTank.fltTyresLast < 0.99 # (With half the grip in use a set wears as it should.)
+		var intAfter: PackedInt32Array = PitStop.laps_for(intLaps)
+		_expect(bolGood and intAfter.size() >= 2, "%d laps: a tank lasts%s of them, so nobody gets through on one, and one stop will do after %s" % [intLaps, strLasts, " or ".join(Array(intAfter).map(func(intOne: int) -> String: return str(intOne)))])
+	_line_up(nodMain, RaceEvent.Kind.TRIAL, 3, 0.5, true)
+	while nodRace.enmState == RaceEvent.State.COUNTING:
+		_frame(nodMain)
+	var objNeeds: RideNeeds = nodBike.objNeeds
+	_expect(nodRace.bolStops and objNeeds.fltFuel == 1.0 and objNeeds.enmTyre == RideNeeds.suits(nodBike.fltSurface), "three laps with stops: a full tank and %s" % RideNeeds.ARR_TYRE_NAMES[objNeeds.enmTyre].to_lower())
+	# In the last box, with each job held on to.
+	var objBay: PitBay = nodBike.objRoute.objPit
+	_stand_in(nodMain, PitBay.ARR_BOXES[3], PitBay.FLT_BOX_OUT)
+	_frame(nodMain)
+	_expect(nodBike.is_in_bay() and nodBike.fltGrip > 0.99 and absf(nodBike.global_position.y - (objBay.place(PitBay.ARR_BOXES[3], PitBay.FLT_BOX_OUT).origin.y)) < 0.1, "the bay is level with the road and holds like it")
+	objNeeds.fltFuel = 0.0
+	objNeeds.fltWear = 1.0
+	objNeeds.fltToilet = 1.0
+	for arrJob: Array in [[RideNeeds.Job.FUEL, nodRace.fltFuelTime, "a whole tank"], [RideNeeds.Job.WET_TYRES, nodRace.fltTyreTime, "wet tyres"], [RideNeeds.Job.ROAD_TYRES, nodRace.fltTyreTime, "road tyres"], [RideNeeds.Job.TOILET, nodRace.fltToiletTime, "the toilet"]]:
+		var vc3At: Vector3 = nodBike.global_position
+		nodBike.intPitJob = int(arrJob[0])
+		nodBike.fltThrottleOverride = 1.0
+		var fltTook: float = 0.0
+		nodBike.fltTyreHeat = 1.0
+		while fltTook < 20.0 and (fltTook < 0.1 or nodBike._bolServed):
+			_frame(nodMain)
+			fltTook += FLT_FRAME
+		nodBike.fltThrottleOverride = 0.0
+		var bolDone: bool = [objNeeds.fltFuel == 1.0, objNeeds.enmTyre == RideNeeds.Tyre.ROAD and objNeeds.fltWear == 0.0, objNeeds.enmTyre == RideNeeds.Tyre.WET and objNeeds.fltWear == 0.0, objNeeds.fltToilet == 0.0][int(arrJob[0])]
+		_expect(bolDone and absf(fltTook - float(arrJob[1])) < 0.1 and nodBike.global_position.distance_to(vc3At) < 0.3, "%s in %.1f s, held still against the throttle" % [arrJob[2], fltTook])
+		if int(arrJob[0]) in [RideNeeds.Job.ROAD_TYRES, RideNeeds.Job.WET_TYRES]:
+			_expect(nodBike.fltTyreHeat < 0.1, "     and they are cold")
+		_stand_in(nodMain, PitBay.ARR_BOXES[3], PitBay.FLT_BOX_OUT)
+		_frame(nodMain)
+	_expect(objNeeds.intStops == 1, "all of that was one stop")
+	# Letting go: tyres keep what is done, the way to the toilet is walked back.
+	objNeeds.fltWear = 0.5
+	objNeeds.fltToilet = 0.8
+	for arrHeld: Array in [[RideNeeds.Job.ROAD_TYRES, 3.0], [-1, 1.0]]:
+		nodBike.intPitJob = int(arrHeld[0])
+		for intFrame: int in roundi(float(arrHeld[1]) / FLT_FRAME):
+			_frame(nodMain)
+	_expect(absf(objNeeds.share(RideNeeds.Job.ROAD_TYRES) - 0.5) < 0.02, "letting go of the tyres keeps what is done")
+	nodBike.intPitJob = RideNeeds.Job.TOILET
+	for intFrame: int in 60:
+		_frame(nodMain)
+	nodBike.intPitJob = -1
+	nodBike.fltThrottleOverride = 1.0
+	var fltBack: float = 0.0
+	while nodBike.fltSpeed <= 0.0 and fltBack < 9.0:
+		_frame(nodMain)
+		fltBack += FLT_FRAME
+	_expect(objNeeds.fltToilet > 0.79 and absf(fltBack - 1.0) < 0.1, "letting go on the way to the toilet: back on the bike after %.1f s, and it goes again" % fltBack)
+	nodBike.fltThrottleOverride = 0.0
+	# Without stopping.
+	var fltGrips: PackedFloat32Array = PackedFloat32Array()
+	for arrTry: Array in [[RideNeeds.Tyre.ROAD, 0.0, 1.0], [RideNeeds.Tyre.ROAD, 1.0, 1.0], [RideNeeds.Tyre.WET, 0.0, 1.0], [RideNeeds.Tyre.ROAD, 0.0, 0.75], [RideNeeds.Tyre.WET, 0.0, 0.75]]:
+		objNeeds.enmTyre = arrTry[0] as RideNeeds.Tyre
+		objNeeds.fltWear = float(arrTry[1])
+		fltGrips.append(float(arrTry[2]) * objNeeds.hold(float(arrTry[2])))
+	_expect(fltGrips[0] > fltGrips[1] and fltGrips[0] > fltGrips[2] and fltGrips[4] > fltGrips[3], "grip on a dry road: new %.2f, worn out %.2f, wet tyres %.2f; on a soaked one: road tyres %.2f, wet tyres %.2f" % Array(fltGrips))
+	_line_up(nodMain, RaceEvent.Kind.TRIAL, 3, 0.5, true)
+	while nodRace.enmState == RaceEvent.State.COUNTING:
+		_frame(nodMain)
+	nodBike.objStop = null
+	nodBike.objNeeds.fltToilet = 1.0
+	var fltWide: float = 0.0
+	for intFrame: int in 60 * 40:
+		_frame(nodMain, 0.7)
+		fltWide = maxf(fltWide, absf(nodBike.fltAcross))
+	_expect(fltWide > 0.1 and nodRace.objPlayer.intCrashes == 0, "needing the toilet badly: up to %.2f m from its line, and no crash" % fltWide)
+	nodBike.objNeeds.fltFuel = 0.0
+	for intFrame: int in 60 * 40:
+		_frame(nodMain, 0.7)
+	_expect(absf(nodBike.fltSpeed * ViewHud.FLT_MPH - 30.0) < 6.0, "out of fuel it goes on at %.0f mph" % (nodBike.fltSpeed * ViewHud.FLT_MPH))
+	nodRace.stop()
+	_expect(nodBike.objNeeds == null, "leaving the event leaves all that too")
+
+
+## The player's bike standing still at a place in the bay.
+func _stand_in(nodMain: Main, fltInto: float, fltOut: float) -> void:
+	var trnAt: Transform3D = nodMain.nodBike.objRoute.objPit.place(fltInto, fltOut)
+	trnAt.origin = trnAt.origin - Vector3(nodMain.nodTerrain.get_origin().x, 0.0, nodMain.nodTerrain.get_origin().y)
+	nodMain.nodBike.fltAlong = nodMain.nodBike.objRoute.fltPit + fltInto
+	nodMain.nodBike.place(Transform3D(Basis.looking_at(Vector3(-trnAt.basis.z.x, 0.0, -trnAt.basis.z.z)), trnAt.origin))
+
+
+## A whole race with stops, the player's bike on auto: everybody stops once, not all on the same lap, and gets home.
+func _check_stops(nodMain: Main, fltSkill: float) -> void:
+	var nodRace: RaceEvent = nodMain.nodRace
+	var intLaps: int = maxi(_intLaps, RaceEvent.INT_STOP_LAPS)
+	var intStart: int = Time.get_ticks_msec()
+	_line_up(nodMain, RaceEvent.Kind.RACE, intLaps, fltSkill, true)
+	var arrAfter: Array[PackedInt32Array] = []
+	var arrStood: Array[bool] = []
+	var fltLeast: float = 1.0
+	var fltDry: float = 0.0
+	for objOne: RaceEvent.Rider in nodRace.arrRiders:
+		arrAfter.append(PackedInt32Array())
+		arrStood.append(false)
+		objOne.nodRides.crashed.connect(func(strWhy: String) -> void:
+			if nodRace.enmState == RaceEvent.State.RUNNING:
+				print("[race_check]      %s crashed at %.0f m: %s, %.0f mph, %s" % [objOne.strName, objOne.nodRides.fltAlong, strWhy, objOne.nodRides.fltSpeed * ViewHud.FLT_MPH, PitStop.State.keys()[objOne.nodRides.objStop.enmState] if objOne.nodRides.objStop != null else ""]))
+	var fltLong: float = nodMain.nodBike.objRoute.fltLapTime * float(intLaps)
+	var fltClock: float = 0.0
+	while fltClock < fltLong * 2.0 and not nodRace.arrRiders.all(func(objOne: RaceEvent.Rider) -> bool: return objOne.is_done()):
+		_frame(nodMain, RoadRider.FLT_PACE)
+		fltClock += FLT_FRAME
+		for intRider: int in nodRace.arrRiders.size():
+			var nodOne: RoadBike = nodRace.arrRiders[intRider].nodRides
+			if nodOne.objNeeds == null:
+				continue
+			fltLeast = minf(fltLeast, nodOne.objNeeds.fltFuel)
+			fltDry += FLT_FRAME if nodOne.objNeeds.is_empty() else 0.0
+			if nodOne._bolServed and not arrStood[intRider]:
+				arrAfter[intRider].append(nodOne.intLap - 1)
+				if OS.get_cmdline_user_args().has("--told"):
+					print("[race_check]      %s stops after %d laps in box %d (%.1f m aside, %.1f past it), fuel %.2f wear %.2f toilet %.2f, at %.0f s" % [nodRace.arrRiders[intRider].strName, nodOne.intLap - 1, nodOne.objStop.intBox, nodOne.fltAcross, nodOne.fltAlong - nodOne.objRoute.fltPit - PitBay.ARR_BOXES[nodOne.objStop.intBox], nodOne.objNeeds.fltFuel, nodOne.objNeeds.fltWear, nodOne.objNeeds.fltToilet, fltClock])
+			arrStood[intRider] = nodOne.is_in_bay() and (arrStood[intRider] or nodOne._bolServed)
+	var dicLaps: Dictionary[int, bool] = {}
+	var arrTold: Array[String] = []
+	var bolOnce: bool = true
+	var intCrashes: int = 0
+	for intRider: int in nodRace.arrRiders.size():
+		var objOne: RaceEvent.Rider = nodRace.arrRiders[intRider]
+		bolOnce = bolOnce and arrAfter[intRider].size() == 1
+		if not objOne.bolPlayer:
+			intCrashes += objOne.intCrashes
+			for intAfter: int in arrAfter[intRider]:
+				dicLaps[intAfter] = true
+		arrTold.append("%s %s, stopped after %s, stood %.0f s, %d crashes" % [objOne.strName, RideStats.time_text(objOne.fltTotal), " and ".join(Array(arrAfter[intRider]).map(func(intOne: int) -> String: return str(intOne))), objOne.objNeeds.fltStood, objOne.intCrashes])
+	print("[race_check]      %s" % "; ".join(arrTold))
+	_expect(nodRace.arrRiders.all(func(objOne: RaceEvent.Rider) -> bool: return objOne.is_done()) and bolOnce and fltDry == 0.0, "%s, %d laps with stops, skill %.2f%s: all home, after one stop each and never out of fuel (least %.0f%%) (%.0f s)" % [
+			nodRace.objRoute.strName, intLaps, fltSkill, ", wet" if _bolWet else "", fltLeast * 100.0, float(Time.get_ticks_msec() - intStart) * 0.001])
+	_expect(dicLaps.size() > 1, "the rivals stopped after different laps")
+	_expect(intCrashes <= 2 + floori(nodRace.objRoute.length() * float(intLaps) / 30000.0), "%d crashes of rivals" % intCrashes)
 	nodRace.stop()
 
 

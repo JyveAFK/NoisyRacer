@@ -1,10 +1,10 @@
 class_name TitleMenu
 extends Control
 ## The title card: which map (an island made from a seed, or the file of a real place), what kind of ride (practice, a time
-## trial, a race or a free ride) on which route, how many laps against how good rivals, class of bike, time of day and how much
-## help, then Ride. Another seed or season has to be loaded
-## before its routes are known, so the main button then loads it and comes back here. The same goes
-## for the tree distance on the options card. Every choice is saved when it is made.
+## trial, a race or a free ride) on which route, how many laps, with or without pit stops, against how good rivals, class of
+## bike, time of day and how much help, then Ride. Another seed or season has to be loaded before its routes are known, so the
+## main button then loads it and comes back here. The same goes for the tree distance on the options card. Every choice is
+## saved when it is made.
 ##
 ## Drop it in: Main makes one in its Menus layer, with nodMain set, and listens to its signals.
 
@@ -38,6 +38,7 @@ var _spnSeed: SpinBox
 var _btnFirst: Button
 var _optFree: OptionButton # Practice, time trial, race, free ride.
 var _optLaps: OptionButton
+var _chkStops: CheckButton
 var _rowRivals: Control
 var _lblMotto: Label
 var _btnRide: Button
@@ -127,7 +128,12 @@ func _ready() -> void:
 		_show_choices())
 	_optLaps.size_flags_horizontal = Control.SIZE_FILL
 	_lblRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rowRoute = Ui.row("", Ui.side_by_side([_optLaps, _lblRoute]))
+	_chkStops = Ui.tick("Pit stops", GameSettings.bolStops, func(bolOn: bool) -> void:
+		GameSettings.bolStops = bolOn
+		GameSettings.save_settings()
+		_show_choices())
+	_chkStops.tooltip_text = "From %d laps on. A tank of fuel does not last the distance, tyres wear, and so does your patience for the toilet: stop in the bay on the left just past the line" % RaceEvent.INT_STOP_LAPS
+	_rowRoute = Ui.row("", Ui.side_by_side([_optLaps, _chkStops, _lblRoute]))
 	boxCard.add_child(_rowRoute)
 	_rowRivals = Ui.row("Rivals", Ui.slider(0.05, GameSettings.fltRivals, func(fltValue: float) -> String: return "%.2f" % fltValue, func(fltValue: float) -> void:
 		GameSettings.fltRivals = fltValue
@@ -216,6 +222,7 @@ func _show_choices() -> void:
 	for ctlRow: Control in [_rowRoute, _rowBike, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
 	_optLaps.visible = event() != RaceEvent.Kind.PRACTICE
+	_chkStops.visible = _optLaps.visible and RaceEvent.can_stop(GameSettings.intLaps)
 	(_rowRoute.get_child(0) as Label).text = "Laps" if _optLaps.visible else ""
 	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE
 	_lblMotto.visible = not _rowRivals.visible # (Or the card would be higher than the screen.)
@@ -285,7 +292,7 @@ func _about(objRoute: RoadRoute) -> String:
 	if event() == RaceEvent.Kind.PRACTICE:
 		return _about_route(objRoute)
 	var strAll: String = "%.1f miles, about %s" % [objRoute.length() * float(GameSettings.intLaps) / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime * float(GameSettings.intLaps))]
-	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps)
+	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps, GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps) and objRoute.objPit != null)
 	if event() == RaceEvent.Kind.TRIAL:
 		var objBest: RaceRecords.Trial = nodMain.nodRace.objRecords.trial(objRoute.strName, strKind)
 		return strAll + (". Best %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")

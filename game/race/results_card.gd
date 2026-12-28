@@ -44,7 +44,7 @@ func _ready() -> void:
 		["Crashes", str(objYou.intCrashes)],
 		["Riding help", GameSettings.help_name(objYou.fltHelp)],
 		["Score", _score()],
-	]:
+	] + ([["Pit stops", "%d, %.0f s standing" % [objYou.objNeeds.intStops, objYou.objNeeds.fltStood]]] if objYou.objNeeds != null else []):
 		_cell(grdRest, str(arrOne[0]), StatsPanel.COL_FAINT)
 		_cell(grdRest, str(arrOne[1]))
 	var btnAgain: Button = Ui.button("Race again" if bolRace else "Ride it again", func() -> void: again_pressed.emit(), 62.0)

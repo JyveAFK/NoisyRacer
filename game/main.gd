@@ -34,6 +34,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodSides: RoadSideView
 @export var nodTowns: TownView
 @export var nodStart: StartArea
+@export var nodPits: PitView
 @export var nodBarriers: RaceBarriers
 @export var nodFree: FreeRide
 @export var nodSun: DirectionalLight3D
@@ -354,6 +355,7 @@ func _to_title() -> void:
 	bolPlaying = false
 	nodHud.visible = false
 	nodRace.stop()
+	nodPits.show_for(null)
 	nodBike.stop()
 	nodRide.stop()
 	nodCamera.set_active(false)
@@ -383,7 +385,8 @@ func start_ride() -> void:
 	nodRace.stop()
 	ride_bike(true)
 	if not bolFree:
-		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals)
+		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals, GameSettings.bolStops)
+	nodPits.show_for(nodRace.objRoute if nodRace.bolStops else null)
 	_use_ghosts()
 	nodBike.set_process(false)
 	_cbReady = func() -> void:

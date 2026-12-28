@@ -43,6 +43,9 @@ var intLooks: PackedInt32Array = PackedInt32Array()
 var fltExtra: PackedFloat32Array = PackedFloat32Array()
 var fltGravelLeft: PackedFloat32Array = PackedFloat32Array()
 var fltGravelRight: PackedFloat32Array = PackedFloat32Array()
+## And how wide the paving of a bay to stop in is there (m). PitBay fills them in; empty is none.
+var fltPitLeft: PackedFloat32Array = PackedFloat32Array()
+var fltPitRight: PackedFloat32Array = PackedFloat32Array()
 ## A dual carriageway: at every point half the width of the grass between its two sides (m), below
 ## RoadWidths.FLT_LEAST_RESERVE where they come together. From the map file, or from IslandRoads; empty is an ordinary road.
 var fltApart: PackedFloat32Array = PackedFloat32Array()
@@ -215,9 +218,14 @@ func gravel(fltSide: float, fltAlong: float) -> float:
 	return _between(fltGravelRight if fltSide > 0.0 else fltGravelLeft, fltAlong)
 
 
-## From the middle to where what stands beside the road is measured from: past the tarmac and the gravel (m).
+## How wide the paving of a bay beside the tarmac is here, on the left (-1) or the right (1) (m).
+func pit(fltSide: float, fltAlong: float) -> float:
+	return _between(fltPitRight if fltSide > 0.0 else fltPitLeft, fltAlong)
+
+
+## From the middle to where what stands beside the road is measured from: past the tarmac, and the gravel or a bay (m).
 func edge(fltSide: float, fltAlong: float) -> float:
-	return half(fltAlong) + gravel(fltSide, fltAlong)
+	return half(fltAlong) + gravel(fltSide, fltAlong) + pit(fltSide, fltAlong)
 
 
 func _between(fltEach: PackedFloat32Array, fltAlong: float) -> float:

@@ -130,7 +130,7 @@ func _lay_out(resIsland: IslandSettings) -> void:
 		objRails = RailNet.new()
 		objRails.setup(resIsland.real_rails())
 		objRails.cross(arrRoads)
-	objSides.setup(resIsland, arrRoads, arrNodes)
+	objSides.setup(resIsland, arrRoads, arrNodes, arrRoutes)
 	objGround.setup(arrRoads, arrNodes)
 	arrJunctions.clear()
 	_dicNear.clear()
