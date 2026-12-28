@@ -122,6 +122,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/shaders/sea_light.gdshader` | A plain sea for phones, instead of the addon's, which has to read depth. Used with the tree setting for phones. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
+| `game/ui/map_picker.gd` (`MapPicker`) | Web only: the browser's file window behind **Add** on the title card. `PlaceMap.add()` checks the file and keeps it. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
 | `game/ui/about_menu.gd` (`AboutMenu`) | The About card: version, credits of the map data (from each map file), Godot's licence and those of what it is made with. |
 | `game/ui/share_menu.gd` (`ShareMenu`) | The Friends card on the title screen: the server, sharing, the share code, and picking a friend's lap. |
@@ -139,7 +140,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `check_scripts.gd`: every script, shader and scene loads.
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
-- `place_map_check.gd`: map files of real places, good and bad, and picking one on the title card, to fly over or to ride. `junction_check.gd`, `bike_check.gd`, `help_check.gd` and `screenshot.gd` take `--place=FILE` to look at a real one, and `junction_check.gd` also `--streets` for the traffic lights of all its streets.
+- `place_map_check.gd`: map files of real places, good and bad, adding and removing one as the web version does, and picking one on the title card, to fly over or to ride. `junction_check.gd`, `bike_check.gd`, `help_check.gd` and `screenshot.gd` take `--place=FILE` to look at a real one, and `junction_check.gd` also `--streets` for the traffic lights of all its streets.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.

@@ -97,6 +97,8 @@ var _cbReady: Callable = Callable()
 var _intTrees: int = 0
 ## And the map file, or "" for the island.
 var _strPlace: String = ""
+## When that file was last changed: a newer one of the same name has to be loaded.
+var _intPlaceTime: int = 0
 var _fltShadows: float = 0.0
 var _fltCast: float = 0.0
 var _fltSunShade: float = 0.0
@@ -156,6 +158,7 @@ func _use_season() -> void:
 ## The land of a real place, if one is chosen. If its file is no good: the island as usual.
 func _use_place() -> void:
 	if not strPlacePath.is_empty():
+		_intPlaceTime = FileAccess.get_modified_time(strPlacePath)
 		var objPlace: PlaceMap = PlaceMap.open(strPlacePath, bolFree)
 		strPlaceFault = objPlace.strFault
 		if strPlaceFault.is_empty():
@@ -565,8 +568,10 @@ func _notification(intWhat: int) -> void:
 # ---------------------------------------------------------------- the player's settings
 
 ## True when the chosen map, seed, season or tree distance is not what this island was loaded with, or a real place
-## was loaded with only the roads of its routes and now all are wanted, or the other way round.
+## was loaded with only the roads of its routes and now all are wanted, or the other way round, or its file is a new one.
 func needs_loading() -> bool:
+	if not _strPlace.is_empty() and _strPlace == GameSettings.strPlace and FileAccess.file_exists(strPlacePath) and FileAccess.get_modified_time(strPlacePath) != _intPlaceTime:
+		return true
 	if get_place() != null and _strPlace == GameSettings.strPlace and GameSettings.bolFree != get_net().bolStreets and get_place().bolHasStreets:
 		return true
 	return _strPlace != GameSettings.strPlace or (_strPlace.is_empty() and nodTerrain.settings.seed != GameSettings.intSeed) or _intTrees != GameSettings.intTrees or enmSeason != GameSettings.season()
