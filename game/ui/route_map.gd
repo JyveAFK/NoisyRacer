@@ -1,7 +1,7 @@
 class_name RouteMap
 extends Control
 ## A small map in the corner, in one of two views (View). FULL: the shape of the chosen route with the
-## start line, where you are, the ghosts, and in a race the other riders; north is up. ZOOMED: the road ahead, with the way you face
+## start line, where you are, the ghosts, friends who ride along live, and in a race the other riders; north is up. ZOOMED: the road ahead, with the way you face
 ## up and you near the bottom, the route bright and every other road faint. Only roads, not the land.
 ## On a free ride there is no route: it is the way ahead that is bright, the full map has every road of the land, and
 ## the name of the road stands where the time would.
@@ -56,6 +56,7 @@ var _ctlArrow: Control
 var _ctlGhost: Control
 var _ctlFriend: Control
 var _arrRivals: Array[Control] = []             # their dots, in the order of RaceEvent.arrRiders
+var _dicFriends: Dictionary[int, Control] = {}  # those who ride along live, as LiveRide.dicRiders
 var _ctlRoads: Control                          # the zoomed map's roads, cut off at its edge
 var _ctlLine: Control                           # the full map's bright line, over its roads
 var _nodOther: MapRoads                         # every other road, on the zoomed map
@@ -233,6 +234,7 @@ func _process(fltDelta: float) -> void:
 	_show_ghost(_ctlGhost, nodMain.nodGhost, recMap)
 	_show_ghost(_ctlFriend, nodMain.nodFriend, recMap)
 	_show_rivals(recMap)
+	_show_friends(recMap)
 
 
 func _show_ghost(ctlDot: Control, nodGhost: GhostBike, recMap: Rect2) -> void:
@@ -257,6 +259,22 @@ func _show_rivals(recMap: Rect2) -> void:
 			_arrRivals.append(_dot(4.5, arrRiders[intRider].colDot))
 			move_child(_arrRivals[-1], _ctlYou.get_index()) # Under you.
 		_put_dot(_arrRivals[intRider - 1], arrRiders[intRider].nodRides, recMap)
+
+
+## Friends who ride along live, in the colours of their bikes.
+func _show_friends(recMap: Rect2) -> void:
+	for intNumber: int in _dicFriends.keys():
+		if not nodMain.nodLive.dicRiders.has(intNumber):
+			_dicFriends[intNumber].queue_free()
+			_dicFriends.erase(intNumber)
+	for intNumber: int in nodMain.nodLive.dicRiders:
+		var nodRider: LiveRider = nodMain.nodLive.dicRiders[intNumber]
+		if not _dicFriends.has(intNumber):
+			_dicFriends[intNumber] = _dot(4.5, nodRider.colRider)
+			move_child(_dicFriends[intNumber], _ctlYou.get_index()) # Under you.
+		_dicFriends[intNumber].visible = nodRider.visible
+		if nodRider.visible:
+			_put_dot(_dicFriends[intNumber], nodRider._nodModel, recMap)
 
 
 ## The strip with the time is only there on the bike.

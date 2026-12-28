@@ -65,7 +65,12 @@ func title() -> String:
 
 
 func file_key() -> String:
-	return "place_" + objPlace.strName.to_snake_case().validate_filename()
+	return key_of(objPlace.strName)
+
+
+## The same for a place of this name, without loading it.
+static func key_of(strPlace: String) -> String:
+	return "place_" + strPlace.to_snake_case().validate_filename()
 
 
 func _load_land() -> void:

@@ -179,7 +179,7 @@ func _ready() -> void:
 	boxCard.add_child(_btnLook)
 	_btnAbout = Ui.button("About", _show_about)
 	_btnShare = Ui.button("Friends", _show_share)
-	_btnShare.tooltip_text = "Share your best laps, and race the ghosts of friends"
+	_btnShare.tooltip_text = "Ride with friends live, share your best laps, and race their ghosts"
 	var arrButtons: Array[Control] = [Ui.button("Options", _show_options), _btnShare, _btnAbout]
 	if not GameSettings.in_browser():
 		arrButtons.append(Ui.button("Quit", func() -> void: get_tree().quit()))

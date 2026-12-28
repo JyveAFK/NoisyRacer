@@ -1,7 +1,8 @@
 class_name ShareMenu
 extends PanelContainer
 ## The Friends card: on the left the server, the player's name, whether their best laps are shared and the code to give to
-## friends; on the right a friend's laps of the chosen route, to pick one to race as a ghost. GhostShare does the work.
+## friends; on the right either a friend's laps of the chosen route, to pick one to race as a ghost, or riding together live: opening
+## a ride, joining a friend's, who is there, and going to the road the friend is on. GhostShare and LiveRide do the work.
 ##
 ## Drop it in: the title menu makes one, with nodMain set, calls open() and listens for `closed`.
 
@@ -13,6 +14,25 @@ const INT_TEXT: int = 17
 var nodMain: Main
 
 var _nodShare: GhostShare
+var _nodLive: LiveRide
+var _btnGhost: Button           # which of the two is on the right
+var _btnLive: Button
+var _boxGhost: VBoxContainer
+var _boxLive: VBoxContainer
+var _btnOpen: Button
+var _boxJoin: HBoxContainer
+var _edtJoin: LineEdit
+var _btnJoin: Button
+var _lblJoin: Label
+var _lblLive: Label
+var _boxRiders: VBoxContainer
+var _btnGo: Button
+var _btnLeave: Button
+## What went wrong with the last thing asked for.
+var _strLiveWrong: String = ""
+var _bolGoing: bool = false     # in or out of a ride: wait for the server
+## The card opens where it was left.
+static var bolShowsLive: bool = false
 var _edtServer: LineEdit
 var _edtName: LineEdit
 var _chkUpload: CheckButton
@@ -34,6 +54,7 @@ var _intAsked: int = 0
 
 func _ready() -> void:
 	_nodShare = nodMain.nodShare
+	_nodLive = nodMain.nodLive
 	var boxCard: VBoxContainer = Ui.fill_card(self, 1180.0)
 	boxCard.add_child(Ui.title("Friends", 34))
 	var boxLeft: VBoxContainer = OptionsMenu._column()
@@ -42,7 +63,7 @@ func _ready() -> void:
 	boxBoth.add_theme_constant_override("separation", 44)
 	boxCard.add_child(boxBoth)
 
-	boxLeft.add_child(Ui.text("Share your laps", 26))
+	boxLeft.add_child(Ui.text("You", 26))
 	_edtServer = _edit("such as ghosts.example.com", 200)
 	_edtServer.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_URL
 	_edtServer.text_submitted.connect(func(_strText: String) -> void: _use_server())
@@ -69,31 +90,43 @@ func _ready() -> void:
 	_btnRemove = Ui.button("Take my laps off the server", _remove)
 	boxLeft.add_child(_btnRemove)
 
-	boxRight.add_child(Ui.text("Race a friend", 26))
-	_lblRoute = _faint(boxRight)
+	_btnGhost = Ui.button("Race their ghost", _show_side.bind(false))
+	_btnLive = Ui.button("Ride live", _show_side.bind(true))
+	for btnSide: Button in [_btnGhost, _btnLive]:
+		btnSide.toggle_mode = true
+		btnSide.add_theme_color_override("font_pressed_color", Ui.COL_EDGE)
+		btnSide.add_theme_color_override("font_hover_pressed_color", Ui.COL_EDGE)
+	boxRight.add_child(Ui.side_by_side([_btnGhost, _btnLive]))
+	_boxGhost = OptionsMenu._column()
+	boxRight.add_child(_boxGhost)
+	_boxLive = OptionsMenu._column()
+	boxRight.add_child(_boxLive)
+	_make_live()
+	_lblRoute = _faint(_boxGhost)
 	_edtFriend = _edit("Their share code", 12)
 	_edtFriend.text_submitted.connect(func(_strText: String) -> void: _find())
 	_btnFind = Ui.button("Show their laps", _find)
 	_btnFind.size_flags_horizontal = Control.SIZE_FILL
 	_edtFriend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	boxRight.add_child(Ui.side_by_side([_edtFriend, _btnFind]))
+	_boxGhost.add_child(Ui.side_by_side([_edtFriend, _btnFind]))
 	var scrLaps: ScrollContainer = ScrollContainer.new()
-	scrLaps.custom_minimum_size = Vector2(0.0, 230.0)
+	scrLaps.custom_minimum_size = Vector2(0.0, 200.0)
 	scrLaps.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scrLaps.follow_focus = true
-	boxRight.add_child(scrLaps)
+	_boxGhost.add_child(scrLaps)
 	_boxLaps = VBoxContainer.new()
 	_boxLaps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scrLaps.add_child(_boxLaps)
 	_lblRacing = Ui.text("", 20)
 	_lblRacing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	boxRight.add_child(_lblRacing)
+	_boxGhost.add_child(_lblRacing)
 	_btnNobody = Ui.button("Race without them", func() -> void: _nodShare.race_nobody())
-	boxRight.add_child(_btnNobody)
+	_boxGhost.add_child(_btnNobody)
 
 	_btnBack = Ui.button("Back", func() -> void: closed.emit(), 50.0)
 	boxCard.add_child(_btnBack)
 	_nodShare.changed.connect(_show_now)
+	_nodLive.changed.connect(_show_live)
 
 
 static func _edit(strHint: String, intMost: int) -> LineEdit:
@@ -116,10 +149,13 @@ func open() -> void:
 	_edtServer.text = _nodShare.nodServer.strUrl
 	_edtName.text = _nodShare.nodServer.strName
 	_edtFriend.text = _nodShare.strFriend
-	_lblServer.text = "The address of a NoisyServer. Nothing of yours is sent to it until you share your laps."
+	_edtJoin.text = _nodShare.strFriend
+	_strLiveWrong = ""
+	_lblServer.text = "The address of a NoisyServer. Nothing of yours is sent to it until you share your laps or ride live."
 	_btnCopy.text = "Copy"
 	_clear_laps("")
 	visible = true
+	_show_side(bolShowsLive or _nodLive.is_on())
 	_show_now()
 	_btnBack.grab_focus.call_deferred()
 
@@ -132,10 +168,11 @@ func _show_now() -> void:
 	_chkUpload.disabled = not bolServer
 	_lblState.text = _nodShare.strState
 	if _nodShare.strState.is_empty():
-		_lblState.text = "Off: nothing of yours is sent." if not _nodShare.bolUpload else ""
+		_lblState.text = "Off: your laps are not sent." if not _nodShare.bolUpload else ""
 	_lblCode.text = _nodShare.nodServer.strCode if not _nodShare.nodServer.strCode.is_empty() else "–"
 	_btnCopy.disabled = _nodShare.nodServer.strCode.is_empty()
 	_btnRemove.disabled = not bolServer or _nodShare.nodServer.strKey.is_empty()
+	_show_live()
 	var bolRoute: bool = nodMain.has_routes() and not nodMain.needs_loading() and not nodMain.bolFree
 	_btnFind.disabled = not bolServer or not bolRoute
 	_edtFriend.editable = bolRoute
@@ -159,6 +196,7 @@ func _use_server(bolAgain: bool = false) -> void:
 	if strUrl == _nodShare.nodServer.strUrl and not bolAgain:
 		return
 	if strUrl != _nodShare.nodServer.strUrl:
+		_nodLive.leave()
 		_nodShare.nodServer.strUrl = strUrl
 		_nodShare.save()
 		_clear_laps("")
@@ -236,3 +274,125 @@ func _race(strCode: String, strSlot: String) -> void:
 	if not strWrong.is_empty():
 		_show_now()
 		_lblRacing.text = strWrong
+
+
+# ---------------------------------------------------------------- riding live
+
+## The right side for riding together.
+func _make_live() -> void:
+	_faint(_boxLive).text = "See each other on the road as you ride. You can't touch: friends ride through one another."
+	_btnOpen = Ui.button("Open a ride for friends", func() -> void: _go_live(_nodLive.open))
+	_boxLive.add_child(_btnOpen)
+	_lblJoin = _faint(_boxLive)
+	_lblJoin.text = "Or join a friend who has opened one:"
+	_edtJoin = _edit("Their share code", 12)
+	_edtJoin.text_submitted.connect(func(_strText: String) -> void: _join())
+	_edtJoin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btnJoin = Ui.button("Join", _join)
+	_btnJoin.size_flags_horizontal = Control.SIZE_FILL
+	_boxJoin = Ui.side_by_side([_edtJoin, _btnJoin])
+	_boxLive.add_child(_boxJoin)
+	_lblLive = Ui.text("", 20)
+	_lblLive.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_boxLive.add_child(_lblLive)
+	_boxRiders = VBoxContainer.new()
+	_boxRiders.add_theme_constant_override("separation", 2)
+	_boxLive.add_child(_boxRiders)
+	_btnGo = Ui.button("", _go_there)
+	_boxLive.add_child(_btnGo)
+	_btnLeave = Ui.button("Leave this ride", func() -> void:
+		_nodLive.leave()
+		_show_live())
+	_boxLive.add_child(_btnLeave)
+
+
+func _show_side(bolLive: bool) -> void:
+	bolShowsLive = bolLive
+	_btnGhost.set_pressed_no_signal(not bolLive)
+	_btnLive.set_pressed_no_signal(bolLive)
+	_boxGhost.visible = not bolLive
+	_boxLive.visible = bolLive
+	_show_live()
+
+
+func _join() -> void:
+	var strCode: String = NoisyServer.clean_code(_edtJoin.text)
+	if strCode.is_empty():
+		_strLiveWrong = "A share code is 5 letters and numbers, without I, O, 0 and 1."
+		_show_live()
+		return
+	_edtJoin.text = strCode
+	if strCode != _nodShare.nodServer.strCode:
+		_nodShare.strFriend = strCode
+		_nodShare.save()
+	_go_live(_nodLive.join.bind(strCode))
+
+
+func _go_live(cbHow: Callable) -> void:
+	if _bolGoing or _nodShare.nodServer.strUrl.is_empty():
+		return
+	_use_name()
+	_bolGoing = true
+	_strLiveWrong = ""
+	_show_live()
+	_strLiveWrong = await cbHow.call()
+	_bolGoing = false
+	_show_now()
+
+
+func _show_live() -> void:
+	if not visible or not _boxLive.visible:
+		return
+	var bolOn: bool = _nodLive.is_on()
+	var bolServer: bool = not _nodShare.nodServer.strUrl.is_empty()
+	for ctlOut: Control in [_btnOpen, _lblJoin, _boxJoin]:
+		ctlOut.visible = not bolOn
+	_btnOpen.disabled = _bolGoing or not bolServer
+	_btnJoin.disabled = _btnOpen.disabled
+	_btnLeave.visible = bolOn
+	for ctlOld: Node in _boxRiders.get_children():
+		_boxRiders.remove_child(ctlOld)
+		ctlOld.queue_free()
+	_btnGo.visible = false
+	if not bolOn:
+		_lblLive.text = _strLiveWrong if not _strLiveWrong.is_empty() else _nodLive.nodRoom.strTrouble
+		if not bolServer:
+			_lblLive.text = "Connect to a server first, on the left."
+		elif _bolGoing:
+			_lblLive.text = "One moment..."
+		return
+	var nodRoom: LiveRoom = _nodLive.nodRoom
+	if not _strLiveWrong.is_empty():
+		_lblLive.text = _strLiveWrong
+	elif nodRoom.enmState == LiveRoom.State.WAITING:
+		_lblLive.text = "%s It keeps trying." % nodRoom.strTrouble if not nodRoom.strTrouble.is_empty() else "Connecting..."
+	elif LiveRide.bolOwn:
+		_lblLive.text = "Your ride is open. Friends join with your share code, %s." % nodRoom.strCode
+	else:
+		_lblLive.text = "You're in the ride of %s." % (nodRoom.strHostName if not nodRoom.strHostName.is_empty() else nodRoom.strCode)
+	for intNumber: int in _nodLive.dicRiders:
+		var nodRider: LiveRider = _nodLive.dicRiders[intNumber]
+		var lblRider: Label = _faint(_boxRiders)
+		lblRider.modulate = Color.WHITE
+		lblRider.add_theme_color_override("font_color", nodRider.colRider.lightened(0.35))
+		lblRider.text = "%s: %s" % [nodRider.strWho, _where(nodRider.dicAbout)]
+	var intLeader: int = _nodLive.leader()
+	if intLeader > 0:
+		var dicAbout: Dictionary = _nodLive.dicRiders[intLeader].dicAbout
+		_btnGo.visible = int(dicAbout.v) == LiveRide.INT_VERSION and not _nodLive.is_with(dicAbout)
+		_btnGo.text = "Go to %s's road" % _nodLive.who(intLeader)
+
+
+static func _where(dicAbout: Dictionary) -> String:
+	if dicAbout.is_empty() or int(dicAbout.v) != LiveRide.INT_VERSION:
+		return "has another version of the game"
+	return "%s, %s%s" % [dicAbout.title, "a free ride" if bool(dicAbout.free) else dicAbout.route, "" if bool(dicAbout.riding) else " (not riding yet)"]
+
+
+## To the land and route of the friend whose ride it is. This card goes with the title screen it is on.
+func _go_there() -> void:
+	var intLeader: int = _nodLive.leader()
+	if intLeader > 0:
+		_strLiveWrong = nodMain.join_friend(_nodLive.dicRiders[intLeader].dicAbout)
+		if not _strLiveWrong.is_empty():
+			_show_live()

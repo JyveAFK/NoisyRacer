@@ -158,17 +158,23 @@ func _make_model() -> void:
 	_arrMeshes.clear()
 	_fltFaint = -1.0
 	_enmModel = _class_raced()
-	_nodModel = SidecarModel.new() if _enmModel == MotorbikeController.Class.SIDECAR else MotorbikeModel.new()
-	_nodModel.name = "Model"
-	_nodModel.colBike = colGhost
-	_nodModel.colStripe = Color.WHITE
-	_nodModel.colSuit = colGhost.darkened(0.25)
-	_nodModel.colHelmet = Color.WHITE
-	if _nodModel is SidecarModel:
-		(_nodModel as SidecarModel).colPassenger = colGhost.lightened(0.5)
-	_nodModel.show_class(_enmModel, true)
+	_nodModel = make_bike(_enmModel, colGhost)
 	add_child(_nodModel)
 	for nodPart: Node in _nodModel.find_children("*", "MeshInstance3D", true, false):
 		var nodMesh: MeshInstance3D = nodPart as MeshInstance3D
 		nodMesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_arrMeshes.append(nodMesh)
+
+
+## A bike or sidecar of this class with its riders, all in this colour and white. Not in the tree yet.
+static func make_bike(enmOf: MotorbikeController.Class, colOf: Color) -> MotorbikeModel:
+	var nodNew: MotorbikeModel = SidecarModel.new() if enmOf == MotorbikeController.Class.SIDECAR else MotorbikeModel.new()
+	nodNew.name = "Model"
+	nodNew.colBike = colOf
+	nodNew.colStripe = Color.WHITE
+	nodNew.colSuit = colOf.darkened(0.25)
+	nodNew.colHelmet = Color.WHITE
+	if nodNew is SidecarModel:
+		(nodNew as SidecarModel).colPassenger = colOf.lightened(0.5)
+	nodNew.show_class(enmOf, true)
+	return nodNew
