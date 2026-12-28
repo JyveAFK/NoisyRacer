@@ -465,8 +465,9 @@ func step(fltDelta: float) -> void:
 			put_back.emit()
 	if not objRoute.bolOpen:
 		_count_lap()
-	if vc3At.y < nodTerrain.settings.sea_level - 0.4:
-		crash("in the sea")
+	var fltWater: float = (nodTerrain.settings as IslandSettings).water_level(vc3At.x, vc3At.z)
+	if vc3At.y < fltWater - 0.4:
+		crash("in the sea" if fltWater <= nodTerrain.settings.sea_level else "in the water")
 	_fltCornerWait -= fltDelta
 	if _fltCornerWait <= 0.0:
 		_fltCornerWait = 0.1
@@ -533,7 +534,7 @@ func _height(fltX: float, fltZ: float) -> float:
 	if objJunction != null and objJunction.on_island(vc3At.x, vc3At.z):
 		return objJunction.vc3At.y + RoadSides.FLT_PATH_HIGH
 	if objJunction != null and objJunction.is_over(vc3At.x, vc3At.z):
-		return objJunction.height(vc3At.x, vc3At.z, nodTerrain.settings.height(vc3At.x, vc3At.z))
+		return objJunction.height(vc3At.x, vc3At.z, (nodTerrain.settings as IslandSettings).ride_height(vc3At.x, vc3At.z))
 	if objRoute != null and objRoute.bolOpen:
 		return _height_by_road(vc3At)
 	if objRoute != null and absf(fltAcross) < FLT_LOST:
@@ -549,13 +550,13 @@ func _height(fltX: float, fltZ: float) -> float:
 			var fltPath: float = _path_beside(vc3At)
 			if fltPath > 0.0 and fltOff > 0.0: # Up a kerb and along the path.
 				return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOff / 0.15, 0.0, 1.0)
-			return fltRoad if fltOff <= 0.0 else lerpf(fltRoad, nodTerrain.settings.height(vc3At.x, vc3At.z), fltOff)
-	return nodTerrain.settings.height(vc3At.x, vc3At.z)
+			return fltRoad if fltOff <= 0.0 else lerpf(fltRoad, (nodTerrain.settings as IslandSettings).ride_height(vc3At.x, vc3At.z), fltOff)
+	return (nodTerrain.settings as IslandSettings).ride_height(vc3At.x, vc3At.z)
 
 
 ## On a free ride it goes by the road that is there, not by the way ahead.
 func _height_by_road(vc3At: Vector3) -> float:
-	var fltLand: float = nodTerrain.settings.height(vc3At.x, vc3At.z)
+	var fltLand: float = (nodTerrain.settings as IslandSettings).ride_height(vc3At.x, vc3At.z)
 	if _objSpot.intRoad < 0:
 		return fltLand
 	var objRoad: RoadLine = _objNet.arrRoads[_objSpot.intRoad]

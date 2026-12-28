@@ -124,6 +124,8 @@ func _add(intTree: Sort, fltSide: float, fltAt: float, fltOut: float, fltHigh: f
 		return
 	if _resIsland is PlaceSettings and (_resIsland as PlaceSettings).sand(vc3At.x, vc3At.z) > 0.2:
 		return
+	if _resIsland.by_water(vc3At.x, vc3At.z, 3.0):
+		return
 	vc3At.y = _resIsland.height(vc3At.x, vc3At.z)
 	if vc3At.y < _resIsland.sea_level + 1.5 or absf(vc3At.y - vc3Road.y) > 12.0:
 		return

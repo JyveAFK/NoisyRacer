@@ -4,7 +4,7 @@ extends Node3D
 ## that the towns can be seen from the mountain: about 16 triangles each, in one mesh for every square
 ## of FLT_SQUARE metres. RoadSideView adds the doors, chimneys and flowers of those near the camera.
 ## A real place has far too many for that: RealTownView does it there, and
-## LandmarkView shows its bridges and landmarks, RailView its railway.
+## LandmarkView shows its bridges and landmarks, RailView its railway, WaterView its docks and rivers.
 ##
 ## Drop it in: a Node3D with nodTerrain and nodSides set. Call show_towns() once the island is prepared
 ## (Main does). It uses RoadSideView's material, with the distance it fades out at moved further away.
@@ -21,6 +21,7 @@ const FLT_SHADOWS: float = 450.0
 var _nodReal: RealTownView = null
 var _nodLandmarks: LandmarkView = null
 var _nodRails: RailView = null
+var _nodWater: WaterView = null
 var _matFar: ShaderMaterial
 ## The squares' meshes, and where their middles are in the world.
 var _arrSquares: Array[MeshInstance3D] = []
@@ -53,6 +54,14 @@ func show_towns(objNet: RoadNet) -> void:
 		_nodLandmarks.nodSides = nodSides
 		add_child(_nodLandmarks)
 		_nodLandmarks.show_all(objNet, (nodTerrain.settings as PlaceSettings).objPlace.arrLandmarks)
+		var objWater: PlaceWater = (nodTerrain.settings as PlaceSettings).real_water()
+		if objWater != null:
+			_nodWater = WaterView.new()
+			_nodWater.name = "Water"
+			_nodWater.nodTerrain = nodTerrain
+			_nodWater.nodSides = nodSides
+			add_child(_nodWater)
+			_nodWater.show_all(objWater, objNet.objGround)
 	if objNet.objRails != null:
 		_nodRails = RailView.new()
 		_nodRails.name = "Rails"
@@ -87,6 +96,8 @@ func share_look() -> void:
 		_nodLandmarks.share_look()
 	if _nodRails != null:
 		_nodRails.share_look()
+	if _nodWater != null:
+		_nodWater.share_look()
 	if _nodReal != null:
 		_nodReal.share_look()
 	if _matFar == null:

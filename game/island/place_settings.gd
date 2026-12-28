@@ -15,6 +15,8 @@ const FLT_LOWEST_FIELD: float = 2.0
 ## How far it is to the sea is kept for squares this big (m), and counted no further than the second.
 const FLT_SEA_SQUARE: float = 40.0
 const FLT_FAR_FROM_SEA: float = 4000.0
+## Trees and hedges stay this far from a dock or river (m).
+const FLT_NO_TREES_WATER: float = 6.0
 
 var objPlace: PlaceMap = null
 var _intWide: int = 0
@@ -38,6 +40,8 @@ var _bytSand: PackedByteArray = PackedByteArray()
 var _intSandWide: int = 0
 var _intSandLong: int = 0
 var _fltSandStep: float = 1.0
+## Its docks and rivers, or null.
+var _objWater: PlaceWater = null
 
 
 static func make(resIsland: IslandSettings, objFrom: PlaceMap) -> PlaceSettings:
@@ -80,6 +84,9 @@ func _load_land() -> void:
 	_bolMapReady = true
 	_find_sea()
 	_find_town()
+	if not objPlace.arrWaters.is_empty():
+		_objWater = PlaceWater.new()
+		_objWater.setup(objPlace.arrWaters, objPlace.half_size(), sea_level)
 	vc2View = Vector2.INF # No viewpoint of the island's.
 	var objNet: RoadNet = RoadNet.new() # Empty without a route: nothing to ride on.
 	if not objPlace.dicStreets.is_empty():
@@ -90,8 +97,53 @@ func _load_land() -> void:
 	elif not objPlace.dicCourse.is_empty():
 		await objNet.fetch(self, false, PlacePlanner.make(objPlace.dicCourse))
 		_objGround = objNet.objGround
+	if _objWater != null:
+		_objWater.settle(func(fltX: float, fltZ: float) -> float: return super._noise_height(fltX, fltZ))
 	objRoads = objNet
 	map_progress.emit(1.0)
+
+
+func thread_copy() -> NoiseTerrainSettings:
+	var resCopy: PlaceSettings = super.thread_copy() as PlaceSettings
+	if _objWater != null:
+		resCopy._objWater = _objWater.thread_view()
+	return resCopy
+
+
+func real_water() -> PlaceWater:
+	return _objWater
+
+
+## The land with the roads cut in, and with its docks and rivers.
+func _noise_height(fltX: float, fltZ: float) -> float:
+	var fltLand: float = super._noise_height(fltX, fltZ)
+	if _objWater == null:
+		return fltLand
+	var vc4Here: Vector4 = _objWater.find(fltX, fltZ)
+	if vc4Here.x == -INF:
+		return fltLand
+	var fltRoad: float = _objGround.held(fltX, fltZ) if _objGround != null else 0.0 # A road stays, if need be on a dam.
+	return fltLand if fltRoad >= 1.0 else lerpf(_objWater.shape(vc4Here, fltLand), fltLand, fltRoad)
+
+
+func water_level(fltX: float, fltZ: float) -> float:
+	if _objWater == null:
+		return sea_level
+	var vc4Here: Vector4 = _objWater.find(fltX, fltZ)
+	return vc4Here.y if vc4Here.x > 0.0 else sea_level
+
+
+## (The ground itself comes down behind a quay wall, below what is seen.)
+func ride_height(fltX: float, fltZ: float) -> float:
+	var fltLand: float = height(fltX, fltZ)
+	if _objWater == null:
+		return fltLand
+	var vc4Here: Vector4 = _objWater.find(fltX, fltZ)
+	return maxf(fltLand, vc4Here.z) if vc4Here.w > 0.5 and vc4Here.x <= 0.0 and vc4Here.x > -PlaceWater.FLT_DROP else fltLand
+
+
+func by_water(fltX: float, fltZ: float, fltMetres: float) -> bool:
+	return _objWater != null and _objWater.find(fltX, fltZ).x > -fltMetres
 
 
 ## As in IslandSettings, but with this map's own size.
@@ -229,7 +281,7 @@ func show_sand(matGround: ShaderMaterial) -> void:
 
 ## The invented woods stay out of the real town, and off the beach.
 func moisture(fltX: float, fltZ: float) -> float:
-	return lerpf(super.moisture(fltX, fltZ), 0.3, maxf(town(fltX, fltZ), sand(fltX, fltZ)))
+	return 0.3 if by_water(fltX, fltZ, FLT_NO_TREES_WATER) else lerpf(super.moisture(fltX, fltZ), 0.3, maxf(town(fltX, fltZ), sand(fltX, fltZ)))
 
 
 ## Gardens and greens in the town: the grass of the roads' verges, not fields of corn.
@@ -238,7 +290,7 @@ func ground_extra(fltX: float, fltZ: float) -> float:
 
 
 func field_cover(fltX: float, fltZ: float, fltH: float, fltLevel: float) -> float:
-	if fltH - sea_level <= FLT_LOWEST_FIELD or fltLevel < 0.955 or town(fltX, fltZ) > 0.2 or sand(fltX, fltZ) > 0.05 or moisture(fltX, fltZ) > 0.48:
+	if fltH - sea_level <= FLT_LOWEST_FIELD or fltLevel < 0.955 or town(fltX, fltZ) > 0.2 or sand(fltX, fltZ) > 0.05 or by_water(fltX, fltZ, FLT_NO_TREES_WATER) or moisture(fltX, fltZ) > 0.48:
 		return 0.0
 	return 0.0 if _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_HEDGES else 1.0
 

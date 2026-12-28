@@ -158,15 +158,17 @@ func _list(intFar: int, fltSquare: float, fltReach: float, dicSquares: Dictionar
 func _build(vc3iKey: Vector3i) -> void:
 	var fltSquare: float = FLT_FAR_SQUARE if vc3iKey.z == 1 else FLT_NEAR_SQUARE
 	var intEach: int = roundi(fltSquare / RealHouses.FLT_SQUARE)
-	var resLand: NoiseTerrainSettings = nodTerrain.settings.thread_copy() # Threads sharing one are slow.
+	var resLand: IslandSettings = nodTerrain.settings.thread_copy() as IslandSettings # Threads sharing one are slow.
 	var vc3Middle: Vector3 = Vector3((float(vc3iKey.x) + 0.5) * fltSquare, 0.0, (float(vc3iKey.y) + 0.5) * fltSquare)
 	vc3Middle.y = roundf(resLand.height(vc3Middle.x, vc3Middle.z))
+	var cbGround: Callable = func(fltX: float, fltZ: float) -> float: # What is in a dock is a boat.
+		return maxf(resLand.ride_height(fltX, fltZ), resLand.water_level(fltX, fltZ))
 	var arrAll: Array[RoadPlaces.House] = []
 	var arrTrimmed: Array[RoadPlaces.House] = []
 	for intU: int in intEach:
 		for intV: int in intEach:
 			for intBox: int in objHouses.boxes_in(Vector2i(vc3iKey.x * intEach + intU, vc3iKey.y * intEach + intV)):
-				var objHouse: RoadPlaces.House = objHouses.house(intBox, resLand.height)
+				var objHouse: RoadPlaces.House = objHouses.house(intBox, cbGround)
 				if vc3iKey.z == 1 and objHouse.intKind in [RealHouses.Kind.CANOPY, RealHouses.Kind.CARPARK]: # As a block it would be a hall.
 					continue
 				arrAll.append(objHouse)
