@@ -119,6 +119,14 @@ static func choice(arrNames: Array[String], intNow: int, cbPicked: Callable) -> 
 	return optNew
 
 
+## The bikes, in the order of GameSettings.ARR_BIKE_ORDER. What it is given and hands on is the class, not the place in the list.
+static func bike_choice(intClass: int, cbPicked: Callable) -> OptionButton:
+	var arrNames: Array[String] = []
+	for enmOne: MotorbikeController.Class in GameSettings.ARR_BIKE_ORDER:
+		arrNames.append(MotorbikeController.ARR_CLASS_NAMES[enmOne])
+	return choice(arrNames, GameSettings.ARR_BIKE_ORDER.find(intClass), func(intPick: int) -> void: cbPicked.call(int(GameSettings.ARR_BIKE_ORDER[intPick])))
+
+
 static func tick(strText: String, bolNow: bool, cbToggled: Callable) -> CheckButton:
 	var chkNew: CheckButton = CheckButton.new()
 	chkNew.text = strText

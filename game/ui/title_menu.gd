@@ -134,8 +134,8 @@ func _ready() -> void:
 		GameSettings.save_settings()))
 	_rowRivals.tooltip_text = "How good they are: 0 slow and careful, 0.5 about as quick as auto, 1 close to the limit"
 	boxCard.add_child(_rowRivals)
-	_optBike = Ui.choice(MotorbikeController.ARR_CLASS_NAMES, GameSettings.intBike, func(intPick: int) -> void:
-		GameSettings.intBike = intPick
+	_optBike = Ui.bike_choice(GameSettings.intBike, func(intClass: int) -> void:
+		GameSettings.intBike = intClass
 		GameSettings.save_settings()
 		bike_changed.emit()
 		_show_choices())

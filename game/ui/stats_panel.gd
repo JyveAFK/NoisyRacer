@@ -28,8 +28,8 @@ func _ready() -> void:
 	var optRoad: OptionButton = Ui.choice(["Laps on a dry road", "Laps on a wet road"], int(bolWet), func(intPick: int) -> void:
 		bolWet = intPick == 1
 		_show_laps())
-	var optBike: OptionButton = Ui.choice(MotorbikeController.ARR_CLASS_NAMES, intBike, func(intPick: int) -> void:
-		intBike = intPick
+	var optBike: OptionButton = Ui.bike_choice(intBike, func(intClass: int) -> void:
+		intBike = intClass
 		_show_laps())
 	add_child(Ui.side_by_side([lblLand, optBike, optRoad]))
 	var grdTotals: GridContainer = _grid(2)
