@@ -109,6 +109,7 @@ static var intSmooth: int = 1
 static var intSharp: int = 2
 static var intLimit: int = 0
 static var intTouch: int = 0
+## Not saved: every start has it hidden until F3.
 static var bolReadout: bool = false
 static var intMap: int = 0
 static var intZoom: int = 2
@@ -214,8 +215,7 @@ static func save_settings(strPath: String = STR_PATH) -> void:
 	cfgFile.set_value("options", "map_view", intMap)
 	cfgFile.set_value("options", "map_zoom", intZoom)
 	cfgFile.set_value("options", "dials", intDials)
-	# Not "readout" and "ghost": older versions saved those as on for everyone, chosen or not.
-	cfgFile.set_value("options", "debug_readout", bolReadout)
+	# Not "ghost": older versions saved that as on for everyone, chosen or not.
 	cfgFile.set_value("options", "own_ghost", bolGhost)
 	cfgFile.set_value("options", "fullscreen", bolFullscreen)
 	for strBus: String in dicVolume:
@@ -260,7 +260,6 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intSharp = _whole(cfgFile, "options", "sharpness", intSharp, ARR_SHARP.size())
 	intLimit = _whole(cfgFile, "options", "frame_limit", intLimit, ARR_LIMITS.size())
 	intTouch = _whole(cfgFile, "options", "touch", intTouch, ARR_TOUCH_NAMES.size())
-	bolReadout = cfgFile.get_value("options", "debug_readout", bolReadout) == true
 	intMap = _whole(cfgFile, "options", "map_view", 2 if cfgFile.get_value("options", "map", true) == false else intMap, ARR_MAP_NAMES.size())
 	intZoom = _whole(cfgFile, "options", "map_zoom", intZoom, ARR_ZOOM_TIMES.size())
 	intDials = _whole(cfgFile, "options", "dials", intDials, ARR_DIAL_TIMES.size())

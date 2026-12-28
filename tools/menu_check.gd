@@ -72,6 +72,16 @@ func _check_files() -> void:
 	ConfigFile.new().save(STR_TEST)
 	GameSettings.load_settings(STR_TEST)
 	_expect(GameSettings.fltHelp == 0.0, "settings from before there was any keep riding alone")
+	var cfgShown: ConfigFile = ConfigFile.new()
+	cfgShown.set_value("options", "debug_readout", true)
+	cfgShown.save(STR_TEST)
+	GameSettings.load_settings(STR_TEST)
+	_expect(not GameSettings.bolReadout, "a debug read-out left on in an older version starts hidden")
+	GameSettings.bolReadout = true
+	GameSettings.save_settings(STR_TEST)
+	GameSettings.bolReadout = false
+	GameSettings.load_settings(STR_TEST)
+	_expect(not GameSettings.bolReadout, "and so does one left on in this version")
 	GameSettings.intSeed = 77
 	GameSettings.intShadows = 1
 	GameSettings.intTouch = 1
