@@ -123,7 +123,17 @@ func _check_easy(nodMain: Main) -> void:
 func _check_amounts(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
-	# With nobody steering: how long it stays on the road, from many places. And the brakes when too fast.
+	# A place on a straight where the bends leave far more than the bike can do, and the hardest braking for a bend after it.
+	var fltStraight: float = 3000.0
+	while fltStraight < objRoute.length() and objRoute.bend_speed_at(fltStraight + 25.0) * nodBike.fltEasyPace < nodBike.fltTopSpeed + 5.0:
+		fltStraight += 20.0
+	var fltBend: float = fltStraight + 100.0 # (Well past the bend it came out of.)
+	while fltBend < objRoute.length() and objRoute.bend_speed_at(fltBend) > nodBike.fltTopSpeed * 0.6:
+		fltBend += 4.0
+	_expect(fltBend < objRoute.length(), "a straight at %.0f m, and room to brake for a bend at %.0f m" % [fltStraight, fltBend])
+	# With nobody steering: how long it stays on the road, from many places. And the brakes when too fast for a bend, but
+	# not on a straight.
+	var bolFree: bool = true
 	var fltStays: Array[float] = []
 	var fltBrakes: Array[float] = []
 	for fltHelp: float in [0.0, 0.15, 0.3, 0.4, RoadBike.FLT_EASY]:
@@ -138,11 +148,15 @@ func _check_amounts(nodMain: Main) -> void:
 					arrOff[0] = minf(arrOff[0], fltTime), 15.0, float(intFrom), objRoute.speed_at(float(intFrom)) * 0.7)
 			fltSum += arrOff[0]
 		fltStays.append(fltSum / float(intStarts))
-		nodBike.start(objRoute, 3000.0, objRoute.speed_at(3000.0) + 1.0)
+		nodBike.start(objRoute, fltBend, objRoute.bend_speed_at(fltBend) + 1.0)
 		nodBike.set_process(false)
 		nodBike.fltHelp = fltHelp
 		nodBike._process(1.0 / 60.0)
 		fltBrakes.append(nodBike.fltBrake)
+		bolFree = bolFree and _is_free(nodBike, objRoute, fltStraight, fltHelp)
+	for fltHelp: float in [0.75, 0.95]:
+		bolFree = bolFree and _is_free(nodBike, objRoute, fltStraight, fltHelp)
+	_expect(bolFree, "help 0 to 0.95: on a straight at nearly top speed the throttle stays fully open, with no brakes")
 	var bolGrows: bool = fltBrakes[0] == 0.0
 	for intStep: int in range(1, fltStays.size()):
 		bolGrows = bolGrows and fltStays[intStep] > fltStays[intStep - 1] and fltBrakes[intStep] > fltBrakes[intStep - 1]
@@ -171,6 +185,18 @@ func _check_amounts(nodMain: Main) -> void:
 	for fltNow: float in [0.0, 0.3, 0.5, 0.7, 1.0]:
 		fltF.append(RoadBike.next_help(fltNow))
 	_expect(fltF == [0.5, 0.5, 1.0, 1.0, 0.0], "F goes from none to easy to auto and back, also from in between")
+
+
+## Nearly at top speed here with the throttle held: does the help leave it all to the player?
+func _is_free(nodBike: RoadBike, objRoute: RoadRoute, fltPlace: float, fltHelp: float) -> bool:
+	nodBike.start(objRoute, fltPlace, nodBike.fltTopSpeed * 0.98)
+	nodBike.set_process(false)
+	nodBike.fltHelp = fltHelp
+	Input.action_press("bike_throttle")
+	nodBike._process(1.0 / 60.0)
+	Input.action_release("bike_throttle")
+	nodBike.fltHelp = 0.0
+	return nodBike.fltThrottle > 0.999 and nodBike.fltBrake == 0.0
 
 
 func _check_auto(nodMain: Main) -> void:

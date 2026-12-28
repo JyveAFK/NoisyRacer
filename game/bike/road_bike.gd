@@ -94,7 +94,7 @@ const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_"
 @export_group("Riding help")
 ## At 0.5 (easy): the share of the lean each bend needs that is given by itself.
 @export_range(0.0, 1.0) var fltEasyLean: float = 0.9
-## At 0.5 and below: the share of racing speed it brakes down to.
+## At 0.5 and below: the share of the speed a bend can be taken at that it brakes down to. Straights are ridden flat out.
 @export_range(0.3, 1.0) var fltEasyPace: float = 0.85
 ## How the help grows from 0 to 0.5: 1 evenly, more keeps the low settings gentler.
 @export_range(0.5, 3.0) var fltHelpCurve: float = 1.2
@@ -307,7 +307,8 @@ static func next_help(fltNow: float) -> float:
 
 ## Some of the lean for the bends, and the throttle shut and brakes on when it is too fast for what is
 ## coming: a little of both at a low fltHelp, most of the lean and all the braking from FLT_EASY. Above that it also
-## works the throttle, more and more, once the player has set off. Auto does it all. Leaning moves the
+## works the throttle, more and more, once the player has set off. Auto does it all. On a straight, short of auto,
+## nothing holds the bike back: it is as fast as without help until a bend comes near. Leaning moves the
 ## bike across the road, and it keeps the line it is left on (fltLine).
 func _help(fltDelta: float) -> void:
 	var bolAuto: bool = is_auto()
@@ -347,7 +348,7 @@ func _help(fltDelta: float) -> void:
 		if fltOwnBrake > 0.0:
 			fltThrottleOverride = 0.0
 	else:
-		var fltWanted: float = RoadRider.speed(self, objRoute, fltLine) * lerpf(fltEasyPace, RoadRider.FLT_PACE, fltMore)
+		var fltWanted: float = RoadRider.bend_speed(self, objRoute, fltLine) * lerpf(fltEasyPace, RoadRider.FLT_PACE, fltMore)
 		var fltGiven: float = maxf(fltOwnThrottle, fltMore) if fltOwnBrake == 0.0 else fltOwnThrottle
 		fltThrottleOverride = fltGiven * lerpf(1.0, RoadRider.throttle(self, fltWanted), fltShare)
 		fltBrakeOverride = maxf(fltOwnBrake, RoadRider.brake(self, fltWanted) * fltShare)
