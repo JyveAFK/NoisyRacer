@@ -83,7 +83,8 @@ static var intFalling: int = 2
 ## Cold tyres hold less until they are warm (MotorbikeController.bolTyreWarmth).
 static var bolWarmth: bool = true
 ## How much of the riding is done for you, 0 to 1 (RoadBike.fltHelp).
-static var fltHelp: float = 0.0
+## A new game starts with a little.
+static var fltHelp: float = 0.3
 static var intCamera: int = 1
 static var intDetail: int = 1
 static var intShadows: int = 2
@@ -223,8 +224,8 @@ static func load_settings(strPath: String = STR_PATH) -> void:
 	intWeather = _whole(cfgFile, "race", "weather", intWeather, ARR_WEATHER_NAMES.size())
 	intFalling = _whole(cfgFile, "options", "falling", intFalling, ARR_FALLING.size())
 	bolWarmth = cfgFile.get_value("options", "tyre_warmth", bolWarmth) != false
-	# (Older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off.)
-	var varHelp: Variant = cfgFile.get_value("race", "help_share", float(_whole(cfgFile, "race", "help", 0, 3)) * 0.5 if cfgFile.has_section_key("race", "help") else fltHelp)
+	# (Older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off. Before that there was no help.)
+	var varHelp: Variant = cfgFile.get_value("race", "help_share", float(_whole(cfgFile, "race", "help", 0, 3)) * 0.5 if cfgFile.has_section_key("race", "help") else 0.0)
 	if varHelp is float or varHelp is int:
 		fltHelp = clampf(float(varHelp), 0.0, 1.0)
 	intCamera = _whole(cfgFile, "options", "camera", intCamera, ARR_CAMERA_TIMES.size())

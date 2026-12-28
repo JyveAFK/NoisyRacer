@@ -125,7 +125,7 @@ func send_laps() -> void:
 		_tell("Sending your laps...")
 		var strSent: String = _sent_key(strSlot)
 		var dicLap: Dictionary = nodGhost.dicBest[strSlot]
-		dicAnswer = await nodServer.put_entry(STR_KIND, board(), strSlot, float(dicLap.time), JSON.stringify({"marks": marks(_objRoute)}), pack(dicLap.notes))
+		dicAnswer = await nodServer.put_entry(STR_KIND, board(), strSlot, float(dicLap.time), JSON.stringify({"marks": marks(_objRoute), "help": dicLap.get("help", RideStats.FLT_UNKNOWN)}), pack(dicLap.notes))
 		if dicAnswer.ok:
 			_dicSent[strSent] = float(dicLap.time)
 			save()
@@ -170,7 +170,7 @@ func remove_laps() -> String:
 
 # ---------------------------------------------------------------- a friend's
 
-## The laps of whoever has this code on this route and the same road, quickest first: ok, name, laps ({"slot", "time"})
+## The laps of whoever has this code on this route and the same road, quickest first: ok, name, laps ({"slot", "time", "help"})
 ## and others, the number of laps on a road that is not the same; or ok false and error.
 func look_up(strCode: String) -> Dictionary:
 	if strCode != strFriend:
@@ -186,7 +186,7 @@ func look_up(strCode: String) -> Dictionary:
 		if not (dicEntry.slot in GhostRider.lap_names() and _is_time(dicEntry.score)):
 			continue
 		if fits(str(dicEntry.info), objFor):
-			arrLaps.append({"slot": dicEntry.slot, "time": dicEntry.score})
+			arrLaps.append({"slot": dicEntry.slot, "time": dicEntry.score, "help": _help_of(dicEntry.slot, dicEntry.info)})
 		else:
 			intOthers += 1
 	arrLaps.sort_custom(func(dicOne: Dictionary, dicTwo: Dictionary) -> bool: return float(dicOne.time) < float(dicTwo.time))
@@ -204,7 +204,7 @@ func race(strCode: String, strSlot: String) -> String:
 	var fltNotes: PackedFloat32Array = unpack(dicAnswer.data)
 	if not fits(str(dicAnswer.info), objFor) or not is_lap(fltNotes, float(dicAnswer.score), objFor):
 		return "That lap doesn't fit this road."
-	var dicLap: Dictionary = {"name": dicAnswer.name, "code": strCode, "slot": strSlot, "time": float(dicAnswer.score), "notes": fltNotes}
+	var dicLap: Dictionary = {"name": dicAnswer.name, "code": strCode, "slot": strSlot, "time": float(dicAnswer.score), "help": _help_of(strSlot, str(dicAnswer.info)), "notes": fltNotes}
 	nodFriend.race(objFor, dicLap)
 	DirAccess.make_dir_recursive_absolute(strFolder)
 	var objFile: FileAccess = FileAccess.open(_friend_path(), FileAccess.WRITE)
@@ -290,6 +290,13 @@ static func fits(strInfo: String, objOf: RoadRoute) -> bool:
 	if objJson.parse(strInfo) != OK or not objJson.data is Dictionary:
 		return false
 	return same_road((objJson.data as Dictionary).get("marks"), objOf)
+
+
+## The help that a lap on the server had, or RideStats.FLT_UNKNOWN: laps sent by older versions don't say.
+static func _help_of(strSlot: String, strInfo: String) -> float:
+	var objJson: JSON = JSON.new()
+	var bolRead: bool = objJson.parse(strInfo) == OK and objJson.data is Dictionary
+	return GhostRider.known_help(strSlot, (objJson.data as Dictionary).get("help") if bolRead else null)
 
 
 static func pack(fltNotes: PackedFloat32Array) -> PackedByteArray:

@@ -146,7 +146,7 @@ func _show_now() -> void:
 		_lblRoute.text = "%s, %s" % [(nodMain.nodTerrain.settings as IslandSettings).title(), nodMain.get_net().arrRoutes[nodMain.intRoute].strName]
 	var dicLap: Dictionary = nodMain.nodFriend.dicLap if bolRoute else {}
 	_btnNobody.visible = not dicLap.is_empty()
-	_lblRacing.text = "" if dicLap.is_empty() else "Racing %s, %s\n%s" % [FriendGhost.who(dicLap), RideStats.time_text(float(dicLap.time)), GhostRider.about_lap(str(dicLap.slot))]
+	_lblRacing.text = "" if dicLap.is_empty() else "Racing %s, %s\n%s" % [FriendGhost.who(dicLap), RideStats.time_text(float(dicLap.time)), GhostRider.about_lap(str(dicLap.slot), GhostRider.known_help(str(dicLap.slot), dicLap.get("help")))]
 
 
 ## The address as typed, and whether it works. It is only tried again if bolAgain.
@@ -224,7 +224,7 @@ func _find() -> void:
 		return
 	_clear_laps("%s's best laps. Pick one to race:" % strWho)
 	for dicLap: Dictionary in arrLaps:
-		var btnLap: Button = Ui.button("%s   %s" % [RideStats.time_text(float(dicLap.time)), GhostRider.about_lap(str(dicLap.slot))], _race.bind(strCode, str(dicLap.slot)), 40.0)
+		var btnLap: Button = Ui.button("%s   %s" % [RideStats.time_text(float(dicLap.time)), GhostRider.about_lap(str(dicLap.slot), dicLap.help)], _race.bind(strCode, str(dicLap.slot)), 40.0)
 		btnLap.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btnLap.add_theme_font_size_override("font_size", 18)
 		_boxLaps.add_child(btnLap)

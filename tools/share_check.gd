@@ -94,6 +94,10 @@ func _check_laps(nodMain: Main) -> void:
 	_expect(not GhostShare.is_lap(fltBad, dicLap.time, objRoute) and not GhostShare.is_lap(fltNotes.slice(1), dicLap.time, objRoute), "nor with holes in it")
 	var strInfo: String = JSON.stringify({"marks": GhostShare.marks(objRoute)})
 	_expect(GhostShare.fits(strInfo, objRoute) and not GhostShare.fits(strInfo, objOther), "the same road is told from another")
+	var fltTold: Array[float] = []
+	for varHelp: Variant in [0.3, RideStats.FLT_UNKNOWN, 7.0, "lots", null]:
+		fltTold.append(GhostShare._help_of("easy_standing", JSON.stringify({"help": varHelp})))
+	_expect(fltTold == [0.3, -1.0, -1.0, -1.0, -1.0] and GhostShare._help_of("easy_standing", strInfo) == -1.0 and GhostShare._help_of("wet_own_flying", strInfo) == 0.0, "the riding help of a lap comes with it, and is not known of older ones")
 	var intMoved: PackedInt32Array = GhostShare.marks(objRoute)
 	intMoved[7] += 2
 	var bolNear: bool = GhostShare.same_road(intMoved, objRoute)
@@ -120,6 +124,11 @@ func _check_laps(nodMain: Main) -> void:
 	nodBike.fltClock = 20.0
 	nodFriend._show()
 	_expect(nodMain.nodTerrain.to_world(nodFriend._nodModel.global_position).distance_to(Vector3(fltNotes[1200], fltNotes[1201], fltNotes[1202])) < 0.5, "and is where the friend was after 20 s")
+	nodFriend.race(objRoute, {"name": "", "code": "ABC23", "slot": "easy_standing", "time": dicLap.time, "help": 0.3, "notes": fltNotes})
+	nodBike.fltHelp = 0.2
+	nodFriend._show()
+	_expect(is_equal_approx(nodFriend._moment(), 18.0) and nodFriend._lblName.text.ends_with("10% slower"), "ridden with more help than the player has, it is slower, and says so: %s" % nodFriend._lblName.text.replace("\n", ", "))
+	nodBike.fltHelp = 0.0
 	nodFriend.race(objRoute, {})
 	nodFriend._show()
 	_expect(not nodFriend.visible, "and goes when not wanted")

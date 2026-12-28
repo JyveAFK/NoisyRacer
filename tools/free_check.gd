@@ -209,7 +209,7 @@ func _check_dual(strPath: String) -> void:
 
 func _check_streets(nodRace: Main) -> void:
 	_expect(not nodRace.get_net().bolStreets and nodRace.get_net().arrRoutes.size() == 1, "to race, only the roads of the routes are loaded")
-	nodRace.nodStats.laps("The lap", RideStats.STR_ALONE).add(61.5)
+	nodRace.nodStats.laps("The lap", RideStats.STR_DRY).add(61.5, 0.2)
 	nodRace.nodStats._bolChanged = true
 	nodRace.nodStats.save()
 	var ctlTitle: TitleMenu = nodRace._ctlMenu as TitleMenu
@@ -291,7 +291,7 @@ func _check_streets(nodRace: Main) -> void:
 	nodMain.nodStats.save()
 	var cfgFile: ConfigFile = ConfigFile.new()
 	cfgFile.load(RideStats.path((nodMain.nodTerrain.settings as IslandSettings).file_key()))
-	_expect(cfgFile.get_value("The lap", "alone_best", 0.0) == 61.5 and cfgFile.get_value("island", "crashes", 0) == 2, "and the lap times from racing are still in the file")
+	_expect(cfgFile.get_value("The lap", "dry_best", null) == PackedFloat64Array([61.5, 0.2]) and cfgFile.get_value("island", "crashes", 0) == 2, "and the lap times from racing are still in the file")
 	nodMain.pause()
 	await process_frame
 	_expect(nodMain._ctlMenu is PauseMenu, "it can be paused")

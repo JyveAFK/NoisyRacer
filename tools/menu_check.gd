@@ -61,6 +61,10 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 
 
 func _check_files() -> void:
+	_expect(is_equal_approx(GameSettings.fltHelp, 0.3), "a new game starts with 0.3 riding help")
+	ConfigFile.new().save(STR_TEST)
+	GameSettings.load_settings(STR_TEST)
+	_expect(GameSettings.fltHelp == 0.0, "settings from before there was any keep riding alone")
 	GameSettings.intSeed = 77
 	GameSettings.intShadows = 1
 	GameSettings.intTouch = 1

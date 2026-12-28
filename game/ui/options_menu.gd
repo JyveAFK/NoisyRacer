@@ -24,7 +24,7 @@ func _ready() -> void:
 	boxLeft.add_child(Ui.row("Riding help", Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
 		GameSettings.fltHelp = fltValue
 		_change())))
-	boxLeft.add_child(Ui.text("Up to Easy it leans and brakes more and more. Past that it also\nadds throttle, and at Auto it rides by itself.", 16))
+	boxLeft.add_child(Ui.text("Up to Easy it leans and brakes more and more. Past that it also\nadds throttle, and at Auto it rides by itself. A lap's score is\nless by the help used: 0.30 takes off 30%.", 16))
 	_add_choice(boxLeft, "Dials", GameSettings.ARR_DIAL_NAMES, GameSettings.intDials, func(intPick: int) -> void: GameSettings.intDials = intPick)
 	_add_choice(boxLeft, "Route map (M)", GameSettings.ARR_MAP_NAMES, GameSettings.intMap, func(intPick: int) -> void: GameSettings.intMap = intPick)
 	_add_choice(boxLeft, "Zoomed map", GameSettings.zoom_names(), GameSettings.intZoom, func(intPick: int) -> void: GameSettings.intZoom = intPick)

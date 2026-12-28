@@ -293,7 +293,7 @@ func _check_kept(nodMain: Main) -> void:
 	DirAccess.make_dir_recursive_absolute(STR_STATS)
 	cfgOld.save(RideStats.path((nodMain.nodTerrain.settings as IslandSettings).file_key()))
 	nodStats.prepare(nodMain.get_net())
-	_expect(nodStats.laps(objRoute.strName, "alone").intCount == 3 and nodStats.laps(objRoute.strName, "alone").fltBest == 400.0 and nodStats.laps(objRoute.strName, "sidecar_alone").intCount == 0, "numbers from before the classes are the superbike's")
+	_expect(nodStats.laps(objRoute.strName, "dry").intCount == 3 and nodStats.laps(objRoute.strName, "dry").arrBest[0].fltSeconds == 400.0 and nodStats.laps(objRoute.strName, "sidecar_dry").intCount == 0, "numbers from before the classes are the superbike's")
 	var dicBefore: Dictionary = nodGhost.dicBest
 	nodGhost.dicBest = {"own_standing": {"time": 400.0, "notes": PackedFloat32Array()}}
 	nodMain.choose_bike(SIDECAR)
@@ -304,7 +304,7 @@ func _check_kept(nodMain: Main) -> void:
 	nodBike.lapped.emit(500.0)
 	nodStats.dicRoutes.clear()
 	nodStats.prepare(nodMain.get_net())
-	_expect(nodStats.laps(objRoute.strName, "sidecar_alone").fltBest == 500.0 and nodStats.laps(objRoute.strName, "alone").fltBest == 400.0, "a sidecar's lap is counted apart, and saved")
+	_expect(nodStats.laps(objRoute.strName, "sidecar_dry").arrBest[0].fltSeconds == 500.0 and nodStats.laps(objRoute.strName, "dry").arrBest[0].fltSeconds == 400.0, "a sidecar's lap is counted apart, and saved")
 	# Its ghost, and a friend's on something else.
 	var fltNotes: PackedFloat32Array = PackedFloat32Array()
 	for intNote: int in 100:
