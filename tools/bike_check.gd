@@ -1,10 +1,12 @@
 extends SceneTree
 ## Rides the bike round a route with a simple automatic rider, at different frame rates, and checks
 ## that it gets round on the tarmac; then crashes it on purpose and checks it comes back.
-## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --surface=1 --warmth=0 --place=FILE]
+## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --surface=1 --warmth=0 --class=0 --seed=1 --only=lap --place=FILE]
 ## Without --metres it rides the whole lap. --surface is the share of the grip a wet road leaves (0.75), and
 ## --warmth=1 starts it on cold tyres. The world is run by hand, so this is quicker than real time.
-## --place rides on the map file of a real place.
+## --class is the bike, by MotorbikeController.Class (4 is the sidecar, which passes only the
+## lap: it does not fall over or stand up; class_check.gd has the rest), --seed another island, and --only=lap leaves out
+## the crashes. --place rides on the map file of a real place.
 
 var _intBad: int = 0
 
@@ -14,8 +16,9 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var dicSet: Dictionary = {"route": 0.0, "rate": 60.0, "pace": 0.92, "from": 0.0, "metres": 0.0, "surface": 1.0, "warmth": 0.0}
+	var dicSet: Dictionary = {"route": 0.0, "rate": 60.0, "pace": 0.92, "from": 0.0, "metres": 0.0, "surface": 1.0, "warmth": 0.0, "class": 0.0, "seed": 1.0}
 	var strPlace: String = ""
+	var bolLapOnly: bool = OS.get_cmdline_user_args().has("--only=lap")
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--place="):
 			strPlace = strArg.trim_prefix("--place=")
@@ -25,16 +28,20 @@ func _run() -> void:
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
 	nodMain.strPlacePath = strPlace
+	nodMain.nodTerrain.settings = nodMain.nodTerrain.settings.duplicate() as NoiseTerrainSettings
+	nodMain.nodTerrain.settings.seed = int(dicSet.seed)
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
 	nodMain.nodTerrain.set_process(false) # The ground's shape is enough; none of it needs building.
 	nodMain.choose_route(int(dicSet.route))
+	nodMain.choose_bike(int(dicSet["class"]) as MotorbikeController.Class)
 	for intFrame: int in 3: # The barriers need to be in the physics world.
 		await physics_frame
 	_lap(nodMain, dicSet)
-	_beam(nodMain)
-	_crashes(nodMain)
+	if not bolLapOnly:
+		_beam(nodMain)
+		_crashes(nodMain)
 	print("[bike_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
 	quit(1 if _intBad > 0 else 0)
 
@@ -93,8 +100,8 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 		print("[bike_check]   tyre warmth every 20 s (%%): %s" % " ".join(fltHeats))
 	nodBike.bolTyreWarmth = false
 	nodBike.fltSurface = 1.0
-	print("[bike_check] %s at %d fps: %.1f miles in %s, top %.0f mph, most lean %.0f°, %.2f ms a frame" % [
-		objRoute.strName, int(dicSet.rate), fltDone / ViewHud.FLT_MILE, ViewHud.clock(fltTime), float(dicSeen.top) * ViewHud.FLT_MPH, rad_to_deg(dicSeen.lean), float(intWork) / float(intSteps) / 1000.0])
+	print("[bike_check] %s, %s at %d fps: %.1f miles in %s (racing speeds: %s), top %.0f mph, most lean %.0f°, %.2f ms a frame" % [
+		objRoute.strName, MotorbikeController.ARR_CLASS_NAMES[nodBike.enmClass], int(dicSet.rate), fltDone / ViewHud.FLT_MILE, ViewHud.clock(fltTime), ViewHud.clock(objRoute.fltLapTime), float(dicSeen.top) * ViewHud.FLT_MPH, rad_to_deg(dicSeen.lean), float(intWork) / float(intSteps) / 1000.0])
 	print("[bike_check]   %d jumps, highest %.1f m: %s" % [dicSeen.jumps.size(), dicSeen.high, "; ".join(PackedStringArray(dicSeen.jumps.slice(0, 40)))])
 	_expect(fltDone >= fltGoal, "gets there")
 	_expect(dicSeen.crashes == 0, "without crashing (%d)" % dicSeen.crashes)

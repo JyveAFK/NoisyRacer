@@ -22,6 +22,8 @@ var strLand: String = ""
 var strRoute: String = ""
 ## The road is wet now, so the numbers open on those of wet laps.
 var bolWet: bool = false
+## And on those of this class of bike.
+var intBike: int = 0
 
 var _pnlCard: PanelContainer
 var _nodOptions: OptionsMenu
@@ -46,6 +48,7 @@ func _ready() -> void:
 		pnlStats.strLand = strLand
 		pnlStats.strRoute = strRoute
 		pnlStats.bolWet = bolWet
+		pnlStats.intBike = intBike
 		var boxBoth: HBoxContainer = Ui.side_by_side([boxCard, VSeparator.new(), pnlStats])
 		boxBoth.add_theme_constant_override("separation", 28)
 		Ui.fill_card(_pnlCard, 460.0).add_child(boxBoth)

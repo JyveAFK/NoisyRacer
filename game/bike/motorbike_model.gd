@@ -10,14 +10,25 @@ extends Node3D
 ##              Bars (turns about its own Y; put FrontWheel under it).
 ##   scnRider   your rider, sitting on the bike with the same origin. It moves and leans as a whole.
 ##              Left empty, the placeholder rider bends at the hips, knees and elbows.
+##   arrBikes   other bikes for the classes of MotorbikeController, in its order; an empty one gets scnBike, or the
+##              placeholder in that class's colours (ARR_PAINT). The sidecar has a model script of its own, SidecarModel.
 
 const FLT_AXLE: float = 0.71                    # each wheel's distance from the middle (m)
 const FLT_WHEEL: float = 0.31                   # wheel radius
 const VC3_GRIP: Vector3 = Vector3(0.31, 0.88, -0.43)
 const VC3_PEG: Vector3 = Vector3(0.21, 0.42, 0.27)
+## The placeholder's colours in each class: bike, stripe and helmet. An empty one keeps those set below.
+const ARR_PAINT: Array[Array] = [
+	[],
+	[Color(0.06, 0.2, 0.6), Color(0.95, 0.95, 0.93), Color(0.9, 0.9, 0.92)],
+	[Color(0.05, 0.42, 0.2), Color(0.95, 0.85, 0.2), Color(0.1, 0.55, 0.3)],
+	[Color(0.95, 0.5, 0.05), Color(0.12, 0.12, 0.14), Color(0.12, 0.12, 0.14)],
+	[Color(0.93, 0.76, 0.08), Color(0.1, 0.12, 0.3), Color(0.8, 0.12, 0.1)],
+]
 
 @export var scnBike: PackedScene
 @export var scnRider: PackedScene
+@export var arrBikes: Array[PackedScene] = []
 @export var colBike: Color = Color(0.75, 0.08, 0.07)
 @export var colStripe: Color = Color(0.93, 0.93, 0.9)
 @export var colSuit: Color = Color(0.11, 0.12, 0.15)
@@ -38,8 +49,12 @@ const VC3_PEG: Vector3 = Vector3(0.21, 0.42, 0.27)
 var nodBike: Node3D
 var nodRider: Node3D
 
-var _nodFrontWheel: Node3D
-var _nodBackWheel: Node3D
+var _arrWheels: Array[Node3D] = []
+var _fltRadius: float = FLT_WHEEL
+var _vc3Tail: Vector3 = Vector3(0.0, 0.93, 0.875) # the tail light
+var _intClass: int = 0
+var _bolOwnPaint: bool = false
+var _scnShown: PackedScene = null               # the bike that is in use, or null for the placeholder
 var _nodBars: Node3D
 var _bscBars: Basis = Basis.IDENTITY
 var _nodLamps: Node3D
@@ -57,12 +72,51 @@ var _vc3Eyes: Vector3 = Vector3(0.0, 1.35, -0.1)
 
 
 func _ready() -> void:
-	nodBike = scnBike.instantiate() as Node3D if scnBike != null else _make_bike()
+	if nodBike == null:
+		_build()
+
+
+## Shows the bike of this class (its number in MotorbikeController.Class). bolOwnPaint keeps the colours set above,
+## whatever the class.
+func show_class(intClass: int, bolOwnPaint: bool = false) -> void:
+	if nodBike != null and intClass == _intClass and bolOwnPaint == _bolOwnPaint:
+		return
+	_intClass = intClass
+	_bolOwnPaint = bolOwnPaint
+	if nodBike == null: # Not in the scene yet: _ready() does it.
+		return
+	for nodOld: Node3D in _parts():
+		remove_child(nodOld)
+		nodOld.queue_free()
+	_nodLamps = null
+	_arrBeams.clear()
+	_arrBeamDown.clear()
+	_dicParts.clear()
+	_build()
+
+
+## What _build() makes.
+func _parts() -> Array[Node3D]:
+	return [nodBike, nodRider]
+
+
+## One of the class's colours: 0 the bike's, 1 the stripe's, 2 the helmet's.
+func _colour(intWhat: int) -> Color:
+	var arrOwn: Array[Color] = [colBike, colStripe, colHelmet]
+	return arrOwn[intWhat] if _bolOwnPaint or ARR_PAINT[_intClass].is_empty() else ARR_PAINT[_intClass][intWhat]
+
+
+func _build() -> void:
+	_scnShown = arrBikes[_intClass] if _intClass < arrBikes.size() and arrBikes[_intClass] != null else scnBike
+	nodBike = _scnShown.instantiate() as Node3D if _scnShown != null else _make_bike()
 	add_child(nodBike)
 	nodRider = scnRider.instantiate() as Node3D if scnRider != null else _make_rider()
 	add_child(nodRider)
-	_nodFrontWheel = nodBike.find_child("FrontWheel", true, false) as Node3D
-	_nodBackWheel = nodBike.find_child("BackWheel", true, false) as Node3D
+	_arrWheels.clear()
+	for strWheel: String in ["FrontWheel", "BackWheel", "ChairWheel"]:
+		var nodWheel: Node3D = nodBike.find_child(strWheel, true, false) as Node3D
+		if nodWheel != null:
+			_arrWheels.append(nodWheel)
 	_nodBars = nodBike.find_child("Bars", true, false) as Node3D
 	if _nodBars != null:
 		_bscBars = _nodBars.basis
@@ -126,10 +180,9 @@ func set_seen_from_seat(bolSeat: bool) -> void:
 
 
 func _turn_wheels(fltSpeed: float, fltDelta: float) -> void:
-	_fltTurned = wrapf(_fltTurned - fltSpeed / FLT_WHEEL * fltDelta, -PI, PI)
-	for nodWheel: Node3D in [_nodFrontWheel, _nodBackWheel]:
-		if nodWheel != null:
-			nodWheel.rotation.x = _fltTurned
+	_fltTurned = wrapf(_fltTurned - fltSpeed / _fltRadius * fltDelta, -PI, PI)
+	for nodWheel: Node3D in _arrWheels:
+		nodWheel.rotation.x = _fltTurned
 
 
 # ---------------------------------------------------------------- the placeholder rider
@@ -180,23 +233,28 @@ func _stretch(strPart: String, vc3A: Vector3, vc3B: Vector3) -> void:
 
 
 func _make_rider() -> Node3D:
+	return _make_person("Rider", "")
+
+
+## The parts of one person, by name, each with strWho in front.
+func _make_person(strName: String, strWho: String) -> Node3D:
 	var nodRoot: Node3D = Node3D.new()
-	nodRoot.name = "Rider"
+	nodRoot.name = strName
 	var matSuit: StandardMaterial3D = _paint(colSuit, 0.55)
-	var matTrim: StandardMaterial3D = _paint(colBike, 0.5)
-	var matHelmet: StandardMaterial3D = _paint(colHelmet, 0.25)
-	_dicParts["Hips"] = _add(nodRoot, "Hips", _ball(0.16), Vector3.ZERO, matSuit)
-	_dicParts["Body"] = _add(nodRoot, "Body", _limb(0.17, 0.2), Vector3.ZERO, matTrim)
-	_dicParts["Hump"] = _add(nodRoot, "Hump", _ball(0.1), Vector3.ZERO, matSuit)
-	_dicParts["Neck"] = _add(nodRoot, "Neck", _limb(0.075, 0.07), Vector3.ZERO, matSuit)
-	_dicParts["Head"] = _add(nodRoot, "Head", _ball(0.145), Vector3.ZERO, matHelmet)
-	_dicParts["Visor"] = _add(nodRoot, "Visor", _ball(0.1), Vector3.ZERO, _paint(Color(0.05, 0.06, 0.08), 0.1))
+	var matTrim: StandardMaterial3D = _paint(_colour(0), 0.5)
+	var matHelmet: StandardMaterial3D = _paint(_colour(2), 0.25)
+	_dicParts[strWho + "Hips"] = _add(nodRoot, "Hips", _ball(0.16), Vector3.ZERO, matSuit)
+	_dicParts[strWho + "Body"] = _add(nodRoot, "Body", _limb(0.17, 0.2), Vector3.ZERO, matTrim)
+	_dicParts[strWho + "Hump"] = _add(nodRoot, "Hump", _ball(0.1), Vector3.ZERO, matSuit)
+	_dicParts[strWho + "Neck"] = _add(nodRoot, "Neck", _limb(0.075, 0.07), Vector3.ZERO, matSuit)
+	_dicParts[strWho + "Head"] = _add(nodRoot, "Head", _ball(0.145), Vector3.ZERO, matHelmet)
+	_dicParts[strWho + "Visor"] = _add(nodRoot, "Visor", _ball(0.1), Vector3.ZERO, _paint(Color(0.05, 0.06, 0.08), 0.1))
 	for strSide: String in ["Left", "Right"]:
-		_dicParts["Arm" + strSide] = _add(nodRoot, "Arm" + strSide, _limb(0.065, 0.055), Vector3.ZERO, matTrim)
-		_dicParts["Forearm" + strSide] = _add(nodRoot, "Forearm" + strSide, _limb(0.055, 0.045), Vector3.ZERO, matSuit)
-		_dicParts["Thigh" + strSide] = _add(nodRoot, "Thigh" + strSide, _limb(0.095, 0.07), Vector3.ZERO, matSuit)
-		_dicParts["Shin" + strSide] = _add(nodRoot, "Shin" + strSide, _limb(0.07, 0.055), Vector3.ZERO, matTrim)
-		_dicParts["Boot" + strSide] = _add(nodRoot, "Boot" + strSide, _limb(0.05, 0.05), Vector3.ZERO, matSuit)
+		_dicParts[strWho + "Arm" + strSide] = _add(nodRoot, "Arm" + strSide, _limb(0.065, 0.055), Vector3.ZERO, matTrim)
+		_dicParts[strWho + "Forearm" + strSide] = _add(nodRoot, "Forearm" + strSide, _limb(0.055, 0.045), Vector3.ZERO, matSuit)
+		_dicParts[strWho + "Thigh" + strSide] = _add(nodRoot, "Thigh" + strSide, _limb(0.095, 0.07), Vector3.ZERO, matSuit)
+		_dicParts[strWho + "Shin" + strSide] = _add(nodRoot, "Shin" + strSide, _limb(0.07, 0.055), Vector3.ZERO, matTrim)
+		_dicParts[strWho + "Boot" + strSide] = _add(nodRoot, "Boot" + strSide, _limb(0.05, 0.05), Vector3.ZERO, matSuit)
 	return nodRoot
 
 
@@ -226,12 +284,12 @@ func _make_lamps() -> void:
 	matLamp.emission = Color(1.0, 0.95, 0.82)
 	matLamp.emission_energy_multiplier = 4.0
 	_add(_nodLamps, "Lens", _box(Vector3(0.2, 0.07, 0.02)), vc3Lamp, matLamp)
-	if scnBike == null:
+	if _scnShown == null:
 		var matTail: StandardMaterial3D = _paint(Color(1.0, 0.05, 0.04), 0.3)
 		matTail.emission_enabled = true
 		matTail.emission = Color(1.0, 0.04, 0.03)
 		matTail.emission_energy_multiplier = 3.0
-		_add(_nodLamps, "TailGlow", _box(Vector3(0.11, 0.045, 0.02)), Vector3(0.0, 0.93, 0.875), matTail)
+		_add(_nodLamps, "TailGlow", _box(Vector3(0.11, 0.045, 0.02)), _vc3Tail, matTail)
 
 
 ## Into the corner: rolling with the bike would not show, as the beams are round. They swing level with
@@ -264,8 +322,8 @@ func _add_beam(strName: String, fltWide: float, fltReach: float, fltStrength: fl
 func _make_bike() -> Node3D:
 	var nodRoot: Node3D = Node3D.new()
 	nodRoot.name = "Bike"
-	var matPaint: StandardMaterial3D = _paint(colBike, 0.3)
-	var matStripe: StandardMaterial3D = _paint(colStripe, 0.35)
+	var matPaint: StandardMaterial3D = _paint(_colour(0), 0.3)
+	var matStripe: StandardMaterial3D = _paint(_colour(1), 0.35)
 	var matDark: StandardMaterial3D = _paint(Color(0.1, 0.1, 0.11), 0.6)
 	var matMetal: StandardMaterial3D = _paint(Color(0.55, 0.56, 0.58), 0.35)
 	matMetal.metallic = 0.7
@@ -312,12 +370,12 @@ func _make_bike() -> Node3D:
 	return nodRoot
 
 
-func _wheel(strName: String, fltWide: float) -> Node3D:
+func _wheel(strName: String, fltWide: float, fltRadius: float = FLT_WHEEL) -> Node3D:
 	var nodWheel: Node3D = Node3D.new()
 	nodWheel.name = strName
 	var mshTyre: TorusMesh = TorusMesh.new()
-	mshTyre.outer_radius = FLT_WHEEL
-	mshTyre.inner_radius = FLT_WHEEL - 0.1
+	mshTyre.outer_radius = fltRadius
+	mshTyre.inner_radius = fltRadius - 0.1
 	mshTyre.rings = 28
 	mshTyre.ring_segments = 10
 	var nodTyre: MeshInstance3D = _add(nodWheel, "Tyre", mshTyre, Vector3.ZERO, _paint(Color(0.05, 0.05, 0.055), 0.85))
@@ -325,7 +383,7 @@ func _wheel(strName: String, fltWide: float) -> Node3D:
 	nodTyre.scale.y = fltWide / 0.1
 	var matRim: StandardMaterial3D = _paint(Color(0.75, 0.62, 0.2), 0.3)
 	for intSpoke: int in 3:
-		_add(nodWheel, "Spoke", _box(Vector3(0.03, (FLT_WHEEL - 0.07) * 2.0, 0.045)), Vector3.ZERO, matRim).rotation.x = PI * float(intSpoke) / 3.0
+		_add(nodWheel, "Spoke", _box(Vector3(0.03, (fltRadius - 0.07) * 2.0, 0.045)), Vector3.ZERO, matRim).rotation.x = PI * float(intSpoke) / 3.0
 	for fltOut: float in [-0.05, 0.05]:
 		_add(nodWheel, "Disc", _tube(0.13, 0.006), Vector3(fltOut, 0.0, 0.0), _paint(Color(0.6, 0.6, 0.62), 0.3)).rotation.z = PI * 0.5
 	return nodWheel

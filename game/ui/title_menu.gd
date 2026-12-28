@@ -1,6 +1,6 @@
 class_name TitleMenu
 extends Control
-## The title card: which map (an island made from a seed, or the file of a real place), route, time of day and how much help, then Ride. Another seed or season has to be loaded
+## The title card: which map (an island made from a seed, or the file of a real place), route, class of bike, time of day and how much help, then Ride. Another seed or season has to be loaded
 ## before its routes are known, so the main button then loads it and comes back here. The same goes
 ## for the tree distance on the options card. Every choice is saved when it is made.
 ##
@@ -11,6 +11,7 @@ signal look_pressed
 ## Load the island again, for another seed, season or tree distance.
 signal load_pressed
 signal time_changed
+signal bike_changed
 signal route_changed
 ## Free ride or a route.
 signal free_changed
@@ -44,6 +45,8 @@ var _lblPick: Label
 var _rowPick: Control # These, and _btnLook, a real place with a route has too.
 var _rowRoute: Control
 var _rowHelp: Control
+var _rowBike: Control
+var _optBike: OptionButton
 var _lblKeys: Label
 var _sldHelp: HSlider
 
@@ -55,6 +58,7 @@ func _ready() -> void:
 	_pnlCard = PanelContainer.new()
 	add_child(_pnlCard)
 	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, 620.0)
+	boxCard.add_theme_constant_override("separation", 10) # (Many rows, on a screen that may be only 900 high.)
 	boxCard.add_child(Ui.title(str(ProjectSettings.get_setting("application/config/name")), 62))
 	boxCard.add_child(Ui.title("Closed public roads, against the clock", 20))
 
@@ -105,6 +109,13 @@ func _ready() -> void:
 	_lblRoute = Ui.text("", 18)
 	_rowRoute = Ui.row("", _lblRoute)
 	boxCard.add_child(_rowRoute)
+	_optBike = Ui.choice(MotorbikeController.ARR_CLASS_NAMES, GameSettings.intBike, func(intPick: int) -> void:
+		GameSettings.intBike = intPick
+		GameSettings.save_settings()
+		bike_changed.emit()
+		_show_choices())
+	_rowBike = Ui.row("Bike", _optBike)
+	boxCard.add_child(_rowBike)
 	boxCard.add_child(Ui.row("Time of day", Ui.choice(GameSettings.ARR_TIME_NAMES, GameSettings.intTime, func(intPick: int) -> void:
 		GameSettings.intTime = intPick
 		GameSettings.save_settings()
@@ -177,7 +188,7 @@ func _show_choices() -> void:
 	# (With streets to load, or the routes again, it can be put back.)
 	_rowPick.visible = bolRide or (not GameSettings.strPlace.is_empty() and nodMain.get_place() != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and nodMain.get_place().bolHasStreets)
 	_optRoute.visible = bolRide
-	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
+	for ctlRow: Control in [_rowRoute, _rowBike, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
 	_btnLook.text = "Look round the island"
 	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)

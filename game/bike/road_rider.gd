@@ -15,7 +15,8 @@ const FLT_ANSWER: float = 0.3
 const FLT_BACK: float = 6.0
 
 
-## Sets the bike's overrides for a rider doing it all, fltLine metres right of the middle. fltPace is
+## Sets the bike's overrides for a rider doing it all, fltLine metres right of the middle (or of the racing line that a
+## sidecar has). fltPace is
 ## the share of racing speed.
 static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PACE, fltLine: float = 0.0) -> void:
 	var fltWanted: float = speed(nodBike, objRoute, fltLine) * fltPace
@@ -42,13 +43,13 @@ static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, 
 	var fltRight: float = vc3To.z * vc3Way.x - vc3To.x * vc3Way.z
 	var fltBend: float = 2.0 * fltRight / maxf(vc3To.x * vc3To.x + vc3To.z * vc3To.z, 1.0)
 	var fltLean: float = atan(nodBike.fltSpeed * nodBike.fltSpeed * fltBend / MotorbikeController.FLT_GRAVITY)
-	return clampf(fltLean / nodBike.most_lean() + (fltLean - nodBike.fltLean) * fltFirm, -1.0, 1.0)
+	return clampf(fltLean / nodBike.most_lean(fltLean) + (fltLean - nodBike.fltLean) * fltFirm, -1.0, 1.0)
 
 
 ## Racing speed a moment from now on that line, for the grip the tyres have now (wet road, cold tyres): the inside of a bend is tighter than its middle.
 static func speed(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0) -> float:
 	var fltPlace: float = nodBike.fltAlong + nodBike.fltSpeed * 0.25
-	return objRoute.speed_at(fltPlace, nodBike.hold()) * sqrt(clampf(1.0 - objRoute.aside(fltPlace, fltLine) * objRoute.bend_at(fltPlace), 0.6, 1.0))
+	return objRoute.speed_at(fltPlace, nodBike.hold()) * sqrt(clampf(1.0 - (objRoute.aside(fltPlace, fltLine) - objRoute.shift_at(fltPlace)) * objRoute.bend_at(fltPlace), 0.6, 1.0))
 
 
 static func throttle(nodBike: RoadBike, fltWanted: float) -> float:

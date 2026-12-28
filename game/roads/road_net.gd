@@ -38,6 +38,7 @@ const ARR_ROUTES: Array[Array] = [
 ## {"name": String, "at": Vector3}, world positions.
 var arrNodes: Array[Dictionary] = []
 var arrRoads: Array[RoadLine] = []
+var objPace: RoadRoute.Pace = RoadRoute.Pace.new() # whose racing speeds new routes get
 var arrRoutes: Array[RoadRoute] = []
 var objGround: RoadGround = RoadGround.new()
 var objSides: RoadSides = RoadSides.new()
@@ -334,7 +335,7 @@ func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2]
 		_join(objRoute)
 		if dicStarts.has(objRoute.strName):
 			_start_at(objRoute, dicStarts[objRoute.strName])
-		_time(objRoute)
+		objRoute.use_pace(objPace)
 		arrRoutes.append(objRoute)
 
 
@@ -514,7 +515,7 @@ func open_route(intRoads: PackedInt32Array, bolForward: Array[bool], strName: St
 			if _arrOfNode[intNode] != null and not arrHere.has(_arrOfNode[intNode]):
 				arrHere.append(_arrOfNode[intNode])
 	_make_room(objRoute, arrHere)
-	objRoute.fltSpeeds = objRoute.racing_speeds(1.0)
+	objRoute.use_pace(objPace)
 	_find_ends(objRoute)
 	return objRoute
 
@@ -681,13 +682,6 @@ func _make_room(objRoute: RoadRoute, arrAt: Array[RoadJunction]) -> void:
 			var fltShare: float = smoothstep(2.0, float(INT_EASE), absf(float(intOff)))
 			objRoute.fltLeft[intHere] = maxf(objRoute.fltLeft[intHere], lerpf(fltHardLeft[intPoint], -fltMost, fltShare))
 			objRoute.fltRight[intHere] = minf(objRoute.fltRight[intHere], lerpf(fltHardRight[intPoint], fltMost, fltShare))
-
-
-func _time(objRoute: RoadRoute) -> void:
-	objRoute.fltSpeeds = objRoute.racing_speeds(1.0)
-	objRoute.fltLapTime = 0.0
-	for fltSpeed: float in objRoute.fltSpeeds:
-		objRoute.fltLapTime += RoadRoute.FLT_STEP / fltSpeed
 
 
 # --- The saved file ---

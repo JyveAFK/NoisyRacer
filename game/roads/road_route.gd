@@ -24,6 +24,34 @@ const FLT_CREST_BEND: float = 0.0004
 const INT_CREST_AHEAD: int = 20
 ## How fast to be where the road stops (m/s).
 const FLT_DEAD_END: float = 2.0
+## The racing line (Pace.bolLine): the road smoothed over this many points to each side, three times, less the same over
+## INT_LINE_WIDE, which is what takes it wide before and after a bend.
+const INT_LINE_NEAR: int = 5
+const INT_LINE_WIDE: int = 22
+## How much of that is ridden.
+const FLT_LINE_SHARE: float = 1.6
+
+
+## What a bike can do, for its racing speeds: the usual one, or what RoadBike.pace() says of its class.
+class Pace:
+	var fltTop: float = RoadNet.FLT_TOP_SPEED
+	var fltCornering: float = RoadNet.FLT_CORNERING
+	var fltBraking: float = RoadNet.FLT_BRAKING
+	var fltAcceleration: float = RoadNet.FLT_ACCELERATION
+	## The share of its cornering in a bend to the left (a sidecar's chair is on that side).
+	var fltToLeft: float = 1.0
+	## How much further than a bike it reaches to each side (m), and whether it has a racing line of its own.
+	var fltWider: float = 0.0
+	var bolLine: bool = false
+
+	func same_as(objOther: Pace) -> bool:
+		return fltTop == objOther.fltTop and fltCornering == objOther.fltCornering and fltBraking == objOther.fltBraking \
+				and fltAcceleration == objOther.fltAcceleration and fltToLeft == objOther.fltToLeft and fltWider == objOther.fltWider and bolLine == objOther.bolLine
+
+	## Sideways for this bend (1 / m, positive to the right), in m/s2.
+	func cornering(fltBend: float) -> float:
+		return fltCornering * (fltToLeft if fltBend < 0.0 else 1.0)
+
 
 var strName: String = ""
 ## Not a lap but a way with two ends, and whether the road itself stops at the last one.
@@ -48,6 +76,10 @@ var fltLeft: PackedFloat32Array = PackedFloat32Array()
 var fltRight: PackedFloat32Array = PackedFloat32Array()
 ## Seconds for a flying lap at those speeds.
 var fltLapTime: float = 0.0
+## Whose speeds those are. Change it with use_pace().
+var objPace: Pace = Pace.new()
+## The racing line, at every point: metres right of the middle. Empty without one.
+var fltShift: PackedFloat32Array = PackedFloat32Array()
 
 
 func length() -> float:
@@ -80,7 +112,75 @@ func at(fltAlong: float) -> Vector3:
 	return vc3Points[intPoint].cubic_interpolate(vc3Points[(intPoint + 1) % intSize], vc3Points[(intPoint - 1 + intSize) % intSize], vc3Points[(intPoint + 2) % intSize], fltPoint - float(intPoint))
 
 
-## The nearest to fltLine metres right of the line that there is room for here (m).
+## Racing speeds and lap time for this bike from now on, and its line. Does nothing if they are for the same one.
+func use_pace(objFor: Pace) -> void:
+	if objPace.same_as(objFor) and not fltSpeeds.is_empty():
+		return
+	objPace = objFor
+	_dicSlower.clear()
+	fltShift = PackedFloat32Array() # (Not in the way while the new one is worked out.)
+	fltShift = _racing_line() if objPace.bolLine and not bolOpen else PackedFloat32Array()
+	fltSpeeds = racing_speeds(1.0)
+	fltLapTime = 0.0
+	if not bolOpen:
+		for fltSpeed: float in fltSpeeds:
+			fltLapTime += FLT_STEP / fltSpeed
+
+
+## How far right of the middle the racing line is here (m); 0 for those without one.
+func shift_at(fltAlong: float) -> float:
+	if fltShift.is_empty():
+		return 0.0
+	var intPoint: int = mini(floori(keep_on(fltAlong) / FLT_STEP), fltShift.size() - 1)
+	return lerpf(fltShift[intPoint], fltShift[on(intPoint + 1)], fposmod(fltAlong, FLT_STEP) / FLT_STEP)
+
+
+## Wide into a bend, close to the inside, and wide out again, as far as there is room. A smoothed road cuts every
+## corner: how far it is off the real one says where the inside is.
+func _racing_line() -> PackedFloat32Array:
+	var intCount: int = vc3Points.size()
+	var vc2Road: PackedVector2Array = PackedVector2Array()
+	for vc3Point: Vector3 in vc3Points:
+		vc2Road.append(Vector2(vc3Point.x, vc3Point.z))
+	var vc2Smooth: PackedVector2Array = vc2Road
+	for intTime: int in 3:
+		vc2Smooth = _smoothed(vc2Smooth, INT_LINE_NEAR)
+	var fltOff: PackedFloat32Array = PackedFloat32Array()
+	fltOff.resize(intCount)
+	var vc2Off: PackedVector2Array = PackedVector2Array() # (As the x of points, for _smoothed().)
+	for intPoint: int in intCount:
+		var vc2Way: Vector2 = (vc2Road[(intPoint + 1) % intCount] - vc2Road[(intPoint - 1 + intCount) % intCount]).normalized()
+		fltOff[intPoint] = clampf((vc2Smooth[intPoint] - vc2Road[intPoint]).dot(Vector2(-vc2Way.y, vc2Way.x)), -6.0, 6.0)
+		vc2Off.append(Vector2(fltOff[intPoint], 0.0))
+	var vc2Wide: PackedVector2Array = _smoothed(vc2Off, INT_LINE_WIDE)
+	for intPoint: int in intCount: # Gently up to the ends of the room: a line that stops there with a corner is no line.
+		fltOff[intPoint] = FLT_MOST * tanh((fltOff[intPoint] - vc2Wide[intPoint].x) * FLT_LINE_SHARE / FLT_MOST)
+		vc2Off[intPoint].x = aside(float(intPoint) * FLT_STEP, fltOff[intPoint])
+	vc2Off = _smoothed(_smoothed(vc2Off, 3), 3)
+	for intPoint: int in intCount:
+		fltOff[intPoint] = aside(float(intPoint) * FLT_STEP, vc2Off[intPoint].x)
+	return fltOff
+
+
+## The mean of each point and its neighbours, this many to each side, round and round.
+static func _smoothed(vc2In: PackedVector2Array, intReach: int) -> PackedVector2Array:
+	var intCount: int = vc2In.size()
+	var vc2Out: PackedVector2Array = PackedVector2Array()
+	vc2Out.resize(intCount)
+	for intPoint: int in intCount: # (From the first one's place, as they are far from the world's middle.)
+		vc2Out[intPoint] = vc2In[intPoint] - vc2In[0]
+	var vc2Shifted: PackedVector2Array = vc2Out.duplicate()
+	var vc2Sum: Vector2 = Vector2.ZERO
+	for intNear: int in range(-intReach, intReach + 1):
+		vc2Sum += vc2Shifted[posmod(intNear, intCount)]
+	for intPoint: int in intCount:
+		vc2Out[intPoint] = vc2In[0] + vc2Sum / float(intReach * 2 + 1)
+		vc2Sum += vc2Shifted[(intPoint + intReach + 1) % intCount] - vc2Shifted[posmod(intPoint - intReach, intCount)]
+	return vc2Out
+
+
+## The nearest to fltLine metres right of the line that there is room for here (m): of the racing line, for a bike that has
+## one, or else the middle. The answer is from the middle.
 func aside(fltAlong: float, fltLine: float) -> float:
 	if fltLeft.is_empty():
 		return fltLine
@@ -88,7 +188,12 @@ func aside(fltAlong: float, fltLine: float) -> float:
 	var intNext: int = on(intPoint + 1)
 	var fltPart: float = fposmod(fltAlong, FLT_STEP) / FLT_STEP
 	var fltMost: float = lerpf(fltRight[intPoint], fltRight[intNext], fltPart)
-	return clampf(fltLine, minf(lerpf(fltLeft[intPoint], fltLeft[intNext], fltPart), fltMost), fltMost)
+	var fltLeast: float = minf(lerpf(fltLeft[intPoint], fltLeft[intNext], fltPart), fltMost)
+	if objPace.fltWider > 0.0: # Less room for something wide.
+		var fltSpare: float = minf(objPace.fltWider * 0.5, (fltMost - fltLeast) * 0.5)
+		fltMost -= fltSpare
+		fltLeast += fltSpare
+	return clampf(fltLine + shift_at(fltAlong), fltLeast, fltMost)
 
 
 ## The place fltLine metres right of the line here, or as near as there is room for, in world positions.
@@ -131,22 +236,34 @@ func prepare_slower() -> void:
 		_speeds_for(fltHold)
 
 
+## The way it rides: the points of the route, or of the racing line.
+func _ridden() -> PackedVector3Array:
+	if fltShift.is_empty():
+		return vc3Points
+	var vc3Out: PackedVector3Array = PackedVector3Array()
+	for intPoint: int in vc3Points.size():
+		vc3Out.append(beside(float(intPoint) * FLT_STEP))
+	return vc3Out
+
+
 ## As fast as each corner, and each crest in a bend, allows with this share of the full grip, then held back so there is room to brake and
 ## speed up. Twice round, so the start of the lap follows from its end.
 func racing_speeds(fltHold: float) -> PackedFloat32Array:
 	if bolOpen:
 		return _open_speeds(fltHold)
 	var intCount: int = vc3Points.size()
+	var vc3Line: PackedVector3Array = _ridden()
 	var fltOut: PackedFloat32Array = PackedFloat32Array()
 	fltOut.resize(intCount)
 	var intLastBend: int = -INT_CREST_AHEAD - 1 # The nearest one that is ahead of the point, going backwards round it.
 	for intRound: int in intCount + INT_CREST_AHEAD:
 		var intOn: int = intCount + INT_CREST_AHEAD - 1 - intRound
 		var intPoint: int = intOn % intCount
-		var vc3Before: Vector3 = vc3Points[(intPoint - 3 + intCount) % intCount]
-		var vc3After: Vector3 = vc3Points[(intPoint + 3) % intCount]
-		var fltBend: float = absf(RoadPlanner.bend(vc3Before, vc3Points[intPoint], vc3After))
-		fltOut[intPoint] = minf(sqrt(RoadNet.FLT_CORNERING * fltHold / maxf(fltBend, 0.0001)), RoadNet.FLT_TOP_SPEED)
+		var vc3Before: Vector3 = vc3Line[(intPoint - 3 + intCount) % intCount]
+		var vc3After: Vector3 = vc3Line[(intPoint + 3) % intCount]
+		var fltTurn: float = RoadPlanner.bend(vc3Before, vc3Line[intPoint], vc3After)
+		var fltBend: float = absf(fltTurn)
+		fltOut[intPoint] = minf(sqrt(objPace.cornering(fltTurn) * fltHold / maxf(fltBend, 0.0001)), objPace.fltTop)
 		if fltBend >= FLT_CREST_BEND:
 			intLastBend = intRound
 		if intRound - intLastBend <= INT_CREST_AHEAD:
@@ -155,14 +272,14 @@ func racing_speeds(fltHold: float) -> PackedFloat32Array:
 	for intRound: int in intCount * 2:
 		var intPoint: int = intCount - 1 - intRound % intCount
 		var fltNext: float = fltOut[(intPoint + 1) % intCount]
-		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(fltNext * fltNext + 2.0 * RoadNet.FLT_BRAKING * fltHold * FLT_STEP))
+		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(fltNext * fltNext + 2.0 * objPace.fltBraking * fltHold * FLT_STEP))
 	for intRound: int in intCount * 2:
 		var intPoint: int = intRound % intCount
 		var intBefore: int = (intPoint - 1 + intCount) % intCount
 		var fltBefore: float = fltOut[intBefore]
 		var fltClimb: float = (vc3Points[intPoint].y - vc3Points[intBefore].y) / FLT_STEP
-		var fltShare: float = fltBefore / (RoadNet.FLT_TOP_SPEED * 1.08)
-		var fltPush: float = RoadNet.FLT_ACCELERATION * (1.0 - fltShare * fltShare) - 9.8 * fltClimb
+		var fltShare: float = fltBefore / (objPace.fltTop * 1.08)
+		var fltPush: float = objPace.fltAcceleration * (1.0 - fltShare * fltShare) - MotorbikeController.FLT_GRAVITY * fltClimb
 		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(maxf(fltBefore * fltBefore + 2.0 * fltPush * FLT_STEP, 25.0)))
 	return fltOut
 
@@ -173,7 +290,7 @@ func _open_speeds(fltHold: float) -> PackedFloat32Array:
 	var intCount: int = vc3Points.size()
 	var fltOut: PackedFloat32Array = PackedFloat32Array()
 	fltOut.resize(intCount)
-	var fltAfter: float = FLT_DEAD_END if bolDeadEnd else RoadNet.FLT_TOP_SPEED
+	var fltAfter: float = FLT_DEAD_END if bolDeadEnd else objPace.fltTop
 	var fltTight: PackedFloat32Array = PackedFloat32Array() # Street corners are short: seen from closer by.
 	fltTight.resize(intCount)
 	for intPoint: int in range(2, intCount - 2):
@@ -182,11 +299,11 @@ func _open_speeds(fltHold: float) -> PackedFloat32Array:
 	for intPoint: int in range(intCount - 1, -1, -1):
 		var vc3Before: Vector3 = vc3Points[maxi(intPoint - 3, 0)]
 		var vc3After: Vector3 = vc3Points[mini(intPoint + 3, intCount - 1)]
-		var fltMost: float = RoadNet.FLT_TOP_SPEED
+		var fltMost: float = objPace.fltTop
 		if intPoint >= 3 and intPoint < intCount - 3:
 			var fltBend: float = absf(RoadPlanner.bend(vc3Before, vc3Points[intPoint], vc3After))
 			var fltCorner: float = maxf(fltBend, maxf(fltTight[intPoint], maxf(fltTight[intPoint - 1], fltTight[intPoint + 1]))) # (No faster before it is through.)
-			fltMost = minf(sqrt(RoadNet.FLT_CORNERING * fltHold / maxf(fltCorner, 0.0001)), fltMost)
+			fltMost = minf(sqrt(objPace.fltCornering * objPace.fltToLeft * fltHold / maxf(fltCorner, 0.0001)), fltMost)
 			if fltBend >= FLT_CREST_BEND:
 				intLastBend = intPoint
 			if intLastBend - intPoint <= INT_CREST_AHEAD:
@@ -194,13 +311,13 @@ func _open_speeds(fltHold: float) -> PackedFloat32Array:
 				fltMost = minf(fltMost, sqrt(MotorbikeController.FLT_GRAVITY / maxf(fltFalls, 0.0001)))
 		if bolDeadEnd and intPoint >= intCount - 2:
 			fltMost = FLT_DEAD_END
-		fltAfter = minf(fltMost, sqrt(fltAfter * fltAfter + 2.0 * RoadNet.FLT_BRAKING * fltHold * FLT_STEP))
+		fltAfter = minf(fltMost, sqrt(fltAfter * fltAfter + 2.0 * objPace.fltBraking * fltHold * FLT_STEP))
 		fltOut[intPoint] = fltAfter
 	for intPoint: int in range(1, intCount):
 		var fltBefore: float = fltOut[intPoint - 1]
 		var fltClimb: float = (vc3Points[intPoint].y - vc3Points[intPoint - 1].y) / FLT_STEP
-		var fltShare: float = fltBefore / (RoadNet.FLT_TOP_SPEED * 1.08)
-		var fltPush: float = RoadNet.FLT_ACCELERATION * (1.0 - fltShare * fltShare) - 9.8 * fltClimb
+		var fltShare: float = fltBefore / (objPace.fltTop * 1.08)
+		var fltPush: float = objPace.fltAcceleration * (1.0 - fltShare * fltShare) - MotorbikeController.FLT_GRAVITY * fltClimb
 		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(maxf(fltBefore * fltBefore + 2.0 * fltPush * FLT_STEP, 25.0)))
 	return fltOut
 

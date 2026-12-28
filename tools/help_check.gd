@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks what rides, or helps to: every amount of riding help, easy and the auto ride round a route, the ghost of the best lap, what
-## counts as a lap and the numbers kept of them, and the route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|laps|map --place=FILE]
+## counts as a lap and the numbers kept of them, and the route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|laps|map --place=FILE --class=0]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time.
 
 var _intBad: int = 0
@@ -14,9 +14,12 @@ func _run() -> void:
 	var strPart: String = ""
 	var intRoute: int = 0
 	var strPlace: String = ""
+	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar.
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--place="):
 			strPlace = strArg.trim_prefix("--place=")
+		if strArg.begins_with("--class="):
+			intClass = int(strArg.trim_prefix("--class="))
 		if strArg.begins_with("--part="):
 			strPart = strArg.trim_prefix("--part=")
 		elif strArg.begins_with("--route="):
@@ -29,6 +32,7 @@ func _run() -> void:
 		await process_frame
 	nodMain.nodTerrain.set_process(false)
 	nodMain.choose_route(intRoute)
+	nodMain.choose_bike(intClass as MotorbikeController.Class)
 	for intFrame: int in 3: # The barriers need to be in the physics world.
 		await physics_frame
 	if strPart in ["", "easy"]:

@@ -19,7 +19,9 @@ var colGhost: Color = Color.WHITE
 
 ## The notes of the lap being raced.
 var _fltNotes: PackedFloat32Array = PackedFloat32Array()
+## A bike or a sidecar, whichever the lap was ridden on, and which class that is.
 var _nodModel: MotorbikeModel = null
+var _enmModel: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
 var _arrMeshes: Array[MeshInstance3D] = []
 var _fltFaint: float = -1.0
 
@@ -31,6 +33,11 @@ func _process(_fltDelta: float) -> void:
 ## The lap to race now, or an empty one for none.
 func _to_race() -> PackedFloat32Array:
 	return PackedFloat32Array()
+
+
+## The class it was ridden in.
+func _class_raced() -> MotorbikeController.Class:
+	return nodBike.enmClass
 
 
 ## The moment in the recording that the player's clock stands at, or -1 when there is no lap to compare.
@@ -47,7 +54,7 @@ func _show() -> void:
 	if fltAt < 0.0 or (intNote + 2) * INT_EACH > _fltNotes.size():
 		visible = false
 		return
-	if _nodModel == null:
+	if _nodModel == null or _enmModel != _class_raced():
 		_make_model()
 	visible = true
 	var fltPart: float = fltAt - float(intNote)
@@ -106,12 +113,21 @@ func _place(intNote: int) -> Vector3:
 
 
 func _make_model() -> void:
-	_nodModel = MotorbikeModel.new()
+	if _nodModel != null:
+		remove_child(_nodModel)
+		_nodModel.queue_free()
+	_arrMeshes.clear()
+	_fltFaint = -1.0
+	_enmModel = _class_raced()
+	_nodModel = SidecarModel.new() if _enmModel == MotorbikeController.Class.SIDECAR else MotorbikeModel.new()
 	_nodModel.name = "Model"
 	_nodModel.colBike = colGhost
 	_nodModel.colStripe = Color.WHITE
 	_nodModel.colSuit = colGhost.darkened(0.25)
 	_nodModel.colHelmet = Color.WHITE
+	if _nodModel is SidecarModel:
+		(_nodModel as SidecarModel).colPassenger = colGhost.lightened(0.5)
+	_nodModel.show_class(_enmModel, true)
 	add_child(_nodModel)
 	for nodPart: Node in _nodModel.find_children("*", "MeshInstance3D", true, false):
 		var nodMesh: MeshInstance3D = nodPart as MeshInstance3D

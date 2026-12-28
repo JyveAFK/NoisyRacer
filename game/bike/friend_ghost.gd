@@ -1,7 +1,7 @@
 class_name FriendGhost
 extends GhostBike
 ## A friend's lap to race against: a ghost in another colour than the player's own, with the friend's name and
-## time above it. The lap is one that GhostShare fetched, and is ridden whatever help or weather the player has.
+## time above it. The lap is one that GhostShare fetched, and is ridden whatever class, help or weather the player has.
 ##
 ## Drop it in: a Node3D with nodTerrain and nodBike set, and bolOn. Give it a lap with race().
 
@@ -10,7 +10,7 @@ const COL_FRIEND: Color = Color(1.0, 0.58, 0.78)
 const FLT_NAME_HIGH: float = 2.5
 const FLT_NAME_FAR: float = 400.0
 
-## {"name": whose, "code": their share code, "slot": one of GhostRider.ARR_LAPS, "time": seconds, "notes":
+## {"name": whose, "code": their share code, "slot": one of GhostRider.lap_names(), "time": seconds, "notes":
 ## PackedFloat32Array}, or empty.
 var dicLap: Dictionary = {}
 
@@ -29,6 +29,10 @@ func race(objFor: RoadRoute, dicWanted: Dictionary) -> void:
 
 func _to_race() -> PackedFloat32Array:
 	return dicLap.notes if not dicLap.is_empty() else PackedFloat32Array()
+
+
+func _class_raced() -> MotorbikeController.Class:
+	return RoadBike.class_of(str(dicLap.get("slot", "")))
 
 
 func _show() -> void:

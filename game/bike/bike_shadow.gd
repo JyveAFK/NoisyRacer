@@ -48,6 +48,12 @@ func _ready() -> void:
 	process_priority = nodBike.process_priority + 1 # After the bike has moved.
 	if not nodBike.is_node_ready():
 		await nodBike.ready
+	nodBike.class_changed.connect(_claim_model)
+	_claim_model()
+
+
+## The bike and rider, or the sidecar, there now.
+func _claim_model() -> void:
 	for nodPart: Node in nodBike.nodModel.find_children("*", "GeometryInstance3D", true, false):
 		(nodPart as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(nodPart as GeometryInstance3D).layers = 1 << (INT_LAYER - 1)
@@ -62,7 +68,7 @@ func _process(_fltDelta: float) -> void:
 	# On a bank the wheels are above the ground the controller knows, but still on something.
 	var fltUp: float = 0.0 if nodBike.bolGrounded else maxf(vc3At.y - nodBike.ground_at(vc3At), 0.0)
 	var fltOver: float = sin(nodBike.fltShownLean) if not nodBike.bolCrashed else 0.0
-	var vc2Wide: Vector2 = Vector2(vc2Size.x * (1.0 + 0.5 * absf(fltOver)), vc2Size.y)
+	var vc2Wide: Vector2 = Vector2(vc2Size.x * (1.0 + 0.5 * absf(fltOver)) + nodBike.fltWider * 2.0, vc2Size.y)
 	if nodBike.bolCrashed: # It lies any way round.
 		vc2Wide = Vector2.ONE * (vc2Size.x + vc2Size.y) * 0.5
 	_lay(self, vc3At + vc3Right * fltOver * fltLeanOut + Vector3.DOWN * fltUp, fltUp, vc2Wide)

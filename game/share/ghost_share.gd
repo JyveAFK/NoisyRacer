@@ -139,7 +139,7 @@ func send_laps() -> void:
 
 
 func _next_to_send() -> String:
-	for strSlot: String in GhostRider.ARR_LAPS:
+	for strSlot: String in GhostRider.lap_names():
 		if nodGhost.dicBest.has(strSlot) and absf(float(_dicSent.get(_sent_key(strSlot), 0.0)) - float((nodGhost.dicBest[strSlot] as Dictionary).time)) > 0.0005:
 			return strSlot
 	return ""
@@ -183,7 +183,7 @@ func look_up(strCode: String) -> Dictionary:
 	var arrLaps: Array[Dictionary] = []
 	var intOthers: int = 0
 	for dicEntry: Dictionary in dicAnswer.entries:
-		if not (dicEntry.slot in GhostRider.ARR_LAPS and _is_time(dicEntry.score)):
+		if not (dicEntry.slot in GhostRider.lap_names() and _is_time(dicEntry.score)):
 			continue
 		if fits(str(dicEntry.info), objFor):
 			arrLaps.append({"slot": dicEntry.slot, "time": dicEntry.score})
@@ -237,7 +237,7 @@ func _load_friend() -> Dictionary:
 	if not varAll is Dictionary or not (varAll as Dictionary).get("lap") is Dictionary or not same_road((varAll as Dictionary).get("marks"), _objRoute):
 		return {}
 	var dicLap: Dictionary = (varAll as Dictionary).lap
-	if not (dicLap.get("name") is String and dicLap.get("code") is String and dicLap.get("slot") in GhostRider.ARR_LAPS and dicLap.get("notes") is PackedFloat32Array):
+	if not (dicLap.get("name") is String and dicLap.get("code") is String and dicLap.get("slot") in GhostRider.lap_names() and dicLap.get("notes") is PackedFloat32Array):
 		return {}
 	return dicLap if is_lap(dicLap.notes, dicLap.get("time"), _objRoute) else {}
 
