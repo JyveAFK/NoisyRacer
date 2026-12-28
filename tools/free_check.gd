@@ -217,6 +217,11 @@ func _check_streets(nodRace: Main) -> void:
 	ctlTitle._optFree.select(intFree)
 	ctlTitle._optFree.item_selected.emit(intFree)
 	_expect(GameSettings.bolFree and nodRace.needs_loading() and ctlTitle._btnRide.text == "Load every street", "picking free ride offers to load every street")
+	var intSidecar: int = GameSettings.ARR_BIKE_ORDER.find(MotorbikeController.Class.SIDECAR)
+	_expect(ctlTitle._rowBike.is_visible_in_tree() and ctlTitle._optBike.item_count == GameSettings.ARR_BIKE_ORDER.size(), "with every bike to choose from, before they are loaded")
+	ctlTitle._optBike.select(intSidecar)
+	ctlTitle._optBike.item_selected.emit(intSidecar)
+	_expect(ctlTitle._btnRide.text == "Load every street" and nodRace.needs_loading(), "and choosing one still offers to load them")
 	ctlTitle._btnRide.pressed.emit()
 	await process_frame
 	var nodMain: Main = await _loaded()
@@ -226,6 +231,12 @@ func _check_streets(nodRace: Main) -> void:
 	ctlTitle = nodMain._ctlMenu as TitleMenu
 	_expect(objNet.bolStreets and objNet.arrRoads.size() == 7 and not nodMain.needs_loading(), "and then they are there")
 	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start", "with its starts to choose from")
+	_expect(ctlTitle._rowBike.is_visible_in_tree() and ctlTitle._optBike.selected == intSidecar and nodMain.nodBike.enmClass == MotorbikeController.Class.SIDECAR, "and the bike that was chosen")
+	var intSuperbike: int = GameSettings.ARR_BIKE_ORDER.find(MotorbikeController.Class.SUPERBIKE)
+	ctlTitle._optBike.select(intSuperbike)
+	ctlTitle._optBike.item_selected.emit(intSuperbike)
+	_expect(nodMain.nodBike.enmClass == MotorbikeController.Class.SUPERBIKE, "or another one now")
+	await process_frame # (The barriers that stood there before go with the next frame.)
 	_expect(ctlTitle._pnlCard.size.y < 900.0, "the card fits on a screen 900 high (%.0f)" % ctlTitle._pnlCard.size.y) # (Without a display the window is another shape.)
 	_expect(nodMain.nodBarriers.get_child_count() == 5 and not nodMain.nodStart.visible, "no start line, and barriers only across the road out of the map (%d parts)" % nodMain.nodBarriers.get_child_count())
 	var fltShut: float = 300.0 + 400.0 - FLT_CLOSED

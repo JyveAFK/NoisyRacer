@@ -50,7 +50,7 @@ var _lblPick: Label
 var _rowPick: Control # These, and _btnLook, a real place with a route has too.
 var _rowRoute: Control
 var _rowHelp: Control
-var _rowBike: Control
+var _rowBike: Control # Shows whenever _rowPick does.
 var _optBike: OptionButton
 var _lblKeys: Label
 var _sldHelp: HSlider
@@ -216,7 +216,8 @@ func _show_choices() -> void:
 	# (With streets to load, or the routes again, it can be put back.)
 	_rowPick.visible = bolRide or (not GameSettings.strPlace.is_empty() and nodMain.get_place() != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and nodMain.get_place().bolHasStreets)
 	_optRoute.visible = bolRide
-	for ctlRow: Control in [_rowRoute, _rowBike, _rowHelp, _btnLook]:
+	_rowBike.visible = _rowPick.visible # (The bike can be chosen before the streets are loaded, and is kept.)
+	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
 		ctlRow.visible = bolRide
 	_optLaps.visible = event() != RaceEvent.Kind.PRACTICE
 	(_rowRoute.get_child(0) as Label).text = "Laps" if _optLaps.visible else ""
