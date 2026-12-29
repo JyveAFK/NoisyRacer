@@ -89,9 +89,11 @@ const FLT_CLIP_AGAIN: float = 1.0
 const FLT_WET_LAP: float = 0.93
 ## How warm the tyres are when getting on a bike that is already moving (fltTyreHeat).
 const FLT_WARM_ON_THE_WAY: float = 0.7
+## Racing speeds count on a trolley holding this many times what tips it (fltTipPull): it is taken round a bend with some to spare, as tyres are.
+const FLT_TIP_COUNTS: float = 1.25
 ## What the names of laps, ghosts and numbers start with, for each MotorbikeController.Class. The superbike's have
 ## nothing in front: it is the bike there was before there were classes.
-const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_", "kart_", "skates_"]
+const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_", "kart_", "skates_", "trolley_"]
 
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
@@ -129,7 +131,7 @@ var fltLapHelp: float = 0.0
 
 ## On the gravel beside the road.
 var bolOnGravel: bool = false
-## The line easy and auto keep to: metres right of the middle, where the player left it. For a sidecar or a go-kart, of its racing line.
+## The line easy and auto keep to: metres right of the middle, where the player left it. For one that steers (bolSteers), of its racing line.
 var fltLine: float = 0.0
 
 ## Held at the start: the engine answers the throttle, but it stays where it is and the clock stands still.
@@ -190,7 +192,8 @@ func pace() -> RoadRoute.Pace:
 	var objOut: RoadRoute.Pace = RoadRoute.Pace.new()
 	var fltOwnTop: float = own_number("fltTopSpeed")
 	objOut.fltTop *= fltTopSpeed / fltOwnTop
-	objOut.fltCornering *= fltTyreGrip / own_number("fltTyreGrip")
+	var fltHolds: float = fltTyreGrip if fltTipPull <= 0.0 else minf(fltTyreGrip, fltTipPull * FLT_TIP_COUNTS)
+	objOut.fltCornering *= fltHolds / own_number("fltTyreGrip")
 	objOut.fltBraking *= fltBraking / own_number("fltBraking")
 	objOut.fltAcceleration *= minf(fltLaunch / own_number("fltLaunch"), fltPower / own_number("fltPower") * fltOwnTop / fltTopSpeed)
 	objOut.fltWider = fltWider

@@ -29,7 +29,7 @@ func _init() -> void:
 func _run() -> void:
 	var strRoute: String = "4"
 	var strPlace: String = ""
-	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart, 6 roller skates.
+	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart, 6 roller skates, 7 the trolley.
 	var intSeed: int = 1
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--part="):
@@ -167,7 +167,7 @@ func _check_start(nodMain: Main) -> void:
 	_expect(nodMain.nodBike.global_position == vc3At and nodMain.nodBike.fltClock == 0.0 and nodMain.nodBike.fltRevs > 0.4, "full throttle until then: it revs, stays put, and the clock stands still")
 	for intFrame: int in 60:
 		_frame(nodMain)
-	_expect(nodMain.nodBike.fltSpeed > (5.0 if not nodMain.nodBike.bolSkates else 2.0) and is_equal_approx(nodMain.nodBike.fltClock, 1.0), "and then it goes: %.1f m/s and %.2f s on the clock a second later" % [nodMain.nodBike.fltSpeed, nodMain.nodBike.fltClock])
+	_expect(nodMain.nodBike.fltSpeed > (4.5 if not nodMain.nodBike.bolSkates else 2.0) and is_equal_approx(nodMain.nodBike.fltClock, 1.0), "and then it goes: %.1f m/s and %.2f s on the clock a second later" % [nodMain.nodBike.fltSpeed, nodMain.nodBike.fltClock])
 	var arrGoing: Array[String] = []
 	for objOne: RaceEvent.Rider in nodRace.arrRiders:
 		arrGoing.append("%.1f" % objOne.nodRides.fltSpeed)

@@ -48,8 +48,11 @@ const DIC_OWN_SHARES: Dictionary[int, Dictionary] = {
 		0: {"fltTopSpeed": 0.015, "fltPower": -0.12, "fltLaunch": -0.12},
 		2: {"fltTyreGrip": 0.05, "fltTopSpeed": -0.009},
 	},
+	MotorbikeController.Class.TROLLEY: {
+		0: {"fltTopSpeed": 0.008, "fltPower": -0.12, "fltLaunch": -0.12},
+	},
 }
-## Dials that mean something else on a class, in place of the ones above: skates have no gears.
+## Dials that mean something else on a class, in place of the ones above: skates have no gears, and a trolley tips over before its tyres let go.
 const DIC_OWN_DIALS: Dictionary[int, Dictionary] = {
 	MotorbikeController.Class.SKATER: {
 		0: {
@@ -61,6 +64,13 @@ const DIC_OWN_DIALS: Dictionary[int, Dictionary] = {
 			"name": "Rubber", "low": "Hard", "high": "Soft",
 			"about": "Soft holds more in bends, hard rolls easier",
 			"shares": {"fltTyreGrip": 0.08, "fltRolling": 0.03},
+		},
+	},
+	MotorbikeController.Class.TROLLEY: {
+		2: {
+			"name": "Shopping", "low": "Light", "high": "Heavy",
+			"about": "Heavy sits lower and is harder to tip over, light pulls harder and is faster",
+			"shares": {"fltTipPull": 0.1, "fltTopSpeed": -0.0025, "fltPower": -0.03, "fltLaunch": -0.03},
 		},
 	},
 }

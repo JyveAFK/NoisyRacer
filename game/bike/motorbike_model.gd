@@ -13,7 +13,7 @@ extends Node3D
 ##              the same origin, and it moves and leans as a whole.
 ##   arrBikes   other bikes for the classes of MotorbikeController, in its order; an empty one gets scnBike, or the
 ##              placeholder in that class's colours (ARR_PAINT) or in your player's own (arrPaint). The sidecar, the
-##              go-kart and the skater have model scripts of their own, SidecarModel, KartModel and SkaterModel.
+##              go-kart, the skater and the trolley have model scripts of their own: SidecarModel, KartModel, SkaterModel, TrolleyModel.
 
 const FLT_AXLE: float = 0.71                    # each wheel's distance from the middle (m)
 const FLT_WHEEL: float = 0.31                   # wheel radius
@@ -27,6 +27,8 @@ const ARR_PAINT: Array[Array] = [
 	[Color(0.95, 0.5, 0.05), Color(0.12, 0.12, 0.14), Color(0.12, 0.12, 0.14)],
 	[Color(0.93, 0.76, 0.08), Color(0.1, 0.12, 0.3), Color(0.8, 0.12, 0.1)],
 	[Color(0.85, 0.1, 0.32), Color(0.95, 0.95, 0.93), Color(0.15, 0.75, 0.8)],
+	[],
+	[Color(0.95, 0.42, 0.05), Color(0.95, 0.9, 0.2), Color(0.2, 0.7, 0.3)],
 ]
 
 @export var scnBike: PackedScene

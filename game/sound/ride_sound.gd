@@ -15,7 +15,7 @@ extends Node
 const STR_EFFECTS: String = "res://game/sound/effects/"
 const STR_OWN: String = "Own engine"
 const STR_OTHERS: String = "Other engines"
-const ARR_LOOPS: Array[String] = ["wind_low", "wind_high", "tyre_road", "tyre_wet", "tyre_gravel", "tyre_grass", "tyre_slide", "scrape", "rain"]
+const ARR_LOOPS: Array[String] = ["wind_low", "wind_high", "tyre_road", "tyre_wet", "tyre_gravel", "tyre_grass", "tyre_slide", "scrape", "rattle", "rain"]
 const ARR_POPS: Array[String] = ["pop_1", "pop_2", "pop_3"]
 ## Quieter than this share stops.
 const FLT_SILENT: float = 0.003
@@ -35,7 +35,7 @@ const VC2_SLIDE: Vector2 = Vector2(0.96, 1.15)
 const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 
 @export var nodMain: Main
-## One for each class: superbike, superstock, supersport, sportbike, sidecar, go-kart. Roller skates come after them and have none.
+## One for each class: superbike, superstock, supersport, sportbike, sidecar, go-kart, none for roller skates, shopping trolley.
 @export var arrEngines: Array[EngineSound] = []
 @export_group("How loud (dB)")
 @export_range(-40.0, 12.0, 0.5) var fltOwnEngine: float = -4.0
@@ -47,6 +47,7 @@ const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 @export_range(-40.0, 12.0, 0.5) var fltSliding: float = -11.0
 @export_range(-40.0, 12.0, 0.5) var fltRain: float = -13.0
 @export_range(-40.0, 12.0, 0.5) var fltScrapes: float = -4.0
+@export_range(-40.0, 12.0, 0.5) var fltRattle: float = -11.0  # a shopping trolley
 @export_range(-40.0, 12.0, 0.5) var fltCrashes: float = -2.0
 @export_range(-40.0, 12.0, 0.5) var fltPops: float = -9.0
 ## How much of the engines comes back off a tunnel's walls.
@@ -347,7 +348,7 @@ func _hear_loops(fltDelta: float) -> void:
 	_loop("wind_low", (0.03 + pow(fltShare, 1.4)) * fltHead * (1.0 + 0.3 * fltHidden), 0.7 + 0.55 * fltShare, fltDelta)
 	_loop("wind_high", pow(fltShare, 2.0) * 0.8 * fltHead * (1.0 - 0.5 * fltHidden), 0.65 + 0.6 * fltShare, fltDelta)
 
-	var dicWant: Dictionary[String, float] = {"tyre_road": 0.0, "tyre_wet": 0.0, "tyre_gravel": 0.0, "tyre_grass": 0.0, "tyre_slide": 0.0, "scrape": 0.0}
+	var dicWant: Dictionary[String, float] = {"tyre_road": 0.0, "tyre_wet": 0.0, "tyre_gravel": 0.0, "tyre_grass": 0.0, "tyre_slide": 0.0, "scrape": 0.0, "rattle": 0.0}
 	_fltBrush = move_toward(_fltBrush, 0.0, fltDelta * 5.0)
 	if bolRiding and nodBike.bolCrashed and nodBike.bolSpins: # On its tyres, sideways.
 		dicWant["tyre_slide"] = smoothstep(1.0, 10.0, fltGoing) * db_to_linear(fltSliding)
@@ -359,6 +360,8 @@ func _hear_loops(fltDelta: float) -> void:
 		var fltRolling: float = clampf(fltGoing / 55.0, 0.0, 1.2)
 		if nodBike.bolSkates: # Small hard wheels, loudest on the skate that pushes, and nothing to drown them.
 			fltRolling = clampf(fltGoing / FLT_SKATES_LOUD, 0.0, 1.2) * (1.0 + 0.7 * nodBike.objLegs.fltEffort * absf(sin((nodBike.nodModel as SkaterModel).fltStride * TAU)))
+		if nodBike.fltStrayPull > 0.0: # The basket, and twice as loud while the bad wheel flutters.
+			dicWant["rattle"] = clampf(fltGoing / 25.0, 0.0, 1.2) * (1.0 + nodBike.objWheel.fltFlutter) * db_to_linear(fltRattle)
 		if nodBike.bolOnGravel:
 			dicWant["tyre_gravel"] = sqrt(fltRolling) * db_to_linear(fltGravel)
 		elif nodBike.fltGrip < FLT_GRASS:
@@ -381,6 +384,8 @@ static func _pitch(strLoop: String, fltShare: float) -> float:
 			return 0.85 + 0.25 * fltShare
 		"scrape":
 			return 0.75 + 0.5 * fltShare
+		"rattle":
+			return 0.75 + 1.2 * fltShare
 	return 0.7 + 0.7 * fltShare
 
 
