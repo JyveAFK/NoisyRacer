@@ -139,7 +139,7 @@ func _make_bike() -> Node3D:
 	# The floor between the rails of the frame, and the axles.
 	_add(nodRoot, "Floor", _box(Vector3(0.62, 0.02, 1.0)), Vector3(0.0, 0.06, -0.22), matDark)
 	for fltOut: float in [-1.0, 1.0]:
-		_add(nodRoot, "Rail", _tube(0.018, 1.5), Vector3(fltOut * 0.33, 0.075, 0.0), matMetal).rotation.x = PI * 0.5
+		_add(nodRoot, "Rail", _tube(0.018, 1.3), Vector3(fltOut * 0.33, 0.075, -0.07), matMetal).rotation.x = PI * 0.5
 	_add(nodRoot, "BackAxle", _tube(0.022, VC3_BACK.x * 2.0), Vector3(0.0, VC3_BACK.y, VC3_BACK.z), matMetal).rotation.z = PI * 0.5
 	_add(nodRoot, "FrontAxle", _tube(0.018, VC3_FRONT.x * 2.0), Vector3(0.0, VC3_FRONT.y - 0.01, VC3_FRONT.z), matMetal).rotation.z = PI * 0.5
 	# The nose, the pods and the bumper.
