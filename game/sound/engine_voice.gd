@@ -5,7 +5,7 @@ extends RefCounted
 ## change, a blip on the way down, revs that take a moment, a slipping clutch when pulling away.
 ##
 ## Drop it in: new(), use() with an EngineSound, start() with a playing AudioStreamPlayer or AudioStreamPlayer3D whose stream is
-## an AudioStreamPolyphonic, then listen_to() with the bike every frame.
+## an AudioStreamPolyphonic, then every frame listen_to() with the bike, or follow() with what its engine does.
 
 ## Quieter than this share is not played.
 const FLT_SILENT: float = 0.004
@@ -79,11 +79,17 @@ func silence() -> void:
 
 ## Follows the bike for this frame. fltTimes: pitch for coming nearer or going away.
 func listen_to(nodBike: MotorbikeController, fltDelta: float, fltTimes: float = 1.0) -> void:
+	follow(wanted_revs(nodBike), nodBike.fltThrottle, nodBike.intGear, nodBike.bolCrashed, fltDelta, fltTimes)
+
+
+## The same without a bike: the revs it should have, the throttle, the gear and whether it lies on its side.
+func follow(fltWanted: float, fltThrottle: float, intGear: int, bolCrashed: bool, fltDelta: float, fltTimes: float = 1.0) -> void:
 	if resEngine == null or _objPlaying == null:
 		return
-	var fltThrottle: float = nodBike.fltThrottle if not nodBike.bolCrashed else 0.0
-	_shift(nodBike, fltThrottle, fltDelta)
-	var fltWanted: float = wanted_revs(nodBike)
+	if bolCrashed:
+		fltWanted = FLT_IDLE
+		fltThrottle = 0.0
+	_shift(intGear, bolCrashed, fltThrottle, fltDelta)
 	var fltPull: float = fltThrottle
 	if _fltShift > 0.0:
 		fltPull = 0.0
@@ -92,7 +98,7 @@ func listen_to(nodBike: MotorbikeController, fltDelta: float, fltTimes: float = 
 		fltWanted = minf(fltWanted * 1.06, 1.0)
 	fltRevs = lerpf(fltRevs, fltWanted, 1.0 - exp(-FLT_REV_RATE * fltDelta))
 	fltLoad = lerpf(fltLoad, fltPull, 1.0 - exp(-FLT_LOAD_RATE * fltDelta))
-	_fltGain = move_toward(_fltGain, 0.2 if nodBike.bolCrashed else 1.0, fltDelta * 4.0)
+	_fltGain = move_toward(_fltGain, 0.2 if bolCrashed else 1.0, fltDelta * 4.0)
 	_pop(fltThrottle, fltDelta)
 	play(fltRevs, fltLoad, _fltGain, fltTimes)
 
@@ -152,21 +158,21 @@ func _play_loop(objLoop: EngineSound.Loop, fltLoudness: float, fltPitch: float) 
 		_dicIds[objLoop] = intId
 
 
-func _shift(nodBike: MotorbikeController, fltThrottle: float, fltDelta: float) -> void:
+func _shift(intGear: int, bolCrashed: bool, fltThrottle: float, fltDelta: float) -> void:
 	_fltSinceShift += fltDelta
 	_fltShift = move_toward(_fltShift, 0.0, fltDelta)
-	if nodBike.intGear == _intGear:
+	if intGear == _intGear:
 		return
-	if _fltSinceShift > FLT_SHIFT_AGAIN and not nodBike.bolCrashed:
-		if nodBike.intGear > _intGear and fltThrottle > 0.3:
+	if _fltSinceShift > FLT_SHIFT_AGAIN and not bolCrashed:
+		if intGear > _intGear and fltThrottle > 0.3:
 			_fltShift = FLT_CUT
 			_fltSinceShift = 0.0
 			if fltThrottle > 0.8 and randf() < resEngine.fltPops * 0.5:
 				popped.emit()
-		elif nodBike.intGear < _intGear and fltThrottle < 0.3:
+		elif intGear < _intGear and fltThrottle < 0.3:
 			_fltShift = -FLT_BLIP
 			_fltSinceShift = 0.0
-	_intGear = nodBike.intGear
+	_intGear = intGear
 
 
 func _pop(fltThrottle: float, fltDelta: float) -> void:
