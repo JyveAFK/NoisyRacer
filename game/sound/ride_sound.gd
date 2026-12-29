@@ -46,6 +46,8 @@ const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 @export_range(-40.0, 12.0, 0.5) var fltScrapes: float = -4.0
 @export_range(-40.0, 12.0, 0.5) var fltCrashes: float = -2.0
 @export_range(-40.0, 12.0, 0.5) var fltPops: float = -9.0
+## How much of the engines comes back off a tunnel's walls.
+@export_range(0.0, 1.0, 0.05) var fltEcho: float = 0.4
 @export_group("Other riders")
 ## How loud a rival's or friend's engine is right beside the player (dB).
 @export_range(-40.0, 24.0, 0.5) var fltOthers: float = 0.0
@@ -76,6 +78,9 @@ var _fxGrunt: AudioEffectDistortion
 var _fxHelmet: AudioEffectLowPassFilter
 var _intOwnBus: int = -1
 var _fxOthers: AudioEffectLowPassFilter
+## The echo off a tunnel's walls, for the player's engine and for the others'.
+var _arrEchoes: Array[AudioEffectReverb] = []
+var _fltEcho: float = 0.0                       # how much of it there is now (0 to 1)
 
 
 ## Another rider's engine.
@@ -142,17 +147,41 @@ func _make_buses() -> void:
 		fxGrunt.mode = AudioEffectDistortion.MODE_OVERDRIVE
 		AudioServer.add_bus_effect(_intOwnBus, fxGrunt)
 		AudioServer.add_bus_effect(_intOwnBus, AudioEffectLowPassFilter.new())
+		AudioServer.add_bus_effect(_intOwnBus, _echo())
 	_fxBass = AudioServer.get_bus_effect(_intOwnBus, 0) as AudioEffectLowShelfFilter
 	_fxGrunt = AudioServer.get_bus_effect(_intOwnBus, 1) as AudioEffectDistortion
 	_fxHelmet = AudioServer.get_bus_effect(_intOwnBus, 2) as AudioEffectLowPassFilter
 	var intOthers: int = GameSettings.make_bus(STR_OTHERS, "Engine")
 	if AudioServer.get_bus_effect_count(intOthers) == 0:
 		AudioServer.add_bus_effect(intOthers, AudioEffectLowPassFilter.new())
+		AudioServer.add_bus_effect(intOthers, _echo())
 	_fxOthers = AudioServer.get_bus_effect(intOthers, 0) as AudioEffectLowPassFilter
+	_arrEchoes = [AudioServer.get_bus_effect(_intOwnBus, 3) as AudioEffectReverb, AudioServer.get_bus_effect(intOthers, 1) as AudioEffectReverb]
+	_hear_echo(0.0)
 	if AudioServer.get_bus_effect_count(0) == 0:
 		var fxLimit: AudioEffectHardLimiter = AudioEffectHardLimiter.new()
 		fxLimit.ceiling_db = -0.5
 		AudioServer.add_bus_effect(0, fxLimit)
+
+
+static func _echo() -> AudioEffectReverb:
+	var fxEcho: AudioEffectReverb = AudioEffectReverb.new()
+	fxEcho.room_size = 0.72
+	fxEcho.damping = 0.35
+	fxEcho.predelay_msec = 45.0
+	fxEcho.predelay_feedback = 0.35
+	fxEcho.hipass = 0.12
+	fxEcho.wet = 0.0
+	return fxEcho
+
+
+## In a tunnel the engines come back off its walls. Outside the effect is off, and costs nothing.
+func _hear_echo(fltDelta: float) -> void:
+	_fltEcho = move_toward(_fltEcho, 1.0 if nodMain.nodWeather.bolCovered else 0.0, fltDelta * 4.0)
+	for fxEcho: AudioEffectReverb in _arrEchoes:
+		fxEcho.wet = fltEcho * _fltEcho
+	AudioServer.set_bus_effect_enabled(_intOwnBus, 3, _fltEcho > 0.0)
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(STR_OTHERS), 1, _fltEcho > 0.0)
 
 
 func is_heard() -> bool:
@@ -170,6 +199,7 @@ func _process(fltDelta: float) -> void:
 		return
 	_bolHeard = true
 	_fxOthers.cutoff_hz = fltHelmetHz
+	_hear_echo(fltDelta)
 	_hear_own(fltDelta)
 	_hear_others(fltDelta)
 	_hear_loops(fltDelta)
@@ -328,14 +358,14 @@ func _hear_loops(fltDelta: float) -> void:
 			dicWant["tyre_grass"] = sqrt(fltRolling) * db_to_linear(fltGrass)
 		else:
 			dicWant["tyre_road"] = fltRolling * db_to_linear(fltTyres)
-			dicWant["tyre_wet"] = fltRolling * nodWeather.fltRoadWet * db_to_linear(fltWetTyres)
+			dicWant["tyre_wet"] = fltRolling * (0.0 if nodWeather.bolCovered else nodWeather.fltRoadWet) * db_to_linear(fltWetTyres)
 			dicWant["tyre_slide"] = sliding(nodBike) * db_to_linear(fltSliding)
 	for strLoop: String in dicWant:
 		_loop(strLoop, dicWant[strLoop], _pitch(strLoop, fltShare), fltDelta)
 
 	var camNow: Camera3D = get_viewport().get_camera_3d()
 	var fltHigh: float = camNow.global_position.y - nodMain.nodTerrain.settings.sea_level if camNow != null else 0.0
-	_loop("rain", nodWeather.falling_at(fltHigh).get(Seasons.Falling.RAIN, 0.0) * (0.75 + 0.5 * fltShare) * db_to_linear(fltRain), 1.0, fltDelta)
+	_loop("rain", (0.0 if nodWeather.bolCovered else float(nodWeather.falling_at(fltHigh).get(Seasons.Falling.RAIN, 0.0))) * (0.75 + 0.5 * fltShare) * db_to_linear(fltRain), 1.0, fltDelta)
 
 
 static func _pitch(strLoop: String, fltShare: float) -> float:

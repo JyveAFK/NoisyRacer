@@ -8,7 +8,7 @@ extends RefCounted
 ## Drop it in: you don't; RoadSideView calls build() on worker threads. It only reads the roads.
 
 enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE, LAMP, TWIGS, RENDER, FACADE, ROOF, ARROWS, FLOWERS, GRAVEL, PAVING, BRICK,
-	TOWER, BALCONIES, END_WALL, SIGN, SHOP, GLOW, CLADDING }
+	TOWER, BALCONIES, END_WALL, SIGN, SHOP, GLOW, CLADDING, TUNNEL, LIT }
 
 ## A field gate about this often in hedges, walls and fences, and how wide it is (m).
 const FLT_GATE_EVERY: float = 280.0

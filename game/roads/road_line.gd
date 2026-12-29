@@ -59,6 +59,8 @@ var intStops: PackedInt32Array = PackedInt32Array()
 ## In a real place: where it is on a bridge, from and to (m along the road). The land below is left as it is there. From
 ## the map file; empty is none.
 var vc2Bridges: PackedVector2Array = PackedVector2Array()
+## The same for where it is in a tunnel: the land is cut away there, and TunnelMesh puts a roof with grass on it over that.
+var vc2Tunnels: PackedVector2Array = PackedVector2Array()
 ## In a real place: where a railway crosses it or runs right beside it, on its left and on its right, from and to (m along
 ## the road). Nothing stands beside the road there. RailNet fills them in.
 var vc2Rails: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array()]
@@ -117,12 +119,25 @@ func swing(vc3Right: Vector3, fltAlong: float) -> Vector3:
 	return vc3Right.lerp(vc3Mouths[intEnd], fltShare).normalized()
 
 
-## Is this place on a bridge, or within this many metres of one?
+## Is this place on a bridge or in a tunnel, between walls right beside the tarmac, or within this many metres of one?
 func on_bridge(fltAlong: float, fltMore: float = 0.0) -> bool:
-	for vc2Bridge: Vector2 in vc2Bridges:
-		if fltAlong > vc2Bridge.x - fltMore and fltAlong < vc2Bridge.y + fltMore:
+	return is_in(vc2Bridges, fltAlong, fltMore) or in_tunnel(fltAlong, fltMore)
+
+
+func in_tunnel(fltAlong: float, fltMore: float = 0.0) -> bool:
+	return is_in(vc2Tunnels, fltAlong, fltMore)
+
+
+static func is_in(vc2Parts: PackedVector2Array, fltAlong: float, fltMore: float) -> bool:
+	for vc2Part: Vector2 in vc2Parts:
+		if fltAlong > vc2Part.x - fltMore and fltAlong < vc2Part.y + fltMore:
 			return true
 	return false
+
+
+## Its bridges and tunnels.
+func walled() -> PackedVector2Array:
+	return vc2Bridges + vc2Tunnels
 
 
 ## Where the parapets of one of its bridges stand on this side, from and to (m): a little past its ends, but not on a

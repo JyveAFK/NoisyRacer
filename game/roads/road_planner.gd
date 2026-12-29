@@ -1020,6 +1020,10 @@ func _cut() -> void:
 				var vc2Here: Vector2 = Vector2(maxf(vc2Bridge.x - objLength.fltBefore, 0.0), minf(vc2Bridge.y, float(intB) * objWhole.fltStep) - objLength.fltBefore)
 				if vc2Here.y - vc2Here.x > 1.0:
 					objLength.vc2Bridges.append(vc2Here)
+			for vc2Tunnel: Vector2 in objWhole.vc2Tunnels:
+				var vc2Here: Vector2 = Vector2(maxf(vc2Tunnel.x - objLength.fltBefore, 0.0), minf(vc2Tunnel.y, float(intB) * objWhole.fltStep) - objLength.fltBefore)
+				if vc2Here.y - vc2Here.x > 1.0:
+					objLength.vc2Tunnels.append(vc2Here)
 			# In between, where only side roads meet it, it is as big as it gets.
 			objLength.intRanks = PackedInt32Array([mini(objWhole.intRanks[0], objWhole.intRanks[1]), mini(objWhole.intRanks[0], objWhole.intRanks[1])])
 			if intLength == 0:

@@ -62,6 +62,8 @@ var vc3Moving: Vector3 = Vector3.ZERO
 var _dicLayers: Dictionary[int, MultiMeshInstance3D] = {} # Seasons.Falling -> what falls, made when first needed.
 var _dicAmounts: Dictionary[int, float] = {}    # Seasons.Falling -> how much falls now, 0 to 1.
 var _nseSpells: FastNoiseLite = FastNoiseLite.new()
+## The camera is in a tunnel: nothing falls there, and the road is dry.
+var bolCovered: bool = false
 var _fltTime: float = 0.0
 var _fltSkyWas: float = 0.0
 var _vc3Eye: Vector3 = Vector3.INF
@@ -90,6 +92,7 @@ func _process(fltDelta: float) -> void:
 	var camNow: Camera3D = get_viewport().get_camera_3d()
 	if camNow != null:
 		_follow(camNow.global_position, fltDelta)
+		bolCovered = _is_covered(camNow.global_position)
 		show_falling(camNow.global_position, fltDelta)
 
 
@@ -114,7 +117,7 @@ func _share() -> void:
 	RenderingServer.global_shader_parameter_set("road_wet", fltRoadWet)
 	RenderingServer.global_shader_parameter_set("raining", fltBad if int(Seasons.look(enmSeason).wet) == Seasons.Falling.RAIN else 0.0)
 	if nodBike != null:
-		nodBike.fltSurface = grip()
+		nodBike.fltSurface = 1.0 if bolCovered else grip()
 
 
 func _wanted() -> float:
@@ -155,6 +158,12 @@ func falling_at(fltHigh: float) -> Dictionary[int, float]:
 	return dicOut
 
 
+func _is_covered(vc3Eye: Vector3) -> bool:
+	var objRoads: RoadNet = (nodTerrain.settings as IslandSettings).objRoads
+	var vc2Origin: Vector2 = nodTerrain.get_origin()
+	return objRoads != null and objRoads.is_covered(vc3Eye + Vector3(vc2Origin.x, 0.0, vc2Origin.y))
+
+
 ## The camera's speed slants what falls. Cuts and the floating origin's jumps don't count.
 func _follow(vc3Eye: Vector3, fltDelta: float) -> void:
 	if _vc3Eye.is_finite() and fltDelta > 0.0:
@@ -172,7 +181,7 @@ func show_falling(vc3Eye: Vector3, fltDelta: float) -> void:
 		if _dicAmounts.has(intKind):
 			fltNow = move_toward(_dicAmounts[intKind], fltNow, fltDelta / FLT_EASE * 2.0)
 		_dicAmounts[intKind] = fltNow
-		_show_kind(intKind, fltNow * fltDrawn)
+		_show_kind(intKind, 0.0 if bolCovered else fltNow * fltDrawn)
 
 
 func _show_kind(intKind: int, fltAmount: float) -> void:

@@ -325,7 +325,10 @@ func line_between(intA: int, intB: int, fltFarA: float, fltFarB: float, intSteps
 	var fltNearest: float = minf(fltTurn, minf(vc3Ways[intA].distance_to(vc3At), vc3Ways[intB].distance_to(vc3At))) # (A street can be too short for all of it.)
 	var fltReach: float = fltNearest - maxf(maxf(vc2Node.dot(vc2A), vc2Node.dot(vc2B)), 0.0)
 	if fltReach < FLT_LEAST_REACH: # Almost straight on, so there is no corner to speak of: from one width to the other.
-		return PackedVector3Array([vc3Start, vc3Start.lerp(vc3End, 0.5), vc3End])
+		var vc3Straight: PackedVector3Array = PackedVector3Array() # (As many points as in a corner: barriers keep only those between the mouths.)
+		for intStep: int in intSteps + 1:
+			vc3Straight.append(vc3Start.lerp(vc3End, float(intStep) / float(intSteps)))
+		return vc3Straight
 	var vc3Node: Vector3 = vc3At + _flat(vc2Node)
 	var vc3Out: PackedVector3Array = PackedVector3Array([vc3Start + _flat(vc2A) * 0.02]) # (Never twice the same place.)
 	vc3Out.append_array(RoadNet.corner(vc3Node, vc3Node + _flat(vc2A) * fltReach, vc3Node + _flat(vc2B) * fltReach, fltFar, intSteps))

@@ -132,14 +132,20 @@ static func _read_priority(objRoad: RoadLine, dicRoad: Dictionary) -> void:
 		objRoad.bolGives[intEnd] = varGives is bool and bool(varGives)
 
 
-## Where it is on a bridge, if the file says so.
+## Where it is on a bridge or in a tunnel, if the file says so.
 static func _read_bridges(objRoad: RoadLine, dicRoad: Dictionary) -> void:
 	for varBridge: Variant in dicRoad.get("bridges", []) as Array:
 		objRoad.vc2Bridges.append(Vector2(float(varBridge[0]), float(varBridge[1])))
+	for varTunnel: Variant in dicRoad.get("tunnels", []) as Array:
+		objRoad.vc2Tunnels.append(Vector2(float(varTunnel[0]), float(varTunnel[1])))
 
 
 static func _bridges_are_good(dicRoad: Dictionary) -> bool:
-	var varBridges: Variant = dicRoad.get("bridges", [])
+	return _parts_are_good(dicRoad.get("bridges", [])) and _parts_are_good(dicRoad.get("tunnels", []))
+
+
+## Stretches of a road, from and to.
+static func _parts_are_good(varBridges: Variant) -> bool:
 	return varBridges is Array and (varBridges as Array).size() <= 100 and (varBridges as Array).all(func(varOne: Variant) -> bool:
 		return varOne is Array and (varOne as Array).size() == 2 and _is_number(varOne[0]) and _is_number(varOne[1]) and float(varOne[0]) >= 0.0 and float(varOne[1]) > float(varOne[0]))
 
