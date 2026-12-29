@@ -9,9 +9,10 @@ extends MotorbikeModel
 ## (beside the MotorbikeModel) to set these:
 ##   scnBike       your outfit: facing -Z, origin on the ground in its middle. Nodes with these names move if they
 ##                 are there: FrontWheel, BackWheel, ChairWheel and Bars, as in MotorbikeModel.
-##   scnRider      your driver, kneeling on it with the same origin.
-##   scnPassenger  your passenger, in the middle of the platform with the same origin. They move as a whole, by
-##                 vc3Left and vc3Right. Left empty, the placeholder bends, reaches and hangs out.
+##   scnRider      your driver, and
+##   scnPassenger  your passenger: skinned characters (see SkinnedRider), who bend, reach and hang out as the placeholders
+##                 do. Without a skeleton they need the same origin, the driver kneeling on it and the passenger in the
+##                 middle of the platform, and the passenger moves as a whole, by vc3Left and vc3Right.
 
 const FLT_SMALL_WHEEL: float = 0.27
 ## The wheels: the front and back ones in line on the right, the chair's on the left (m).
@@ -27,7 +28,7 @@ const ARR_POSES: Array[Array] = [
 ]
 
 @export var scnPassenger: PackedScene
-## Your own passenger is moved by this over the chair, and behind the driver.
+## Your own passenger without a skeleton is moved by this over the chair, and behind the driver.
 @export var vc3Left: Vector3 = Vector3(-0.5, -0.05, -0.1)
 @export var vc3Right: Vector3 = Vector3(0.45, 0.2, 0.1)
 @export var colPassenger: Color = Color(0.9, 0.9, 0.92)
@@ -55,9 +56,9 @@ func _parts() -> Array[Node3D]:
 
 func _build() -> void:
 	super()
-	nodPassenger = scnPassenger.instantiate() as Node3D if scnPassenger != null else _make_person("Passenger", "Mate")
+	nodPassenger = _cast(scnPassenger, "Mate", _make_person.bind("Passenger", "Mate"))
 	add_child(nodPassenger)
-	if scnPassenger == null:
+	if _bends("Mate"):
 		for strPart: String in ["Head", "Body", "ArmLeft", "ArmRight", "ShinLeft", "ShinRight"]: # To tell the two apart.
 			(_dicParts["Mate" + strPart] as MeshInstance3D).material_override = _paint(colPassenger, 0.25 if strPart == "Head" else 0.5)
 		_bend_passenger()
@@ -93,9 +94,10 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 		_nodBars.basis = _bscBars * Basis(Vector3.UP, _fltBarTurn)
 	if bolHeadlight:
 		_aim_beams(fltLean * 0.5, float(dicNow.slope) + float(dicNow.wheelie))
-	if scnRider == null:
+	if _bends():
 		_bend_rider(float(dicNow.dive))
-	if scnPassenger == null:
+		_follow()
+	if _bends("Mate"):
 		_bend_passenger()
 	else:
 		nodPassenger.position += nodPassenger.basis * (vc3Right * maxf(_fltAcross, 0.0) + vc3Left * maxf(-_fltAcross, 0.0))
@@ -113,9 +115,10 @@ func pose_crash(fltClock: float, fltSliding: float, vc3Rider: Vector3, vc3RiderS
 	var vc3Apart: Vector3 = global_basis * Vector3(-1.3, 0.0, 0.7) * smoothstep(0.0, 0.7, fltClock)
 	trnBody.origin = Vector3(0.32, -0.5, -0.4)
 	nodPassenger.global_transform = Transform3D(global_basis * Basis(Vector3.RIGHT, -fltRoll * 0.85) * Basis(Vector3.FORWARD, -fltSide), vc3Rider + vc3Apart) * trnBody
-	if scnRider == null:
+	if _bends():
 		_bend_rider(0.0)
-	if scnPassenger == null:
+		_follow()
+	if _bends("Mate"):
 		_fltAcross = 0.0
 		_bend_passenger()
 
@@ -156,6 +159,7 @@ func _bend_passenger() -> void:
 	for intSide: int in 2: # Between the hips and the feet, bent forwards.
 		arrKnees.append(arrNow[0].lerp(arrNow[5 + intSide], 0.45) + Vector3(-0.08 if intSide == 0 else 0.08, -0.04, -0.2 * (1.0 - fltShare * 0.6)))
 	_lay("Mate", arrNow, arrKnees)
+	_follow("Mate")
 
 
 # ---------------------------------------------------------------- the placeholder outfit

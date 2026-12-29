@@ -64,6 +64,7 @@ const VC2_TOW_LONG: Vector2 = Vector2(9.0, 40.0)
 const VC2_TOW_WIDE: Vector2 = Vector2(0.7, 1.7)
 const FLT_TOW_TIME: float = 0.35
 const FLT_TOW_FROM: float = 20.0
+const FLT_TOW_FROM_SKATES: float = 6.0
 ## With its help the automatic rider goes faster only where the road takes no more than this sideways (m/s2), and the racing
 ## speed does not drop by more than this share, for so many seconds ahead.
 const FLT_TOW_SIDEWAYS: float = 4.0
@@ -90,7 +91,7 @@ const FLT_WET_LAP: float = 0.93
 const FLT_WARM_ON_THE_WAY: float = 0.7
 ## What the names of laps, ghosts and numbers start with, for each MotorbikeController.Class. The superbike's have
 ## nothing in front: it is the bike there was before there were classes.
-const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_", "kart_"]
+const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_", "kart_", "skates_"]
 
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
@@ -194,6 +195,9 @@ func pace() -> RoadRoute.Pace:
 	objOut.fltAcceleration *= minf(fltLaunch / own_number("fltLaunch"), fltPower / own_number("fltPower") * fltOwnTop / fltTopSpeed)
 	objOut.fltWider = fltWider
 	objOut.bolLine = bolSteers
+	if bolSkates:
+		objOut.fltSkating = lerpf(fltTiredPower, fltPower, 0.42) # Between sprints and rests.
+		objOut.fltRolling = fltRolling
 	if bolSidecar:
 		objOut.fltToLeft = fltChairTurn
 	return objOut
@@ -222,6 +226,7 @@ func start(objOn: RoadRoute, fltFrom: float = 0.0, fltAtSpeed: float = 0.0, fltO
 	_fltPass = 0.0
 	fltTow = 0.0
 	leave_event()
+	objLegs.reset(true)
 	intJumps = 0
 	intLap = 1 if fltFrom == 0.0 and not objRoute.bolOpen else 0
 	bolWetLap = fltSurface < FLT_WET_LAP
@@ -469,7 +474,7 @@ func _tow_here() -> float:
 		return fltBest
 	for nodOther: RoadBike in arrOthers:
 		var fltAhead: float = ahead(nodOther)
-		if fltAhead <= 0.5 or fltAhead > VC2_TOW_LONG.y or nodOther.bolCrashed or nodOther.fltSpeed < FLT_TOW_FROM:
+		if fltAhead <= 0.5 or fltAhead > VC2_TOW_LONG.y or nodOther.bolCrashed or nodOther.fltSpeed < (FLT_TOW_FROM if not bolSkates else FLT_TOW_FROM_SKATES):
 			continue
 		var fltAside: float = absf(fltAcross - nodOther.fltAcross) - nodOther.fltWider
 		fltBest = maxf(fltBest, (1.0 - smoothstep(VC2_TOW_LONG.x, VC2_TOW_LONG.y, fltAhead)) * (1.0 - smoothstep(VC2_TOW_WIDE.x, VC2_TOW_WIDE.y, fltAside)))
@@ -484,9 +489,19 @@ func _drive(fltDelta: float) -> void:
 	if objNeeds != null and objNeeds.is_empty(): # What is left in the pipes.
 		fltThrottle *= clampf((RideNeeds.FLT_CRAWL + 0.3 - fltSpeed) * 0.7, 0.0, 1.0)
 	super(fltDelta)
+	_feel_tow(fltDelta)
+
+
+func _skate(fltDelta: float) -> void:
+	super(fltDelta)
+	if not bolCrashed:
+		_feel_tow(fltDelta)
+
+
+func _feel_tow(fltDelta: float) -> void:
 	fltTow = move_toward(fltTow, fltTowMost * _tow_here(), fltTowMost / FLT_TOW_TIME * fltDelta) if fltTowMost > 0.0 else 0.0
 	if fltTow > 0.0 and fltSpeed > 0.0:
-		fltSpeed += fltTow * fltPower / pow(fltTopSpeed, 3.0) * fltSpeed * fltSpeed * fltDelta
+		fltSpeed += fltTow * air_drag() * fltSpeed * fltSpeed * fltDelta
 
 
 ## No bend, braking or slower stretch for the next moments: the place to use a slipstream.

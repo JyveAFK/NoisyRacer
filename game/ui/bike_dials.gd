@@ -1,7 +1,7 @@
 class_name BikeDials
 extends Control
 ## Two round dials while you are on the bike, drawn in code: the rev counter, with its red zone, the gear and how
-## much riding help is on, and the speedometer in mph. Beside them a small tyre says how warm the tyres are and
+## much riding help is on, and the speedometer in mph. On roller skates the first one says how fresh the legs are and what they do. Beside them a small tyre says how warm the tyres are and
 ## whether the road is wet, by colour and in a word. After SnowTrain's TrainDials.
 ##
 ## Drop it in: a Control under a CanvasLayer, with nodMain set. It puts itself in the lower left corner, or the
@@ -33,6 +33,10 @@ const FLT_SWEEP: float = PI * 1.5
 @export var fltTopRevs: float = 14.0
 @export var fltRedFrom: float = 12.0
 @export var fltFullRevs: float = 13.0
+@export_group("Roller skates")
+## The end of the speed scale on skates (mph). Their other dial has how fresh the legs are, in percent, red below the second.
+@export var fltTopMphSkates: float = 60.0
+@export var fltTiredLegs: float = 25.0
 
 var fltTimes: float = 1.0
 
@@ -40,6 +44,7 @@ var _bolHigh: bool = false
 ## What the needles show, eased so that a change of gear swings the needle.
 var _fltRevs: float = 0.0
 var _fltMph: float = 0.0
+var _bolSkates: bool = false
 var _strMiddle: String = ""                     # what is written on both, to draw the text only when it changes
 var _ctlNeedles: Control
 var _ctlText: Control
@@ -90,13 +95,16 @@ func _process(fltDelta: float) -> void:
 	if _bolHigh:
 		_place() # (The read-out comes and goes, and grows.)
 	var fltEase: float = 1.0 - exp(-16.0 * fltDelta)
-	var fltRevs: float = lerpf(_fltRevs, nodBike.fltRevs * fltFullRevs, fltEase)
+	if nodBike.bolSkates != _bolSkates:
+		_bolSkates = nodBike.bolSkates
+		queue_redraw()
+	var fltRevs: float = lerpf(_fltRevs, nodBike.fltRevs * fltFullRevs if not _bolSkates else nodBike.objLegs.fltStamina * 100.0, fltEase)
 	var fltMph: float = lerpf(_fltMph, absf(nodBike.fltSpeed) * ViewHud.FLT_MPH, fltEase)
 	if absf(fltRevs - _fltRevs) > 0.001 or absf(fltMph - _fltMph) > 0.01:
 		_fltRevs = fltRevs
 		_fltMph = fltMph
 		_ctlNeedles.queue_redraw()
-	var strMiddle: String = "%d %d %s %s %d %s" % [nodBike.intGear, roundi(absf(nodBike.fltSpeed) * ViewHud.FLT_MPH), nodBike.fltHelp, nodBike.bolTyreWarmth, roundi(nodBike.fltTyreHeat * 50.0), road_word()]
+	var strMiddle: String = "%s %d %s %s %d %s" % [_doing(), roundi(absf(nodBike.fltSpeed) * ViewHud.FLT_MPH), nodBike.fltHelp, nodBike.bolTyreWarmth, roundi(nodBike.fltTyreHeat * 50.0), road_word()]
 	if strMiddle != _strMiddle:
 		_strMiddle = strMiddle
 		_ctlText.queue_redraw()
@@ -118,12 +126,18 @@ func _draw() -> void:
 	for intDial: int in 2:
 		draw_circle(_middle(intDial), fltR, COL_FACE, true, -1.0, true)
 		draw_arc(_middle(intDial), fltR - 1.5, 0.0, TAU, 64, COL_RIM, 2.5, true)
-	draw_arc(_middle(0), fltR * 0.86, _angle(fltRedFrom / fltTopRevs), _angle(1.0), 24, COL_RED, fltR * 0.1, true)
-	for intMark: int in roundi(fltTopRevs) + 1:
-		_mark(0, float(intMark) / fltTopRevs, intMark % 2 == 0, str(intMark), COL_RED if float(intMark) >= fltRedFrom else COL_INK)
-	for intMark: int in roundi(fltTopMph / 20.0) + 1:
-		_mark(1, float(intMark) * 20.0 / fltTopMph, intMark % 2 == 0, str(intMark * 20), COL_INK)
-	_text(self, _middle(0) + Vector2(0.0, -fltR * 0.3), "x1000", fltR * 0.13, Color(COL_INK, 0.7))
+	if _bolSkates:
+		draw_arc(_middle(0), fltR * 0.86, _angle(0.0), _angle(fltTiredLegs / 100.0), 24, COL_RED, fltR * 0.1, true)
+		for intMark: int in 11:
+			_mark(0, float(intMark) / 10.0, intMark % 2 == 0, str(intMark * 10), COL_RED if float(intMark) * 10.0 < fltTiredLegs else COL_INK)
+	else:
+		draw_arc(_middle(0), fltR * 0.86, _angle(fltRedFrom / fltTopRevs), _angle(1.0), 24, COL_RED, fltR * 0.1, true)
+		for intMark: int in roundi(fltTopRevs) + 1:
+			_mark(0, float(intMark) / fltTopRevs, intMark % 2 == 0, str(intMark), COL_RED if float(intMark) >= fltRedFrom else COL_INK)
+	var fltEach: float = 20.0 if not _bolSkates else 5.0
+	for intMark: int in roundi(_top_mph() / fltEach) + 1:
+		_mark(1, float(intMark) * fltEach / _top_mph(), intMark % 2 == 0, str(roundi(float(intMark) * fltEach)), COL_INK)
+	_text(self, _middle(0) + Vector2(0.0, -fltR * 0.3), "x1000" if not _bolSkates else "legs", fltR * 0.13, Color(COL_INK, 0.7))
 	_text(self, _middle(1) + Vector2(0.0, fltR * 0.72), "mph", fltR * 0.17, Color(COL_INK, 0.7))
 
 
@@ -135,11 +149,30 @@ func _mark(intDial: int, fltShare: float, bolLong: bool, strNumber: String, colM
 		_text(self, _middle(intDial) + vc2Out * fltR * 0.6, strNumber, fltR * 0.17, colMark)
 
 
+func _top_mph() -> float:
+	return fltTopMph if not _bolSkates else fltTopMphSkates
+
+
+## The gear, or what a skater does.
+func _doing() -> String:
+	var nodBike: RoadBike = nodMain.nodBike
+	if not nodBike.bolSkates:
+		return str(nodBike.intGear)
+	var objLegs: SkateLegs = nodBike.objLegs
+	if objLegs.fltWobble > 0.15:
+		return "steady!"
+	if objLegs.fltDrag > 0.3:
+		return "brake"
+	if objLegs.fltEffort > 0.3:
+		return "push"
+	return "tuck" if objLegs.fltTuck > 0.5 else "roll"
+
+
 ## The gear, the help and the speed as a number.
 func _draw_text() -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var fltR: float = _radius()
-	_text(_ctlText, _middle(0) + Vector2(0.0, fltR * 0.42), str(nodBike.intGear), fltR * 0.42, COL_INK)
+	_text(_ctlText, _middle(0) + Vector2(0.0, fltR * (0.42 if not _bolSkates else 0.3)), _doing(), fltR * (0.42 if not _bolSkates else 0.26), COL_INK if not _bolSkates or nodBike.objLegs.fltWobble <= 0.15 else COL_RED)
 	if nodBike.is_helped():
 		var strHelp: String = GameSettings.help_name(nodBike.fltHelp)
 		_text(_ctlText, _middle(0) + Vector2(0.0, fltR * 0.74), "help " + strHelp if strHelp.is_valid_float() else strHelp, fltR * 0.17, COL_RIM)
@@ -161,13 +194,14 @@ static func tyre_word(fltHeat: float) -> String:
 func _draw_tyre() -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var strRoad: String = road_word()
-	if not nodBike.bolTyreWarmth and strRoad.is_empty():
+	var bolWarmth: bool = nodBike.bolTyreWarmth and not nodBike.bolSkates
+	if not bolWarmth and strRoad.is_empty():
 		return
 	var fltWide: float = size.y * FLT_TYRE
 	var recBack: Rect2 = Rect2(size.x - fltWide, size.y * 0.3, fltWide, size.y * 0.7)
 	_ctlText.draw_rect(recBack, COL_FACE)
 	var fltHigh: float = size.y * 0.095 # of the words
-	if nodBike.bolTyreWarmth:
+	if bolWarmth:
 		var fltHeat: float = nodBike.fltTyreHeat
 		var colHeat: Color = COL_COLD.lerp(COL_RIM, clampf(fltHeat / 0.6, 0.0, 1.0)).lerp(COL_WARM, smoothstep(0.7, FLT_READY, fltHeat))
 		var vc2Hub: Vector2 = recBack.position + Vector2(fltWide * 0.5, fltWide * 0.44)
@@ -181,8 +215,8 @@ func _draw_tyre() -> void:
 
 
 func _draw_needles() -> void:
-	_needle(_middle(0), _angle(_fltRevs / fltTopRevs))
-	_needle(_middle(1), _angle(_fltMph / fltTopMph))
+	_needle(_middle(0), _angle(_fltRevs / (fltTopRevs if not _bolSkates else 100.0)))
+	_needle(_middle(1), _angle(_fltMph / _top_mph()))
 
 
 func _needle(vc2Middle: Vector2, fltAngle: float) -> void:

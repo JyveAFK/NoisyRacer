@@ -191,7 +191,7 @@ func about_me() -> String:
 		"v": INT_VERSION, "land": land_key(resLand), "title": resLand.title(), "place": nodMain.strPlacePath.get_file() if resLand is PlaceSettings else "",
 		"seed": resLand.seed, "free": nodMain.bolFree, "route": arrNames[nodMain.intRoute] if nodMain.intRoute < arrNames.size() else "",
 		"back": nodMain.is_back(), "event": GameSettings.intEvent, "laps": GameSettings.intLaps, "season": int(nodMain.enmSeason), "weather": GameSettings.intWeather, "time": GameSettings.intTime,
-		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(), "stops": GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps),
+		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(), "stops": GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps, nodMain.nodBike.enmClass),
 	}
 	if nodMain.nodRace.is_live():
 		dicMe["race"] = nodMain.nodRace.objLive.say()
@@ -393,7 +393,8 @@ static func take(dicAbout: Dictionary) -> String:
 	if int(dicAbout.event) != RaceEvent.Kind.RACE or races(dicAbout): # (Older games only race the computer riders.)
 		GameSettings.intEvent = dicAbout.event
 		GameSettings.intLaps = maxi(int(dicAbout.laps), 1)
-		GameSettings.bolStops = dicAbout.stops
+		if RaceEvent.can_stop(GameSettings.intLaps, int(dicAbout.bike)): # (A skater can't say.)
+			GameSettings.bolStops = dicAbout.stops
 	else:
 		GameSettings.intEvent = RaceEvent.Kind.PRACTICE
 	if GameSettings.season() != int(dicAbout.season):

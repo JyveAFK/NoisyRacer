@@ -430,6 +430,14 @@ func _check_places(nodMain: Main) -> void:
 	_expect(nodRace.is_live() and nodRace.is_race() and nodRace.arrRiders.size() == 1 and nodMain.nodBike.bolHeld, "a race with friends has no computer riders")
 	var dicSaid: Dictionary = JSON.parse_string(JSON.stringify(objLive.say()))
 	_expect(int(LiveRace.read(dicSaid).at) == LiveRace.At.GRID and int(LiveRace.read(dicSaid).sky) == objLive.intSky, "being on the grid can be read")
+	var intWasLaps: int = nodRace.intLaps
+	var bolWasStops: bool = GameSettings.bolStops
+	nodRace.intLaps = 5
+	GameSettings.bolStops = true
+	var bolBikes: bool = objLive._agrees_on_stops({"bike": 0, "stops": true}) and not objLive._agrees_on_stops({"bike": 0, "stops": false})
+	_expect(bolBikes and objLive._agrees_on_stops({"bike": MotorbikeController.Class.SKATER, "stops": false}), "bikes have to agree on the stops, a skater comes along without")
+	nodRace.intLaps = intWasLaps
+	GameSettings.bolStops = bolWasStops
 	var dicHome: Dictionary = {"at": 3.0, "sky": 5.0, "id": 7.0, "go": 1000.0, "laps": [90.5, 91.25], "crashes": 1.0, "help": 0.3, "total": 181.75}
 	_expect(LiveRace.read(dicHome).total == 181.75 and (LiveRace.read(dicHome).laps as PackedFloat64Array).size() == 2, "and a finish")
 	var intGood: int = 0

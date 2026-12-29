@@ -225,16 +225,16 @@ func prepare(enmWhat: Kind, intOfLaps: int, fltOfRivals: float, bolWithStops: bo
 	for objOne: Rider in arrRiders:
 		objOne.nodRides.bolHeld = true
 		objOne.nodRides.bolEvent = true
-	bolStops = bolWithStops and can_stop(intLaps) and objRoute.objPit != null
+	bolStops = bolWithStops and can_stop(intLaps, nodBike.enmClass) and objRoute.objPit != null
 	if bolStops:
 		_fill_up()
 	_strFiled = RaceRecords.name_for(nodBike.enmClass, nodBike.bolWetLap, intLaps, bolStops)
 	objBest = objRecords.trial(objRoute.strName, _strFiled)
 
 
-## Is an event of so many laps long enough for stops?
-static func can_stop(intOfLaps: int) -> bool:
-	return intOfLaps >= INT_STOP_LAPS
+## Is an event of so many laps long enough for stops? Skaters have none: no tank and no tyres.
+static func can_stop(intOfLaps: int, intClass: int) -> bool:
+	return intOfLaps >= INT_STOP_LAPS and intClass != MotorbikeController.Class.SKATER
 
 
 ## How much of a lap past the line the stop is, or before it (below 0), if that is enough to matter: a racetrack's pit lane.

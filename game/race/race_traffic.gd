@@ -18,7 +18,7 @@ const FLT_SEEN_MORE: float = 6.0
 ## A bend tighter than this (1 / m) is no place to pass, unless the other one is going slower than this share of what this
 ## one could.
 const FLT_TIGHT: float = 0.012
-const FLT_TIGHT_KART: float = 0.03 # They go side by side round all but the tightest.
+const FLT_TIGHT_KART: float = 0.03 # They, and skaters, go side by side round all but the tightest.
 const FLT_CRAWLING: float = 0.5
 ## It counts on braking this hard behind someone (m/s2).
 const FLT_BRAKES: float = 7.0
@@ -52,7 +52,7 @@ static func plan(nodBike: RoadBike, fltLine: float) -> Vector2:
 	var fltFree: float = objRoute.shift_at(fltAim) + fltLine # (The same without the edges of the road: what the answer is added to.)
 	var fltTo: float = fltOwn
 	var fltMost: float = INF
-	var bolTight: bool = absf(objRoute.bend_at(nodBike.fltAlong + nodBike.fltSpeed * 0.7)) > (FLT_TIGHT_KART if nodBike.enmClass == MotorbikeController.Class.KART else FLT_TIGHT)
+	var bolTight: bool = absf(objRoute.bend_at(nodBike.fltAlong + nodBike.fltSpeed * 0.7)) > (FLT_TIGHT_KART if nodBike.enmClass == MotorbikeController.Class.KART or nodBike.bolSkates else FLT_TIGHT)
 	var fltTurn: float = objRoute.bend_at(fltAim)
 	var bolStraight: bool = nodBike.fltTowMost > 0.0 and nodBike.fltSpeed > FLT_TUCK_FROM and nodBike.is_flat_out()
 	if bolStraight:

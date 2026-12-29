@@ -124,10 +124,15 @@ static func read(varSaid: Variant) -> Dictionary:
 	return dicOut
 
 
-## Has this friend (LiveRide.read_about()) picked the same race?
+## Has this friend (LiveRide.read_about()) picked the same race? A skater races along without stops, whatever the others picked.
 func has_picked_it(dicAbout: Dictionary) -> bool:
 	return nodLive.is_with(dicAbout) and not bool(dicAbout.free) and int(dicAbout.event) == RaceEvent.Kind.RACE and not (dicAbout.race as Dictionary).is_empty() \
-			and int(dicAbout.laps) == nodRace.intLaps and dicAbout.stops == (GameSettings.bolStops and RaceEvent.can_stop(nodRace.intLaps))
+			and int(dicAbout.laps) == nodRace.intLaps and _agrees_on_stops(dicAbout)
+
+
+func _agrees_on_stops(dicAbout: Dictionary) -> bool:
+	var bolBothCould: bool = RaceEvent.can_stop(nodRace.intLaps, nodLive.nodMain.nodBike.enmClass) and RaceEvent.can_stop(nodRace.intLaps, int(dicAbout.bike))
+	return not bolBothCould or bool(dicAbout.stops) == GameSettings.bolStops
 
 
 # ---------------------------------------------------------------- on the grid

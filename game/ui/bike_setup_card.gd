@@ -29,6 +29,8 @@ var _btnShut: Button
 var _nodStage: Node3D
 var _nodModel: MotorbikeModel = null
 var _intShown: int = -1
+var _arrDialNames: Array[Label] = []     # filled in for the class by refresh()
+var _arrDialAbout: Array[Label] = []
 var _arrRows: Array[Array] = []          # for each part, its buttons in the order of BikeSetup.ARR_COLOURS
 var _arrOwn: Array[ColorPickerButton] = []
 var _btnPlain: Button
@@ -97,6 +99,10 @@ func refresh() -> void:
 	_lblName.text = MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike]
 	_sldHelp.value = GameSettings.fltHelp
 	for intDial: int in _arrDials.size():
+		var dicDial: Dictionary = BikeSetup.about(GameSettings.intBike, intDial)
+		_arrDialNames[intDial].text = str(dicDial.name)
+		_arrDialAbout[intDial].text = str(dicDial.about)
+		(_arrDials[intDial].get_parent().get_child(1) as Label).text = BikeSetup.dial_text(GameSettings.intBike, intDial, BikeSetup.dial(GameSettings.intBike, intDial))
 		_arrDials[intDial].value = (BikeSetup.dial(GameSettings.intBike, intDial) + 1.0) * 0.5
 	_show_lap()
 	if is_visible_in_tree():
@@ -165,6 +171,7 @@ func _show_bike() -> void:
 		_nodModel.arrPaint = BikeSetup.paint(_intShown)
 		_nodModel.show_class(_intShown)
 		_nodStage.add_child(_nodModel)
+		_nodStage.scale = Vector3.ONE * (0.82 if _nodModel is SkaterModel else 1.0) # Taller than the picture.
 		return
 	_nodModel.arrPaint = BikeSetup.paint(_intShown)
 	_nodModel.show_class(_intShown)
@@ -240,15 +247,17 @@ func _colour_row(intPart: int) -> Control:
 
 
 func _dial_row(intDial: int) -> Control:
-	var dicDial: Dictionary = BikeSetup.ARR_DIALS[intDial]
-	var boxDial: HBoxContainer = Ui.slider(0.5 / float(BikeSetup.INT_STEPS), 0.5, func(fltValue: float) -> String: return BikeSetup.dial_text(intDial, fltValue * 2.0 - 1.0), _turn.bind(intDial))
+	var boxDial: HBoxContainer = Ui.slider(0.5 / float(BikeSetup.INT_STEPS), 0.5, func(fltValue: float) -> String: return BikeSetup.dial_text(GameSettings.intBike, intDial, fltValue * 2.0 - 1.0), _turn.bind(intDial))
 	(boxDial.get_child(1) as Label).custom_minimum_size.x = 104.0
 	(boxDial.get_child(0) as HSlider).custom_minimum_size.y = 26.0
 	_arrDials.append(boxDial.get_child(0) as HSlider)
 	var boxBoth: VBoxContainer = VBoxContainer.new()
 	boxBoth.add_theme_constant_override("separation", -3)
-	boxBoth.add_child(_row(str(dicDial.name), boxDial))
-	var lblAbout: Label = Ui.text(str(dicDial.about), 15)
+	var boxRow: HBoxContainer = _row("", boxDial)
+	_arrDialNames.append(boxRow.get_child(0) as Label)
+	boxBoth.add_child(boxRow)
+	var lblAbout: Label = Ui.text("", 15)
+	_arrDialAbout.append(lblAbout)
 	lblAbout.add_theme_color_override("font_color", Ui.COL_FAINT)
 	var ctlIndent: Control = Control.new()
 	ctlIndent.custom_minimum_size.x = FLT_LABEL

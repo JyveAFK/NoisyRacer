@@ -66,7 +66,7 @@ func _check_engines() -> void:
 	for intOne: int in MotorbikeController.ARR_CLASS_NAMES.size():
 		var resEngine: EngineSound = _nodSound.engine_of(intOne as MotorbikeController.Class)
 		var strName: String = MotorbikeController.ARR_CLASS_NAMES[intOne]
-		_expect(resEngine != null, "%s has an engine" % strName)
+		_expect((resEngine != null) == (intOne != MotorbikeController.Class.SKATER), "%s: %s" % [strName, "an engine" if resEngine != null else "no engine"])
 		if resEngine == null:
 			continue
 		var arrOn: Array[EngineSound.Loop] = resEngine.loops(true)

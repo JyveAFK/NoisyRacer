@@ -439,7 +439,7 @@ func _show_choices() -> void:
 	_chkBack.tooltip_text = "Round the route the other way" if not _chkBack.disabled else "Not here: it would turn across a dual carriageway"
 	_rowPick.visible = bolRide and not _arrRoutes.is_empty()
 	_rowRoute.visible = bolRide and event() != RaceEvent.Kind.PRACTICE
-	_chkStops.visible = RaceEvent.can_stop(GameSettings.intLaps)
+	_chkStops.visible = RaceEvent.can_stop(GameSettings.intLaps, GameSettings.intBike)
 	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE and not nodMain.nodLive.is_on()
 	_arrKinds[RaceEvent.Kind.RACE].text = "Race of %d" % (nodMain.nodRace.arrNames.size() + 1) if not nodMain.nodLive.is_on() else "Race friends"
 	_arrKinds[RaceEvent.Kind.RACE].tooltip_text = STR_RIVALS if not nodMain.nodLive.is_on() else "Against the friends in your ride, from one grid"
@@ -548,7 +548,7 @@ func _about(objRoute: RoadRoute) -> String:
 	if event() == RaceEvent.Kind.PRACTICE:
 		return "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
 	var strAll: String = "%.1f miles, about %s in all" % [objRoute.length() * float(GameSettings.intLaps) / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime * float(GameSettings.intLaps))]
-	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps, GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps) and objRoute.objPit != null)
+	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps, GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps, GameSettings.intBike) and objRoute.objPit != null)
 	if event() == RaceEvent.Kind.TRIAL:
 		var objBest: RaceRecords.Trial = nodMain.nodRace.objRecords.trial(objRoute.strName, strKind)
 		return strAll + ("\nBest %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")

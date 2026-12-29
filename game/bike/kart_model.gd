@@ -9,7 +9,8 @@ extends MotorbikeModel
 ##   scnBike    your kart: facing -Z, origin on the ground in its middle. Nodes with these names move if they are there:
 ##              FrontLeft and FrontRight (they roll and steer), BackLeft and BackRight, their own X being the axle, and
 ##              Bars, the steering wheel, which turns about its own Y.
-##   scnRider   your driver, sitting in it with the same origin. They move as a whole. Left empty, the placeholder's arms
+##   scnRider   your driver: a skinned character (see SkinnedRider) that bends and steers as the placeholder does, or one without a
+##              skeleton, sitting in it with the same origin, who moves as a whole. Left empty, the placeholder's arms
 ##              turn the wheel.
 
 const FLT_FRONT_WHEEL: float = 0.13
@@ -49,7 +50,7 @@ func _build() -> void:
 		_arrWheels.append(nodWheel)
 		if strWheel.begins_with("Front"):
 			_arrFront.append(nodWheel)
-	if scnRider == null:
+	if _bends():
 		_bend_rider(0.0)
 
 
@@ -78,8 +79,9 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	_steer()
 	if bolHeadlight:
 		_aim_beams(fltLean * 0.4, float(dicNow.slope) + float(dicNow.wheelie))
-	if scnRider == null:
+	if _bends():
 		_bend_rider(float(dicNow.dive))
+		_follow()
 
 
 func _steer() -> void:
@@ -102,9 +104,10 @@ func pose_crash(fltClock: float, fltSliding: float, _vc3Rider: Vector3, _vc3Ride
 	nodRider.transform = nodBike.transform
 	_fltBarTurn = lerpf(_fltBarTurn, fltSide * 0.4, 1.0 - exp(-6.0 * fltDelta))
 	_steer()
-	if scnRider == null:
+	if _bends():
 		_fltHang = lerpf(_fltHang, 0.0, 1.0 - exp(-3.0 * fltDelta))
 		_bend_rider(0.0)
+		_follow()
 
 
 # ---------------------------------------------------------------- the placeholder driver

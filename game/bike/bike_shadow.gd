@@ -12,6 +12,8 @@ extends Decal
 const INT_LAYER: int = 20
 ## How far down and up from the ground it reaches (m).
 const FLT_DEEP: float = 1.2
+## Of vc2Size, for a skater.
+const VC2_SKATER: Vector2 = Vector2(0.75, 0.5)
 
 @export var nodBike: MotorbikeController
 ## Width and length on the road with the bike upright (m).
@@ -69,11 +71,13 @@ func _process(_fltDelta: float) -> void:
 	var fltUp: float = 0.0 if nodBike.bolGrounded else maxf(vc3At.y - nodBike.ground_at(vc3At), 0.0)
 	var fltOver: float = sin(nodBike.fltShownLean) if not nodBike.bolCrashed else 0.0
 	var vc2Wide: Vector2 = Vector2(vc2Size.x * (1.0 + 0.5 * absf(fltOver)) + nodBike.fltWider * 2.0, vc2Size.y)
+	if nodBike.bolSkates:
+		vc2Wide *= VC2_SKATER
 	if nodBike.bolCrashed: # It lies any way round.
 		vc2Wide = Vector2.ONE * (vc2Size.x + vc2Size.y) * 0.5
 	_lay(self, vc3At + vc3Right * fltOver * fltLeanOut + Vector3.DOWN * fltUp, fltUp, vc2Wide)
 	global_basis = Basis(Vector3.UP, nodBike.fltHeading)
-	_nodRider.visible = nodBike.bolCrashed and not nodBike.bolSpins
+	_nodRider.visible = nodBike.bolCrashed and not nodBike.bolSpins and not nodBike.bolSkates
 	if _nodRider.visible:
 		var vc3Rider: Vector3 = nodBike.nodModel.nodRider.global_transform * Vector3(0.0, 0.85, 0.1) # The middle of the body.
 		var fltGround: float = nodBike.ground_at(vc3Rider)

@@ -30,6 +30,7 @@ func _run() -> void:
 	for intFrame: int in 3: # The barriers need to be in the physics world.
 		await physics_frame
 	_check_classes(nodMain)
+	_check_skater(nodMain)
 	_check_sidecar(nodMain)
 	_check_kart(nodMain)
 	_check_walls(nodMain)
@@ -125,6 +126,62 @@ func _ride(nodBike: RoadBike) -> void:
 	for intStep: int in 2:
 		nodBike._ride(1.0 / 120.0)
 	nodBike._pose(1.0 / 60.0)
+
+
+## On a level plain: pushing, tucking in, braking, a bend, and falling over after wobbling for too long.
+func _check_skater(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	nodMain.choose_bike(MotorbikeController.Class.SKATER)
+	nodBike.set_process(false)
+	_expect(nodBike.nodModel is SkaterModel and nodBike.nodModel.visible and nodBike.bolSkates and GhostBike.make_bike(MotorbikeController.Class.SKATER, Color.RED) is SkaterModel, "skates have a skater, and so does their ghost")
+	_expect(not RaceEvent.can_stop(RaceEvent.INT_MOST_LAPS, MotorbikeController.Class.SKATER) and RaceEvent.can_stop(RaceEvent.INT_MOST_LAPS, SUPERBIKE), "and no pit stops")
+	var arrKept: Array[Callable] = [nodBike.cbGroundHeight, nodBike.cbWall, nodBike.cbBank, nodBike.cbGrip]
+	nodBike.cbGroundHeight = func(_fltX: float, _fltZ: float) -> float: return 0.0
+	nodBike.cbWall = Callable()
+	nodBike.cbBank = Callable()
+	nodBike.cbGrip = Callable()
+	nodBike.fltGrip = 1.0
+	nodBike.bolUseOverride = true
+	nodBike.place(Transform3D.IDENTITY)
+	nodBike.objLegs.reset(true)
+	nodBike.fltThrottleOverride = 1.0
+	for intFrame: int in 900:
+		_ride(nodBike)
+	var fltPushed: float = nodBike.fltSpeed
+	_expect(fltPushed > 10.0 and fltPushed < 13.5 and nodBike.objLegs.fltStamina < 0.8 and not nodBike.bolCrashed, "15 s of pushing: %.0f mph, legs at %.0f%%" % [fltPushed * ViewHud.FLT_MPH, nodBike.objLegs.fltStamina * 100.0])
+	nodBike.fltThrottleOverride = 0.0
+	for intFrame: int in 120:
+		_ride(nodBike)
+	_expect(nodBike.objLegs.fltTuck > 0.99 and nodBike.fltSpeed > fltPushed - 1.5, "let go: tucked in, still %.0f mph after 2 s" % (nodBike.fltSpeed * ViewHud.FLT_MPH))
+	nodBike.fltSteerOverride = 1.0
+	for intFrame: int in 90:
+		_ride(nodBike)
+	_expect(not nodBike.bolCrashed and absf(1.0 / nodBike.bend()) < 25.0 and nodBike.objLegs.fltWobble < 0.4, "leaned all the way: round a bend of %.0f m at %.0f degrees" % [1.0 / nodBike.bend(), rad_to_deg(nodBike.fltLean)])
+	nodBike.fltSteerOverride = 0.0
+	nodBike.fltBrakeOverride = 1.0
+	var fltFrom: float = nodBike.fltSpeed
+	var fltTime: float = 0.0
+	while nodBike.fltSpeed > 0.5 and fltTime < 20.0:
+		_ride(nodBike)
+		fltTime += 1.0 / 60.0
+	_expect(fltTime < 5.0, "braking from %.0f mph takes %.1f s" % [fltFrom * ViewHud.FLT_MPH, fltTime])
+	nodBike.fltBrakeOverride = 0.0
+	nodBike.place(Transform3D.IDENTITY, 19.0)
+	nodBike.fltThrottleOverride = 1.0
+	for intFrame: int in 240:
+		nodBike.fltSpeed = 19.0 # As down a steep hill.
+		if not nodBike.bolCrashed:
+			_ride(nodBike)
+	_expect(nodBike.bolCrashed, "pushing on at 42 mph is a fall")
+	nodBike.place(Transform3D.IDENTITY)
+	nodBike.fltThrottleOverride = 0.0
+	nodBike.bolUseOverride = false
+	nodBike.cbGroundHeight = arrKept[0]
+	nodBike.cbWall = arrKept[1]
+	nodBike.cbBank = arrKept[2]
+	nodBike.cbGrip = arrKept[3]
+	nodMain.choose_bike(SUPERBIKE)
+	_expect(not nodBike.bolSkates and nodBike.nodModel.visible and nodBike.fltTopSpeed == nodBike.own_number("fltTopSpeed"), "and back on a superbike")
 
 
 func _check_sidecar(nodMain: Main) -> void:

@@ -49,6 +49,21 @@ const DIC_OWN_SHARES: Dictionary[int, Dictionary] = {
 		2: {"fltTyreGrip": 0.05, "fltTopSpeed": -0.009},
 	},
 }
+## Dials that mean something else on a class, in place of the ones above: skates have no gears.
+const DIC_OWN_DIALS: Dictionary[int, Dictionary] = {
+	MotorbikeController.Class.SKATER: {
+		0: {
+			"name": "Wheels", "low": "Small", "high": "Big",
+			"about": "Small leaves more push for climbs, big rolls easier and is faster downhill",
+			"shares": {"fltRolling": -0.3, "fltPower": -0.0375, "fltTiredPower": -0.0375},
+		},
+		2: {
+			"name": "Rubber", "low": "Hard", "high": "Soft",
+			"about": "Soft holds more in bends, hard rolls easier",
+			"shares": {"fltTyreGrip": 0.08, "fltRolling": 0.03},
+		},
+	},
+}
 ## The one that a worked out lap says nothing of: it is for the rider.
 const INT_STEERING: int = 1
 ## Steps of a dial to each side of the middle.
@@ -84,12 +99,17 @@ static func _level() -> PackedFloat32Array:
 	return fltOut
 
 
+## What a dial is called and does on this class: an entry as in ARR_DIALS.
+static func about(intClass: int, intDial: int) -> Dictionary:
+	return (DIC_OWN_DIALS.get(intClass, {}) as Dictionary).get(intDial, ARR_DIALS[intDial])
+
+
 ## "Short 3", or "Standard" in the middle.
-static func dial_text(intDial: int, fltAt: float) -> String:
+static func dial_text(intClass: int, intDial: int, fltAt: float) -> String:
 	var intSteps: int = roundi(fltAt * float(INT_STEPS))
 	if intSteps == 0:
 		return "Standard"
-	return "%s %d" % [ARR_DIALS[intDial].high if intSteps > 0 else ARR_DIALS[intDial].low, absi(intSteps)]
+	return "%s %d" % [about(intClass, intDial).high if intSteps > 0 else about(intClass, intDial).low, absi(intSteps)]
 
 
 ## What the tuning of this class does to its numbers, for MotorbikeController.dicTune.
@@ -99,7 +119,7 @@ static func times(intClass: int) -> Dictionary[String, float]:
 		var fltAt: float = dial(intClass, intDial)
 		if fltAt == 0.0:
 			continue
-		var dicShares: Dictionary = (DIC_OWN_SHARES.get(intClass, {}) as Dictionary).get(intDial, ARR_DIALS[intDial].shares)
+		var dicShares: Dictionary = (DIC_OWN_SHARES.get(intClass, {}) as Dictionary).get(intDial, about(intClass, intDial).shares)
 		for strNumber: String in dicShares:
 			dicOut[strNumber] = float(dicOut.get(strNumber, 1.0)) * (1.0 + float(dicShares[strNumber]) * fltAt)
 	return dicOut

@@ -73,6 +73,9 @@ func _check_bike(nodMain: Main) -> void:
 		BikeSetup.dicPaint.erase(intClass)
 		nodMain.choose_bike(intClass as MotorbikeController.Class)
 		var fltTop: float = nodBike.fltTopSpeed
+		var dicPlain: Dictionary = {}
+		for strNumber: String in ["fltTopSpeed", "fltPower", "fltTiredPower", "fltLaunch", "fltTyreGrip", "fltRolling"]:
+			dicPlain[strNumber] = nodBike.get(strNumber)
 		var fltGrip: float = nodBike.fltTyreGrip
 		var objPlain: RoadRoute.Pace = nodBike.pace()
 		var arrPlain: Array[Color] = nodBike.nodModel.colours()
@@ -81,7 +84,10 @@ func _check_bike(nodMain: Main) -> void:
 		BikeSetup.set_dial(intClass, 0, 1.0)
 		BikeSetup.set_dial(intClass, 2, -1.0)
 		nodMain.choose_bike(intClass as MotorbikeController.Class)
-		var bolTuned: bool = is_equal_approx(nodBike.fltTopSpeed, fltTop * BikeSetup.times(intClass)["fltTopSpeed"]) and nodBike.fltTopSpeed > fltTop and nodBike.fltTyreGrip < fltGrip and nodBike.nodModel.colours() == arrOwn
+		var bolTuned: bool = nodBike.fltTyreGrip < fltGrip
+		for strNumber: String in BikeSetup.times(intClass):
+			bolTuned = bolTuned and is_equal_approx(float(nodBike.get(strNumber)), float(dicPlain[strNumber]) * BikeSetup.times(intClass)[strNumber])
+		bolTuned = bolTuned and nodBike.nodModel.colours() == arrOwn
 		var nodRival: RivalBike = RivalBike.new()
 		nodRival.nodTerrain = nodMain.nodTerrain
 		nodRival.nodSides = nodMain.nodSides
@@ -113,7 +119,7 @@ func _check_worth(nodMain: Main, intClass: int) -> void:
 			for fltEnd: float in [-1.0, -0.4, 0.4, 1.0]:
 				_set_only(nodMain, intClass, intDial, fltEnd)
 				objRoute.use_pace(nodMain.nodBike.pace())
-				arrWords.append("%s %+.2f%%" % [BikeSetup.dial_text(intDial, fltEnd), (1.0 - objRoute.fltLapTime / fltPlain) * 100.0])
+				arrWords.append("%s %+.2f%%" % [BikeSetup.dial_text(intClass, intDial, fltEnd), (1.0 - objRoute.fltLapTime / fltPlain) * 100.0])
 		print("[setup_check]     %-24s %s  %s" % [objRoute.strName, RideStats.time_text(fltPlain), "  ".join(arrWords)])
 	BikeSetup.dicDials.clear()
 	nodMain.choose_bike(intClass as MotorbikeController.Class)
@@ -131,7 +137,7 @@ func _ride_laps(nodMain: Main, intClass: int, intRoute: int) -> void:
 		for fltEnd: float in [-1.0, 1.0]:
 			_set_only(nodMain, intClass, intDial, fltEnd)
 			var fltLap: float = _lap(nodMain)
-			print("[setup_check]     %s: %s, saves %+.2f%%" % [BikeSetup.dial_text(intDial, fltEnd), RideStats.time_text(fltLap), (1.0 - fltLap / fltPlain) * 100.0])
+			print("[setup_check]     %s: %s, saves %+.2f%%" % [BikeSetup.dial_text(intClass, intDial, fltEnd), RideStats.time_text(fltLap), (1.0 - fltLap / fltPlain) * 100.0])
 			_expect(absf(1.0 - fltLap / fltPlain) < 0.03, "which is not too much")
 
 
