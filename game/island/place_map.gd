@@ -1,8 +1,8 @@
 class_name PlaceMap
 extends RefCounted
 ## A map file of a real place (.nrmap), made with the separate tool JyveAFK/NoisyMapMaker, which says
-## what is in one (its FORMAT.md). Only read here, never changed. These maps are for personal use:
-## none comes with the game.
+## what is in one (its FORMAT.md). Only read here, never changed. None comes with the game: the player
+## makes them, or gets them from a server (MapStore).
 ##
 ## Drop it in: put map files in user://places, or hand their bytes to add(). PlaceMap.files() lists them; open() reads
 ## one, and says in strFault what is wrong with it, if anything. PlaceSettings turns it into land.
@@ -108,19 +108,24 @@ static func add(strFrom: String, bytFile: PackedByteArray) -> String:
 	bolGood = bolGood and about(strPart).has("format") and DirAccess.rename_absolute(strPart, STR_FOLDER.path_join(strFile)) == OK
 	if not bolGood:
 		DirAccess.remove_absolute(strPart)
-	_keep()
+	keep(bolGood)
 	return strFile if bolGood else ""
 
 
 static func remove(strFile: String) -> void:
 	DirAccess.remove_absolute(STR_FOLDER.path_join(strFile))
-	_keep()
+	keep()
 
 
-## A browser has user:// in memory: this has it written to the browser's own storage now.
-static func _keep() -> void:
-	if OS.has_feature("web"):
-		JavaScriptBridge.force_fs_sync()
+## A browser has user:// in memory: this has it written to the browser's own storage now. After a new map also ask the browser
+## not to clear that by itself when it runs short of room.
+static func keep(bolNew: bool = false) -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.force_fs_sync()
+	var objStorage: JavaScriptObject = JavaScriptBridge.get_interface("navigator").storage if bolNew else null
+	if objStorage != null:
+		objStorage.persist()
 
 
 ## bolStreets: with all its streets for free riding, if it has them. Files made before that was possible do not.

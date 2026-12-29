@@ -35,6 +35,8 @@ var _nodAbout: AboutMenu
 var _btnAbout: Button
 var _nodShare: ShareMenu
 var _btnShare: Button
+var _nodMaps: MapsMenu
+var _btnMaps: Button
 var _spnSeed: SpinBox
 var _btnFirst: Button
 var _optFree: OptionButton # Practice, time trial, race, free ride.
@@ -84,7 +86,10 @@ func _ready() -> void:
 	_optMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_optMap.fit_to_longest_item = false
 	_optMap.clip_text = true
-	var arrMapRow: Array[Control] = [_optMap, btnFolder]
+	_btnMaps = Ui.button(MapsMenu.button_text(), _show_maps)
+	_btnMaps.tooltip_text = "Maps of real places on the server: put one in the game, or save its file"
+	_btnMaps.size_flags_horizontal = Control.SIZE_FILL
+	var arrMapRow: Array[Control] = [_optMap, _btnMaps, btnFolder]
 	if GameSettings.in_browser():
 		arrMapRow.append_array(_browser_buttons())
 	boxCard.add_child(Ui.row("Map", Ui.side_by_side(arrMapRow)))
@@ -213,6 +218,12 @@ func _ready() -> void:
 	_nodShare.visible = false
 	add_child(_nodShare)
 	_nodShare.closed.connect(_hide_share)
+	_nodMaps = MapsMenu.new()
+	_nodMaps.nodServer = nodMain.nodShare.nodServer
+	_nodMaps.visible = false
+	add_child(_nodMaps)
+	_nodMaps.closed.connect(_hide_maps)
+	_nodMaps.installed.connect(_pick_map)
 	_show_choices()
 	_btnRide.grab_focus.call_deferred()
 
@@ -253,11 +264,6 @@ func _on_map_file(strFrom: String, bytFile: PackedByteArray) -> void:
 	if strFile.is_empty():
 		_lblKeys.text = "%s is not a map file, or there is no room for it in the browser." % strFrom
 		return
-	if GameSettings.in_browser():
-		# So that the browser doesn't clear it by itself when it runs short of room.
-		var objStorage: JavaScriptObject = JavaScriptBridge.get_interface("navigator").storage
-		if objStorage != null:
-			objStorage.persist()
 	_pick_map(strFile)
 
 
@@ -421,9 +427,9 @@ func _on_ride() -> void:
 		ride_pressed.emit()
 
 
-## The options, Friends or the About page are up, in place of the title card.
+## The options, Friends, the server's maps or the About page are up, in place of the title card.
 func in_card() -> bool:
-	return _nodOptions.visible or _nodAbout.visible or _nodShare.visible
+	return _nodOptions.visible or _nodAbout.visible or _nodShare.visible or _nodMaps.visible
 
 
 func _show_share() -> void:
@@ -435,6 +441,16 @@ func _hide_share() -> void:
 	_nodShare.visible = false
 	_pnlCard.visible = true
 	_btnShare.grab_focus()
+
+
+func _show_maps() -> void:
+	_pnlCard.visible = false
+	_nodMaps.open()
+
+
+func _hide_maps() -> void:
+	_pnlCard.visible = true
+	_btnMaps.grab_focus()
 
 
 func _show_about() -> void:
@@ -468,5 +484,7 @@ func _unhandled_input(evInput: InputEvent) -> void:
 			_hide_about()
 		elif _nodShare.visible:
 			_hide_share()
+		elif _nodMaps.visible:
+			_nodMaps.close()
 		else:
 			_hide_options()
