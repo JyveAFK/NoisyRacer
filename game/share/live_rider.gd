@@ -107,7 +107,7 @@ func hear(arrData: Array[PackedByteArray]) -> void:
 			if not vc3At.is_finite() or vc3At.length() > 1.0e6:
 				continue
 			if not _fltTimes.is_empty() and fltTime < _fltTimes[-1] - 10.0: # They started the game again.
-				_forget()
+				forget()
 				bolFirst = true
 			if not _fltTimes.is_empty() and fltTime <= _fltTimes[-1]: # Sent twice.
 				continue
@@ -133,7 +133,8 @@ func hear(arrData: Array[PackedByteArray]) -> void:
 		_arrWaits.append(Vector2(fltNow, fltNow - fltWas)) # So old was the newest note, just before these came.
 
 
-func _forget() -> void:
+## No notes any more: what comes next has nothing to do with them.
+func forget() -> void:
 	_fltTimes.clear()
 	_vc3Places.clear()
 	_fltHeadings.clear()

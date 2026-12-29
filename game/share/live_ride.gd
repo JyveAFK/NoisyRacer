@@ -4,7 +4,9 @@ extends Node3D
 ## LiveRider for every friend on the same land, who shows a moment late. Friends only see each other: they don't touch and give
 ## no slipstream. They can race for places, though (LiveRace, from new_race()). One opens a ride with open(), the others join() with that player's share code.
 ##
-## Each says which land, route and light they ride in (about_me()), so that a friend can go there with one press (go_to()).
+## Each says which land, route and light they ride in (about_me()), so that a friend can go there with one press (go_to()). If it is a
+## real place whose map file the player doesn't have, that comes from the server first, if it is there. When the one whose ride it is goes
+## to another land, whose_offer() says so, for FollowCard to ask.
 ## Which ride one is in lives on when the island is loaded again, but not when the game is closed.
 ##
 ## Drop it in: a Node3D with nodMain set, after the bike in the tree. Call setup() once GhostShare has its settings. LiveHud and
@@ -34,22 +36,35 @@ const ARR_START_LINES: Array[float] = [0.0, 1.7, -1.7]
 signal changed
 ## Something for the player to know, such as who has come or gone.
 signal told(strWhat: String)
+## How far a friend's map is (strFetching).
+signal fetching
 
 ## The share code of the ride one is in, or "", for when the island is loaded again. And whether it is the player's own.
 static var strRide: String = ""
 static var bolOwn: bool = false
 ## The island is being loaded to ride with a friend (Main.join_friend()): past the title card, if they still ride then.
 static var bolStraightOn: bool = false
+## The land where the one whose ride it is was last, and the other one they went to while the player was in their ride, until the
+## player goes there too or says no.
+static var strHostLand: String = ""
+static var strMoved: String = ""
+## Which map file has which land, and of what files that was worked out (_find_place()).
+static var _dicPlaces: Dictionary[String, String] = {}
+static var _strPlaces: String = ""
 
 @export var nodMain: Main
 
 var nodRoom: LiveRoom
+## A friend's map is on its way: what to tell the player. "" if none is.
+var strFetching: String = ""
 ## The friends who can be seen or could be, by number in the ride.
 var dicRiders: Dictionary[int, LiveRider] = {}
 
 var _bytNotes: PackedByteArray = PackedByteArray()  # not at the server yet
 var _intSent: int = 0                               # bytes of them that are on their way
 var _fltSinceNote: float = 0.0
+var _objStore: MapStore = null
+var _intFetch: int = 0                              # goes up when one begins or is stopped
 var _dicNames: Dictionary[int, String] = {}         # who was there, to say who has gone
 var _fltAsked: float = 0.0                          # when the message that is on its way was made (s)
 var _arrTrips: Array[Vector2] = []                  # x: when, y: how long the last ones took there and back (s)
@@ -103,8 +118,10 @@ func _go_in(strCode: String) -> String:
 
 
 func leave() -> void:
+	stop_fetching()
 	strRide = ""
 	bolOwn = false
+	_forget_host()
 	_dicNames.clear()
 	if nodRoom != null:
 		nodRoom.leave()
@@ -254,6 +271,7 @@ func _on_changed() -> void:
 	if not is_on():
 		strRide = "" # The server put an end to it, or the player.
 		bolOwn = false
+		_forget_host()
 	elif nodRoom.enmState == LiveRoom.State.IN:
 		_tell_who()
 	for intNumber: int in dicRiders.keys():
@@ -271,12 +289,15 @@ func _on_changed() -> void:
 			add_child(nodNew)
 		var nodRider: LiveRider = dicRiders[intNumber]
 		nodRider.strWho = who(intNumber)
+		if nodRider.dicAbout.get("land") != dicAbout.get("land"): # What came before is of another land.
+			nodRider.forget()
 		nodRider.dicAbout = dicAbout
 		nodRider.bolHere = is_here(dicAbout)
 		if not dicAbout.is_empty():
 			nodRider.enmClass = int(dicAbout.bike) as MotorbikeController.Class
 			nodRider.arrPaint = dicAbout.paint
 	_share_tide()
+	_watch_host()
 	changed.emit()
 
 
@@ -288,6 +309,31 @@ func _share_tide() -> void:
 	var dicAbout: Dictionary = read_about(str(nodRoom.dicOthers[intHost].info))
 	if is_here(dicAbout) and not is_nan(float(dicAbout.tide)) and not is_equal_approx(float(dicAbout.tide), GameSettings.fltTide):
 		nodMain.use_tide(dicAbout.tide)
+
+
+static func _forget_host() -> void:
+	strHostLand = ""
+	strMoved = ""
+
+
+## Notices when the one whose ride it is has gone to another land.
+func _watch_host() -> void:
+	var intHost: int = leader() if is_on() and not bolOwn else 0
+	if intHost == 0 or int(dicRiders[intHost].dicAbout.v) != INT_VERSION:
+		return
+	var strLand: String = str(dicRiders[intHost].dicAbout.land)
+	if not strHostLand.is_empty() and strLand != strHostLand:
+		strMoved = strLand
+	strHostLand = strLand
+	if dicRiders[intHost].bolHere:
+		strMoved = ""
+
+
+## The one whose ride it is, if they went to another land and ride there now, so that the player could follow. 0 if not, or if the
+## player said no to that.
+func whose_offer() -> int:
+	var intHost: int = leader() if is_on() and not bolOwn and not strMoved.is_empty() else 0
+	return intHost if intHost > 0 and bool(dicRiders[intHost].dicAbout.riding) and str(dicRiders[intHost].dicAbout.land) == strMoved else 0
 
 
 ## Who has come and who has gone.
@@ -356,6 +402,14 @@ func has_race() -> bool:
 	return races(dicAbout) and is_with(dicAbout) and GameSettings.intEvent == RaceEvent.Kind.RACE
 
 
+## The friend whose settings one took rides on the player's route now, by themselves or against the clock.
+func rides_route() -> bool:
+	if not is_on() or leader() == 0 or not dicRiders.has(leader()):
+		return false
+	var dicAbout: Dictionary = dicRiders[leader()].dicAbout
+	return not dicAbout.is_empty() and bool(dicAbout.riding) and not bool(dicAbout.free) and int(dicAbout.event) != RaceEvent.Kind.RACE and is_with(dicAbout)
+
+
 ## How far behind a friend this player starts (m): those who come at the same moment are not to stand in one another.
 func gap() -> float:
 	return FLT_BEHIND + FLT_NEXT_ROW * floorf(float(maxi(nodRoom.intNumber - 1, 0)) / float(ARR_START_LINES.size()))
@@ -368,6 +422,76 @@ func is_with(dicAbout: Dictionary) -> bool:
 	if not nodMain.bolFree and bool(dicAbout.back) != nodMain.is_back():
 		return false
 	return nodMain.route_names().find(str(dicAbout.route)) in [nodMain.intRoute, -1]
+
+
+## To where the leader() is, fetching the map from the server first if it is one the player lacks (strFetching says how that goes, and
+## stop_fetching() ends it). Straight on to ride if they are on a free ride or at a race, or with bolRide whatever they ride.
+## Gives back "" or why it can't be done.
+func go_to(bolRide: bool = false) -> String:
+	if not strFetching.is_empty() or leader() == 0:
+		return ""
+	var dicAbout: Dictionary = dicRiders[leader()].dicAbout
+	if lacks_map(dicAbout):
+		var strWho: String = who(leader())
+		var strWrong: String = await _fetch_map(dicAbout, strWho)
+		if not strWrong.is_empty():
+			return strWrong
+		var strLand: String = str(dicAbout.land)
+		if leader() == 0: # Meanwhile anything can have happened.
+			return "You have %s now, but %s is not there any more." % [dicAbout.title, strWho]
+		dicAbout = dicRiders[leader()].dicAbout
+		if str(dicAbout.land) != strLand and lacks_map(dicAbout):
+			return "%s has gone on to %s." % [who(leader()), dicAbout.title]
+	return nodMain.join_friend(dicAbout, bolRide or rides_freely(dicAbout) or races(dicAbout))
+
+
+## Whether this friend is on a real place whose map file the player doesn't have.
+static func lacks_map(dicAbout: Dictionary) -> bool:
+	return not dicAbout.is_empty() and not str(dicAbout.place).is_empty() and _find_place(str(dicAbout.place), str(dicAbout.land)).is_empty()
+
+
+## Puts the map this friend is on in the game, if the server has it. Gives back "" or what the player is to know.
+func _fetch_map(dicAbout: Dictionary, strWho: String) -> String:
+	_intFetch += 1
+	var intFetch: int = _intFetch
+	_objStore = MapStore.new(nodMain.nodShare.nodServer)
+	_tell_fetching("Looking for %s on the server..." % dicAbout.title)
+	var strWrong: String = await _objStore.look()
+	if intFetch != _intFetch:
+		return "Stopped."
+	var dicMap: Dictionary = _objStore.find(str(dicAbout.place), str(dicAbout.land)) if strWrong.is_empty() else {}
+	if not strWrong.is_empty():
+		strWrong = "You don't have the map %s. %s" % [dicAbout.title, strWrong]
+	elif dicMap.is_empty():
+		strWrong = "You don't have the map %s, and it isn't on the server. Ask %s for the file %s, and add it under Change map on the title screen." % [dicAbout.title, strWho, dicAbout.place]
+	elif MapStore.state_of(dicMap) == MapStore.State.OTHER: # (Of another place, or it would not be needed.)
+		strWrong = "The map %s can't be put in the game: you have another map in a file called %s. Give that one another name first." % [dicAbout.title, dicMap.file]
+	else:
+		var strOf: String = "Fetching %s, %%d%%%% of %s" % [str(dicAbout.title).replace("%", "%%"), MapsMenu._bytes_text(int(dicMap.bytes))]
+		_tell_fetching(strOf % 0)
+		strWrong = await _objStore.install(dicMap, func(fltShare: float) -> void:
+			if intFetch == _intFetch:
+				_tell_fetching(strOf % roundi(fltShare * 100.0)))
+		if intFetch != _intFetch:
+			return "Stopped."
+		if strWrong.is_empty() and lacks_map(dicAbout):
+			strWrong = "The map on the server is not the one %s has. Ask them for the file %s." % [strWho, dicAbout.place]
+	_tell_fetching("")
+	return strWrong
+
+
+func _tell_fetching(strNow: String) -> void:
+	if strNow != strFetching:
+		strFetching = strNow
+		fetching.emit()
+
+
+func stop_fetching() -> void:
+	if strFetching.is_empty():
+		return
+	_intFetch += 1
+	_objStore.stop()
+	_tell_fetching("")
 
 
 ## Picks the land, route, season, weather and light that this friend has, as if on the title card. Gives back "" or why it can't be done.
@@ -407,13 +531,25 @@ static func take(dicAbout: Dictionary) -> String:
 	return ""
 
 
-## The player's own map file of that place, whatever its name is. "" if there is none.
+## The player's own map file of that place, whatever its name is. "" if there is none. (Menus ask often, so it is kept until the files change.)
 static func _find_place(strFile: String, strLand: String) -> String:
 	var arrFiles: Array[String] = PlaceMap.files()
+	var strNow: String = ""
+	for strOne: String in arrFiles:
+		var strPath: String = PlaceMap.STR_FOLDER.path_join(strOne)
+		strNow += "%s %d %d\n" % [strOne, FileAccess.get_modified_time(strPath), FileAccess.get_size(strPath)]
+	if strNow != _strPlaces:
+		_strPlaces = strNow
+		_dicPlaces.clear()
+	var strKey: String = strFile + "\n" + strLand
+	if _dicPlaces.has(strKey):
+		return _dicPlaces[strKey]
 	if arrFiles.has(strFile): # The likeliest first.
 		arrFiles.erase(strFile)
 		arrFiles.push_front(strFile)
+	_dicPlaces[strKey] = ""
 	for strOne: String in arrFiles:
 		if PlaceSettings.key_of(str(PlaceMap.about(PlaceMap.STR_FOLDER.path_join(strOne)).get("name", PlaceMap.title_of(strOne)))) == strLand:
-			return strOne
-	return ""
+			_dicPlaces[strKey] = strOne
+			break
+	return _dicPlaces[strKey]

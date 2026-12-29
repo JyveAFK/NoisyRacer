@@ -415,13 +415,14 @@ func ride_behind_friend() -> bool:
 
 
 ## To the land, route, season, weather and light of a friend who rides live (LiveRide.read_about()), loading it if need be, and back
-## to the title card, or with bolRide straight on to ride behind them if they are on a free ride. Gives back "" or why it can't be done.
+## to the title card, or with bolRide straight on to ride: behind them if they are on a free ride. Gives back "" or why it can't be done.
 func join_friend(dicAbout: Dictionary, bolRide: bool = false) -> String:
 	var strWrong: String = LiveRide.take(dicAbout)
 	if not strWrong.is_empty():
 		return strWrong
 	if needs_loading():
 		LiveRide.bolStraightOn = bolRide
+		get_tree().paused = false # (A map can have come while the pause card was up.)
 		get_tree().reload_current_scene()
 		return ""
 	set_free(GameSettings.bolFree)
@@ -433,9 +434,9 @@ func join_friend(dicAbout: Dictionary, bolRide: bool = false) -> String:
 	return ""
 
 
-## Past the title card to a friend, if that was asked for and they can be seen riding, or to the grid of their race.
+## Past the title card to a friend, if that was asked for and they can be seen riding, or to the grid of their race, or the start of their route.
 func _go_straight_on() -> bool:
-	if not LiveRide.bolStraightOn or (nodLive.to_ride_with() == null and not nodLive.has_race()):
+	if not LiveRide.bolStraightOn or (nodLive.to_ride_with() == null and not nodLive.has_race() and not nodLive.rides_route()):
 		return false
 	start_ride()
 	return true
@@ -474,6 +475,8 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 
 ## Back to the slow camera; the menu comes once the ground there is ready.
 func _to_title() -> void:
+	if nodLive.nodRoom != null:
+		nodLive.stop_fetching()
 	_nodTimings.stop()
 	bolPlaying = false
 	nodHud.visible = false

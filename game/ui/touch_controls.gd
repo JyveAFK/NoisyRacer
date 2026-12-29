@@ -25,6 +25,8 @@ const COL_HELD: Color = Color(0.96, 0.66, 0.13)
 const ARR_ACTIONS: Array[String] = ["bike_left", "bike_right", "bike_brake", "bike_throttle"]
 
 @export var nodMain: Main
+## A finger on this card presses its buttons.
+@export var nodFollow: FollowCard
 
 var _dicFingers: Dictionary = {}                # finger -> [Zone, Vector2]
 var _dicHeld: Dictionary = {}                   # action -> how hard it is held, only those that are
@@ -94,6 +96,8 @@ func _finger(intFinger: int, vc2At: Vector2, bolDown: bool) -> void:
 	if not bolDown:
 		_dicFingers.erase(intFinger)
 		_use_fingers()
+		return
+	if nodFollow != null and nodFollow.covers(vc2At):
 		return
 	var intZone: Zone = zone_at(vc2At)
 	_dicFingers[intFinger] = [intZone, vc2At]

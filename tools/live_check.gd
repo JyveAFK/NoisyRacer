@@ -1,8 +1,9 @@
 extends SceneTree
 ## Checks riding live with friends: notes there and back, nonsense, how smooth and how late a friend is on made-up networks, and
-## going where a friend is, and racing one: the grid, the start, who is where and the list at the end.
-## godot --headless --path . -s tools/live_check.gd [-- --server=http://localhost:5090 --out=FOLDER --part=net]
-## With --server it also opens a ride on a running NoisyServer (JyveAFK/NoisyServer), with a friend who rides ahead, and leaves
+## going where a friend is, and racing one: the grid, the start, who is where and the list at the end; and a friend
+## going to another map than the player's, with the friend's map fetched if need be.
+## godot --headless --path . -s tools/live_check.gd [-- --server=http://localhost:5090 --files=FOLDER --out=FOLDER --part=net]
+## --files is that server's folder for maps (files/noisyracer/maps), where this puts a small one for a moment. With --server it also opens a ride on a running NoisyServer (JyveAFK/NoisyServer), with a friend who rides ahead, and leaves
 ## nothing on it. --part=net does only the made-up networks. --out saves pictures (needs a display). It leaves the player's own
 ## files alone.
 
@@ -11,6 +12,7 @@ const FLT_FRAME: float = 1.0 / 60.0
 
 var _intBad: int = 0
 var _strOut: String = ""
+var _strFiles: String = ""
 var _fltClock: float = 1000.0
 
 
@@ -30,6 +32,8 @@ func _run() -> void:
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--server="):
 			strServer = strArg.trim_prefix("--server=")
+		elif strArg.begins_with("--files="):
+			_strFiles = strArg.trim_prefix("--files=")
 		elif strArg.begins_with("--out="):
 			_strOut = strArg.trim_prefix("--out=")
 			DirAccess.make_dir_recursive_absolute(_strOut)
@@ -159,7 +163,7 @@ func _check_notes(nodMain: Main) -> void:
 	nodRider.hear([bytNote, PackedByteArray([1, 2, 3]), PackedByteArray(), LiveRider.pack(5100, Vector3(NAN, 0.0, 0.0), 0.0, 0.0, 0), LiveRider.pack(5100, Vector3(0.0, 1.0e9, 0.0), 0.0, 0.0, 0)])
 	_expect(nodRider._fltTimes.size() == 1, "twice the same, or nonsense, is left out")
 	# Standing still, then put back on the road far away, then silence.
-	nodRider._forget()
+	nodRider.forget()
 	var vc3There: Vector3 = Vector3(500.0, 20.0, 0.0)
 	var bytAll: PackedByteArray = PackedByteArray()
 	for intNote: int in 20:
@@ -369,6 +373,7 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	await _until(func() -> bool: return nodFriend.strTrouble.contains("right now"))
 	_expect(nodFriend.enmState == LiveRoom.State.WAITING and nodFriend.strTrouble.contains("right now"), "nobody there any more: %s" % nodFriend.strTrouble)
 	nodFriend.leave()
+	await _check_follow(nodMain, nodFriend)
 	for nodOne: NoisyServer in [nodTheirs, nodMain.nodShare.nodServer]:
 		await nodOne._ask(HTTPClient.METHOD_DELETE, "players/me", null, true)
 
@@ -597,6 +602,97 @@ func _check_card(nodMain: Main, nodFriend: LiveRoom) -> void:
 	_expect(nodCard._boxGhost.visible and not nodCard._boxLive.visible and Rect2(Vector2.ZERO, ctlBack.size).encloses(nodCard.get_global_rect()), "the other side is the ghosts")
 	await _picture("ghost_card")
 	ctlBack.free()
+
+
+## In the ride of a friend who goes to another map: the question on the road, and their map from the server. (Not going there: that loads the
+## scene again.)
+func _check_follow(nodMain: Main, nodFriend: LiveRoom) -> void:
+	const STR_MAP: String = "live-check-hill.nrmap"
+	var nodLive: LiveRide = nodMain.nodLive
+	var ctlFollow: FollowCard = nodMain.nodHud.get_node("FollowCard") as FollowCard
+	nodFriend.enter(nodFriend.nodServer.strCode)
+	await nodLive.join(nodFriend.nodServer.strCode)
+	await _until(func() -> bool: return nodLive.dicRiders.size() == 1)
+	var strWas: String = nodFriend.strInfo
+	_expect(nodLive.whose_offer() == 0 and not ctlFollow.visible, "nothing to follow while the friend is on the same island")
+	var dicSaid: Dictionary = JSON.parse_string(strWas)
+	dicSaid.merge({"land": PlaceSettings.key_of("Live check hill"), "title": "Live check hill", "place": STR_MAP, "riding": false}, true)
+	nodFriend.strInfo = JSON.stringify(dicSaid)
+	await _until(func() -> bool: return not LiveRide.strMoved.is_empty())
+	await process_frame
+	_expect(nodLive.whose_offer() == 0 and not ctlFollow.visible, "nor when they are on another map but not riding yet")
+	dicSaid.riding = true
+	nodFriend.strInfo = JSON.stringify(dicSaid)
+	await _until(func() -> bool: return ctlFollow.visible)
+	await process_frame
+	await process_frame
+	_expect(ctlFollow.visible and ctlFollow._lblAsk.text == "Sam moved to Live check hill. Follow?", "then it asks: %s" % ctlFollow._lblAsk.text)
+	_expect(nodMain.get_viewport().get_visible_rect().encloses(ctlFollow.get_global_rect()) and ctlFollow.size.y < 200.0 and ctlFollow.covers(ctlFollow.get_global_rect().get_center()), "on the screen (%s)" % ctlFollow.get_global_rect())
+	await _picture("live_follow")
+	_expect(LiveRide.lacks_map(nodLive.dicRiders.values()[0].dicAbout), "the map is not here")
+	ctlFollow.follow()
+	_expect(not nodLive.strFetching.is_empty(), "so it looks on the server: %s" % nodLive.strFetching)
+	await _until(func() -> bool: return nodLive.strFetching.is_empty())
+	await process_frame
+	await process_frame
+	_expect(ctlFollow._lblAsk.text.contains("Ask Sam for the file %s" % STR_MAP) and ctlFollow._btnFollow.text.begins_with("Try again"), "which has none either: %s" % ctlFollow._lblAsk.text)
+	await _picture("live_follow_missing")
+	if not _strFiles.is_empty():
+		var strThere: String = _strFiles.path_join(STR_MAP)
+		var strHere: String = PlaceMap.STR_FOLDER.path_join(STR_MAP)
+		_write_map(strThere, "Live check hill")
+		var dicAbout: Dictionary = nodLive.dicRiders.values()[0].dicAbout
+		_write_map(strHere, "My own")
+		var strWrong: String = await nodLive._fetch_map(dicAbout, "Sam")
+		_expect(strWrong.contains("another map in a file called") and PlaceMap.about(strHere).get("name") == "My own", "the player's own file of that name stays: %s" % strWrong)
+		DirAccess.remove_absolute(strHere)
+		var arrSaid: Array[String] = []
+		var cbSaid: Callable = func() -> void: arrSaid.append(nodLive.strFetching)
+		nodLive.fetching.connect(cbSaid)
+		strWrong = await nodLive._fetch_map(dicAbout, "Sam")
+		nodLive.fetching.disconnect(cbSaid)
+		_expect(strWrong.is_empty() and not LiveRide.lacks_map(dicAbout) and arrSaid.size() > 2 and arrSaid[-1].is_empty(), "once the server has it, it comes: %s %s" % [arrSaid, strWrong])
+		PlaceMap.remove(STR_MAP)
+		MapInfo.forget(STR_MAP)
+		var cfgKept: ConfigFile = MapStore._kept()
+		if cfgKept.has_section_key("maps", STR_MAP):
+			cfgKept.erase_section_key("maps", STR_MAP)
+			cfgKept.save(MapStore.STR_KEPT)
+		nodLive._fetch_map(dicAbout, "Sam")
+		nodLive.stop_fetching()
+		await create_timer(1.0).timeout
+		_expect(nodLive.strFetching.is_empty() and LiveRide.lacks_map(dicAbout), "stopped, nothing comes")
+		# Under another name on the server, but the same place.
+		DirAccess.rename_absolute(strThere, _strFiles.path_join("live-check-other.nrmap"))
+		var objStore: MapStore = MapStore.new(nodMain.nodShare.nodServer)
+		await objStore.look()
+		_expect(objStore.find("x.nrmap", PlaceSettings.key_of("Live check other")).get("file") == "live-check-other.nrmap" and objStore.find("x.nrmap", "place_x").is_empty(), "a map is known by its place, whatever its file is called")
+		DirAccess.remove_absolute(_strFiles.path_join("live-check-other.nrmap"))
+	ctlFollow.stay()
+	await process_frame
+	await process_frame
+	_expect(not ctlFollow.visible and nodLive.whose_offer() == 0, "Stay here is the end of it")
+	nodFriend.strInfo = strWas
+	await _until(func() -> bool: return nodLive.dicRiders.size() == 1 and nodLive.dicRiders.values()[0].bolHere)
+	nodFriend.strInfo = JSON.stringify(dicSaid)
+	await _until(func() -> bool: return ctlFollow.visible)
+	_expect(ctlFollow.visible, "until they have been here and go again")
+	nodLive.leave()
+	nodFriend.leave()
+	await process_frame
+	await process_frame
+	_expect(LiveRide.strHostLand.is_empty() and not ctlFollow.visible, "and nobody asks out of a ride")
+
+
+## The smallest map file there is.
+static func _write_map(strPath: String, strName: String) -> void:
+	DirAccess.make_dir_recursive_absolute(strPath.get_base_dir())
+	var zipFile: ZIPPacker = ZIPPacker.new()
+	zipFile.open(strPath)
+	zipFile.start_file("map.json")
+	zipFile.write_file(JSON.stringify({"format": PlaceMap.INT_FORMAT, "name": strName}).to_utf8_buffer())
+	zipFile.close_file()
+	zipFile.close()
 
 
 ## Waits for this, but no more than 15 seconds.

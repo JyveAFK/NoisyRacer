@@ -50,6 +50,17 @@ static func _read(dicEntry: Dictionary) -> Dictionary:
 	return dicMap
 
 
+## The one of that land (IslandSettings.file_key()), or else the one whose file has that name. Empty if the server has neither.
+func find(strFile: String, strLand: String) -> Dictionary:
+	var dicNamed: Dictionary = {}
+	for dicMap: Dictionary in arrMaps:
+		if PlaceSettings.key_of(str(dicMap.title)) == strLand:
+			return dicMap
+		if str(dicMap.file) == strFile:
+			dicNamed = dicMap
+	return dicNamed
+
+
 static func state_of(dicMap: Dictionary) -> State:
 	var strPath: String = _path(dicMap)
 	if not FileAccess.file_exists(strPath):
