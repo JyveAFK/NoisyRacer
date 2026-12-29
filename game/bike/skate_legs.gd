@@ -80,11 +80,11 @@ func should_push(fltSpeed: float, fltSlope: float) -> bool:
 
 
 ## What a skater of so much power speeds up by at this speed, on a slope of so many metres up for each along: pushing or tucked, whichever
-## is better (m/s2). For lap times and racing speeds.
-static func racing_push(fltLegPower: float, fltSpeed: float, fltClimb: float) -> float:
+## is better (m/s2). fltWheels is what those take. For lap times and racing speeds.
+static func racing_push(fltLegPower: float, fltSpeed: float, fltClimb: float, fltWheels: float = FLT_ROLLING) -> float:
 	var fltLegs: float = minf(FLT_LAUNCH, fltLegPower / maxf(fltSpeed, 0.5)) if fltSpeed < FLT_PUSH_SPEED else 0.0
 	var fltSquare: float = fltSpeed * fltSpeed
-	return maxf(fltLegs - VC2_AIR.x * fltSquare, -VC2_AIR.y * fltSquare) - FLT_ROLLING - FLT_GRAVITY * fltClimb
+	return maxf(fltLegs - VC2_AIR.x * fltSquare, -VC2_AIR.y * fltSquare) - fltWheels - FLT_GRAVITY * fltClimb
 
 
 ## The push the legs have in them at this speed (m/s2): less when they are tired, none when the wheels run away from them.

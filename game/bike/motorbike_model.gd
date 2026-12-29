@@ -12,8 +12,8 @@ extends Node3D
 ##              holds on as the placeholder does, whatever way it faces. Without a skeleton: sitting on the bike with
 ##              the same origin, and it moves and leans as a whole.
 ##   arrBikes   other bikes for the classes of MotorbikeController, in its order; an empty one gets scnBike, or the
-##              placeholder in that class's colours (ARR_PAINT). The sidecar and the go-kart have model scripts of
-##              their own, SidecarModel and KartModel.
+##              placeholder in that class's colours (ARR_PAINT) or in your player's own (arrPaint). The sidecar, the
+##              go-kart and the skater have model scripts of their own, SidecarModel, KartModel and SkaterModel.
 
 const FLT_AXLE: float = 0.71                    # each wheel's distance from the middle (m)
 const FLT_WHEEL: float = 0.31                   # wheel radius
@@ -51,6 +51,9 @@ const ARR_PAINT: Array[Array] = [
 ## How far the beams swing towards the side it leans to, as a share of the lean.
 @export_range(0.0, 1.0) var fltLampSwing: float = 0.22
 
+## The placeholder's colours in place of all the others: bike, stripe, helmet and suit. Empty: those of the class, or the ones
+## above. The controller fills it in; by hand, call show_class() after a change.
+var arrPaint: Array[Color] = []
 ## False for those that steer instead: the lean they are given is only how hard they turn.
 var bolLeans: bool = true
 var nodBike: Node3D
@@ -63,6 +66,7 @@ var _vc3TailSize: Vector3 = Vector3(0.11, 0.045, 0.02)
 var _fltTailTilt: float = 0.0                     # leaning forward to lie on a sloping tail (radians)
 var _intClass: int = 0
 var _bolOwnPaint: bool = false
+var _arrPaintShown: Array[Color] = []           # arrPaint when it was built
 var _scnShown: PackedScene = null               # the bike that is in use, or null for the placeholder
 var _nodBars: Node3D
 var _bscBars: Basis = Basis.IDENTITY
@@ -90,7 +94,7 @@ func _ready() -> void:
 ## Shows the bike of this class (its number in MotorbikeController.Class). bolOwnPaint keeps the colours set above,
 ## whatever the class.
 func show_class(intClass: int, bolOwnPaint: bool = false) -> void:
-	if nodBike != null and intClass == _intClass and bolOwnPaint == _bolOwnPaint:
+	if nodBike != null and intClass == _intClass and bolOwnPaint == _bolOwnPaint and arrPaint == _arrPaintShown:
 		return
 	_intClass = intClass
 	_bolOwnPaint = bolOwnPaint
@@ -112,13 +116,21 @@ func _parts() -> Array[Node3D]:
 	return [nodBike, nodRider]
 
 
-## One of the class's colours: 0 the bike's, 1 the stripe's, 2 the helmet's.
+## The colours it has now: the bike's, the stripe's, the helmet's and the suit's.
+func colours() -> Array[Color]:
+	return [_colour(0), _colour(1), _colour(2), _colour(3)]
+
+
+## One of those.
 func _colour(intWhat: int) -> Color:
-	var arrOwn: Array[Color] = [colBike, colStripe, colHelmet]
-	return arrOwn[intWhat] if _bolOwnPaint or ARR_PAINT[_intClass].is_empty() else ARR_PAINT[_intClass][intWhat]
+	if intWhat < arrPaint.size():
+		return arrPaint[intWhat]
+	var arrOwn: Array[Color] = [colBike, colStripe, colHelmet, colSuit]
+	return arrOwn[intWhat] if _bolOwnPaint or intWhat >= ARR_PAINT[_intClass].size() else ARR_PAINT[_intClass][intWhat]
 
 
 func _build() -> void:
+	_arrPaintShown = arrPaint.duplicate()
 	_scnShown = arrBikes[_intClass] if _intClass < arrBikes.size() and arrBikes[_intClass] != null else scnBike
 	nodBike = _scnShown.instantiate() as Node3D if _scnShown != null else _make_bike()
 	add_child(nodBike)
@@ -319,7 +331,7 @@ func _make_rider() -> Node3D:
 func _make_person(strName: String, strWho: String) -> Node3D:
 	var nodRoot: Node3D = Node3D.new()
 	nodRoot.name = strName
-	var matSuit: StandardMaterial3D = _paint(colSuit, 0.55)
+	var matSuit: StandardMaterial3D = _paint(_colour(3), 0.55)
 	var matTrim: StandardMaterial3D = _paint(_colour(0), 0.5)
 	var matHelmet: StandardMaterial3D = _paint(_colour(2), 0.25)
 	_dicParts[strWho + "Hips"] = _add(nodRoot, "Hips", _ball(0.16), Vector3.ZERO, matSuit)

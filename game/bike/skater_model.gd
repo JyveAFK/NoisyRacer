@@ -95,8 +95,13 @@ func _make_bike() -> Node3D:
 	return Node3D.new()
 
 
+## The shirt is the body, the boots go with the stripe, and the shorts are the suit.
 func _colour(intWhat: int) -> Color:
-	return ([colBike, colStripe, colHelmet] as Array[Color])[intWhat]
+	if intWhat < arrPaint.size():
+		return arrPaint[intWhat]
+	var arrOwn: Array[Color] = [colBike, colStripe, colHelmet, colSuit]
+	var arrUsual: Array[Color] = [colShirt, colSkates, colHelmet, colShorts]
+	return arrOwn[intWhat] if _bolOwnPaint else arrUsual[intWhat]
 
 
 ## As MotorbikeModel's, and there may be more: effort, brake and wobble (0 to 1), and camber (radians the road falls to the right).
@@ -393,12 +398,12 @@ func _make_rider() -> Node3D:
 	nodRoot.name = "Rider"
 	_nodSkates.clear()
 	_arrWas = [Vector3.INF, Vector3.INF]
-	var matShirt: StandardMaterial3D = _paint(colShirt if not _bolOwnPaint else colBike, 0.7)
-	var matShorts: StandardMaterial3D = _paint(colShorts if not _bolOwnPaint else colSuit, 0.75)
-	var matSkin: StandardMaterial3D = _paint(colSkin if not _bolOwnPaint else colSuit.lightened(0.3), 0.6)
+	var matShirt: StandardMaterial3D = _paint(_colour(0), 0.7)
+	var matShorts: StandardMaterial3D = _paint(_colour(3), 0.75)
+	var matSkin: StandardMaterial3D = _paint(colSuit.lightened(0.3) if _bolOwnPaint and arrPaint.is_empty() else colSkin, 0.6)
 	var matPads: StandardMaterial3D = _paint(colPads, 0.5)
-	var matHelmet: StandardMaterial3D = _paint(colHelmet, 0.25)
-	var matStripe: StandardMaterial3D = _paint(colStripe, 0.35)
+	var matHelmet: StandardMaterial3D = _paint(_colour(2), 0.25)
+	var matStripe: StandardMaterial3D = _paint(_colour(1), 0.35)
 	_part(nodRoot, "Hips", _egg(Vector3(0.165, 0.14, 0.14)), matShorts)
 	_part(nodRoot, "Body", _egg(Vector3(0.19, 0.29, 0.125)), matShirt)
 	_part(nodRoot, "Neck", _limb(0.055, 0.05), matSkin)
@@ -429,9 +434,9 @@ func _part(nodRoot: Node3D, strPart: String, mshShape: Mesh, matLook: Material) 
 ## A boot on four wheels in a row, its origin where they touch the road.
 func _make_skate() -> Node3D:
 	var nodSkate: Node3D = Node3D.new()
-	var matBoot: StandardMaterial3D = _paint(colSkates if not _bolOwnPaint else colStripe, 0.45)
+	var matBoot: StandardMaterial3D = _paint(_colour(1), 0.45)
 	var matFrame: StandardMaterial3D = _paint(colPads, 0.4)
-	var matWheel: StandardMaterial3D = _paint(colWheels if not _bolOwnPaint else colBike, 0.5)
+	var matWheel: StandardMaterial3D = _paint(colBike if _bolOwnPaint and arrPaint.is_empty() else colWheels, 0.5)
 	var nodCuff: MeshInstance3D = _add(nodSkate, "Cuff", _limb(0.062, 0.068), Vector3(0.0, 0.215, 0.045), matBoot)
 	nodCuff.scale = Vector3(1.0, 0.17, 1.15)
 	_add(nodSkate, "Boot", _egg(Vector3(0.055, 0.058, 0.145)), Vector3(0.0, 0.14, -0.03), matBoot)

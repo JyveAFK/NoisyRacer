@@ -47,10 +47,11 @@ class Pace:
 	var bolLine: bool = false
 	## A roller skater's: the power of their legs over a lap (watts per kg), which then goes for fltAcceleration. 0 for an engine.
 	var fltSkating: float = 0.0
+	var fltRolling: float = SkateLegs.FLT_ROLLING # and what their wheels take (m/s2)
 
 	func same_as(objOther: Pace) -> bool:
 		return fltTop == objOther.fltTop and fltCornering == objOther.fltCornering and fltBraking == objOther.fltBraking \
-				and fltAcceleration == objOther.fltAcceleration and fltToLeft == objOther.fltToLeft and fltWider == objOther.fltWider and bolLine == objOther.bolLine and fltSkating == objOther.fltSkating
+				and fltAcceleration == objOther.fltAcceleration and fltToLeft == objOther.fltToLeft and fltWider == objOther.fltWider and bolLine == objOther.bolLine and fltSkating == objOther.fltSkating and fltRolling == objOther.fltRolling
 
 	## Sideways for this bend (1 / m, positive to the right), in m/s2.
 	func cornering(fltBend: float) -> float:
@@ -59,7 +60,7 @@ class Pace:
 	## How much faster it gets at this speed, on a road that climbs so many metres for each along (m/s2).
 	func gains(fltSpeed: float, fltClimb: float) -> float:
 		if fltSkating > 0.0:
-			return SkateLegs.racing_push(fltSkating, fltSpeed, fltClimb)
+			return SkateLegs.racing_push(fltSkating, fltSpeed, fltClimb, fltRolling)
 		var fltShare: float = fltSpeed / (fltTop * 1.08)
 		return fltAcceleration * (1.0 - fltShare * fltShare) - MotorbikeController.FLT_GRAVITY * fltClimb
 

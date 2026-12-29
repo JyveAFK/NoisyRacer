@@ -197,6 +197,7 @@ func pace() -> RoadRoute.Pace:
 	objOut.bolLine = bolSteers
 	if bolSkates:
 		objOut.fltSkating = lerpf(fltTiredPower, fltPower, 0.42) # Between sprints and rests.
+		objOut.fltRolling = fltRolling
 	if bolSidecar:
 		objOut.fltToLeft = fltChairTurn
 	return objOut

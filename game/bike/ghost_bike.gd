@@ -166,8 +166,8 @@ func _make_model() -> void:
 		_arrMeshes.append(nodMesh)
 
 
-## A bike, sidecar, go-kart or skater of this class with whoever rides it, all in this colour and white. Not in the tree yet.
-static func make_bike(enmOf: MotorbikeController.Class, colOf: Color) -> MotorbikeModel:
+## What this class is shown by, without colours of its own yet: show_class() is still to be called.
+static func new_model(enmOf: MotorbikeController.Class) -> MotorbikeModel:
 	var nodNew: MotorbikeModel = null
 	match enmOf:
 		MotorbikeController.Class.SIDECAR:
@@ -179,6 +179,14 @@ static func make_bike(enmOf: MotorbikeController.Class, colOf: Color) -> Motorbi
 		_:
 			nodNew = MotorbikeModel.new()
 	nodNew.name = "Model"
+	return nodNew
+
+
+## A bike, sidecar, go-kart or skater of this class with whoever rides it, all in this colour and white, or in a player's own colours if given. Not in the
+## tree yet.
+static func make_bike(enmOf: MotorbikeController.Class, colOf: Color, arrPaint: Array[Color] = []) -> MotorbikeModel:
+	var nodNew: MotorbikeModel = new_model(enmOf)
+	nodNew.arrPaint = arrPaint
 	nodNew.colBike = colOf
 	nodNew.colStripe = Color.WHITE
 	nodNew.colSuit = colOf.darkened(0.25)

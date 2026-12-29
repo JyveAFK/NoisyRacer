@@ -167,6 +167,8 @@ func about_me() -> String:
 	}
 	if resLand is PlaceSettings and (resLand as PlaceSettings).has_tide():
 		dicMe["tide"] = resLand.tide
+	if not nodMain.nodBike.arrPaint.is_empty():
+		dicMe["paint"] = BikeSetup.colours_text(nodMain.nodBike.arrPaint)
 	return JSON.stringify(dicMe)
 
 
@@ -197,6 +199,7 @@ static func read_about(strInfo: String) -> Dictionary:
 	var varTide: Variant = dicSaid.get("tide")
 	var bolTide: bool = varTide is float and float(varTide) >= PlaceSettings.VC2_TIDE.x - 0.01 and float(varTide) <= PlaceSettings.VC2_TIDE.y + 0.01
 	dicOut["tide"] = float(varTide) if bolTide else NAN
+	dicOut["paint"] = BikeSetup.read_colours(dicSaid.get("paint"))
 	return dicOut
 
 
@@ -240,6 +243,7 @@ func _on_changed() -> void:
 		nodRider.bolHere = is_here(dicAbout)
 		if not dicAbout.is_empty():
 			nodRider.enmClass = int(dicAbout.bike) as MotorbikeController.Class
+			nodRider.arrPaint = dicAbout.paint
 	_share_tide()
 	changed.emit()
 

@@ -217,6 +217,15 @@ func _check_about(nodMain: Main) -> void:
 	# (take() saves the settings: put back after.)
 	var strWas: String = FileAccess.get_file_as_string(GameSettings.path()) if FileAccess.file_exists(GameSettings.path()) else ""
 	var fltTideWas: float = GameSettings.fltTide
+	var arrPaint: Array[Color] = [Color.html("112233"), Color.html("ff8800"), Color.html("ffffff"), Color.html("445566")]
+	nodLive.nodMain.nodBike.arrPaint = arrPaint
+	var arrSeen: Array[Color] = LiveRide.read_about(nodLive.about_me()).paint
+	nodLive.nodMain.nodBike.arrPaint = []
+	var intPainted: int = 0
+	for strPaint: String in ["[]", "7", "[\"112233\",\"ff8800\",\"ffffff\"]", "[\"112233\",\"ff8800\",\"ffffff\",\"red\"]", "[1,2,3,4]"]:
+		var dicSaid: Dictionary = LiveRide.read_about(nodLive.about_me().trim_suffix("}") + ",\"paint\":%s}" % strPaint)
+		intPainted += 1 if dicSaid.is_empty() or not (dicSaid.paint as Array).is_empty() else 0
+	_expect(arrSeen == arrPaint and (dicAbout.paint as Array).is_empty() and intPainted == 0, "a bike's own colours go along, and silly ones are left out")
 	dicAbout.merge({"tide": -1.5, "seed": 7, "free": false, "event": RaceEvent.Kind.RACE, "season": 3, "weather": 2, "time": 4}, true)
 	var strWrong: String = LiveRide.take(dicAbout)
 	_expect(strWrong.is_empty() and GameSettings.intSeed == 7 and GameSettings.intRoute == 2 and GameSettings.intEvent == RaceEvent.Kind.PRACTICE and int(GameSettings.season()) == 3 and GameSettings.intWeather == 2 and GameSettings.intTime == 4, "going there takes the island, route, season, weather and light, and no rivals")
