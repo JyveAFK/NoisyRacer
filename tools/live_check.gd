@@ -210,6 +210,14 @@ func _check_about(nodMain: Main) -> void:
 	for strTide: String in ["-1.5", "99.0", "\"high\""]:
 		arrTides.append(float(LiveRide.read_about(nodLive.about_me().trim_suffix("}") + ",\"tide\":%s}" % strTide).get("tide", 0.0)))
 	_expect(is_nan(dicAbout.tide) and arrTides[0] == -1.5 and is_nan(arrTides[1]) and is_nan(arrTides[2]), "a tide is read if there is a good one: %s" % [arrTides])
+	nodMain.bolBack = true
+	nodMain.choose_route(nodMain.intRoute)
+	var dicBack: Dictionary = LiveRide.read_about(nodLive.about_me())
+	_expect(bool(dicBack.back) and not bool(dicAbout.back) and dicBack.route == dicAbout.route and nodLive.is_with(dicBack) and not nodLive.is_with(dicAbout), "who rides the route backwards is not with those who don't")
+	nodMain.bolBack = false
+	nodMain.choose_route(nodMain.intRoute)
+	_expect(not LiveRide.read_about(nodLive.about_me().replace("\"back\"", "\"other\"")).is_empty() and not nodLive.is_with(dicBack), "a friend whose game says nothing of it rides forwards")
+	dicAbout.back = true
 	dicAbout.route = nodMain.get_net().arrRoutes[2].strName
 	_expect(nodLive.is_here(dicAbout) and not nodLive.is_with(dicAbout), "another route is the same land, but not the same ride")
 	dicAbout.land = "7 roads %d" % RoadNet.INT_VERSION
@@ -228,9 +236,10 @@ func _check_about(nodMain: Main) -> void:
 	_expect(arrSeen == arrPaint and (dicAbout.paint as Array).is_empty() and intPainted == 0, "a bike's own colours go along, and silly ones are left out")
 	dicAbout.merge({"tide": -1.5, "seed": 7, "free": false, "event": RaceEvent.Kind.RACE, "season": 3, "weather": 2, "time": 4}, true)
 	var strWrong: String = LiveRide.take(dicAbout)
-	_expect(strWrong.is_empty() and GameSettings.intSeed == 7 and GameSettings.intRoute == 2 and GameSettings.intEvent == RaceEvent.Kind.PRACTICE and int(GameSettings.season()) == 3 and GameSettings.intWeather == 2 and GameSettings.intTime == 4, "going there takes the island, route, season, weather and light, and no rivals")
+	_expect(strWrong.is_empty() and GameSettings.intSeed == 7 and GameSettings.intRoute == 2 and GameSettings.intEvent == RaceEvent.Kind.PRACTICE and GameSettings.bolBack and int(GameSettings.season()) == 3 and GameSettings.intWeather == 2 and GameSettings.intTime == 4, "going there takes the island, route, way round, season, weather and light, and no rivals")
 	_expect(GameSettings.fltTide == -1.5, "and how high the sea is")
 	GameSettings.fltTide = fltTideWas
+	GameSettings.bolBack = false
 	dicAbout.land = "7 roads 0"
 	_expect(LiveRide.take(dicAbout).contains("same version"), "not with another version's roads")
 	dicAbout.merge({"land": "place_nowhere_at_all", "place": "nowhere-at-all.nrmap", "title": "Nowhere"}, true)

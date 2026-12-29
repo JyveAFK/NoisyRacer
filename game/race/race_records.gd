@@ -69,7 +69,7 @@ func prepare(objNet: RoadNet, strLand: String) -> void:
 		if varAll is Dictionary and is_same((varAll as Dictionary).get("version"), INT_VERSION) and (varAll as Dictionary).get("routes") is Dictionary:
 			dicOld = (varAll as Dictionary).routes
 	_dicRoutes.clear()
-	for objRoute: RoadRoute in objNet.arrRoutes:
+	for objRoute: RoadRoute in objNet.every_route():
 		var intKey: int = hash(objRoute.vc3Points)
 		var varRoute: Variant = dicOld.get(objRoute.strName)
 		var dicRoute: Dictionary = varRoute if varRoute is Dictionary else {}

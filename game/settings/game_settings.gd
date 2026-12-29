@@ -101,6 +101,8 @@ static var strPlace: String = ""
 static var intRoute: int = 0
 ## The route of a real place, by name: every map file has its own.
 static var strPlaceRoute: String = ""
+## The route is ridden backwards (RoadRoute.objBack), where it can be.
+static var bolBack: bool = false
 ## Riding anywhere, with every road open, rather than round the route. That then says where it starts.
 static var bolFree: bool = false
 ## The class of bike (MotorbikeController.Class).
@@ -261,6 +263,7 @@ static func save_settings(strPath: String = path()) -> void:
 	cfgFile.set_value("race", "place", strPlace)
 	cfgFile.set_value("race", "route", intRoute)
 	cfgFile.set_value("race", "place_route", strPlaceRoute)
+	cfgFile.set_value("race", "backwards", bolBack)
 	cfgFile.set_value("race", "free_ride", bolFree)
 	cfgFile.set_value("race", "bike", intBike)
 	cfgFile.set_value("race", "event", intEvent)
@@ -316,6 +319,7 @@ static func load_settings(strPath: String = path()) -> void:
 	strPlace = strFile if strFile in PlaceMap.files() else ""
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())
 	strPlaceRoute = str(cfgFile.get_value("race", "place_route", strPlaceRoute))
+	bolBack = cfgFile.get_value("race", "backwards", bolBack) == true
 	bolFree = cfgFile.get_value("race", "free_ride", bolFree) == true
 	intBike = _whole(cfgFile, "race", "bike", intBike, MotorbikeController.ARR_CLASS_NAMES.size())
 	intEvent = _whole(cfgFile, "race", "event", intEvent, RaceEvent.Kind.size())

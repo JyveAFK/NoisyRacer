@@ -99,7 +99,8 @@ func _check(resIsland: IslandSettings) -> void:
 	_expect(fltOverTarmac < -0.02, "the ground is always under the tarmac (closest %.2f m, %s; lowest %.2f m)" % [fltOverTarmac, strOver, fltUnderTarmac])
 	_check_apart(objNet)
 	print("[road_check]   %.0f km of public road" % (fltAll / 1000.0))
-	for objRoute: RoadRoute in objNet.arrRoutes:
+	for objRoute: RoadRoute in objNet.every_route():
+		objRoute.use_pace(objNet.objPace)
 		var fltGap: float = 0.0
 		var fltJump: float = 0.0
 		for intPoint: int in objRoute.vc3Points.size():
@@ -107,6 +108,10 @@ func _check(resIsland: IslandSettings) -> void:
 			fltJump = maxf(fltJump, objRoute.fltSpeeds[intPoint])
 		_expect(fltGap < RoadRoute.FLT_STEP * 1.5, "%s: %.1f km (%.1f miles), about %d:%02d a lap, top speed %.0f mph" % [
 				objRoute.strName, objRoute.length() / 1000.0, objRoute.length() / 1609.34, floori(objRoute.fltLapTime / 60.0), floori(fmod(objRoute.fltLapTime, 60.0)), fltJump * ViewHud.FLT_MPH])
+	for objRoute: RoadRoute in objNet.arrRoutes:
+		var objBack: RoadRoute = objRoute.objBack
+		_expect(objBack != null and objBack.bolBack and objBack.at(0.0).distance_to(objRoute.at(0.0)) < 80.0 and absf(objBack.length() - objRoute.length()) < 200.0
+				and (objBack.at(8.0) - objBack.at(0.0)).dot(objRoute.at(0.0) - objRoute.at(-60.0)) < 0.0 and objNet.can_follow(objBack), "%s can be ridden backwards, from the same place" % objRoute.strName)
 	_expect(objNet.arrRoutes[0].fltLapTime > 270.0 and objNet.arrRoutes[0].fltLapTime < 450.0, "the test lap takes 5 to 7 minutes")
 	_expect(absf(objNet.arrRoutes[1].length() - 64000.0) < 6000.0, "the full course is about 40 miles")
 
@@ -119,7 +124,7 @@ func _check_rides(resIsland: IslandSettings) -> void:
 	var nodRide: RideCamera = RideCamera.new()
 	nodRide.nodTerrain = nodTerrain
 	root.add_child(nodRide)
-	for objRoute: RoadRoute in resIsland.objRoads.arrRoutes:
+	for objRoute: RoadRoute in resIsland.objRoads.every_route():
 		nodRide.start(objRoute)
 		var fltTime: float = 0.0
 		var fltHighest: float = 0.0
