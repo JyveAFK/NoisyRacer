@@ -104,7 +104,7 @@ func refresh() -> void:
 		_arrDialAbout[intDial].text = str(dicDial.about)
 		(_arrDials[intDial].get_parent().get_child(1) as Label).text = BikeSetup.dial_text(GameSettings.intBike, intDial, BikeSetup.dial(GameSettings.intBike, intDial))
 		_arrDials[intDial].value = (BikeSetup.dial(GameSettings.intBike, intDial) + 1.0) * 0.5
-	_show_lap()
+	show_lap()
 	if is_visible_in_tree():
 		_show_bike()
 		var arrNow: Array[Color] = _nodModel.colours()
@@ -122,7 +122,10 @@ static func _same(colOne: Color, colOther: Color) -> bool:
 	return colOne.to_html(false) == colOther.to_html(false)
 
 
-func _show_lap() -> void:
+## The line under the tuning again, for when another route is picked.
+func show_lap() -> void:
+	if _lblLap == null:
+		return
 	_lblLap.text = str(cbLap.call()) if cbLap.is_valid() else ""
 	_lblLap.visible = not _lblLap.text.is_empty()
 
@@ -305,4 +308,4 @@ func _level() -> void:
 func _tell_tuned() -> void:
 	GameSettings.save_settings()
 	tuned.emit()
-	_show_lap()
+	show_lap()

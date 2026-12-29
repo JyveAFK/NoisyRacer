@@ -288,7 +288,7 @@ func _make_gear() -> void:
 func _tuned_lap() -> String:
 	if GameSettings.bolFree or nodMain.needs_loading() or nodMain.bolFree or not nodMain.can_ride() or _optRoute.selected < 0:
 		return ""
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = _picked_route()
 	var strLap: String = "Top speed %.0f mph. A good lap of %s: about %s" % [nodMain.nodBike.fltTopSpeed * ViewHud.FLT_MPH, objRoute.strName, RideStats.time_text(objRoute.fltLapTime)]
 	return strLap + (", not counting quicker steering" if BikeSetup.dial(GameSettings.intBike, BikeSetup.INT_STEERING) > 0.0 else "")
 
@@ -456,6 +456,7 @@ func _show_choices() -> void:
 	if not bolIsland and not bolFault:
 		arrLines.append(MapsMenu.STR_CREDIT)
 	_lblKeys.text = "\n\n".join(arrLines)
+	_pnlGear.show_lap()
 
 
 ## The route's own lines: how far, and once it is loaded how long a lap takes and what there is to beat.
