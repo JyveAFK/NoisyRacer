@@ -237,6 +237,7 @@ func _check_added(nodMain: Main, strPath: String) -> void:
 	_expect(ctlTitle._optMap.text == PlaceMap.title_of(GameSettings.strPlace) and nodMain.needs_loading() and ctlTitle._btnRide.text == "Load %s" % ctlTitle._optMap.text and not ctlTitle._btnRide.disabled, "and picked, ready to load")
 	ctlTitle._on_remove_map()
 	_expect(PlaceMap.files() == arrBefore and GameSettings.strPlace.is_empty() and ctlTitle._optMap.selected == 0, "removed, the island is picked")
+	_expect(ctlTitle._btnRide.text == "Make island %d" % GameSettings.intSeed, "and the button makes it (%s)" % ctlTitle._btnRide.text)
 	OS.delay_msec(1100) # (A file's time is in whole seconds.)
 	ctlTitle._on_map_file(STR_FILE, bytMap)
 	_expect(PlaceMap.files() == arrBefore and FileAccess.get_file_as_bytes(strPath) == bytMap and nodMain.needs_loading() and not ctlTitle._btnRide.disabled, "a new file of the same name as the loaded one can be loaded")
