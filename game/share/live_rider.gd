@@ -18,6 +18,8 @@ const FLT_LOOK_BACK: float = 8.0
 ## How much slower or faster it rides to get to that, and further off than this it jumps there (s).
 const FLT_CATCH_UP: float = 0.08
 const FLT_FAR_BEHIND: float = 2.5
+## The clocks of both computers are compared by the quickest notes of the last so many seconds (clock_gap()).
+const FLT_CLOCKS: float = 15.0
 ## Without notes it goes on for the first of these, and is gone after the second (s).
 const FLT_GO_ON: float = 0.4
 const FLT_GONE: float = 4.0
@@ -60,6 +62,7 @@ var _fltHeard: float = -INF           # when the last notes came (s, player's cl
 var _vc3Off: Vector3 = Vector3.ZERO    # how far from its notes it is shown, after a guess
 var _vc3Shown: Vector3 = Vector3.INF   # where it was shown last, if that was a guess
 var _arrWaits: Array[Vector2] = [] # x: when (s, player's clock), y: how old
+var _arrCame: Array[Vector2] = []  # the same for the newest of each lot, as it came
 var _nodModel: MotorbikeModel = null
 var _enmModel: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
 var _arrMeshes: Array[MeshInstance3D] = []
@@ -90,7 +93,7 @@ static func pack(intTime: int, vc3At: Vector3, fltHeading: float, fltLean: float
 
 ## Everything new from them, as it came in one go. It is from somebody else's computer, so what makes no sense is left out.
 func hear(arrData: Array[PackedByteArray]) -> void:
-	var fltNow: float = _now()
+	var fltNow: float = now()
 	var fltWas: float = _fltTimes[-1] if not _fltTimes.is_empty() else -INF
 	var bolFirst: bool = _fltTimes.is_empty()
 	for bytData: PackedByteArray in arrData:
@@ -116,6 +119,9 @@ func hear(arrData: Array[PackedByteArray]) -> void:
 	if fltNow - _fltHeard > FLT_GONE: # They are back from a menu.
 		bolFirst = true
 	_fltHeard = fltNow
+	_arrCame.append(Vector2(fltNow, fltNow - _fltTimes[-1]))
+	while fltNow - _arrCame[0].x > FLT_CLOCKS:
+		_arrCame.pop_front()
 	if bolFirst:
 		_arrWaits.clear()
 		_vc3Off = Vector3.ZERO
@@ -132,17 +138,27 @@ func _forget() -> void:
 	_fltLeans.clear()
 	_intHow.clear()
 	_arrWaits.clear()
+	_arrCame.clear()
 
 
-static func _now() -> float:
+## This computer's clock (s), which the notes go by.
+static func now() -> float:
 	if cbClock.is_valid():
 		return cbClock.call()
 	return float(Time.get_ticks_msec()) * 0.001
 
 
+## How far the player's clock is ahead of the friend's (s), with the least that their notes took to get here still in it. NAN before there are any.
+func clock_gap() -> float:
+	var fltLeast: float = INF
+	for vc2Came: Vector2 in _arrCame:
+		fltLeast = minf(fltLeast, vc2Came.y)
+	return fltLeast if is_finite(fltLeast) else NAN
+
+
 ## The moment on their clock that is shown now.
 func moment() -> float:
-	return _now() - _fltBehind
+	return now() - _fltBehind
 
 
 ## Seconds between when they were somewhere and when they are seen there, as far as can be told: without what the network took at its quickest.
@@ -152,7 +168,7 @@ func late() -> float:
 
 ## Makes the moment it is late longer or shorter, as the last seconds ask for.
 func _keep_time(fltDelta: float) -> void:
-	var fltNow: float = _now()
+	var fltNow: float = now()
 	while not _arrWaits.is_empty() and fltNow - _arrWaits[0].x > FLT_LOOK_BACK:
 		_arrWaits.pop_front()
 	if not _fltTimes.is_empty(): # Out of notes, their clock waits: so nothing is missed when they come.
@@ -185,7 +201,7 @@ func _show(fltDelta: float) -> void:
 		_fltHeadings.remove_at(0)
 		_fltLeans.remove_at(0)
 		_intHow.remove_at(0)
-	if not bolHere or _fltTimes.size() < 2 or fltAt < _fltTimes[0] or _now() - _fltHeard > FLT_GONE:
+	if not bolHere or _fltTimes.size() < 2 or fltAt < _fltTimes[0] or now() - _fltHeard > FLT_GONE:
 		visible = false
 		return
 	var intNote: int = 0

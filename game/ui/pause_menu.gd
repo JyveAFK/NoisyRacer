@@ -15,6 +15,8 @@ signal options_changed
 var bolRiding: bool = true
 ## In a time trial or a race: what it is called. "" for neither.
 var strEvent: String = ""
+## A race with friends goes on behind the card.
+var bolGoesOn: bool = false
 ## With every road open, and no route.
 var bolFree: bool = false
 ## For the numbers on the right: what is counted, what the land is called and the chosen route's name.
@@ -54,11 +56,11 @@ func _ready() -> void:
 		var boxBoth: HBoxContainer = Ui.side_by_side([boxCard, VSeparator.new(), pnlStats])
 		boxBoth.add_theme_constant_override("separation", 28)
 		Ui.fill_card(_pnlCard, 460.0).add_child(boxBoth)
-	boxCard.add_child(Ui.title("Paused", 54))
+	boxCard.add_child(Ui.title("Paused" if not bolGoesOn else "The race goes on", 54 if not bolGoesOn else 40))
 	_btnResume = Ui.button("Keep riding" if bolRiding else "Keep looking", func() -> void: resume_pressed.emit(), 62.0)
 	boxCard.add_child(_btnResume)
 	if nodStats != null:
-		boxCard.add_child(Ui.button(("Back to the start" if strEvent.is_empty() else "Restart the %s" % strEvent) if bolRiding else ("Ride" if bolFree else "Ride the route"), func() -> void: restart_pressed.emit()))
+		boxCard.add_child(Ui.button(("Back to the start" if strEvent.is_empty() else "Back to the grid" if bolGoesOn else "Restart the %s" % strEvent) if bolRiding else ("Ride" if bolFree else "Ride the route"), func() -> void: restart_pressed.emit()))
 	boxCard.add_child(Ui.button("Options", _show_options))
 	boxCard.add_child(Ui.button("Title screen", func() -> void: title_pressed.emit()))
 	if not GameSettings.in_browser():

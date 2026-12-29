@@ -1,8 +1,8 @@
 class_name LiveRide
 extends Node3D
 ## Riding with friends at the same moment: sends where the player's bike is through a NoisyServer (LiveRoom), and has a
-## LiveRider for every friend on the same land, who shows a moment late. Friends only see each other: they don't touch, give
-## no slipstream and don't count for a race. One opens a ride with open(), the others join() with that player's share code.
+## LiveRider for every friend on the same land, who shows a moment late. Friends only see each other: they don't touch and give
+## no slipstream. They can race for places, though (LiveRace, from new_race()). One opens a ride with open(), the others join() with that player's share code.
 ##
 ## Each says which land, route and light they ride in (about_me()), so that a friend can go there with one press (go_to()).
 ## Which ride one is in lives on when the island is loaded again, but not when the game is closed.
@@ -51,6 +51,8 @@ var _bytNotes: PackedByteArray = PackedByteArray()  # not at the server yet
 var _intSent: int = 0                               # bytes of them that are on their way
 var _fltSinceNote: float = 0.0
 var _dicNames: Dictionary[int, String] = {}         # who was there, to say who has gone
+var _fltAsked: float = 0.0                          # when the message that is on its way was made (s)
+var _arrTrips: Array[Vector2] = []                  # x: when, y: how long the last ones took there and back (s)
 
 
 func _ready() -> void:
@@ -64,6 +66,7 @@ func setup() -> void:
 	nodRoom.cbSay = _say
 	add_child(nodRoom)
 	nodRoom.said.connect(func() -> void:
+		_time_trip()
 		_bytNotes = _bytNotes.slice(_intSent)
 		_intSent = 0)
 	nodRoom.heard.connect(_on_heard)
@@ -112,6 +115,28 @@ func start_line() -> float:
 	return ARR_START_LINES[posmod(nodRoom.intNumber - 1, ARR_START_LINES.size())] if is_on() and nodRoom.intNumber > 0 else 0.0
 
 
+func _time_trip() -> void:
+	var fltNow: float = LiveRider.now()
+	_arrTrips.append(Vector2(fltNow, fltNow - _fltAsked))
+	while fltNow - _arrTrips[0].x > LiveRider.FLT_CLOCKS:
+		_arrTrips.pop_front()
+
+
+## How long a message takes to the server and back at the quickest (s).
+func round_trip() -> float:
+	var fltLeast: float = INF
+	for vc2Trip: Vector2 in _arrTrips:
+		fltLeast = minf(fltLeast, vc2Trip.y)
+	return fltLeast if is_finite(fltLeast) else 0.0
+
+
+## A race against the friends in this ride, for RaceEvent.prepare().
+func new_race() -> LiveRace:
+	var objNew: LiveRace = LiveRace.new()
+	objNew.nodLive = self
+	return objNew
+
+
 # ---------------------------------------------------------------- the player
 
 func _process(fltDelta: float) -> void:
@@ -120,6 +145,8 @@ func _process(fltDelta: float) -> void:
 	var bolRiding: bool = _is_riding()
 	# (While the ground is made as well: a friend is shown less late then, to start behind.)
 	nodRoom.fltEvery = FLT_RIDING if nodMain.bolPlaying else FLT_RESTING
+	if nodMain.nodRace.is_live(): # Never in step with a friend's messages: to compare the clocks some have to be quick.
+		nodRoom.fltEvery *= randf_range(0.7, 1.2)
 	_fltSinceNote += fltDelta
 	if bolRiding and _fltSinceNote >= FLT_EVERY:
 		_fltSinceNote = fmod(_fltSinceNote, FLT_EVERY)
@@ -148,6 +175,7 @@ func _note() -> void:
 func _say() -> PackedByteArray:
 	nodRoom.strInfo = about_me()
 	_intSent = _bytNotes.size()
+	_fltAsked = LiveRider.now()
 	return _bytNotes
 
 
@@ -163,8 +191,10 @@ func about_me() -> String:
 		"v": INT_VERSION, "land": land_key(resLand), "title": resLand.title(), "place": nodMain.strPlacePath.get_file() if resLand is PlaceSettings else "",
 		"seed": resLand.seed, "free": nodMain.bolFree, "route": arrNames[nodMain.intRoute] if nodMain.intRoute < arrNames.size() else "",
 		"event": GameSettings.intEvent, "laps": GameSettings.intLaps, "season": int(nodMain.enmSeason), "weather": GameSettings.intWeather, "time": GameSettings.intTime,
-		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(),
+		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(), "stops": GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps),
 	}
+	if nodMain.nodRace.is_live():
+		dicMe["race"] = nodMain.nodRace.objLive.say()
 	if resLand is PlaceSettings and (resLand as PlaceSettings).has_tide():
 		dicMe["tide"] = resLand.tide
 	return JSON.stringify(dicMe)
@@ -185,6 +215,8 @@ static func read_about(strInfo: String) -> Dictionary:
 		dicOut[strText] = NoisyServer.clean_name(str(dicSaid[strText])) if strText == "title" else str(dicSaid[strText]).left(200)
 	for strYes: String in ["free", "riding"]:
 		dicOut[strYes] = dicSaid.get(strYes) == true
+	dicOut["stops"] = dicSaid.get("stops") == true
+	dicOut["race"] = LiveRace.read(dicSaid.get("race"))
 	# Each with how many choices there are.
 	var dicMost: Dictionary[String, int] = {"v": 1 << 30, "seed": GameSettings.INT_MOST_SEED + 1, "event": RaceEvent.Kind.size(), "laps": RaceEvent.INT_MOST_LAPS + 1, "season": Seasons.ARR_NAMES.size(),
 		"weather": GameSettings.ARR_WEATHER_NAMES.size(), "time": GameSettings.ARR_TIME_HOURS.size(), "bike": MotorbikeController.ARR_CLASS_NAMES.size()}
@@ -307,6 +339,19 @@ static func rides_freely(dicAbout: Dictionary) -> bool:
 	return not dicAbout.is_empty() and bool(dicAbout.free) and bool(dicAbout.riding)
 
 
+## In a race with friends, or on the grid of one.
+static func races(dicAbout: Dictionary) -> bool:
+	return not dicAbout.is_empty() and not bool(dicAbout.free) and int(dicAbout.event) == RaceEvent.Kind.RACE and not (dicAbout.race as Dictionary).is_empty()
+
+
+## The friend whose settings one took is at a race on this route, so there is a grid to go to.
+func has_race() -> bool:
+	if not is_on() or leader() == 0 or not dicRiders.has(leader()):
+		return false
+	var dicAbout: Dictionary = dicRiders[leader()].dicAbout
+	return races(dicAbout) and is_with(dicAbout) and GameSettings.intEvent == RaceEvent.Kind.RACE
+
+
 ## How far behind a friend this player starts (m): those who come at the same moment are not to stand in one another.
 func gap() -> float:
 	return FLT_BEHIND + FLT_NEXT_ROW * floorf(float(maxi(nodRoom.intNumber - 1, 0)) / float(ARR_START_LINES.size()))
@@ -338,9 +383,10 @@ static func take(dicAbout: Dictionary) -> String:
 	else:
 		GameSettings.strPlaceRoute = dicAbout.route
 	GameSettings.bolFree = dicAbout.free
-	if int(dicAbout.event) != RaceEvent.Kind.RACE: # (Everyone would have rivals of their own.)
+	if int(dicAbout.event) != RaceEvent.Kind.RACE or races(dicAbout): # (Older games only race the computer riders.)
 		GameSettings.intEvent = dicAbout.event
 		GameSettings.intLaps = maxi(int(dicAbout.laps), 1)
+		GameSettings.bolStops = dicAbout.stops
 	else:
 		GameSettings.intEvent = RaceEvent.Kind.PRACTICE
 	if GameSettings.season() != int(dicAbout.season):

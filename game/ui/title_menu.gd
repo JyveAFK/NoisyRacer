@@ -28,6 +28,7 @@ const FLT_LABEL: float = 130.0
 const STR_FREE: String = "Every road open: turn off anywhere, no clock"
 const STR_OLD_MAP: String = "Only the routes' roads: make this map file again for every street"
 const STR_ROUTES_ONLY: String = "Only the routes' roads: this city has no other streets to ride"
+const STR_RIVALS: String = "Against computer riders"
 ## The gear beside the bike: teeth and a hole, drawn as the button's icon.
 const STR_GEAR: String = "<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='3.2'/><circle cx='12' cy='12' r='7'/><path d='M12 1.8V5M12 19v3.2M1.8 12H5M19 12h3.2M4.8 4.8L7 7M17 17l2.2 2.2M4.8 19.2L7 17M17 7l2.2-2.2'/></svg>"
 
@@ -73,6 +74,7 @@ var _lblKeys: Label
 var _dicInfo: Dictionary = {}
 var _bolKnown: bool = false
 var _strInfoOf: String = ""
+var _bolLive: bool = false
 
 
 func _ready() -> void:
@@ -90,7 +92,7 @@ func _ready() -> void:
 
 	var grpKinds: ButtonGroup = ButtonGroup.new()
 	var arrNames: Array[String] = ["Practice", "Time trial", "Race of %d" % (nodMain.nodRace.arrNames.size() + 1), "Free ride"]
-	var arrHelp: Array[String] = ["Laps without end on a closed route", "Alone against the clock", "Against computer riders", "Anywhere, with every road open"]
+	var arrHelp: Array[String] = ["Laps without end on a closed route", "Alone against the clock", STR_RIVALS, "Anywhere, with every road open"]
 	var arrKinds: Array[Control] = []
 	for intKind: int in arrNames.size():
 		var btnKind: Button = Ui.pick_button(arrNames[intKind], grpKinds, _on_kind.bind(intKind), 48.0)
@@ -189,6 +191,7 @@ func _ready() -> void:
 	_make_corner()
 	_make_gear()
 	_make_cards()
+	nodMain.nodLive.changed.connect(_on_live)
 	_show_choices()
 	_btnRide.grab_focus.call_deferred()
 
@@ -392,6 +395,7 @@ func _look_up() -> void:
 
 
 func _show_choices() -> void:
+	_bolLive = nodMain.nodLive.is_on()
 	_look_up()
 	var bolLoad: bool = nodMain.needs_loading()
 	var bolIsland: bool = GameSettings.strPlace.is_empty()
@@ -410,13 +414,15 @@ func _show_choices() -> void:
 	_rowPick.visible = bolRide and not _arrRoutes.is_empty()
 	_rowRoute.visible = bolRide and event() != RaceEvent.Kind.PRACTICE
 	_chkStops.visible = RaceEvent.can_stop(GameSettings.intLaps)
-	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE
+	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE and not nodMain.nodLive.is_on()
+	_arrKinds[RaceEvent.Kind.RACE].text = "Race of %d" % (nodMain.nodRace.arrNames.size() + 1) if not nodMain.nodLive.is_on() else "Race friends"
+	_arrKinds[RaceEvent.Kind.RACE].tooltip_text = STR_RIVALS if not nodMain.nodLive.is_on() else "Against the friends in your ride, from one grid"
 	_rowBike.visible = bolRide
 	_btnLook.visible = bolRide
 	_lblGear.text = MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike]
 
 	var strTitle: String = str(_dicInfo.title)
-	_btnRide.text = (["Ride", "Start the time trial", "Start the race"][event()] if not GameSettings.bolFree else "Ride freely") if bolRide else "Fly over %s" % strTitle
+	_btnRide.text = (["Ride", "Start the time trial", "Start the race" if not nodMain.nodLive.is_on() else "To the grid"][event()] if not GameSettings.bolFree else "Ride freely") if bolRide else "Fly over %s" % strTitle
 	_btnRide.disabled = bolFault
 	_btnLook.disabled = bolFault
 	_lblStart.text = "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault] if bolFault else "%s first, then starts by itself" % _what_loads() if bolLoad else "Already loaded: starts straight away"
@@ -451,6 +457,12 @@ func _show_route(bolLoad: bool, bolRide: bool, bolCanFree: bool) -> void:
 func _shown_as(strName: String) -> int:
 	var arrInfo: Array[Dictionary] = _dicInfo.routes
 	return arrInfo.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == strName)
+
+
+## Racing friends or the computer riders goes by whether one is in a ride.
+func _on_live() -> void:
+	if _bolLive != nodMain.nodLive.is_on():
+		_show_choices()
 
 
 func _is_city() -> bool:
