@@ -35,6 +35,9 @@ uniform vec3 verge_color : source_color = vec3(0.30, 0.38, 0.15);
 uniform float beach_top = 4.2; // Beach below about this height above the sea (m).
 uniform sampler2D sand_map : hint_default_black, filter_linear, repeat_disable; // The beaches of a real place (PlaceSettings),
 uniform vec4 sand_place = vec4(0.0); // where that picture begins (x, z) and its size (m), or 0 without one.
+uniform sampler2D paved_map : hint_default_black, filter_linear, repeat_disable; // The same for the paved ground of a big city.
+uniform vec4 paved_place = vec4(0.0);
+uniform vec3 paved_color : source_color = vec3(0.40, 0.395, 0.385);
 uniform vec3 beach_color : source_color = vec3(0.76, 0.69, 0.52);
 uniform vec3 rock_color : source_color = vec3(0.33, 0.32, 0.31);
 uniform vec3 forest_color : source_color = vec3(0.09, 0.19, 0.07); // Woods seen from afar.
@@ -191,6 +194,17 @@ void fragment() {
 		sand = texture(sand_map, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
 		sand = smoothstep(0.3, 0.7, sand + (n_fine - 0.5) * 0.3 + (n_mid - 0.5) * 0.2);
 		colour = mix(colour, source_light(beach_color) * (0.86 + 0.2 * n_fine + 0.12 * (n_mid - 0.5)), sand);
+	}
+	if (paved_place.z > 0.0) {
+		vec2 at = (xz + world_origin - paved_place.xy) / paved_place.zw;
+		float paved = texture(paved_map, at).r * step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5);
+		paved = smoothstep(0.35, 0.65, paved + (n_fine - 0.5) * 0.2);
+		// Concrete in fields of 3 m, each a little different, with a joint between them that is gone from afar.
+		vec2 field_at = (xz + world_origin) / 3.0;
+		vec2 joint = smoothstep(0.485, 0.5, abs(fract(field_at) - 0.5));
+		float shade = fract(sin(dot(floor(field_at), vec2(12.99, 78.23))) * 43758.5) * smoothstep(120.0, 40.0, dist);
+		vec3 slabs = source_light(paved_color) * (0.78 + 0.3 * n_mid + 0.14 * n_fine + 0.1 * shade) * (1.0 - 0.35 * max(joint.x, joint.y) * smoothstep(60.0, 15.0, dist));
+		colour = mix(colour, slabs * mix(1.0, 0.75, road_wet), paved);
 	}
 	colour *= mix(1.0, 0.86, road_wet);
 	// Snow, not on the beach or steep rock, and more of it at the roadside, where the road was cleared.

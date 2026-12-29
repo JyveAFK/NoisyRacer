@@ -177,6 +177,7 @@ func _use_place() -> void:
 	nodSides.matSides.set_shader_parameter("sea_level", nodTerrain.settings.sea_level)
 	matGround.set_shader_parameter("beach_top", (nodTerrain.settings as IslandSettings).fltBeachTop)
 	matGround.set_shader_parameter("sand_place", Vector4.ZERO) # None, but for the beaches of a real place.
+	matGround.set_shader_parameter("paved_place", Vector4.ZERO)
 	if nodTerrain.settings is PlaceSettings:
 		(nodTerrain.settings as PlaceSettings).show_sand(matGround)
 

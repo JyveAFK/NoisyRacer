@@ -47,6 +47,7 @@ func _run() -> void:
 	if strFrom.is_empty():
 		await _check_ride(strPath)
 		await _check_over(strPath)
+	await _check_crossing(strPath)
 	DirAccess.remove_absolute(strPath)
 	if bolHad:
 		var objFile: FileAccess = FileAccess.open(GameSettings.STR_PATH, FileAccess.WRITE)
@@ -85,7 +86,7 @@ func _heights() -> PackedInt32Array:
 	return intHeights
 
 
-func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array, intBuildings: PackedInt32Array = PackedInt32Array(), bytSand: PackedByteArray = PackedByteArray()) -> void:
+func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array, intBuildings: PackedInt32Array = PackedInt32Array(), bytSand: PackedByteArray = PackedByteArray(), bytPaved: PackedByteArray = PackedByteArray()) -> void:
 	var zipFile: ZIPPacker = ZIPPacker.new()
 	zipFile.open(strPath)
 	zipFile.start_file("map.json")
@@ -101,6 +102,10 @@ func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array,
 	if not bytSand.is_empty():
 		zipFile.start_file("sand")
 		zipFile.write_file(bytSand)
+		zipFile.close_file()
+	if not bytPaved.is_empty():
+		zipFile.start_file("paved")
+		zipFile.write_file(bytPaved)
 		zipFile.close_file()
 	zipFile.close()
 
@@ -386,6 +391,30 @@ func _check_over(strPath: String) -> void:
 	_expect(resPlace.height(vc3Low.x, vc3Low.z) < vc3Low.y + 0.01, "the land stays below the lower one")
 	var arrNone: Array[Dictionary] = []
 	_expect(not LandmarkView.pier_fits(objRoad.at(fltHigh), 5.0, resPlace.objRoads, arrNone) and LandmarkView.pier_fits(objRoad.at(fltHigh + 60.0), 5.0, resPlace.objRoads, arrNone), "no pier of the upper one stands on the lower one")
+
+
+## A big city's famous crossing: which junction it is, where buildings have great screens, and its bars on the tarmac. And
+## where the ground is paved.
+func _check_crossing(strPath: String) -> void:
+	var dicCourse: Dictionary = _course()
+	dicCourse.nodes[2].merge({"lights": true, "scramble": true}, true)
+	var dicAbout: Dictionary = _about().merged({"look": "tokyo", "course": dicCourse, "paved": {"wide": INT_WIDE_SAND, "long": INT_LONG_SAND, "step": FLT_STEP_SAND}})
+	for intTry: int in 2:
+		_write(strPath, dicAbout, _heights(), PackedInt32Array(), PackedByteArray(), _sand() if intTry == 0 else PackedByteArray([1, 2]))
+		_expect(PlaceMap.open(strPath).strFault.is_empty() == (intTry == 0) and (intTry > 0 or PlaceMap.open(strPath).dicPaved.bytes == _sand()), "paved ground is %s" % ["read", "refused if it doesn't fit"][intTry])
+	_write(strPath, dicAbout, _heights())
+	var resPlace: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, PlaceMap.open(strPath))
+	await resPlace.prepare()
+	var vc3At: Vector3 = resPlace.objRoads.arrNodes[2].at
+	_expect(CityLook.has_screens(vc3At + Vector3(60.0, 0.0, 0.0)) and not CityLook.has_screens(vc3At + Vector3(300.0, 0.0, 0.0)), "the famous crossing has its screens round it")
+	for objJunction: RoadJunction in resPlace.objRoads.arrJunctions:
+		if objJunction.intNode == 2:
+			var intWith: int = (RoadPaint.new().build(objJunction, resPlace.objRoads)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			objJunction.dicNode.erase("scramble")
+			var intWithout: int = (RoadPaint.new().build(objJunction, resPlace.objRoads)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			_expect(intWith > intWithout + 60, "and bars from corner to corner")
+	CityLook.use(IslandSettings.new())
+	_expect(not CityLook.bolOn and not CityLook.has_screens(vc3At), "and none of it anywhere else")
 
 
 static func _node(fltX: float, dicMore: Dictionary) -> Dictionary:

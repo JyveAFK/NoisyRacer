@@ -161,6 +161,8 @@ func build(objJunction: RoadJunction, objNet: RoadNet) -> Array:
 	elif objJunction.objLights != null:
 		for intEnd: int in objJunction.arrEnds.size():
 			_stop_line(objJunction, intEnd)
+		if CityLook.bolOn and bool(objJunction.dicNode.get("scramble", false)):
+			_scramble(objJunction)
 	else:
 		_main_road(objJunction)
 	for dicReserve: Dictionary in objJunction.arrReserves:
@@ -573,6 +575,27 @@ func _zebra(objJunction: RoadJunction, intEnd: int) -> void:
 		if absf(fltAcross) >= objJunction.fltReserves[intEnd] and objJunction.surface(vc3At.x, vc3At.z) == RoadJunction.Surface.TARMAC:
 			vc3At = vc3Middle + vc3Left * fltAcross
 			_line(PackedVector3Array([vc3At - vc3Way * CityLook.FLT_ZEBRA * 0.5, vc3At + vc3Way * CityLook.FLT_ZEBRA * 0.5]), 0.0, INF, CityLook.FLT_ZEBRA_BAR)
+
+
+## The bars of the famous crossing's other ways over: straight through the middle, from one corner to that opposite.
+func _scramble(objJunction: RoadJunction) -> void:
+	var vc3Corners: PackedVector3Array = PackedVector3Array()
+	for intEnd: int in objJunction.arrEnds.size():
+		var vc3Edge: PackedVector3Array = objJunction.edge(intEnd, objJunction.next(intEnd), 0.0)
+		vc3Corners.append(vc3Edge[vc3Edge.size() >> 1])
+	var fltHalf: float = CityLook.FLT_SCRAMBLE * 0.5
+	for intWay: int in vc3Corners.size() >> 1:
+		var vc3From: Vector3 = vc3Corners[intWay]
+		var vc3To: Vector3 = vc3Corners[intWay + (vc3Corners.size() >> 1)]
+		var vc3On: Vector3 = (vc3To - vc3From).normalized()
+		var vc3Side: Vector3 = vc3On.cross(Vector3.UP) * fltHalf
+		var fltAt: float = CityLook.FLT_ZEBRA_BAR * 2.0
+		while fltAt < vc3From.distance_to(vc3To) - CityLook.FLT_ZEBRA_BAR:
+			var vc3At: Vector3 = vc3From + vc3On * fltAt
+			fltAt += CityLook.FLT_ZEBRA_BAR * 2.0
+			if intWay > 0 and Geometry2D.get_closest_point_to_segment(Vector2(vc3At.x, vc3At.z), Vector2(vc3Corners[0].x, vc3Corners[0].z), Vector2(vc3Corners[vc3Corners.size() >> 1].x, vc3Corners[vc3Corners.size() >> 1].z)).distance_to(Vector2(vc3At.x, vc3At.z)) < fltHalf * 1.7:
+				continue # The first one has its bars there.
+			_line(PackedVector3Array([vc3At - vc3Side, vc3At + vc3Side]), 0.0, INF, CityLook.FLT_ZEBRA_BAR)
 
 
 ## A side road's end in a big city: a thick line across the half that comes up to the main road, and the word for stop

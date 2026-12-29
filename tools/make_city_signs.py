@@ -20,15 +20,15 @@ UPRIGHT = """ラーメン 居酒屋 カラオケ 寿司処 薬局 喫茶店 焼�
 珈琲 天ぷら 牛丼 歯科 カメラ 食堂 焼き鳥 麻雀
 弁当 酒場 うどん 眼鏡 家具 占い 写真館 学習塾
 ソラナミ ネオン坂 ツキカゲ カモメ軒 ハナビ屋 タヌキ湯 クジラ堂 止まれ""".split()
-# 32 lying ones, 4 in a row, 512 x 128 each. The last two rows are place names, for the road signs.
+# 32 lying ones, 4 in a row, 512 x 128 each. The last three rows are place names, for the road signs.
 LYING = """トビウオ電器|ソラナミ|ネオン坂劇場|ミナト交通
 カモメ珈琲|アオゾラ薬局|ハナビ食品|ホシゾラ写真館
 ヨルノ書店|マンボウ寿司|ヒカリ通信|クジラ生命
 ウミネコ旅行|サンゴ化粧品|ユウヤケ酒造|スズメ文具
-ラーメン|居酒屋|カラオケ|弁当
 ゲームセンター|喫茶店|焼肉ホール|24 OPEN
+表参道 Omotesando|原宿 Harajuku|恵比寿 Ebisu|代官山 Daikanyama
 台場 Daiba|有明 Ariake|豊洲 Toyosu|晴海 Harumi
-東雲 Shinonome|海浜公園 Park|市場前 Market|徐行""".replace("\n", "|").split("|")
+東雲 Shinonome|海浜公園 Park|市場前 Market|渋谷 Shibuya""".replace("\n", "|").split("|")
 
 
 class Letters:

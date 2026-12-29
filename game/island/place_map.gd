@@ -48,6 +48,8 @@ var bytSand: PackedByteArray = PackedByteArray()
 var intSandWide: int = 0
 var intSandLong: int = 0
 var fltSandStep: float = 0.0
+## In a big city, where the ground is paved, in the same way: "wide", "long", "step" and "bytes". Empty in older files.
+var dicPaved: Dictionary = {}
 var intWide: int = 0
 var intLong: int = 0
 var fltStep: float = 0.0
@@ -162,12 +164,16 @@ func _read(strPath: String, bolStreets: bool) -> String:
 		if intTrees.size() % 3 != 0 or intTrees.size() > INT_MOST_POINTS:
 			return "it is damaged"
 	if zipFile.file_exists("sand"):
-		var dicSand: Dictionary = dicAbout.sand if dicAbout.get("sand") is Dictionary else {}
-		intSandWide = int(_number(dicSand, "wide"))
-		intSandLong = int(_number(dicSand, "long"))
-		fltSandStep = _number(dicSand, "step")
-		bytSand = zipFile.read_file("sand")
-		if intSandWide < 2 or intSandLong < 2 or intSandWide > INT_MOST_SAND or intSandLong > INT_MOST_SAND or fltSandStep <= 0.0 or bytSand.size() != intSandWide * intSandLong:
+		var dicSand: Dictionary = _spread(zipFile, dicAbout, "sand")
+		if dicSand.is_empty():
+			return "it is damaged"
+		intSandWide = dicSand.wide
+		intSandLong = dicSand.long
+		fltSandStep = dicSand.step
+		bytSand = dicSand.bytes
+	if zipFile.file_exists("paved"):
+		dicPaved = _spread(zipFile, dicAbout, "paved")
+		if dicPaved.is_empty():
 			return "it is damaged"
 	strName = str(dicAbout.get("name", title_of(strPath.get_file())))
 	strBasedOn = str(dicAbout.get("based_on", strName))
@@ -215,6 +221,16 @@ func _read(strPath: String, bolStreets: bool) -> String:
 	if arrViews.is_empty():
 		arrViews.append({"name": strName, "at": Vector2.ZERO})
 	return ""
+
+
+## How much of the ground is of some kind, a number from 0 to 255 every few metres: its size and those numbers, or empty if
+## they don't fit together.
+static func _spread(zipFile: ZIPReader, dicAbout: Dictionary, strEntry: String) -> Dictionary:
+	var dicSize: Dictionary = dicAbout[strEntry] if dicAbout.get(strEntry) is Dictionary else {}
+	var dicOut: Dictionary = {"wide": int(_number(dicSize, "wide")), "long": int(_number(dicSize, "long")), "step": _number(dicSize, "step"), "bytes": zipFile.read_file(strEntry)}
+	if int(dicOut.wide) < 2 or int(dicOut.long) < 2 or int(dicOut.wide) > INT_MOST_SAND or int(dicOut.long) > INT_MOST_SAND or float(dicOut.step) <= 0.0:
+		return {}
+	return dicOut if (dicOut.bytes as PackedByteArray).size() == int(dicOut.wide) * int(dicOut.long) else {}
 
 
 static func _number(dicFrom: Dictionary, strKey: String) -> float:
