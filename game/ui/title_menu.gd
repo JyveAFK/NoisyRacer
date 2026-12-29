@@ -297,7 +297,7 @@ func _show_choices() -> void:
 		_show_place(bolLoad)
 		return
 	_btnFirst.disabled = GameSettings.intSeed == GameSettings.INT_FIRST_SEED
-	var bolSameIsland: bool = nodMain.can_ride() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
+	var bolSameIsland: bool = nodMain.get_place() == null and nodMain.can_ride() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
 	_btnLook.disabled = bolLoad
 	_lblKeys.text = _riding_keys()
 	_btnRide.disabled = false
