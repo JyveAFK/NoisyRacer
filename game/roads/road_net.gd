@@ -83,31 +83,8 @@ static func path_for(intSeed: int) -> String:
 ## roads of a real place, which are never saved.
 func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
 	CityLook.use(resIsland)
-	var bolIsland: bool = objPlanner == null
-	if bolIsland:
-		objPlanner = RoadPlanner.new()
-	else:
-		bolSave = false
-	var intKey: int = hash([resIsland.map_key(), INT_VERSION, RoadLine.FLT_STEP])
-	var strPath: String = path_for(resIsland.seed)
 	var intStart: int = Time.get_ticks_msec()
-	bolWasSaved = bolSave and _load(strPath, intKey)
-	if not bolWasSaved:
-		var intTask: int = WorkerThreadPool.add_task(objPlanner.plan.bind(resIsland), false, "Roads")
-		var ndeTree: SceneTree = Engine.get_main_loop() as SceneTree
-		while not WorkerThreadPool.is_task_completed(intTask):
-			await ndeTree.process_frame
-		WorkerThreadPool.wait_for_task_completion(intTask)
-		arrNodes = objPlanner.arrNodes
-		arrRoads = objPlanner.arrRoads
-		bolStreets = objPlanner.bolStreets
-		_arrStarts = objPlanner.arrStarts
-		if bolSave:
-			_save(strPath, intKey)
-	if bolIsland:
-		IslandRoads.add(resIsland, arrRoads, arrNodes) # (After saving: it is no part of the saved file.)
-	if not bolStreets:
-		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts)
+	await sketch(resIsland, bolSave, objPlanner)
 	RoadWidths.widen(arrRoads, arrNodes)
 	if bolStreets: # On a thread: with thousands of streets it takes seconds, and the loading screen would stand still.
 		await _wait_for(WorkerThreadPool.add_task(_lay_out.bind(resIsland), false, "Streets"))
@@ -137,6 +114,35 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 	for objRoute: RoadRoute in arrRoutes:
 		_make_room(objRoute, arrJunctions)
 	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
+
+
+## Only the roads and routes themselves, without anything on or beside them: all that IslandBuilder needs, and the first half of
+## fetch(). Saves them too.
+func sketch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
+	var bolIsland: bool = objPlanner == null
+	if bolIsland:
+		objPlanner = RoadPlanner.new()
+	else:
+		bolSave = false
+	var intKey: int = hash([resIsland.map_key(), INT_VERSION, RoadLine.FLT_STEP])
+	var strPath: String = path_for(resIsland.seed)
+	bolWasSaved = bolSave and _load(strPath, intKey)
+	if not bolWasSaved:
+		var intTask: int = WorkerThreadPool.add_task(objPlanner.plan.bind(resIsland), false, "Roads")
+		var ndeTree: SceneTree = Engine.get_main_loop() as SceneTree
+		while not WorkerThreadPool.is_task_completed(intTask):
+			await ndeTree.process_frame
+		WorkerThreadPool.wait_for_task_completion(intTask)
+		arrNodes = objPlanner.arrNodes
+		arrRoads = objPlanner.arrRoads
+		bolStreets = objPlanner.bolStreets
+		_arrStarts = objPlanner.arrStarts
+		if bolSave:
+			_save(strPath, intKey)
+	if bolIsland:
+		IslandRoads.add(resIsland, arrRoads, arrNodes) # (After saving: it is no part of the saved file.)
+	if not bolStreets:
+		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts)
 
 
 func _wait_for(intTask: int) -> void:

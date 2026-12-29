@@ -40,12 +40,13 @@ static func path_for(intSeed: int) -> String:
 
 
 ## Keeps the saved islands of the INT_KEEP seeds made last, about 10 MB each, and deletes older ones: they
-## are made again if that seed is ever chosen. Never this seed's, nor any other file.
+## are made again if that seed is ever chosen. Never this seed's, one the player gave a name
+## (IslandList), nor any other file.
 static func tidy(intSeed: int, strFolder: String = STR_FOLDER) -> void:
 	var dicUsed: Dictionary = {} # Seed -> when its newest file was saved.
 	for strFile: String in DirAccess.get_files_at(strFolder):
 		var strSeed: String = strFile.trim_prefix("island_").trim_prefix("roads_").trim_suffix(".map")
-		if strSeed.is_valid_int() and strFile in ["island_%s.map" % strSeed, "roads_%s.map" % strSeed] and int(strSeed) != intSeed:
+		if strSeed.is_valid_int() and strFile in ["island_%s.map" % strSeed, "roads_%s.map" % strSeed] and int(strSeed) != intSeed and not IslandList.is_named(int(strSeed)):
 			dicUsed[strSeed] = maxi(int(dicUsed.get(strSeed, 0)), FileAccess.get_modified_time(strFolder.path_join(strFile)))
 	var arrSeeds: Array = dicUsed.keys()
 	arrSeeds.sort_custom(func(strA: String, strB: String) -> bool: return int(dicUsed[strA]) > int(dicUsed[strB]))
@@ -54,6 +55,12 @@ static func tidy(intSeed: int, strFolder: String = STR_FOLDER) -> void:
 			var strPath: String = strFolder.path_join("%s_%s.map" % [strKind, strSeed])
 			if FileAccess.file_exists(strPath):
 				DirAccess.remove_absolute(strPath)
+
+
+## Whether a saved map fits these settings, without reading all of it.
+static func is_saved(resSettings: IslandSettings) -> bool:
+	var objFile: FileAccess = FileAccess.open(path_for(resSettings.seed), FileAccess.READ) if FileAccess.file_exists(path_for(resSettings.seed)) else null
+	return objFile != null and objFile.get_length() >= 24 and objFile.get_32() == INT_MARK and objFile.get_64() == resSettings.map_key()
 
 
 ## The map for these settings: the saved one if it fits, else a new one, saved if bolSave is on.

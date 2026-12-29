@@ -280,6 +280,43 @@ func _check_bikes(nodMain: Main, ctlTitle: TitleMenu) -> void:
 	ctlTitle.bike_changed.emit()
 
 
+## The rest of the title card: the gear by the bike, and the way to the maps card, to the build card and back.
+func _check_front(nodMain: Main, ctlTitle: TitleMenu) -> void:
+	var recCard: Rect2 = ctlTitle._pnlCard.get_global_rect()
+	_expect(not recCard.intersects(ctlTitle._pnlCorner.get_global_rect()) and Rect2(Vector2.ZERO, ctlTitle.size).encloses(ctlTitle._pnlCorner.get_global_rect()) and is_equal_approx(recCard.size.y, TitleMenu.FLT_HIGH), "the card %s, and the map in the corner %s" % [recCard, ctlTitle._pnlCorner.get_global_rect()])
+	ctlTitle._btnGear.pressed.emit()
+	await _frames(2)
+	_expect(ctlTitle._pnlGear.visible and ctlTitle._lblGear.text == MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike] and not ctlTitle._pnlGear.get_global_rect().intersects(recCard) and not ctlTitle._pnlGear.get_global_rect().intersects(ctlTitle._pnlCorner.get_global_rect()), "the gear opens beside it: %s" % ctlTitle._pnlGear.get_global_rect())
+	await _picture("gear")
+	ctlTitle._sldHelp.value = 0.6
+	_expect(is_equal_approx(nodMain.nodBike.fltHelp, 0.6), "with the riding help")
+	ctlTitle._sldHelp.value = 0.0
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	_expect(not ctlTitle._pnlGear.visible and ctlTitle._pnlCard.visible, "Esc shuts it")
+	ctlTitle._btnMaps.pressed.emit()
+	await _frames(2)
+	_expect(ctlTitle._nodMaps.visible and ctlTitle.in_card() and not ctlTitle._pnlCard.visible and not ctlTitle._pnlCorner.visible and ctlTitle._nodMaps._objPicked.intSeed == GameSettings.intSeed, "Change map, with the one in use picked")
+	await _picture("maps")
+	ctlTitle._nodMaps._btnBuild.pressed.emit()
+	await _frames(2)
+	_expect(ctlTitle._nodBuild.visible and not ctlTitle._nodMaps.visible, "from there to building one")
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	_expect(ctlTitle._nodMaps.visible and not ctlTitle._nodBuild.visible, "Esc leaves that for the maps")
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	_expect(ctlTitle._pnlCard.visible and not ctlTitle.in_card() and not nodMain.needs_loading(), "and those for the title card, with the same map")
+	# Freely, on an island: its streets are always there.
+	ctlTitle._arrKinds[3].pressed.emit()
+	await _frames(2)
+	_expect(nodMain.bolFree and ctlTitle._btnRide.text == "Ride freely" and ctlTitle._lblPick.text == "Start" and ctlTitle._lblStart.text.begins_with("Already") and not ctlTitle._rowRoute.visible, "a free ride, with nothing to load")
+	await _picture("title_free")
+	ctlTitle._arrKinds[0].pressed.emit()
+	await _frames(2)
+	_expect(not nodMain.bolFree and ctlTitle._lblPick.text == "Route", "and practice again")
+
+
 func _check_menus(intOther: int) -> void:
 	var nodMain: Main = current_scene as Main
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
@@ -366,9 +403,11 @@ func _check_menus(intOther: int) -> void:
 	_press(KEY_ESCAPE)
 	await _frames(2)
 	_expect(is_equal_approx(nodMain.nodSun.directional_shadow_max_distance, fltNormal) and ctlTitle._pnlCard.visible, "all back to normal, and Esc leaves the options")
-	_expect(nodMain.needs_loading() and ctlTitle._btnRide.text.begins_with("Load"), "a new tree distance asks to load the island again")
+	_expect(nodMain.needs_loading() and ctlTitle._lblStart.text.begins_with("Loads the new tree distance first"), "a new tree distance has to load the island again: %s" % ctlTitle._lblStart.text)
 	GameSettings.intTrees = 1
 	ctlTitle._show_choices()
+	_expect(ctlTitle._btnRide.text == "Ride" and ctlTitle._lblStart.text.begins_with("Already loaded"), "and back it does not")
+	await _check_front(nodMain, ctlTitle)
 	# Riding and pausing.
 	ctlTitle._btnRide.pressed.emit()
 	await _frames(2)
@@ -500,8 +539,8 @@ func _check_menus(intOther: int) -> void:
 	var vc2Bay: Vector2 = (nodMain.nodTerrain.settings as IslandSettings).vc2Bay
 	ctlTitle = nodMain._ctlMenu as TitleMenu
 	GameSettings.use_phone_settings() # Loaded the way a phone does.
-	ctlTitle._spnSeed.value = intOther
-	_expect(ctlTitle._btnRide.text == "Make island %d" % intOther and ctlTitle._btnLook.disabled, "another seed asks to make that island")
+	ctlTitle._use_map("", intOther, 2)
+	_expect(ctlTitle._lblMap.text == IslandList.title_of(intOther) and ctlTitle._btnRide.text == "Ride" and not ctlTitle._btnRide.disabled and ctlTitle._lblStart.text.contains("%s first" % IslandList.title_of(intOther)) and ctlTitle._optRoute.selected == 2, "another island is picked, with a route, and nothing is loaded yet: %s" % ctlTitle._lblStart.text)
 	await _frames(2)
 	await _picture("seed")
 	GameSettings.intSeason = 4
@@ -510,10 +549,17 @@ func _check_menus(intOther: int) -> void:
 	await _frames(3)
 	await _loaded()
 	nodMain = current_scene as Main
-	_expect(nodMain.nodTerrain.settings.seed == intOther and (nodMain.nodTerrain.settings as IslandSettings).vc2Bay != vc2Bay and nodMain._ctlMenu is TitleMenu, "a different island, back at the title screen")
+	_expect(nodMain.bolPlaying and nodMain.nodBike.objRoute != null and nodMain.intRoute == 2 and nodMain._ctlMenu == null and Main.enmAfter == Main.After.TITLE, "one press loads it and gets on the bike")
+	_press(KEY_ESCAPE)
+	await _frames(2)
+	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
+	await _loaded()
+	_expect(nodMain.nodTerrain.settings.seed == intOther and (nodMain.nodTerrain.settings as IslandSettings).vc2Bay != vc2Bay and nodMain._ctlMenu is TitleMenu, "a different island, and back to the title screen")
 	_expect(nodMain.nodTerrain.cell_resolution == 32 and nodMain.nodTerrain.water_material.shader.resource_path.ends_with("sea_light.gdshader") and not nodMain.nodSun.shadow_enabled and not nodMain.needs_loading(), "with the settings of a phone")
 	_expect((load("res://game/island/island.tres") as IslandSettings).seed == 1, "the island in the project is untouched")
 	await _picture("other_island")
+	GameSettings.intRoute = 0
+	nodMain.choose_route(0)
 	await _check_outside(nodMain)
 	GameSettings.intSeed = GameSettings.INT_FIRST_SEED
 
@@ -564,17 +610,16 @@ func _check_about(ctlTitle: TitleMenu) -> void:
 func _check_events(nodMain: Main) -> void:
 	var nodRace: RaceEvent = nodMain.nodRace
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
-	_expect(ctlTitle._optFree.item_count == 4 and ctlTitle._optFree.selected == 0 and not ctlTitle._optLaps.visible and not ctlTitle._rowRivals.visible, "practice at first, without laps or rivals to pick")
+	_expect(ctlTitle._arrKinds.size() == 4 and ctlTitle._arrKinds[0].button_pressed and not ctlTitle._rowRoute.visible and not ctlTitle._rowRivals.visible, "practice at first, without laps or rivals to pick")
 	for intKind: int in [RaceEvent.Kind.RACE, RaceEvent.Kind.TRIAL]:
 		var bolRace: bool = intKind == RaceEvent.Kind.RACE
 		var strKind: String = "race" if bolRace else "trial"
 		ctlTitle = nodMain._ctlMenu as TitleMenu
-		ctlTitle._optFree.select(intKind)
-		ctlTitle._optFree.item_selected.emit(intKind)
+		ctlTitle._arrKinds[intKind].pressed.emit()
 		ctlTitle._optLaps.select(1)
 		ctlTitle._optLaps.item_selected.emit(1)
 		await _frames(2)
-		_expect(ctlTitle._pnlCard.size.y < 880.0 and ctlTitle._optLaps.visible and ctlTitle._rowRivals.visible == bolRace, "the %s on the title card, which still fits: %s, \"%s\"" % [strKind, ctlTitle._pnlCard.get_global_rect(), ctlTitle._lblRoute.text])
+		_expect(ctlTitle._pnlCard.size.y < 880.0 and ctlTitle._rowRoute.visible and ctlTitle._rowRivals.visible == bolRace, "the %s on the title card, which still fits: %s, \"%s\"" % [strKind, ctlTitle._pnlCard.get_global_rect(), ctlTitle._lblRoute.text])
 		await _picture("title_" + strKind)
 		ctlTitle._btnRide.pressed.emit()
 		await _frames(2)
@@ -637,11 +682,11 @@ func _check_events(nodMain: Main) -> void:
 		await _loaded()
 		_expect(nodMain._ctlMenu is TitleMenu and not nodRace.is_on() and nodRace.get_child_count() == 0, "back on the title card, and the event is gone")
 	ctlTitle = nodMain._ctlMenu as TitleMenu
+	_expect(ctlTitle._lblTotal.text.ends_with(" miles in all"), "how far it is altogether: %s" % ctlTitle._lblTotal.text)
 	_expect(ctlTitle._lblRoute.text.contains("Best "), "with the time to beat: \"%s\"" % ctlTitle._lblRoute.text)
 	await _check_stops(nodMain)
 	ctlTitle = nodMain._ctlMenu as TitleMenu
-	ctlTitle._optFree.select(0)
-	ctlTitle._optFree.item_selected.emit(0)
+	ctlTitle._arrKinds[0].pressed.emit()
 	GameSettings.intLaps = 3
 	nodMain.nodMap._show_time(nodMain.nodBike) # (Hidden here, it still has room for the lap time.)
 
@@ -653,8 +698,7 @@ func _check_stops(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
 	var ctlPits: PitHud = nodMain.nodHud.get_node("PitHud") as PitHud
-	ctlTitle._optFree.select(RaceEvent.Kind.RACE)
-	ctlTitle._optFree.item_selected.emit(RaceEvent.Kind.RACE)
+	ctlTitle._arrKinds[RaceEvent.Kind.RACE].pressed.emit()
 	var bolFew: bool = ctlTitle._chkStops.visible
 	ctlTitle._optLaps.select(2)
 	ctlTitle._optLaps.item_selected.emit(2)
@@ -738,7 +782,7 @@ func _check_outside(nodMain: Main) -> void:
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
 	GameSettings.intSeason = 3
 	ctlTitle._show_choices()
-	_expect(ctlTitle._btnRide.text == "Load autumn", "another season asks to be loaded")
+	_expect(ctlTitle._btnRide.text == "Ride" and ctlTitle._lblStart.text.begins_with("Loads autumn first"), "another season is loaded first: %s" % ctlTitle._lblStart.text)
 	GameSettings.intSeason = 4
 	GameSettings.intWeather = Weather.Mode.DRY
 	nodMain.use_options()

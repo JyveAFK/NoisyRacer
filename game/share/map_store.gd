@@ -10,9 +10,6 @@ extends RefCounted
 const STR_KIND: String = "maps"
 ## Which version of each map came from a server.
 const STR_KEPT: String = "user://places/from_server.cfg"
-## No more routes and points of one than this are shown.
-const INT_MOST_ROUTES: int = 40
-const INT_MOST_POINTS: int = 4000
 
 enum State {
 	NEW,    ## Not here yet.
@@ -21,9 +18,8 @@ enum State {
 	OTHER,  ## The player has a file of their own with that name.
 }
 
-## What is on the server. "entry" is for the server's functions; the rest is what the .info says, checked: "file", "bytes", "title",
-## "about", "news", "based_on", "made" (Strings), "wide" and "long" (m, 0 if not known), "free", "routes" ({"name", "miles", "line"
-## (PackedVector2Array, metres from the middle)}) and "picture" (Texture2D or null).
+## What is on the server: for each what MapInfo.read() makes of its .info, with "file" (its name), "bytes" (its size) and "entry", which is
+## for the server's functions.
 var arrMaps: Array[Dictionary] = []
 
 var _nodServer: NoisyServer
@@ -49,48 +45,9 @@ func look() -> String:
 
 
 static func _read(dicEntry: Dictionary) -> Dictionary:
-	var objJson: JSON = JSON.new() # (Unlike parse_string() it is quiet about nonsense.)
-	var dicInfo: Dictionary = objJson.data if objJson.parse(str(dicEntry.info)) == OK and objJson.data is Dictionary else {}
-	var arrRoutes: Array[Dictionary] = []
-	if dicInfo.get("routes") is Array:
-		for varRoute: Variant in (dicInfo.routes as Array).slice(0, INT_MOST_ROUTES):
-			if varRoute is Dictionary:
-				arrRoutes.append({"name": _text(varRoute, "name", 80), "miles": _number(varRoute, "miles"), "line": _line((varRoute as Dictionary).get("line"))})
-	var strTitle: String = _text(dicInfo, "name", 80)
-	return {
-		"entry": dicEntry, "file": dicEntry.name, "bytes": int(dicEntry.bytes), "title": strTitle if not strTitle.is_empty() else PlaceMap.title_of(str(dicEntry.name)),
-		"about": _text(dicInfo, "about", 600), "news": _text(dicInfo, "news", 300), "based_on": _text(dicInfo, "based_on", 120), "made": _text(dicInfo, "made", 20),
-		"wide": _number(dicInfo, "wide"), "long": _number(dicInfo, "long"), "free": dicInfo.get("free") is bool and bool(dicInfo.free),
-		"routes": arrRoutes, "picture": _picture(dicInfo.get("picture")),
-	}
-
-
-static func _text(dicFrom: Dictionary, strKey: String, intMost: int) -> String:
-	return (dicFrom[strKey] as String).strip_edges().left(intMost) if dicFrom.get(strKey) is String else ""
-
-
-static func _number(dicFrom: Dictionary, strKey: String) -> float:
-	return maxf(float(dicFrom[strKey]), 0.0) if dicFrom.get(strKey) is float and is_finite(float(dicFrom[strKey])) else 0.0
-
-
-static func _line(varLine: Variant) -> PackedVector2Array:
-	var vc2Out: PackedVector2Array = PackedVector2Array()
-	if varLine is Array:
-		var arrLine: Array = varLine
-		for intAt: int in range(0, mini(arrLine.size() - 1, INT_MOST_POINTS * 2), 2):
-			if arrLine[intAt] is float and arrLine[intAt + 1] is float:
-				vc2Out.append(Vector2(float(arrLine[intAt]), float(arrLine[intAt + 1])))
-	return vc2Out
-
-
-static func _picture(varData: Variant) -> Texture2D:
-	if not varData is String or (varData as String).is_empty():
-		return null
-	var bytData: PackedByteArray = Marshalls.base64_to_raw(varData as String)
-	if bytData.size() < 4 or bytData[0] != 0xFF or bytData[1] != 0xD8:
-		return null
-	var imgLand: Image = Image.new()
-	return ImageTexture.create_from_image(imgLand) if imgLand.load_jpg_from_buffer(bytData) == OK else null
+	var dicMap: Dictionary = MapInfo.read(str(dicEntry.info), PlaceMap.title_of(str(dicEntry.name)))
+	dicMap.merge({"entry": dicEntry, "file": str(dicEntry.name), "bytes": int(dicEntry.bytes)})
+	return dicMap
 
 
 static func state_of(dicMap: Dictionary) -> State:
@@ -149,6 +106,7 @@ func install(dicMap: Dictionary, cbProgress: Callable = Callable()) -> String:
 	var cfgKept: ConfigFile = _kept()
 	cfgKept.set_value("maps", str(dicMap.file), str(dicEntry.hash))
 	cfgKept.save(STR_KEPT)
+	MapInfo.keep(str(dicMap.file), str(dicEntry.info))
 	PlaceMap.keep(true)
 	return ""
 

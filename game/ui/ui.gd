@@ -7,6 +7,11 @@ extends RefCounted
 
 const COL_CARD: Color = Color(0.06, 0.12, 0.1)
 const COL_EDGE: Color = Color(0.96, 0.66, 0.13)
+## A block on a card, text on something bright, and text that matters less.
+const COL_BLOCK: Color = Color(0.08, 0.15, 0.12)
+const COL_DARK: Color = Color(0.08, 0.13, 0.11)
+const COL_FAINT: Color = Color(0.76, 0.83, 0.79)
+const COL_NEWS: Color = Color(1.0, 0.83, 0.54)
 
 
 static func theme() -> Theme:
@@ -24,11 +29,7 @@ static func theme() -> Theme:
 			thmMenus.set_stylebox(strState, strKind, sbxButton)
 	for strState: String in ["normal", "hover", "pressed", "hover_pressed"]:
 		thmMenus.set_stylebox(strState, "CheckButton", StyleBoxEmpty.new())
-	var sbxFocus: StyleBoxFlat = StyleBoxFlat.new()
-	sbxFocus.draw_center = false
-	sbxFocus.border_color = COL_EDGE
-	sbxFocus.set_border_width_all(2)
-	sbxFocus.set_corner_radius_all(8)
+	var sbxFocus: StyleBoxFlat = _ring(COL_EDGE)
 	for strKind: String in ["Button", "OptionButton", "CheckButton"]:
 		thmMenus.set_stylebox("focus", strKind, sbxFocus)
 	return thmMenus
@@ -71,8 +72,82 @@ static func button(strText: String, cbPressed: Callable, fltHeight: float = 46.0
 	btnNew.text = strText
 	btnNew.custom_minimum_size = Vector2(0.0, fltHeight)
 	btnNew.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btnNew.pressed.connect(cbPressed)
+	if cbPressed.is_valid():
+		btnNew.pressed.connect(cbPressed)
 	return btnNew
+
+
+## The one button that matters most on a card: big and amber.
+static func main_button(strText: String, cbPressed: Callable, fltHeight: float = 56.0) -> Button:
+	var btnNew: Button = button(strText, cbPressed, fltHeight)
+	btnNew.add_theme_font_size_override("font_size", 24)
+	for strState: String in ["normal", "hover", "pressed", "disabled"]:
+		var sbxState: StyleBoxFlat = _box({"normal": COL_EDGE, "hover": COL_EDGE.lightened(0.2), "pressed": COL_EDGE.darkened(0.15), "disabled": Color(COL_EDGE.darkened(0.6), 0.6)}[strState])
+		sbxState.content_margin_left = 24.0
+		sbxState.content_margin_right = 24.0
+		btnNew.add_theme_stylebox_override(strState, sbxState)
+	for strState: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		btnNew.add_theme_color_override(strState, COL_DARK)
+	btnNew.add_theme_stylebox_override("focus", _ring(Color.WHITE)) # (Amber would not show.)
+	return btnNew
+
+
+## One of a few to pick from, all in sight: the picked one is light. Buttons with the same group let go of each other.
+static func pick_button(strText: String, grpAll: ButtonGroup, cbPressed: Callable, fltHeight: float = 46.0) -> Button:
+	var btnNew: Button = button(strText, cbPressed, fltHeight)
+	btnNew.toggle_mode = true
+	btnNew.button_group = grpAll
+	for strState: String in ["pressed", "hover_pressed"]:
+		btnNew.add_theme_stylebox_override(strState, _box(Color(0.91, 0.94, 0.91)))
+	for strState: String in ["font_pressed_color", "font_hover_pressed_color"]:
+		btnNew.add_theme_color_override(strState, COL_DARK)
+	btnNew.clip_text = true
+	return btnNew
+
+
+## A darker block inside a card, with this in it.
+static func block(ctlInside: Control, fltMargin: float = 10.0) -> PanelContainer:
+	var pnlBlock: PanelContainer = PanelContainer.new()
+	var sbxBlock: StyleBoxFlat = _box(COL_BLOCK)
+	sbxBlock.set_corner_radius_all(12)
+	sbxBlock.set_content_margin_all(fltMargin)
+	pnlBlock.add_theme_stylebox_override("panel", sbxBlock)
+	pnlBlock.add_child(ctlInside)
+	return pnlBlock
+
+
+## Text that may take several lines, as wide as there is room.
+static func words(strText: String, intSize: int, colText: Color = Color.WHITE) -> Label:
+	var lblWords: Label = text(strText, intSize)
+	lblWords.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lblWords.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lblWords.add_theme_color_override("font_color", colText)
+	return lblWords
+
+
+## Takes up the room that is left.
+static func gap() -> Control:
+	var ctlGap: Control = Control.new()
+	ctlGap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ctlGap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return ctlGap
+
+
+static func _box(colBack: Color) -> StyleBoxFlat:
+	var sbxNew: StyleBoxFlat = StyleBoxFlat.new()
+	sbxNew.bg_color = colBack
+	sbxNew.set_corner_radius_all(8)
+	sbxNew.set_content_margin_all(8.0)
+	return sbxNew
+
+
+static func _ring(colRing: Color) -> StyleBoxFlat:
+	var sbxRing: StyleBoxFlat = StyleBoxFlat.new()
+	sbxRing.draw_center = false
+	sbxRing.border_color = colRing
+	sbxRing.set_border_width_all(2)
+	sbxRing.set_corner_radius_all(8)
+	return sbxRing
 
 
 ## Things side by side.

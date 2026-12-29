@@ -213,16 +213,14 @@ func _check_streets(nodRace: Main) -> void:
 	nodRace.nodStats._bolChanged = true
 	nodRace.nodStats.save()
 	var ctlTitle: TitleMenu = nodRace._ctlMenu as TitleMenu
-	var intFree: int = ctlTitle._optFree.item_count - 1
-	ctlTitle._optFree.select(intFree)
-	ctlTitle._optFree.item_selected.emit(intFree)
-	_expect(GameSettings.bolFree and nodRace.needs_loading() and ctlTitle._btnRide.text == "Load every street", "picking free ride offers to load every street")
+	ctlTitle._arrKinds[-1].pressed.emit()
+	_expect(GameSettings.bolFree and nodRace.needs_loading() and ctlTitle._lblStart.text.begins_with("Loads every street first"), "picking free ride offers to load every street")
 	var intSidecar: int = GameSettings.ARR_BIKE_ORDER.find(MotorbikeController.Class.SIDECAR)
 	_expect(ctlTitle._rowBike.is_visible_in_tree() and ctlTitle._optBike.item_count == GameSettings.ARR_BIKE_ORDER.size(), "with every bike to choose from, before they are loaded")
 	ctlTitle._optBike.select(intSidecar)
 	ctlTitle._optBike.item_selected.emit(intSidecar)
-	_expect(ctlTitle._btnRide.text == "Load every street" and nodRace.needs_loading(), "and choosing one still offers to load them")
-	ctlTitle._btnRide.pressed.emit()
+	_expect(ctlTitle._lblStart.text.begins_with("Loads every street first") and nodRace.needs_loading(), "and choosing one still offers to load them")
+	reload_current_scene() # (Not with Start, which would go straight on to the ride.)
 	await process_frame
 	var nodMain: Main = await _loaded()
 	var objNet: RoadNet = nodMain.get_net()
@@ -230,7 +228,7 @@ func _check_streets(nodRace: Main) -> void:
 	_expect(objLights != null and objLights.arrPoles.size() >= 3 and objNet.junction_of(0).objLights == null, "traffic lights where the map has them, and nowhere else")
 	ctlTitle = nodMain._ctlMenu as TitleMenu
 	_expect(objNet.bolStreets and objNet.arrRoads.size() == 7 and not nodMain.needs_loading(), "and then they are there")
-	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblPick.text == "Start", "with its starts to choose from")
+	_expect(ctlTitle._optRoute.item_count == 2 and ctlTitle._btnRide.text == "Ride freely" and ctlTitle._lblPick.text == "Start", "with its starts to choose from")
 	_expect(ctlTitle._rowBike.is_visible_in_tree() and ctlTitle._optBike.selected == intSidecar and nodMain.nodBike.enmClass == MotorbikeController.Class.SIDECAR, "and the bike that was chosen")
 	var intSuperbike: int = GameSettings.ARR_BIKE_ORDER.find(MotorbikeController.Class.SUPERBIKE)
 	ctlTitle._optBike.select(intSuperbike)

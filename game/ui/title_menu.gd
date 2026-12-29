@@ -1,17 +1,15 @@
 class_name TitleMenu
 extends Control
-## The title card: which map (an island made from a seed, or the file of a real place), what kind of ride (practice, a time
-## trial, a race or a free ride) on which route, how many laps, with or without pit stops, against how good rivals, class of
-## bike, time of day and how much help, then Ride. Another seed or season has to be loaded before its routes are known, so the
-## main button then loads it and comes back here. The same goes for the tree distance on the options card. Every choice is
-## saved when it is made.
+## The title card. It keeps the map, bike and kind of ride of last time, so that Start is mostly all there is to press: the map with "Change map"
+## beside it, the kind of ride (practice, a time trial, a race or a free ride), the route, laps with or without pit stops, how good the
+## rivals are, bike, time of day, season and weather. Start loads whatever that needs first, and then starts by itself; the line under it says
+## so. The map with the picked route shows in the corner. Every choice is saved when it is made.
 ##
 ## Drop it in: Main makes one in its Menus layer, with nodMain set, and listens to its signals.
 
+## Start, and a look round. Main loads first if it has to (needs_loading()).
 signal ride_pressed
 signal look_pressed
-## Load the island again, for another seed, season or tree distance.
-signal load_pressed
 signal time_changed
 signal bike_changed
 signal route_changed
@@ -19,13 +17,19 @@ signal route_changed
 signal free_changed
 signal options_changed
 
-## This many of a real place's credits fit on the card, with OpenStreetMap's first. All are on the About page.
-const INT_CREDITS: int = 2
+const FLT_WIDE: float = 660.0
+const FLT_HIGH: float = 840.0
+## From here on the right is free of the card.
+const FLT_BESIDE: float = 48.0 + FLT_WIDE + 24.0
+const FLT_PICTURE: float = 400.0
+const FLT_LABEL: float = 130.0
 
 ## What stands under the start of a free ride, and with a map file from before it had all the streets.
-const STR_FREE: String = "No barriers and no clock: turn off anywhere"
+const STR_FREE: String = "Every road open: turn off anywhere, no clock"
 const STR_OLD_MAP: String = "Only the routes' roads: make this map file again for every street"
 const STR_ROUTES_ONLY: String = "Only the routes' roads: this city has no other streets to ride"
+## The gear beside the bike: teeth and a hole, drawn as the button's icon.
+const STR_GEAR: String = "<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='3.2'/><circle cx='12' cy='12' r='7'/><path d='M12 1.8V5M12 19v3.2M1.8 12H5M19 12h3.2M4.8 4.8L7 7M17 17l2.2 2.2M4.8 19.2L7 17M17 7l2.2-2.2'/></svg>"
 
 var nodMain: Main
 
@@ -36,31 +40,39 @@ var _btnAbout: Button
 var _nodShare: ShareMenu
 var _btnShare: Button
 var _nodMaps: MapsMenu
+var _nodBuild: BuildMenu
 var _btnMaps: Button
-var _spnSeed: SpinBox
-var _btnFirst: Button
-var _optFree: OptionButton # Practice, time trial, race, free ride.
+var _picMap: MapPicture
+var _lblMap: Label
+var _lblSize: Label
+var _arrKinds: Array[Button] = [] # Practice, time trial, race, free ride.
 var _optLaps: OptionButton
 var _chkStops: CheckButton
+var _lblTotal: Label
 var _rowRivals: Control
-var _lblMotto: Label
 var _btnRide: Button
+var _lblStart: Label # What pressing it does first.
 var _btnLook: Button
 var _optRoute: OptionButton
-var _lblRoute: Label
-var _arrFiles: Array[String] = [] # The map files, in the order of the choice, after the island.
-var _optMap: OptionButton
-var _btnRemove: Button # In a browser only.
-var _objPicker: MapPicker = null
-var _arrRideRows: Array[Control] = [] # What only an island has.
+var _arrRoutes: Array[Dictionary] = [] # What is in it: {"name", "miles"}, 0 if not known.
 var _lblPick: Label
-var _rowPick: Control # These, and _btnLook, a real place with a route has too.
-var _rowRoute: Control
-var _rowHelp: Control
-var _rowBike: Control # Shows whenever _rowPick does.
+var _rowPick: Control
+var _rowRoute: Control # The laps.
+var _rowBike: Control
 var _optBike: OptionButton
-var _lblKeys: Label
+var _btnGear: Button
+var _pnlGear: PanelContainer
+var _lblGear: Label
 var _sldHelp: HSlider
+var _pnlCorner: PanelContainer
+var _picRoute: MapPicture
+var _lblRouteName: Label
+var _lblRoute: Label
+var _lblKeys: Label
+## What is known of the picked map, whether that is more than its name, and of which it is.
+var _dicInfo: Dictionary = {}
+var _bolKnown: bool = false
+var _strInfoOf: String = ""
 
 
 func _ready() -> void:
@@ -69,67 +81,34 @@ func _ready() -> void:
 	theme = Ui.theme()
 	_pnlCard = PanelContainer.new()
 	add_child(_pnlCard)
-	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, 720.0) # (As wide as the row with the laps may get, so that it stays the same.)
-	boxCard.add_theme_constant_override("separation", 10) # (Many rows, on a screen that may be only 900 high.)
-	boxCard.add_child(Ui.title(str(ProjectSettings.get_setting("application/config/name")), 62))
-	_lblMotto = Ui.title("Closed public roads, against the clock", 20)
-	boxCard.add_child(_lblMotto)
+	var boxCard: VBoxContainer = Ui.fill_card(_pnlCard, FLT_WIDE)
+	boxCard.add_theme_constant_override("separation", 12)
+	_pnlCard.custom_minimum_size = Vector2(FLT_WIDE, FLT_HIGH) # (Always as high, so that Start stays where it is.)
+	_pnlCard.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 48)
+	boxCard.add_child(Ui.title(str(ProjectSettings.get_setting("application/config/name")), 46))
+	boxCard.add_child(_map_block())
 
-	_optMap = Ui.choice([], -1, func(intPick: int) -> void:
-		GameSettings.strPlace = "" if intPick == 0 else _arrFiles[intPick - 1]
-		GameSettings.save_settings()
-		_show_choices())
-	var btnFolder: Button = Ui.button("Folder", _open_folder)
-	btnFolder.tooltip_text = "Where to put map files of real places"
-	btnFolder.size_flags_horizontal = Control.SIZE_FILL
-	btnFolder.visible = not (GameSettings.is_handheld() or GameSettings.in_browser())
-	_optMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_optMap.fit_to_longest_item = false
-	_optMap.clip_text = true
-	_btnMaps = Ui.button(MapsMenu.button_text(), _show_maps)
-	_btnMaps.tooltip_text = "Maps of real places on the server: put one in the game, or save its file"
-	_btnMaps.size_flags_horizontal = Control.SIZE_FILL
-	var arrMapRow: Array[Control] = [_optMap, _btnMaps, btnFolder]
-	if GameSettings.in_browser():
-		arrMapRow.append_array(_browser_buttons())
-	boxCard.add_child(Ui.row("Map", Ui.side_by_side(arrMapRow)))
-	_list_maps()
+	var grpKinds: ButtonGroup = ButtonGroup.new()
+	var arrNames: Array[String] = ["Practice", "Time trial", "Race of %d" % (nodMain.nodRace.arrNames.size() + 1), "Free ride"]
+	var arrHelp: Array[String] = ["Laps without end on a closed route", "Alone against the clock", "Against computer riders", "Anywhere, with every road open"]
+	var arrKinds: Array[Control] = []
+	for intKind: int in arrNames.size():
+		var btnKind: Button = Ui.pick_button(arrNames[intKind], grpKinds, _on_kind.bind(intKind), 48.0)
+		btnKind.custom_minimum_size.x = 100.0
+		btnKind.tooltip_text = arrHelp[intKind]
+		btnKind.add_theme_font_size_override("font_size", 20)
+		arrKinds.append(btnKind)
+		_arrKinds.append(btnKind)
+	var rowKinds: HBoxContainer = Ui.side_by_side(arrKinds)
+	rowKinds.add_theme_constant_override("separation", 8)
+	boxCard.add_child(rowKinds)
 
-	_spnSeed = SpinBox.new()
-	_spnSeed.max_value = GameSettings.INT_MOST_SEED
-	_spnSeed.value = GameSettings.intSeed
-	_spnSeed.update_on_text_changed = true
-	_spnSeed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_spnSeed.value_changed.connect(func(fltValue: float) -> void:
-		GameSettings.intSeed = int(fltValue)
-		_show_choices())
-	var btnRandom: Button = Ui.button("Random", func() -> void: _spnSeed.value = randi_range(2, GameSettings.INT_MOST_SEED))
-	_btnFirst = Ui.button("Back to %d" % GameSettings.INT_FIRST_SEED, func() -> void: _spnSeed.value = GameSettings.INT_FIRST_SEED)
-	btnRandom.size_flags_horizontal = Control.SIZE_FILL
-	_btnFirst.size_flags_horizontal = Control.SIZE_FILL
-	_arrRideRows.append(Ui.row("Island seed", Ui.side_by_side([_spnSeed, btnRandom, _btnFirst])))
-	boxCard.add_child(_arrRideRows[-1])
-
-	var arrRides: Array[String] = ["Practice", "Time trial", "Race of %d" % (nodMain.nodRace.arrNames.size() + 1), "Free ride"]
-	_optFree = Ui.choice(arrRides, GameSettings.intEvent if not GameSettings.bolFree else arrRides.size() - 1, func(intPick: int) -> void:
-		var bolWas: bool = GameSettings.bolFree
-		GameSettings.bolFree = intPick == arrRides.size() - 1
-		if not GameSettings.bolFree:
-			GameSettings.intEvent = intPick
-		GameSettings.save_settings()
-		if GameSettings.bolFree != bolWas:
-			free_changed.emit()
-		_show_choices())
-	_optFree.tooltip_text = "Practice: laps without end on a closed route. Time trial: alone against the clock. Race: against computer riders. Free ride: anywhere, with every road open"
-	_optFree.size_flags_horizontal = Control.SIZE_FILL
 	_optRoute = Ui.choice([], -1, _on_route)
-	_optRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_optRoute.fit_to_longest_item = false # (Real places have long names.)
 	_optRoute.clip_text = true
-	_rowPick = Ui.row("Route", Ui.side_by_side([_optFree, _optRoute])) # (In one row: the card just fits on the screen.)
+	_rowPick = _row("Route", _optRoute)
 	_lblPick = _rowPick.get_child(0) as Label
 	boxCard.add_child(_rowPick)
-	_lblRoute = Ui.text("", 18)
 	var arrLaps: Array[String] = []
 	for intLaps: int in range(1, RaceEvent.INT_MOST_LAPS + 1):
 		arrLaps.append("%d lap%s" % [intLaps, "" if intLaps == 1 else "s"])
@@ -138,32 +117,42 @@ func _ready() -> void:
 		GameSettings.save_settings()
 		_show_choices())
 	_optLaps.size_flags_horizontal = Control.SIZE_FILL
-	_lblRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chkStops = Ui.tick("Pit stops", GameSettings.bolStops, func(bolOn: bool) -> void:
 		GameSettings.bolStops = bolOn
 		GameSettings.save_settings()
 		_show_choices())
 	_chkStops.tooltip_text = "From %d laps on. A tank of fuel does not last the distance, tyres wear, and so does your patience for the toilet: stop in the bay on the left just past the line" % RaceEvent.INT_STOP_LAPS
-	_rowRoute = Ui.row("", Ui.side_by_side([_optLaps, _chkStops, _lblRoute]))
+	_lblTotal = Ui.text("", 18)
+	_lblTotal.add_theme_color_override("font_color", Ui.COL_FAINT)
+	_lblTotal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lblTotal.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_rowRoute = _row("Laps", Ui.side_by_side([_optLaps, _chkStops, _lblTotal]))
 	boxCard.add_child(_rowRoute)
-	_rowRivals = Ui.row("Rivals", Ui.slider(0.05, GameSettings.fltRivals, func(fltValue: float) -> String: return "%.2f" % fltValue, func(fltValue: float) -> void:
+	_rowRivals = _row("Rivals", Ui.slider(0.05, GameSettings.fltRivals, func(fltValue: float) -> String: return "%.2f" % fltValue, func(fltValue: float) -> void:
 		GameSettings.fltRivals = fltValue
 		GameSettings.save_settings()))
 	_rowRivals.tooltip_text = "How good they are: 0 slow and careful, 0.5 about as quick as auto, 1 close to the limit"
 	boxCard.add_child(_rowRivals)
+
 	_optBike = Ui.bike_choice(GameSettings.intBike, func(intClass: int) -> void:
 		GameSettings.intBike = intClass
 		GameSettings.save_settings()
 		bike_changed.emit()
 		_sldHelp.value = GameSettings.fltHelp # Each bike has its own.
 		_show_choices())
-	_rowBike = Ui.row("Bike", _optBike)
+	_optBike.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btnGear = Ui.button("", func() -> void: _show_gear(not _pnlGear.visible))
+	_btnGear.icon = _gear_icon()
+	_btnGear.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btnGear.custom_minimum_size.x = 56.0
+	_btnGear.size_flags_horizontal = Control.SIZE_FILL
+	_btnGear.tooltip_text = "Set up this bike"
+	_rowBike = _row("Bike", Ui.side_by_side([_optBike, _btnGear]))
 	boxCard.add_child(_rowBike)
-	boxCard.add_child(Ui.row("Time of day", Ui.choice(GameSettings.ARR_TIME_NAMES, GameSettings.intTime, func(intPick: int) -> void:
+	boxCard.add_child(_row("Time of day", Ui.choice(GameSettings.ARR_TIME_NAMES, GameSettings.intTime, func(intPick: int) -> void:
 		GameSettings.intTime = intPick
 		GameSettings.save_settings()
 		time_changed.emit())))
-
 	var rowSeason: HBoxContainer = Ui.side_by_side([
 		Ui.choice(GameSettings.ARR_SEASON_NAMES, GameSettings.intSeason, func(intPick: int) -> void:
 			GameSettings.intSeason = intPick
@@ -174,182 +163,207 @@ func _ready() -> void:
 			GameSettings.save_settings()
 			options_changed.emit())])
 	(rowSeason.get_child(-1) as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	boxCard.add_child(Ui.row("Season", rowSeason))
+	boxCard.add_child(_row("Season", rowSeason))
+	boxCard.add_child(Ui.gap())
 
+	_btnRide = Ui.main_button("", _on_ride, 66.0)
+	_btnRide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btnRide.add_theme_font_size_override("font_size", 28)
+	boxCard.add_child(_btnRide)
+	_lblStart = Ui.words("", 17, Ui.COL_FAINT)
+	_lblStart.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boxCard.add_child(_lblStart)
+	_btnLook = Ui.button("Look round", func() -> void: look_pressed.emit())
+	_btnLook.tooltip_text = "Fly over the map with the camera"
+	_btnAbout = Ui.button("About", _show_about)
+	_btnShare = Ui.button("Friends", _show_share)
+	_btnShare.tooltip_text = "Ride with friends live, share your best laps, and race their ghosts"
+	var arrButtons: Array[Control] = [_btnLook, _btnShare, Ui.button("Options", _show_options), _btnAbout]
+	if not GameSettings.in_browser():
+		arrButtons.append(Ui.button("Quit", func() -> void: get_tree().quit()))
+	for ctlButton: Control in arrButtons:
+		ctlButton.add_theme_font_size_override("font_size", 19)
+	var rowButtons: HBoxContainer = Ui.side_by_side(arrButtons)
+	rowButtons.add_theme_constant_override("separation", 8)
+	boxCard.add_child(rowButtons)
+	_make_corner()
+	_make_gear()
+	_make_cards()
+	_show_choices()
+	_btnRide.grab_focus.call_deferred()
+
+
+## A row whose label is narrower than on the other cards.
+static func _row(strLabel: String, ctlControl: Control) -> HBoxContainer:
+	var boxRow: HBoxContainer = Ui.row(strLabel, ctlControl)
+	(boxRow.get_child(0) as Control).custom_minimum_size.x = FLT_LABEL
+	return boxRow
+
+
+## The picked map at the top of the card.
+func _map_block() -> Control:
+	_picMap = MapPicture.new()
+	_picMap.custom_minimum_size = Vector2(140.0, 100.0)
+	_picMap.bolNear = true
+	_picMap.fltThick = 2.0
+	_lblMap = Ui.words("", 25)
+	_lblMap.max_lines_visible = 2
+	_lblMap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_lblSize = Ui.words("", 17, Ui.COL_FAINT)
+	var boxWords: VBoxContainer = VBoxContainer.new()
+	boxWords.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	boxWords.alignment = BoxContainer.ALIGNMENT_CENTER
+	boxWords.add_theme_constant_override("separation", 2)
+	boxWords.add_child(_lblMap)
+	boxWords.add_child(_lblSize)
+	_btnMaps = Ui.button("Change map", _show_maps)
+	_btnMaps.tooltip_text = "The maps you have, new ones from the server, and building your own"
+	_btnMaps.size_flags_horizontal = Control.SIZE_FILL
+	_btnMaps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var boxMap: HBoxContainer = Ui.side_by_side([_picMap, boxWords, _btnMaps])
+	boxMap.add_theme_constant_override("separation", 16)
+	return Ui.block(boxMap)
+
+
+## Bottom right: the map with the route, and beside it the keys and whose map data it is.
+func _make_corner() -> void:
+	_picRoute = MapPicture.new()
+	_picRoute.custom_minimum_size = Vector2(FLT_PICTURE - 28.0, 280.0)
+	_picRoute.bolNear = true
+	_lblRouteName = Ui.words("", 19)
+	_lblRoute = Ui.words("", 17, Ui.COL_FAINT)
+	var boxCorner: VBoxContainer = VBoxContainer.new()
+	boxCorner.add_theme_constant_override("separation", 4)
+	for ctlOne: Control in [_picRoute, _lblRouteName, _lblRoute] as Array[Control]:
+		boxCorner.add_child(ctlOne)
+	_pnlCorner = Ui.block(boxCorner, 14.0)
+	_pnlCorner.custom_minimum_size.x = FLT_PICTURE
+	add_child(_pnlCorner)
+	_pnlCorner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 48)
+	_pnlCorner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_pnlCorner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	var lblVersion: Label = Ui.text("Version %s" % ProjectSettings.get_setting("application/config/version"), 13)
+	add_child(lblVersion)
+	lblVersion.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	_lblKeys = Ui.words("", 15)
+	_lblKeys.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_lblKeys.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.6))
+	_lblKeys.add_theme_constant_override("outline_size", 5)
+	add_child(_lblKeys)
+	_lblKeys.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lblKeys.offset_left = FLT_BESIDE
+	_lblKeys.offset_right = -FLT_PICTURE - 72.0
+	_lblKeys.offset_bottom = -48.0
+	_lblKeys.offset_top = 0.0
+	_lblKeys.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## What the gear by the bike opens. Colours and tuning go here later.
+func _make_gear() -> void:
+	_pnlGear = PanelContainer.new()
+	_pnlGear.visible = false
+	add_child(_pnlGear)
+	var boxGear: VBoxContainer = Ui.fill_card(_pnlGear, FLT_PICTURE)
+	_pnlGear.offset_left = FLT_BESIDE
+	_pnlGear.offset_right = FLT_BESIDE + FLT_PICTURE
+	_lblGear = Ui.text("", 26)
+	_lblGear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var btnShut: Button = Ui.button("Done", func() -> void: _show_gear(false))
+	btnShut.size_flags_horizontal = Control.SIZE_FILL
+	boxGear.add_child(Ui.side_by_side([_lblGear, btnShut]))
+	boxGear.add_child(Ui.text("Riding help"))
 	var boxHelp: HBoxContainer = Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
 		GameSettings.fltHelp = fltValue
 		GameSettings.save_settings()
 		options_changed.emit())
 	_sldHelp = boxHelp.get_child(0) as HSlider
-	_rowHelp = Ui.row("Riding help", boxHelp)
-	_rowHelp.tooltip_text = "Each bike has its own"
-	boxCard.add_child(_rowHelp)
+	boxGear.add_child(boxHelp)
+	boxGear.add_child(Ui.words("0 leaves it all to you, 1 rides by itself. Each bike keeps its own.", 17, Ui.COL_FAINT))
 
-	_btnRide = Ui.button("", _on_ride, 62.0)
-	_btnRide.add_theme_font_size_override("font_size", 28)
-	boxCard.add_child(_btnRide)
-	_btnLook = Ui.button("Look round the island", func() -> void: look_pressed.emit())
-	boxCard.add_child(_btnLook)
-	_btnAbout = Ui.button("About", _show_about)
-	_btnShare = Ui.button("Friends", _show_share)
-	_btnShare.tooltip_text = "Ride with friends live, share your best laps, and race their ghosts"
-	var arrButtons: Array[Control] = [Ui.button("Options", _show_options), _btnShare, _btnAbout]
-	if not GameSettings.in_browser():
-		arrButtons.append(Ui.button("Quit", func() -> void: get_tree().quit()))
-	boxCard.add_child(Ui.side_by_side(arrButtons))
-	_lblKeys = Ui.text("", 16)
-	_lblKeys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	boxCard.add_child(_lblKeys)
-	var lblVersion: Label = Ui.text("Version %s" % ProjectSettings.get_setting("application/config/version"), 13)
-	add_child(lblVersion)
-	lblVersion.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 
+static func _gear_icon() -> Texture2D:
+	var imgGear: Image = Image.new()
+	return ImageTexture.create_from_image(imgGear) if imgGear.load_svg_from_string(STR_GEAR) == OK else null
+
+
+func _show_gear(bolOn: bool) -> void:
+	_pnlGear.visible = bolOn
+	_lblGear.text = MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike]
+	if bolOn:
+		_sldHelp.grab_focus()
+	else:
+		_btnGear.grab_focus()
+
+
+## The other cards, which take the place of this one.
+func _make_cards() -> void:
 	_nodOptions = OptionsMenu.new()
-	_nodOptions.visible = false
-	add_child(_nodOptions)
-	_nodOptions.changed.connect(func() -> void: options_changed.emit())
-	_nodOptions.closed.connect(_hide_options)
 	_nodAbout = AboutMenu.new()
-	_nodAbout.visible = false
-	add_child(_nodAbout)
-	_nodAbout.closed.connect(_hide_about)
 	_nodShare = ShareMenu.new()
 	_nodShare.nodMain = nodMain
-	_nodShare.visible = false
-	add_child(_nodShare)
-	_nodShare.closed.connect(_hide_share)
 	_nodMaps = MapsMenu.new()
 	_nodMaps.nodServer = nodMain.nodShare.nodServer
-	_nodMaps.visible = false
-	add_child(_nodMaps)
-	_nodMaps.closed.connect(_hide_maps)
-	_nodMaps.installed.connect(_pick_map)
-	_show_choices()
-	_btnRide.grab_focus.call_deferred()
+	_nodBuild = BuildMenu.new()
+	for ctlOther: Control in [_nodOptions, _nodAbout, _nodShare, _nodMaps, _nodBuild] as Array[Control]:
+		ctlOther.visible = false
+		add_child(ctlOther)
+	_nodOptions.changed.connect(func() -> void: options_changed.emit())
+	_nodOptions.closed.connect(_hide_options)
+	_nodAbout.closed.connect(_hide.bind(_nodAbout))
+	_nodShare.closed.connect(_hide.bind(_nodShare))
+	_nodMaps.closed.connect(_hide.bind(_nodMaps))
+	_nodMaps.used.connect(_use_map)
+	_nodMaps.build_pressed.connect(func() -> void:
+		_nodMaps.leave()
+		_nodBuild.open())
+	_nodBuild.closed.connect(func(intSeed: int) -> void:
+		if intSeed > 0:
+			_nodMaps.open("", intSeed)
+		else:
+			_nodMaps.open(GameSettings.strPlace, GameSettings.intSeed, _optRoute.selected))
 
 
-func _open_folder() -> void:
-	DirAccess.make_dir_recursive_absolute(PlaceMap.STR_FOLDER)
-	OS.shell_open(ProjectSettings.globalize_path(PlaceMap.STR_FOLDER))
+# ---------------------------------------------------------------- choosing
 
-
-func _list_maps() -> void:
-	_arrFiles = PlaceMap.files()
-	_optMap.clear()
-	_optMap.add_item("Island from a seed")
-	for strFile: String in _arrFiles:
-		_optMap.add_item(PlaceMap.title_of(strFile))
-	_optMap.selected = _arrFiles.find(GameSettings.strPlace) + 1
-
-
-## In place of the folder, which a browser can't show: adding a map file from the player's own computer or phone, and
-## taking the picked one out again.
-func _browser_buttons() -> Array[Control]:
-	_objPicker = MapPicker.new()
-	_objPicker.picked.connect(_on_map_file)
-	_objPicker.failed.connect(func(strWhy: String) -> void: _lblKeys.text = strWhy + ".")
-	tree_exiting.connect(_objPicker.close)
-	var btnAdd: Button = Ui.button("Add", _objPicker.choose)
-	btnAdd.tooltip_text = "Choose the map file of a real place (.nrmap). It stays in this browser and is not sent anywhere"
-	btnAdd.size_flags_horizontal = Control.SIZE_FILL
-	_btnRemove = Ui.button("×", _on_remove_map) # (Short, so that long names fit beside it.)
-	_btnRemove.tooltip_text = "Take this map out of the browser. Your own file stays where it is"
-	_btnRemove.size_flags_horizontal = Control.SIZE_FILL
-	return [btnAdd, _btnRemove]
-
-
-## A map file from the browser: keeps it and picks it.
-func _on_map_file(strFrom: String, bytFile: PackedByteArray) -> void:
-	var strFile: String = PlaceMap.add(strFrom, bytFile)
-	if strFile.is_empty():
-		_lblKeys.text = "%s is not a map file, or there is no room for it in the browser." % strFrom
-		return
-	_pick_map(strFile)
-
-
-func _on_remove_map() -> void:
-	PlaceMap.remove(GameSettings.strPlace)
-	_pick_map("")
-	_optMap.grab_focus() # (The button that had it is gone.)
-
-
-func _pick_map(strFile: String) -> void:
+## What was picked on the maps card. Nothing is loaded until Start.
+func _use_map(strFile: String, intSeed: int, intRoute: int) -> void:
 	GameSettings.strPlace = strFile
+	if strFile.is_empty():
+		GameSettings.intSeed = intSeed
+	if intRoute >= 0 and strFile.is_empty():
+		GameSettings.intRoute = intRoute # (All islands have the same ones.)
+	elif intRoute >= 0:
+		var dicPicked: Dictionary = MapInfo.of_place(strFile)
+		if not dicPicked.is_empty() and intRoute < (dicPicked.routes as Array).size():
+			GameSettings.strPlaceRoute = str(dicPicked.routes[intRoute].name)
 	GameSettings.save_settings()
-	_list_maps()
+	_strInfoOf = "" # (It may be a new file of the same name.)
+	_hide(_nodMaps)
 	_show_choices()
+	if not nodMain.needs_loading():
+		free_changed.emit() # (With the route.)
 
 
-func _show_choices() -> void:
-	if _btnRemove != null:
-		_btnRemove.visible = not GameSettings.strPlace.is_empty()
-	var bolLoad: bool = nodMain.needs_loading()
-	for ctlRow: Control in _arrRideRows:
-		ctlRow.visible = GameSettings.strPlace.is_empty()
-	var bolRide: bool = GameSettings.strPlace.is_empty() or (not bolLoad and nodMain.get_place() != null and nodMain.can_ride())
-	_list_routes()
-	_lblPick.text = "Start" if GameSettings.bolFree else "Route"
-	# (With streets to load, or the routes again, it can be put back.)
-	_rowPick.visible = bolRide or (not GameSettings.strPlace.is_empty() and nodMain.get_place() != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and nodMain.get_place().bolHasStreets)
-	_optRoute.visible = bolRide
-	_rowBike.visible = _rowPick.visible # (The bike can be chosen before the streets are loaded, and is kept.)
-	for ctlRow: Control in [_rowRoute, _rowHelp, _btnLook]:
-		ctlRow.visible = bolRide
-	_optLaps.visible = event() != RaceEvent.Kind.PRACTICE
-	_chkStops.visible = _optLaps.visible and RaceEvent.can_stop(GameSettings.intLaps)
-	(_rowRoute.get_child(0) as Label).text = "Laps" if _optLaps.visible else ""
-	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE
-	_lblMotto.visible = not _rowRivals.visible # (Or the card would be higher than the screen.)
-	_btnLook.text = "Look round the island"
-	_lblKeys.add_theme_font_size_override("font_size", 16 if GameSettings.strPlace.is_empty() else 13)
-	if not GameSettings.strPlace.is_empty():
-		_show_place(bolLoad)
-		return
-	_btnFirst.disabled = GameSettings.intSeed == GameSettings.INT_FIRST_SEED
-	var bolSameIsland: bool = nodMain.get_place() == null and nodMain.can_ride() and nodMain.nodTerrain.settings.seed == GameSettings.intSeed
-	_btnLook.disabled = bolLoad
-	_lblKeys.text = _riding_keys()
-	_btnRide.disabled = false
-	_btnRide.text = _ride_text()
-	if bolLoad:
-		_btnRide.text = "Load the new tree distance"
-		if not bolSameIsland:
-			_btnRide.text = "Make island %d" % GameSettings.intSeed
-		elif nodMain.enmSeason != GameSettings.season():
-			_btnRide.text = "Load %s" % Seasons.ARR_NAMES[GameSettings.season()].to_lower()
-	if GameSettings.bolFree:
-		_lblRoute.text = STR_FREE
-	elif bolSameIsland:
-		var objRoute: RoadRoute = nodMain.get_net().arrRoutes[GameSettings.intRoute]
-		_lblRoute.text = _about(objRoute)
-	else:
-		_lblRoute.text = "Its length shows once the island is made"
-
-
-## The island's routes, or those of the real place that is loaded, with the picked one shown.
-func _list_routes() -> void:
-	var arrNames: Array[String] = []
-	var intPicked: int = GameSettings.intRoute
-	if GameSettings.strPlace.is_empty():
-		for arrPlan: Array in RoadNet.ARR_ROUTES:
-			arrNames.append(str(arrPlan[0]))
-	elif nodMain.get_place() != null and nodMain.can_ride():
-		arrNames = nodMain.route_names()
-		intPicked = nodMain.wanted_route()
-	_optRoute.clear()
-	for strRoute: String in arrNames:
-		_optRoute.add_item(strRoute)
-	_optRoute.selected = intPicked if intPicked < arrNames.size() else -1
+func _on_kind(intKind: int) -> void:
+	var bolWas: bool = GameSettings.bolFree
+	GameSettings.bolFree = intKind == _arrKinds.size() - 1
+	if not GameSettings.bolFree:
+		GameSettings.intEvent = intKind
+	GameSettings.save_settings()
+	if GameSettings.bolFree != bolWas:
+		free_changed.emit()
+	_show_choices()
 
 
 func _on_route(intPick: int) -> void:
 	if GameSettings.strPlace.is_empty():
 		GameSettings.intRoute = intPick
 	else:
-		GameSettings.strPlaceRoute = _optRoute.get_item_text(intPick)
+		GameSettings.strPlaceRoute = str(_arrRoutes[intPick].name)
 	GameSettings.save_settings()
 	_show_choices()
-	route_changed.emit()
+	if not nodMain.needs_loading():
+		route_changed.emit()
 
 
 ## What kind of ride on a route is picked, if any.
@@ -357,134 +371,212 @@ static func event() -> RaceEvent.Kind:
 	return GameSettings.intEvent as RaceEvent.Kind if not GameSettings.bolFree else RaceEvent.Kind.PRACTICE
 
 
-static func _ride_text() -> String:
-	return ["Ride", "Start the time trial", "Start the race"][event()]
+# ---------------------------------------------------------------- showing it
+
+## Main calls this too, when more is known of the loaded map.
+func refresh() -> void:
+	_strInfoOf = ""
+	_show_choices()
+
+
+func _look_up() -> void:
+	var strWanted: String = "%s %d" % [GameSettings.strPlace, GameSettings.intSeed]
+	if _strInfoOf == strWanted:
+		return
+	_strInfoOf = strWanted
+	var bolIsland: bool = GameSettings.strPlace.is_empty()
+	_dicInfo = MapInfo.of_island(GameSettings.intSeed) if bolIsland else MapInfo.of_place(GameSettings.strPlace)
+	_bolKnown = not _dicInfo.is_empty()
+	if not _bolKnown:
+		_dicInfo = MapInfo.bare_island(GameSettings.intSeed) if bolIsland else MapInfo.bare_place(GameSettings.strPlace)
+
+
+func _show_choices() -> void:
+	_look_up()
+	var bolLoad: bool = nodMain.needs_loading()
+	var bolIsland: bool = GameSettings.strPlace.is_empty()
+	var bolFault: bool = not bolLoad and not bolIsland and nodMain.get_place() == null
+	_list_routes(bolLoad)
+	# (A map with nothing to ride on is only flown over.)
+	var bolRide: bool = not bolFault and (not _arrRoutes.is_empty() if not bolLoad else bolIsland or not _arrRoutes.is_empty() or bool(_dicInfo.free) or not _bolKnown)
+	var bolCanFree: bool = bool(_dicInfo.free)
+
+	_lblMap.text = str(_dicInfo.title)
+	_lblSize.text = ", ".join([MapInfo.count_text(_dicInfo).capitalize() if (_dicInfo.routes as Array).is_empty() else MapInfo.count_text(_dicInfo), MapInfo.size_text(_dicInfo)].filter(func(strPart: String) -> bool: return not strPart.is_empty()))
+	for intKind: int in _arrKinds.size():
+		_arrKinds[intKind].set_pressed_no_signal(intKind == (GameSettings.intEvent if not GameSettings.bolFree else _arrKinds.size() - 1))
+		_arrKinds[intKind].disabled = not bolRide and not (intKind == _arrKinds.size() - 1 and bolCanFree)
+	_lblPick.text = "Start" if GameSettings.bolFree else "Route"
+	_rowPick.visible = bolRide and not _arrRoutes.is_empty()
+	_rowRoute.visible = bolRide and event() != RaceEvent.Kind.PRACTICE
+	_chkStops.visible = RaceEvent.can_stop(GameSettings.intLaps)
+	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE
+	_rowBike.visible = bolRide
+	_btnLook.visible = bolRide
+	_lblGear.text = MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike]
+
+	var strTitle: String = str(_dicInfo.title)
+	_btnRide.text = (["Ride", "Start the time trial", "Start the race"][event()] if not GameSettings.bolFree else "Ride freely") if bolRide else "Fly over %s" % strTitle
+	_btnRide.disabled = bolFault
+	_btnLook.disabled = bolFault
+	_lblStart.text = "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault] if bolFault else "%s first, then starts by itself" % _what_loads() if bolLoad else "Already loaded: starts straight away"
+	_show_route(bolLoad, bolRide, bolCanFree)
+	var arrLines: Array[String] = [_riding_keys() if bolRide else "W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints."]
+	if not bolIsland and not bolFault:
+		arrLines.append(MapsMenu.STR_CREDIT)
+	_lblKeys.text = "\n\n".join(arrLines)
+
+
+## The route's own lines: how far, and once it is loaded how long a lap takes and what there is to beat.
+func _show_route(bolLoad: bool, bolRide: bool, bolCanFree: bool) -> void:
+	var intPicked: int = _optRoute.selected if bolRide else -1
+	var fltMiles: float = float(_arrRoutes[intPicked].miles) if intPicked >= 0 else 0.0
+	_lblTotal.text = "%.1f miles in all" % (fltMiles * float(GameSettings.intLaps)) if fltMiles > 0.0 else ""
+	var intShown: int = -1
+	if intPicked >= 0:
+		intShown = -1 if GameSettings.bolFree else _shown_as(str(_arrRoutes[intPicked].name))
+	_picMap.show_map(_dicInfo, intShown)
+	_picRoute.show_map(_dicInfo, intShown)
+	_lblRouteName.text = str(_dicInfo.title) if intPicked < 0 else str(_arrRoutes[intPicked].name) if not GameSettings.bolFree else "From %s" % _arrRoutes[intPicked].name
+	_lblRoute.visible = bolRide
+	if GameSettings.bolFree:
+		_lblRoute.text = STR_FREE if bolCanFree or GameSettings.strPlace.is_empty() else STR_OLD_MAP if not _is_city() else STR_ROUTES_ONLY
+	elif not bolLoad and nodMain.can_ride() and not nodMain.bolFree and intPicked >= 0:
+		_lblRoute.text = _about(nodMain.get_net().arrRoutes[posmod(intPicked, nodMain.get_net().arrRoutes.size())])
+	else:
+		_lblRoute.text = "%.1f miles a lap" % fltMiles if fltMiles > 0.0 else "Its length shows once the map is made"
+
+
+## Which of the map's routes has this name, or -1.
+func _shown_as(strName: String) -> int:
+	var arrInfo: Array[Dictionary] = _dicInfo.routes
+	return arrInfo.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == strName)
+
+
+func _is_city() -> bool:
+	return nodMain.get_place() != null and not nodMain.get_place().strLook.is_empty() and not nodMain.needs_loading()
+
+
+## The routes, or on a free ride the places to start: of the map that is loaded, or as far as they are known of another one.
+func _list_routes(bolLoad: bool) -> void:
+	_arrRoutes.clear()
+	var bolIsland: bool = GameSettings.strPlace.is_empty()
+	if not bolLoad:
+		if nodMain.can_ride() and nodMain.get_place() != null or bolIsland:
+			var arrNames: Array[String] = nodMain.route_names()
+			for intRoute: int in arrNames.size():
+				_arrRoutes.append({"name": arrNames[intRoute], "miles": nodMain.get_net().arrRoutes[intRoute].length() / ViewHud.FLT_MILE if not GameSettings.bolFree and not nodMain.bolFree else 0.0})
+	else:
+		for dicRoute: Dictionary in _dicInfo.routes:
+			_arrRoutes.append({"name": str(dicRoute.name), "miles": float(dicRoute.miles) if not GameSettings.bolFree else 0.0})
+	var intPicked: int = GameSettings.intRoute if bolIsland else maxi(_arrRoutes.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == GameSettings.strPlaceRoute), 0)
+	_optRoute.clear()
+	for dicRoute: Dictionary in _arrRoutes:
+		_optRoute.add_item(MapDetails.route_text(dicRoute))
+	_optRoute.selected = intPicked if intPicked < _arrRoutes.size() else -1
+
+
+## What Start has to load before the ride, in a few words.
+func _what_loads() -> String:
+	var strTitle: String = str(_dicInfo.title)
+	var objPlace: PlaceMap = nodMain.get_place()
+	if GameSettings.strPlace.is_empty():
+		if objPlace != null or nodMain.nodTerrain.settings.seed != GameSettings.intSeed or not nodMain.strPlacePath.is_empty():
+			return "%s %s" % ["Loads" if IslandBuilder.is_made(GameSettings.intSeed) else "Makes", strTitle]
+	elif nodMain.strPlacePath.get_file() != GameSettings.strPlace:
+		return "Loads %s" % strTitle
+	if nodMain.enmSeason != GameSettings.season():
+		return "Loads %s" % Seasons.ARR_NAMES[GameSettings.season()].to_lower()
+	if objPlace != null and objPlace.bolHasStreets and GameSettings.bolFree != nodMain.bolFree:
+		return "Loads every street" if GameSettings.bolFree else "Loads the routes"
+	return "Loads %s" % ("the new tree distance" if nodMain.is_same_land() else strTitle)
 
 
 ## In an event: all its laps together, and what there is to beat.
 func _about(objRoute: RoadRoute) -> String:
 	if event() == RaceEvent.Kind.PRACTICE:
-		return _about_route(objRoute)
-	var strAll: String = "%.1f miles, about %s" % [objRoute.length() * float(GameSettings.intLaps) / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime * float(GameSettings.intLaps))]
+		return "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
+	var strAll: String = "%.1f miles, about %s in all" % [objRoute.length() * float(GameSettings.intLaps) / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime * float(GameSettings.intLaps))]
 	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps, GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps) and objRoute.objPit != null)
-	var strNext: String = "\n" if _chkStops.visible else ". " # (Beside the pit stops there is less room.)
 	if event() == RaceEvent.Kind.TRIAL:
 		var objBest: RaceRecords.Trial = nodMain.nodRace.objRecords.trial(objRoute.strName, strKind)
-		return strAll + (strNext + "Best %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")
+		return strAll + ("\nBest %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")
 	var objRaces: RaceRecords.Races = nodMain.nodRace.objRecords.races(objRoute.strName, strKind)
-	return strAll + (strNext + "Won %d of %d" % [objRaces.wins(), objRaces.finished()] if objRaces.finished() > 0 else "")
-
-
-static func _about_route(objRoute: RoadRoute) -> String:
-	return "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
+	return strAll + ("\nWon %d of %d" % [objRaces.wins(), objRaces.finished()] if objRaces.finished() > 0 else "")
 
 
 static func _riding_keys() -> String:
 	if GameSettings.touch_shown():
-		return "On the bike: hold the left or right half of the screen to lean, further out\nfor more. Up arrow: accelerate. Down arrow: brakes."
-	return "On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause\nGamepad: triggers, left stick, Y, Start"
-
-
-## A real place, with who its data is from: to ride if its file has a route, or only to fly over.
-func _show_place(bolLoad: bool) -> void:
-	var strTitle: String = PlaceMap.title_of(GameSettings.strPlace)
-	var objPlace: PlaceMap = nodMain.get_place()
-	if bolLoad or objPlace == null:
-		_btnRide.text = "Load %s" % strTitle
-		if objPlace != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and objPlace.bolHasStreets and GameSettings.bolFree != nodMain.bolFree:
-			_btnRide.text = "Load every street" if GameSettings.bolFree else "Load the routes"
-		_btnRide.disabled = not bolLoad
-		_lblKeys.text = "" if bolLoad or nodMain.strPlaceFault.is_empty() else "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault]
-		return
-	_btnRide.text = "Fly over %s" % objPlace.strName
-	var strKeys: String = "This map has no route to ride. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints."
-	if nodMain.can_ride():
-		_btnRide.text = _ride_text()
-		_btnLook.text = "Look round %s" % objPlace.strName
-		_btnLook.disabled = false
-		if not nodMain.bolFree:
-			_lblRoute.text = _about(nodMain.get_net().arrRoutes[nodMain.wanted_route()])
-		elif objPlace.bolHasStreets:
-			_lblRoute.text = STR_FREE
-		else:
-			_lblRoute.text = STR_OLD_MAP if objPlace.strLook.is_empty() else STR_ROUTES_ONLY
-		strKeys = _riding_keys()
-	var arrLines: Array[String] = [strKeys, "", "Based on %s" % objPlace.strBasedOn]
-	arrLines.append_array(objPlace.arrCredits.slice(0, INT_CREDITS))
-	if objPlace.arrCredits.size() > INT_CREDITS:
-		arrLines.append("The other credits are under About.")
-	arrLines.append(objPlace.strWarning)
-	_lblKeys.text = "\n".join(arrLines)
+		return "On the bike: hold the left or right half of the screen to lean, further out for more. Up arrow: accelerate. Down arrow: brakes."
+	return "On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause.\nGamepad: triggers, left stick, Y, Start."
 
 
 func _on_ride() -> void:
 	GameSettings.save_settings()
-	if nodMain.needs_loading():
-		load_pressed.emit()
-	elif not nodMain.can_ride():
-		look_pressed.emit()
-	else:
-		ride_pressed.emit()
+	ride_pressed.emit()
 
 
-## The options, Friends, the server's maps or the About page are up, in place of the title card.
+# ---------------------------------------------------------------- the other cards
+
+## The options, Friends, the maps or the About page are up, in place of the title card.
 func in_card() -> bool:
-	return _nodOptions.visible or _nodAbout.visible or _nodShare.visible or _nodMaps.visible
+	return _nodOptions.visible or _nodAbout.visible or _nodShare.visible or _nodMaps.visible or _nodBuild.visible
+
+
+func _show_own(bolOn: bool) -> void:
+	for ctlOwn: Control in [_pnlCard, _pnlCorner, _lblKeys] as Array[Control]:
+		ctlOwn.visible = bolOn
+	_pnlGear.visible = false
+
+
+func _hide(ctlOther: Control) -> void:
+	ctlOther.visible = false
+	_show_own(true)
+	({_nodAbout: _btnAbout, _nodShare: _btnShare}.get(ctlOther, _btnRide) as Button).grab_focus()
 
 
 func _show_share() -> void:
-	_pnlCard.visible = false
+	_show_own(false)
 	_nodShare.open()
 
 
-func _hide_share() -> void:
-	_nodShare.visible = false
-	_pnlCard.visible = true
-	_btnShare.grab_focus()
-
-
 func _show_maps() -> void:
-	_pnlCard.visible = false
-	_nodMaps.open()
-
-
-func _hide_maps() -> void:
-	_pnlCard.visible = true
-	_btnMaps.grab_focus()
+	_show_own(false)
+	_nodMaps.open(GameSettings.strPlace, GameSettings.intSeed, _shown_as(str(_arrRoutes[_optRoute.selected].name)) if _optRoute.selected >= 0 else -1)
 
 
 func _show_about() -> void:
-	_pnlCard.visible = false
+	_show_own(false)
 	_nodAbout.open()
 
 
-func _hide_about() -> void:
-	_nodAbout.visible = false
-	_pnlCard.visible = true
-	_btnAbout.grab_focus()
-
-
 func _show_options() -> void:
-	_pnlCard.visible = false
+	_show_own(false)
 	_nodOptions.open()
 
 
 func _hide_options() -> void:
-	_nodOptions.visible = false
-	_pnlCard.visible = true
+	_hide(_nodOptions)
 	_sldHelp.value = GameSettings.fltHelp
 	_show_choices()
-	_btnRide.grab_focus()
 
 
 func _unhandled_input(evInput: InputEvent) -> void:
-	if evInput.is_action_pressed("ui_cancel") and in_card():
-		get_viewport().set_input_as_handled()
-		if _nodAbout.visible:
-			_hide_about()
-		elif _nodShare.visible:
-			_hide_share()
-		elif _nodMaps.visible:
-			_nodMaps.close()
-		else:
-			_hide_options()
+	if not evInput.is_action_pressed("ui_cancel"):
+		return
+	if not in_card():
+		if _pnlGear.visible:
+			get_viewport().set_input_as_handled()
+			_show_gear(false)
+		return
+	get_viewport().set_input_as_handled()
+	if _nodMaps.visible:
+		_nodMaps.close()
+	elif _nodBuild.visible:
+		_nodBuild.close()
+	elif _nodOptions.visible:
+		_hide_options()
+	elif _nodAbout.visible:
+		_hide(_nodAbout)
+	else:
+		_hide(_nodShare)
