@@ -10,10 +10,10 @@ extends RefCounted
 ##
 ## A place is a road's number, metres along it, and metres across (right of the middle is positive).
 
-enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST, ESTATE }
+enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST, ESTATE, TRACK }
 enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL, PARAPET, PIT }
 
-const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast", "Housing estate"]
+const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast", "Housing estate", "Racetrack"]
 
 ## Stretches set by hand, which win over what the land says: the island's seed, the whole road's number
 ## in RoadPlanner.plan(), from and to in metres along that road, and the Kind.

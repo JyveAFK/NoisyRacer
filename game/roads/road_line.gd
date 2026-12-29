@@ -25,6 +25,10 @@ var intWhole: int = 0
 var fltBefore: float = 0.0
 ## A small lane among the streets of a real place: narrower, without lines, paths or lamps.
 var bolLane: bool = false
+## A racetrack: only lines along its edges, and nothing beside it but grass and trees; and how wide it is, from edge to
+## edge (m). From the map file; 0 is as wide as any road.
+var bolTrack: bool = false
+var fltWide: float = 0.0
 ## In a real place, how big a road it is: 0 is a main road, 6 a street people live on, 7 a lane. -1 is not known.
 var intRank: int = -1
 ## The same at its start and at its end, where a road of a race route may have become another; and whether one really has

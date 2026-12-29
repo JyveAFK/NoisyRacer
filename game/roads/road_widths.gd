@@ -95,6 +95,8 @@ static func widen(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> voi
 		objRoad.fltExtra.resize(objRoad.vc3Points.size())
 		if objRoad.bolLane:
 			objRoad.fltExtra.fill(FLT_LANE_HALF - RoadNet.FLT_HALF_WIDTH)
+		elif objRoad.fltWide > 0.0:
+			objRoad.fltExtra.fill(objRoad.fltWide * 0.5 - RoadNet.FLT_HALF_WIDTH)
 		for intPoint: int in objRoad.fltApart.size():
 			objRoad.fltExtra[intPoint] = side_middle(objRoad.fltApart[intPoint])
 		objRoad.fltGravelLeft.resize(objRoad.vc3Points.size())

@@ -9,6 +9,11 @@ extends RefCounted
 ## The kinds of tree, in the order the terrain has them: its own, then its tree_mix (in main.tscn).
 enum Sort { BROAD, TALL, SMALL, SHRUB }
 
+## Woods along a racetrack: the first trees this far from the tarmac (m), and this share of its stretches has them, each so
+## long (m).
+const FLT_BY_TRACK: float = 9.0
+const FLT_TRACK_WOODS: float = 0.6
+const FLT_TRACK_STRETCH: float = 260.0
 ## A trunk stays this far from the middle of every road (m).
 const FLT_CLEAR: float = RoadNet.FLT_HALF_WIDTH + 1.3
 ## And this far from the walls of a house (m).
@@ -62,6 +67,11 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 				_add(Sort.SMALL, fltSide, fltAt, fltOut + 1.2 + fltDice, 4.5 + fltDice * 3.0, 4.0, 0.15))
 		_row(fltSide, fltFrom, fltTo, 7, 110.0, RoadSides.Kind.FARMLAND, func(fltAt: float, fltOut: float, fltDice: float) -> void:
 			_add(Sort.BROAD if fltDice < 0.5 else Sort.SMALL, fltSide, fltAt, fltOut + 2.0 + fltDice * 4.0, 6.0 + fltDice * 4.0, 0.0, 0.05))
+		for intBack: int in 3:
+			_row(fltSide, fltFrom, fltTo, 9 + intBack, 8.0, RoadSides.Kind.TRACK, func(fltAt: float, _fltOut: float, fltDice: float) -> void:
+				if _dice(floori(fltAt / FLT_TRACK_STRETCH), 60 + int(fltSide)) < FLT_TRACK_WOODS:
+					var fltOther: float = fposmod(fltDice * 7.0, 1.0)
+					_add([Sort.TALL, Sort.BROAD, Sort.SMALL][mini(int(fltDice * 3.0), 2)], fltSide, fltAt, FLT_BY_TRACK + float(intBack) * 6.0 + fltOther * 4.0, 9.0 + fposmod(fltDice * 5.0, 1.0) * 7.0 + float(intBack), 0.0, 0.05 + float(intBack) * 0.1, true))
 		if _objNet.objSides.estate_side(_objRoad) == -fltSide: # Over the hedge opposite the estate.
 			_row(fltSide, fltFrom, fltTo, 8, 9.0, RoadSides.Kind.ESTATE, func(fltAt: float, fltOut: float, fltDice: float) -> void:
 				_add(Sort.BROAD if fltDice < 0.6 else Sort.SMALL, fltSide, fltAt, fltOut + 0.8 + fltDice * 1.5, 7.0 + fltDice * 5.0, 7.0, 0.05))

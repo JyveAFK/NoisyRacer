@@ -18,6 +18,8 @@ const ARR_LANES: Array[String] = ["lanes_from", "lanes_to"]
 const ARR_RANKS: Array[String] = ["rank_from", "rank_to"]
 const ARR_GIVES: Array[String] = ["gives_from", "gives_to"]
 const INT_MOST_LANES: int = 3
+## A racetrack can be this wide (m; NoisyMapMaker's track.py has the same).
+const VC2_TRACK_WIDE: Vector2 = Vector2(8.0, 16.0)
 
 var dicCourse: Dictionary = {}
 ## The streets instead (PlaceMap.dicStreets), if there are any, with their points.
@@ -103,6 +105,10 @@ func plan(resFrom: IslandSettings) -> void:
 			objRoad.vc3Points.append(Vector3(float(arrLine[intAt]), float(arrLine[intAt + 1]), float(arrLine[intAt + 2])))
 		for varBeside: Variant in dicFrom.beside as Array:
 			objRoad.intLooks.append(DIC_BESIDE.get(str(varBeside), -1))
+		if dicFrom.get("track") == true:
+			objRoad.bolTrack = true
+			objRoad.fltWide = float(dicFrom.get("width", 0.0))
+			objRoad.intLooks.fill(RoadSides.Kind.TRACK)
 		objRoad.fltApart = _apart(dicFrom)
 		_read_lanes(objRoad, dicFrom)
 		_read_priority(objRoad, dicFrom)
@@ -165,6 +171,12 @@ static func _lanes_are_good(dicRoad: Dictionary) -> bool:
 		if str(varLanes[2]) != "" and (str(varLanes[2]).split("|").size() != int(varLanes[0]) or not str(varLanes[2]).replace("|", "").lstrip("LAR").is_empty()):
 			return false
 	return true
+
+
+static func _track_is_good(dicRoad: Dictionary) -> bool:
+	if not dicRoad.has("width"):
+		return true
+	return _is_number(dicRoad.width) and float(dicRoad.width) >= VC2_TRACK_WIDE.x and float(dicRoad.width) <= VC2_TRACK_WIDE.y
 
 
 static func _apart_is_good(dicRoad: Dictionary, intCount: int) -> bool:
@@ -295,7 +307,7 @@ static func _road_is_good(dicRoad: Dictionary, intNodes: int) -> bool:
 	var arrLine: Array = dicRoad.line
 	return _is_index(dicRoad.get("from"), intNodes) and _is_index(dicRoad.get("to"), intNodes) and int(dicRoad.from) != int(dicRoad.to) \
 			and float(dicRoad.step) > 0.5 and arrLine.size() % 3 == 0 and arrLine.size() >= INT_LEAST_POINTS * 3 and arrLine.size() <= INT_MOST * 3 and arrLine.all(_is_number) \
-			and _apart_is_good(dicRoad, floori(float(arrLine.size()) / 3.0)) and _lanes_are_good(dicRoad) and _bridges_are_good(dicRoad)
+			and _apart_is_good(dicRoad, floori(float(arrLine.size()) / 3.0)) and _lanes_are_good(dicRoad) and _bridges_are_good(dicRoad) and _track_is_good(dicRoad)
 
 
 static func _node_is_good(dicNode: Dictionary, arrPoints: Array[int]) -> bool:

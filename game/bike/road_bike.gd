@@ -38,9 +38,8 @@ const FLT_LOST: float = 60.0
 const INT_SKIP: int = 8
 ## Less time than this in the air is a bump, not a jump (s).
 const FLT_JUMP_TIME: float = 0.25
-## Easy and auto keep at most this far from the middle (m). When the player lets go, they take about
+## When the player lets go, easy and auto take about
 ## this long to straighten up (s): gently, or sharply where the road edge is close.
-const FLT_MOST_LINE: float = RoadRoute.FLT_MOST
 const FLT_STRAIGHTEN: float = 1.2
 const FLT_STRAIGHTEN_LEAST: float = 0.35
 ## Easy's line runs this far ahead of the bike while the player leans (s), so it holds on to the road.
@@ -256,9 +255,14 @@ func follow(objOn: RoadRoute, fltFrom: float) -> void:
 	var vc3At: Vector3 = nodTerrain.to_world(global_position)
 	fltAlong = objRoute.keep_on(_nearest(vc3At, fltFrom))
 	fltAcross = _across(vc3At, fltAlong)
-	if absf(fltAcross) > FLT_MOST_LINE * 1.5: # Turned into another road, or round.
+	if absf(fltAcross) > _most_line() * 1.5: # Turned into another road, or round.
 		fltLine = 0.0
 		_bolEasing = false
+
+
+## Easy and auto keep at most this far from the middle (m).
+func _most_line() -> float:
+	return objRoute.fltMost if objRoute != null else RoadRoute.FLT_MOST
 
 
 ## Where it is on the road it is on, which on a free ride need not be the one ahead. Read it only.
@@ -312,7 +316,7 @@ func _on_origin_shifted(vc3Offset: Vector3) -> void:
 
 func _read_controls(fltDelta: float) -> void:
 	if not is_helped() or bolUseOverride or bolCrashed or objRoute == null:
-		fltLine = clampf(fltAcross - _shift(), -FLT_MOST_LINE, FLT_MOST_LINE) if not bolCrashed else 0.0
+		fltLine = clampf(fltAcross - _shift(), -_most_line(), _most_line()) if not bolCrashed else 0.0
 		var fltSway: float = _sway() if not bolCrashed else 0.0
 		if fltSway == 0.0:
 			super(fltDelta)
@@ -414,9 +418,9 @@ func _help(fltDelta: float) -> void:
 	var fltOut: float = vc2Way.cross(vc2Facing) * fltSpeed # How fast it crosses the road, m/s to the right.
 	if bolAuto: # The player shifts the line and it follows, so it never runs off the road.
 		if fltPush > 0.0 and not objRoute.bolOpen: # (On a free ride it chooses the next turning: FreeRide.)
-			fltLine = clampf(fltLine + fltOwn * FLT_SHIFT * fltDelta, -FLT_MOST_LINE, FLT_MOST_LINE)
+			fltLine = clampf(fltLine + fltOwn * FLT_SHIFT * fltDelta, -_most_line(), _most_line())
 	elif fltPush > 0.03:
-		fltLine = clampf(fltAcross - _shift() + fltOut * FLT_LEAD, -FLT_MOST_LINE, FLT_MOST_LINE)
+		fltLine = clampf(fltAcross - _shift() + fltOut * FLT_LEAD, -_most_line(), _most_line())
 	if bolAuto:
 		ride_among(RoadRider.FLT_PACE, fltLine, fltDelta)
 		if objRoute.bolOpen and absf(fltAcross - objRoute.aside(fltAlong, 0.0)) > 1.2 and fltSpeed < FLT_TURN_ROUND * 2.5: # Just turned round: back to the middle first.
@@ -444,7 +448,7 @@ func _uses_bay(fltOwn: float) -> bool:
 	var fltInto: float = wrapf(fltAlong - objRoute.fltPit, -objRoute.length() * 0.5, objRoute.length() * 0.5)
 	if fltInto < -FLT_BAY_FROM or fltInto > PitBay.FLT_LONG:
 		return false
-	return fltAcross < -RoadNet.FLT_HALF_WIDTH + 0.5 or (fltOwn < -0.03 and fltInto < PitBay.FLT_LONG - PitBay.FLT_EASE)
+	return fltAcross < -objRoute.objPit.edge(fltInto) + 0.5 or (fltOwn < -0.03 and fltInto < PitBay.FLT_LONG - PitBay.FLT_EASE)
 
 
 ## Rides by itself on this line, but round whoever is in the way, or behind them where there is no room.
@@ -514,9 +518,9 @@ func _turn_round(vc2Way: Vector2, vc2Facing: Vector2) -> void:
 ## The line is wherever the bike ends up once it has straightened, not one it must swing back to: that
 ## took as hard a lean the other way. With little help (fltShare) it does little of that.
 func _ease_straight(fltOut: float, fltShare: float) -> void:
-	var fltRoom: float = maxf((objRoute.aside(fltAlong, FLT_MOST_LINE * signf(fltOut) - _shift()) - fltAcross) * signf(fltOut), 0.0) # (Less by an island.)
+	var fltRoom: float = maxf((objRoute.aside(fltAlong, _most_line() * signf(fltOut) - _shift()) - fltAcross) * signf(fltOut), 0.0) # (Less by an island.)
 	var fltTime: float = clampf(fltRoom / maxf(absf(fltOut), 0.01), FLT_STRAIGHTEN_LEAST, FLT_STRAIGHTEN)
-	fltLine = clampf(fltAcross - _shift() + fltOut * fltTime, -FLT_MOST_LINE, FLT_MOST_LINE)
+	fltLine = clampf(fltAcross - _shift() + fltOut * fltTime, -_most_line(), _most_line())
 	_bolEasing = absf(fltOut) > 0.12
 	var fltPull: float = fltSpeed * fltSpeed * objRoute.bend_at(fltAlong + fltSpeed * 0.2) - fltOut / fltTime
 	var fltWanted: float = atan(fltPull / FLT_GRAVITY)
