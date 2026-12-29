@@ -1,5 +1,5 @@
 extends SceneTree
-## Checks the classes of bike: what each can do, the sidecar with its passenger, width and racing line, the go-kart, and that laps, ghosts
+## Checks the classes of bike: what each can do, the sidecar with its passenger, width and racing line, the go-kart, the trolley, and that laps, ghosts
 ## and numbers are kept apart, with those from before there were classes as the superbike's.
 ## godot --headless --path . -s tools/class_check.gd
 ## A lap by the automatic rider in a class: bike_check.gd with --class. The player's own numbers and ghosts are left alone.
@@ -33,6 +33,7 @@ func _run() -> void:
 	_check_skater(nodMain)
 	_check_sidecar(nodMain)
 	_check_kart(nodMain)
+	_check_trolley(nodMain)
 	_check_walls(nodMain)
 	_check_line(nodMain)
 	_check_kept(nodMain)
@@ -306,6 +307,86 @@ func _check_kart(nodMain: Main) -> void:
 	nodBike.fltSteerOverride = 0.0
 	nodBike.fltThrottleOverride = 0.0
 	nodBike.bolUseOverride = false
+
+
+## On a level plain the trolley goes up on two wheels, comes down again, or tips over; the riding help's steering never tips it; and one wheel strays.
+func _check_trolley(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	nodMain.choose_bike(MotorbikeController.Class.TROLLEY)
+	nodBike.set_process(false)
+	var nodModel: TrolleyModel = nodBike.nodModel as TrolleyModel
+	_expect(nodModel != null and nodModel.visible and GhostBike.make_bike(MotorbikeController.Class.TROLLEY, Color.RED) is TrolleyModel, "the trolley has its own model, and so does its ghost")
+	var arrKept: Array[Callable] = [nodBike.cbGroundHeight, nodBike.cbWall, nodBike.cbBank, nodBike.cbGrip]
+	nodBike.cbGroundHeight = func(_fltX: float, _fltZ: float) -> float: return 0.0
+	nodBike.cbWall = Callable()
+	nodBike.cbBank = Callable()
+	nodBike.cbGrip = Callable()
+	nodBike.fltGrip = 1.0
+	nodBike.fltCamber = 0.0
+	var intMask: int = nodBike.intWallMask
+	nodBike.intWallMask = 0
+	nodBike.bolUseOverride = true
+	nodBike.fltThrottleOverride = 0.6
+	nodBike.fltBrakeOverride = 0.0
+	nodBike.objWheel.objDice.seed = 1
+	var arrWhy: Array[String] = []
+	var cbCrashed: Callable = func(strWhy: String) -> void: arrWhy.append(strWhy)
+	nodBike.crashed.connect(cbCrashed)
+	for fltSide: float in [-1.0, 1.0]:
+		nodBike.place(Transform3D.IDENTITY, 20.0)
+		nodBike.fltSteerOverride = fltSide
+		var fltTime: float = 0.0
+		while nodBike.fltTip * -fltSide < 0.5 and fltTime < 5.0:
+			_ride(nodBike)
+			fltTime += 1.0 / 60.0
+		var fltUp: float = (nodModel.nodBike.transform * Vector3(TrolleyModel.VC3_BACK.x * fltSide, 0.0, TrolleyModel.VC3_BACK.z)).y
+		var fltDown: float = (nodModel.nodBike.transform * Vector3(-TrolleyModel.VC3_BACK.x * fltSide, 0.0, TrolleyModel.VC3_BACK.z)).y
+		_expect(fltUp > 0.08 and absf(fltDown) < 0.02 and arrWhy.is_empty(), "turned hard to the %s its inside wheels are %.0f cm up after %.1f s" % ["left" if fltSide < 0.0 else "right", fltUp * 100.0, fltTime])
+		nodBike.fltSteerOverride = 0.0
+		fltTime = 0.0
+		while nodBike.fltTip != 0.0 and fltTime < 5.0:
+			_ride(nodBike)
+			fltTime += 1.0 / 60.0
+		_expect(arrWhy.is_empty() and fltTime < 1.0, "let go, and they are down again %.1f s later" % fltTime)
+		nodBike.fltSteerOverride = fltSide
+		fltTime = 0.0
+		while not nodBike.bolCrashed and fltTime < 5.0:
+			_ride(nodBike)
+			fltTime += 1.0 / 60.0
+		_expect(arrWhy == ["tipped over"] and fltTime > 0.6 and fltTime < 2.0 and signf(nodBike._vc3RiderSpeed.dot(nodBike.forward().cross(Vector3.UP))) == -fltSide, "held on, and it tips over after %.1f s, throwing its rider to the outside" % fltTime)
+		for intFrame: int in 90:
+			nodBike.step(1.0 / 60.0)
+			nodBike._pose(1.0 / 60.0)
+		var fltLowest: float = INF
+		for nodItem: Node3D in nodModel._arrShopping:
+			fltLowest = minf(fltLowest, (nodModel.nodBike.transform * nodItem.transform).origin.y)
+		_expect(absf(nodModel.nodBike.transform.basis.y.y) < 0.1 and fltLowest > 0.0 and fltLowest < 0.2, "it lies on its side with the shopping on the road")
+		arrWhy.clear()
+	# Flat out in as tight a bend as the riding help will steer it.
+	nodBike.place(Transform3D.IDENTITY, 20.0)
+	var fltMost: float = 0.0
+	for intFrame: int in 3600:
+		nodBike.fltSteerOverride = clampf(nodBike.steer_for(1.2 * (1.0 if intFrame % 400 < 200 else -1.0), 0.8), -1.0, 1.0)
+		_ride(nodBike)
+		fltMost = maxf(fltMost, absf(nodBike.fltTip))
+	_expect(arrWhy.is_empty() and fltMost < 0.8, "steered by the riding help through hard bends for a minute it stays up, at most %.0f%% over" % (fltMost * 100.0))
+	nodBike.place(Transform3D.IDENTITY, 25.0)
+	nodBike.fltSteerOverride = 0.0
+	var vc2Pull: Vector2 = Vector2.ZERO
+	var fltFlutter: float = 0.0
+	for intFrame: int in 3600:
+		_ride(nodBike)
+		vc2Pull = Vector2(minf(vc2Pull.x, nodBike.objWheel.fltPull), maxf(vc2Pull.y, nodBike.objWheel.fltPull))
+		fltFlutter = maxf(fltFlutter, nodBike.objWheel.fltFlutter)
+	_expect(vc2Pull.x < -1.0 and vc2Pull.y > 1.0 and fltFlutter > 0.9 and arrWhy.is_empty(), "hands off for a minute: its wheel pulls up to %.1f m/s2 left and %.1f right, and flutters" % [-vc2Pull.x, vc2Pull.y])
+	nodBike.crashed.disconnect(cbCrashed)
+	nodBike.fltThrottleOverride = 0.0
+	nodBike.bolUseOverride = false
+	nodBike.intWallMask = intMask
+	nodBike.cbGroundHeight = arrKept[0]
+	nodBike.cbWall = arrKept[1]
+	nodBike.cbBank = arrKept[2]
+	nodBike.cbGrip = arrKept[3]
 
 
 func _passenger_at(nodModel: SidecarModel) -> float:

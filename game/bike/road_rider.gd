@@ -16,7 +16,7 @@ const FLT_BACK: float = 6.0
 
 
 ## Sets the bike's overrides for a rider doing it all, fltLine metres right of the middle (or of the racing line that a
-## sidecar or a go-kart has). fltPace is
+## sidecar, a go-kart or a trolley has). fltPace is
 ## the share of racing speed, and fltMost holds it back further (m/s). bolRound: the line is not the usual one but round somebody (steer()).
 static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PACE, fltLine: float = 0.0, fltMost: float = INF, bolRound: bool = false) -> void:
 	var fltWanted: float = minf(speed(nodBike, objRoute, fltLine) * fltPace, fltMost)

@@ -1,6 +1,6 @@
 class_name SkinnedRider
 extends RefCounted
-## Moves your own skinned character as the placeholder riders move: MotorbikeModel, SidecarModel, KartModel and SkaterModel bend their
+## Moves your own skinned character as the placeholder riders move: MotorbikeModel, SidecarModel, KartModel, SkaterModel and TrolleyModel bend their
 ## placeholder as always, unseen, and this turns the character's bones to match. Hands stay on the bars, feet on the pegs, pedals or
 ## skates, and elbows and knees bend the way they should, whatever the length of the character's own arms and legs.
 ##

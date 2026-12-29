@@ -12,8 +12,9 @@ extends Decal
 const INT_LAYER: int = 20
 ## How far down and up from the ground it reaches (m).
 const FLT_DEEP: float = 1.2
-## Of vc2Size, for a skater.
+## Of vc2Size, for a skater and for a trolley.
 const VC2_SKATER: Vector2 = Vector2(0.75, 0.5)
+const VC2_TROLLEY: Vector2 = Vector2(0.7, 0.62)
 
 @export var nodBike: MotorbikeController
 ## Width and length on the road with the bike upright (m).
@@ -73,6 +74,8 @@ func _process(_fltDelta: float) -> void:
 	var vc2Wide: Vector2 = Vector2(vc2Size.x * (1.0 + 0.5 * absf(fltOver)) + nodBike.fltWider * 2.0, vc2Size.y)
 	if nodBike.bolSkates:
 		vc2Wide *= VC2_SKATER
+	elif nodBike.enmClass == MotorbikeController.Class.TROLLEY:
+		vc2Wide *= VC2_TROLLEY
 	if nodBike.bolCrashed: # It lies any way round.
 		vc2Wide = Vector2.ONE * (vc2Size.x + vc2Size.y) * 0.5
 	_lay(self, vc3At + vc3Right * fltOver * fltLeanOut + Vector3.DOWN * fltUp, fltUp, vc2Wide)

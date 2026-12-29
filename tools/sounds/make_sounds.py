@@ -42,6 +42,8 @@ ENGINES = {
     "sidecar": dict(fires=(0, 240, 480), top=13500, pipe=(0.4, 0.75), body=((130, .8), (290, 1.0), (640, .8), (1300, .7), (2900, .45)), uneven=.12, rasp=.95, low=.8),
     # A single small two-stroke, which fires every time round: a thin, ringing buzz.
     "kart": dict(fires=(0, 360), top=13800, pipe=(0.28, 0.62), body=((210, .6), (520, .9), (1250, 1.0), (2500, .8), (4300, .45)), uneven=.04, rasp=.95, low=.4),
+    # One big cylinder from a lawnmower, with a bent tin for a silencer: every bang on its own.
+    "trolley": dict(fires=(0,), top=6200, pipe=(0.3, 0.55), body=((105, 1.0), (260, 1.0), (590, .8), (1400, .5), (2900, .35)), uneven=.05, rasp=.9, low=.9),
 }
 # Where the loops are, as shares of the top revs. The game bends each to the revs in between.
 ON = (.12, .21, .32, .45, .6, .78, 1.0)
@@ -296,6 +298,19 @@ def scrape():
         + noise(s, band(200, 6500, -.6)) * .45 * rough + grains(s, 900, 900, 5500, .001, .008, 2.0) * .3)
 
 
+def rattle():
+    """A wire basket on small hard wheels: everything in it jumps, and one wheel squeaks."""
+    s = 6.0
+    n = int(s * RATE)
+    t = np.arange(n) / n
+    shake = swell(s, 50, .35)
+    squeak = np.zeros(n)
+    for tone, loud in ((2350, 1.0), (3525, .4), (4710, .25)):
+        squeak += loud * np.sin(2 * np.pi * round(tone * s) * t + 5.0 * np.sin(2 * np.pi * 21 * t))
+    squeak *= np.maximum(np.sin(2 * np.pi * 42 * t), 0) ** 6 * swell(s, 9, .2)
+    return both(lambda: (grains(s, 2600, 1700, 7200, .002, .014, 2.0) + grains(s, 900, 420, 1500, .003, .012) * .5) * shake) + squeak[:, None] * .3
+
+
 def rain():
     s = 13.0
     return both(lambda: noise(s, band(700, 9000, -.45)) * swell(s, 7, .8) * .7 + grains(s, 5200, 900, 6500, .0008, .004, 2.0) * .45
@@ -350,7 +365,7 @@ def pop(tone):
 
 
 LOOPS = dict(wind_low=wind_low, wind_high=wind_high, tyre_road=tyre_road, tyre_wet=tyre_wet, tyre_gravel=tyre_gravel, tyre_grass=tyre_grass,
-    tyre_slide=tyre_slide, scrape=scrape, rain=rain)
+    tyre_slide=tyre_slide, scrape=scrape, rattle=rattle, rain=rain)
 ONCE = dict(crash=crash, thud=thud, knock=knock, splash=splash, pop_1=lambda: pop(120), pop_2=lambda: pop(155), pop_3=lambda: pop(98))
 
 
