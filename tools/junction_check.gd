@@ -569,7 +569,7 @@ func _check_lights(objNet: RoadNet) -> void:
 			if objJunction.hit(vc3Back, objPole.vc3At - objPole.vc3Facing * 0.5, 0.0).dot(Vector2(objPole.vc3Facing.x, objPole.vc3Facing.z)) < 0.9:
 				strBad.append("%s: one rides through a pole" % objJunction.vc3At)
 		for intEnd: int in objJunction.arrEnds.size():
-			if intSeen & (1 << intEnd) == 0:
+			if intSeen & (1 << intEnd) == 0 and (objNet.bolStreets or objNet.arrRoutes.any(func(objRoute: RoadRoute) -> bool: return objRoute.uses(int(objJunction.arrEnds[intEnd].road)))): # (Nobody comes from a road that is barred.)
 				strBad.append("%s: nothing to look at from end %d" % [objJunction.vc3At, intEnd])
 			if objLights.fltStops[intEnd] < 4.0 or objLights.fltStops[intEnd] > objJunction.mouth(intEnd):
 				strBad.append("%s: stops at %.1f m" % [objJunction.vc3At, objLights.fltStops[intEnd]])
@@ -655,6 +655,9 @@ func _check_bridges(objNet: RoadNet, resIsland: IslandSettings) -> void:
 							var objThat: RoadLine = objNet.arrRoads[objSpot.intRoad]
 							if minf(fltAlong, objRoad.length() - fltAlong) > 10.0 or not (objThat.intFrom in [objRoad.intFrom, objRoad.intTo] or objThat.intTo in [objRoad.intFrom, objRoad.intTo]): # (The next length of it may be, at its very end.)
 								strBad.append("%s: %s is as near" % [strWhere, objThat.strName])
+							break
+						if absf(objSpot.fltAlong - fltAlong) > 10.0:
+							strBad.append("%s: %.0f m along one is taken to be %.0f m along, above or below" % [strWhere, fltAlong, objSpot.fltAlong])
 							break
 						if objNet.objSides.hit(objSpot, vc3In, vc3Out, 0.0).dot(vc2Right * fltSide) > -0.9:
 							strBad.append("%s: one rides off it, %.0f m along" % [strWhere, fltAlong])

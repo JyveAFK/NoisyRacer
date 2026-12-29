@@ -544,6 +544,9 @@ func _check_stops(nodMain: Main, fltSkill: float) -> void:
 	nodRace.stop()
 
 
+const FLT_BACK_ON: float = 15.0 # Seconds until a rider is up to speed again after a crash.
+
+
 ## A whole race, with the player about as quick as auto.
 func _check_race(nodMain: Main, fltSkill: float) -> void:
 	var nodRace: RaceEvent = nodMain.nodRace
@@ -564,6 +567,7 @@ func _check_race(nodMain: Main, fltSkill: float) -> void:
 	var intChanges: int = 0
 	var strOrder: String = ""
 	var fltWorstGap: float = 0.0
+	var fltDown: PackedFloat32Array = PackedFloat32Array([-INF, -INF, -INF, -INF]) # When each last lay on the road: its speed says nothing for a while.
 	var fltTowed: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	var fltOutside: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0]) # Where each is in bends, from the racing line,
 	var fltInBends: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0]) # and for how long.
@@ -581,11 +585,13 @@ func _check_race(nodMain: Main, fltSkill: float) -> void:
 			for intAt: int in range(1, arrOrder.size()):
 				var nodBack: RoadBike = arrOrder[intAt].nodRides
 				var fltApart: float = arrOrder[intAt - 1].progress() - arrOrder[intAt].progress()
-				if fltApart > 5.0 and fltApart < 60.0 and nodBack.fltSpeed > 20.0 and not arrOrder[intAt - 1].is_done() and not arrOrder[intAt - 1].nodRides.bolCrashed:
+				if fltApart > 5.0 and fltApart < 60.0 and nodBack.fltSpeed > 20.0 and not arrOrder[intAt - 1].is_done() and fltClock - fltDown[nodRace.arrRiders.find(arrOrder[intAt - 1])] > FLT_BACK_ON and fltClock - fltDown[nodRace.arrRiders.find(arrOrder[intAt])] > FLT_BACK_ON:
 					var fltGap: float = nodRace.gap(arrOrder[intAt], arrOrder[intAt - 1])
 					fltWorstGap = maxf(fltWorstGap, absf(fltGap - fltApart / nodBack.fltSpeed)) if not is_nan(fltGap) else INF
 		for intRider: int in nodRace.arrRiders.size():
 			var nodOne: RoadBike = nodRace.arrRiders[intRider].nodRides
+			if nodOne.bolCrashed:
+				fltDown[intRider] = fltClock
 			fltTowed[intRider] += FLT_FRAME if nodOne.fltTow > nodRace.fltSlipstream * 0.5 else 0.0
 			var fltBend: float = nodOne.objRoute.bend_at(nodOne.fltAlong)
 			if absf(fltBend) > 0.006 and not nodOne.bolCrashed:

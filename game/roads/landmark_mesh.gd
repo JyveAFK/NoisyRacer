@@ -35,6 +35,15 @@ const FLT_SLAB: float = 0.95
 const FLT_PIERS: float = 24.0
 const FLT_PIER_DEEP: float = 11.0
 const FLT_PIER: float = 0.55
+## A long bridge is made in pieces of about this length (m).
+const FLT_PIECE: float = 400.0
+## A high one, more than this over the ground, has fewer and thicker piers.
+const FLT_TALL: float = 15.0
+const FLT_PIERS_TALL: float = 48.0
+const FLT_PIER_TALL: float = 1.1
+## A pier stays this far from the tarmac of a road below, and moves along by so much to do so (m).
+const FLT_PIER_CLEAR: float = 2.0
+const ARR_MOVES: Array[float] = [0.0, 8.0, -8.0, 16.0, -16.0]
 
 ## Heights of the Dock Tower over the quay, measured off a photo of its 94 metres; its width is from the plans (m).
 const FLT_TOWER_FOOT: float = 8.0
@@ -45,18 +54,29 @@ const FLT_TOWER_SHAFT: float = 62.0
 
 # ---------------------------------------------------------------- bridges
 
-## One bridge of a road: parapets with a rail, beams, the slab and its piers. vc3Middle says where the mesh belongs.
-func bridge(objRoad: RoadLine, vc2Bridge: Vector2) -> Array:
+## The pieces a bridge is made in: from and to (m), and whether each is its first or last one.
+static func pieces(vc2Bridge: Vector2) -> PackedVector2Array:
+	var vc2Out: PackedVector2Array = PackedVector2Array()
+	var intPieces: int = maxi(roundi((vc2Bridge.y - vc2Bridge.x) / FLT_PIECE), 1)
+	for intPiece: int in intPieces:
+		vc2Out.append(Vector2(lerpf(vc2Bridge.x, vc2Bridge.y, float(intPiece) / float(intPieces)), lerpf(vc2Bridge.x, vc2Bridge.y, float(intPiece + 1) / float(intPieces))))
+	return vc2Out
+
+
+## One piece of a road's bridge (all of a short one): parapets with a rail, beams, the slab and its piers. vc3Middle says
+## where the mesh belongs. calLand gives the height of the ground (x and z in the world); calFree says whether a pier may stand at a place.
+func bridge(objRoad: RoadLine, vc2Bridge: Vector2, vc2Piece: Vector2, calLand: Callable, calFree: Callable) -> Array:
 	_objRoad = objRoad
-	vc3Middle = objRoad.at((vc2Bridge.x + vc2Bridge.y) * 0.5).round()
-	var fltFrom: float = maxf(vc2Bridge.x - RoadSides.FLT_PARAPET_MORE, 0.0)
-	var fltTo: float = minf(vc2Bridge.y + RoadSides.FLT_PARAPET_MORE, objRoad.length())
+	vc3Middle = objRoad.at((vc2Piece.x + vc2Piece.y) * 0.5).round()
+	var fltFrom: float = maxf(vc2Piece.x - (RoadSides.FLT_PARAPET_MORE if vc2Piece.x == vc2Bridge.x else 0.0), 0.0)
+	var fltTo: float = minf(vc2Piece.y + (RoadSides.FLT_PARAPET_MORE if vc2Piece.y == vc2Bridge.y else 0.0), objRoad.length())
 	var fltIn: float = RoadSides.FLT_PARAPET
 	var fltOut: float = fltIn + RoadSides.FLT_PARAPET_WIDE
 	for fltSide: float in [-1.0, 1.0]:
 		var objRun: RoadSides.Run = RoadSides.Run.new()
 		objRun.fltSide = fltSide
 		var vc2Stands: Vector2 = objRoad.parapet(vc2Bridge, fltSide)
+		vc2Stands = Vector2(vc2Stands.x if vc2Piece.x == vc2Bridge.x else vc2Piece.x, vc2Stands.y if vc2Piece.y == vc2Bridge.y else vc2Piece.y)
 		objRun.fltFrom = vc2Stands.x
 		objRun.fltTo = vc2Stands.y
 		_colTint = COL_CONCRETE
@@ -67,9 +87,17 @@ func bridge(objRoad: RoadLine, vc2Bridge: Vector2) -> Array:
 		for fltAt: float in _every(objRun, vc2Stands.x, vc2Stands.y, 2.5):
 			_box(objRun, fltAt, fltIn + 0.14, 0.7, Vector3(0.07, 0.4, 0.07), Stuff.METAL)
 	_underside(fltFrom, fltTo, fltOut - 0.6)
-	var intSpans: int = maxi(roundi((vc2Bridge.y - vc2Bridge.x) / FLT_PIERS), 2)
-	for intPier: int in range(1, intSpans):
-		_pier(lerpf(vc2Bridge.x, vc2Bridge.y, float(intPier) / float(intSpans)))
+	var vc3Low: Vector3 = objRoad.at((vc2Piece.x + vc2Piece.y) * 0.5)
+	var bolTall: bool = vc3Low.y - float(calLand.call(vc3Low.x, vc3Low.z)) > FLT_TALL
+	var intSpans: int = maxi(roundi((vc2Piece.y - vc2Piece.x) / (FLT_PIERS_TALL if bolTall else FLT_PIERS)), 2)
+	for intPier: int in range(1 if vc2Piece.x == vc2Bridge.x else 0, intSpans): # (Where two pieces meet the later one has it.)
+		var fltPier: float = lerpf(vc2Piece.x, vc2Piece.y, float(intPier) / float(intSpans))
+		for fltMove: float in ARR_MOVES:
+			var fltAt: float = clampf(fltPier + fltMove, vc2Bridge.x, vc2Bridge.y)
+			var vc3At: Vector3 = objRoad.at(fltAt)
+			if bool(calFree.call(vc3At, objRoad.half(fltAt))):
+				_pier(fltAt, maxf(vc3At.y - float(calLand.call(vc3At.x, vc3At.z)) + 3.0, FLT_PIER_DEEP), FLT_PIER_TALL if bolTall else FLT_PIER)
+				break
 	_colTint = Color.BLACK
 	return _arrays()
 
@@ -86,19 +114,19 @@ func _underside(fltFrom: float, fltTo: float, fltOut: float) -> void:
 				Vector2(fltA, 0.0), Vector2(fltB, 10.0), Stuff.RENDER, false, Vector3.ZERO, Vector3.DOWN)
 
 
-## A row of columns under a beam right across.
-func _pier(fltAlong: float) -> void:
+## A row of columns under a beam right across, down to fltDeep below the road.
+func _pier(fltAlong: float, fltDeep: float, fltThick: float) -> void:
 	var vc3Left: Vector3 = _place(-1.0, fltAlong, 0.0, 0.0)
 	var vc3Right: Vector3 = _place(1.0, fltAlong, 0.0, 0.0)
 	var vc3Across: Vector3 = (vc3Right - vc3Left).normalized()
 	var fltWide: float = vc3Left.distance_to(vc3Right)
 	var trnPier: Transform3D = Transform3D(Basis(vc3Across, Vector3.UP, vc3Across.cross(Vector3.UP)), (vc3Left + vc3Right) * 0.5)
 	_colTint = COL_CONCRETE
-	_block(trnPier, Vector3(0.0, -FLT_BEAM - 0.75, 0.0), Vector3(fltWide * 0.5 + 0.2, 0.85, FLT_PIER + 0.15), Vector3(fltWide * 0.5 + 0.2, 0.0, FLT_PIER + 0.15), Stuff.RENDER)
-	var intColumns: int = maxi(roundi(fltWide / 5.0), 2)
+	_block(trnPier, Vector3(0.0, -FLT_BEAM - 0.75, 0.0), Vector3(fltWide * 0.5 + 0.2, 0.85, fltThick + 0.15), Vector3(fltWide * 0.5 + 0.2, 0.0, fltThick + 0.15), Stuff.RENDER)
+	var intColumns: int = maxi(roundi(fltWide / (5.0 if fltThick == FLT_PIER else 9.0)), 2)
 	for intColumn: int in intColumns:
 		var fltX: float = ((float(intColumn) + 0.5) / float(intColumns) - 0.5) * fltWide
-		_block(trnPier, Vector3(fltX, -FLT_PIER_DEEP, 0.0), Vector3(FLT_PIER, FLT_PIER_DEEP - FLT_BEAM - 0.7, FLT_PIER), Vector3(FLT_PIER, 0.0, FLT_PIER), Stuff.RENDER)
+		_block(trnPier, Vector3(fltX, -fltDeep, 0.0), Vector3(fltThick, fltDeep - FLT_BEAM - 0.7, fltThick), Vector3(fltThick, 0.0, fltThick), Stuff.RENDER)
 
 
 # ---------------------------------------------------------------- buildings

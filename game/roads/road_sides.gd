@@ -67,6 +67,10 @@ const FLT_PARAPET: float = 1.0
 const FLT_PARAPET_WIDE: float = 0.3
 const FLT_PARAPET_HIGH: float = 1.15
 const FLT_PARAPET_MORE: float = 12.0
+## A road that has a bridge and is so much higher or lower than a place (m) is only the one there if no other is near:
+## where it crosses over itself, this tells on which level one is.
+const FLT_LEVEL: float = 8.0
+const FLT_LEVEL_COSTS: float = 10000.0
 ## Half the width of a bike and rider against a wall (m).
 const FLT_BIKE: float = 0.35
 ## The bike can ride up a bank as far as this share of its width: nearly the top.
@@ -566,6 +570,8 @@ func find(vc3At: Vector3, objSpot: Spot) -> bool:
 					var vc3Points: PackedVector3Array = _arrRoads[intHere[intItem]].vc3Points
 					var vc3Next: Vector3 = vc3Points[mini(intHere[intItem + 1] + INT_SKIP_STREETS, vc3Points.size() - 1)]
 					fltFar = Geometry2D.get_closest_point_to_segment(Vector2(vc3At.x, vc3At.z), Vector2(vc3Point.x, vc3Point.z), Vector2(vc3Next.x, vc3Next.z)).distance_squared_to(Vector2(vc3At.x, vc3At.z))
+				if absf(vc3Point.y - vc3At.y) > FLT_LEVEL and not _arrRoads[intHere[intItem]].vc2Bridges.is_empty():
+					fltFar += FLT_LEVEL_COSTS
 				if fltFar < fltBest:
 					fltBest = fltFar
 					objSpot.intRoad = intHere[intItem]

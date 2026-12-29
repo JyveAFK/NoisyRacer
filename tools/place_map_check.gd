@@ -46,6 +46,7 @@ func _run() -> void:
 	await _check_game(strPath, strFrom.is_empty())
 	if strFrom.is_empty():
 		await _check_ride(strPath)
+		await _check_over(strPath)
 	DirAccess.remove_absolute(strPath)
 	if bolHad:
 		var objFile: FileAccess = FileAccess.open(GameSettings.STR_PATH, FileAccess.WRITE)
@@ -349,6 +350,42 @@ func _check_tide(strPath: String, dicBeach: Dictionary) -> void:
 	_expect(not PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath)).has_tide(), "none in a big city")
 	_write(strPath, _about(), intFlat)
 	_expect(not PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath)).has_tide(), "nor without a beach")
+
+
+## A road that loops round and passes over itself: at that spot a rider is on the level that is nearer in height.
+func _check_over(strPath: String) -> void:
+	var dicRoad: Dictionary = _road("Loop road", 0, 1, PackedVector2Array([Vector2(-500.0, 0.0), Vector2(-400.0, -100.0), Vector2(-300.0, -140.0), Vector2(150.0, -140.0), Vector2(250.0, -240.0), Vector2(150.0, -340.0), Vector2(50.0, -240.0), Vector2(50.0, -60.0), Vector2(150.0, 0.0), Vector2(350.0, -60.0), Vector2(400.0, -100.0), Vector2(500.0, 0.0)]))
+	var arrLine: Array = dicRoad.line
+	var intLevels: Array[int] = [-1, -1] # Its points at the crossing: below, and above.
+	for intPart: int in range(0, arrLine.size(), 3):
+		if Vector2(float(arrLine[intPart]), float(arrLine[intPart + 2])).distance_to(Vector2(50.0, -140.0)) < 2.5:
+			@warning_ignore("integer_division")
+			intLevels[0 if intLevels[0] < 0 else 1] = intPart / 3 # (No rest: three numbers for each point.)
+	var fltHigh: float = float(intLevels[1]) * float(dicRoad.step)
+	for intPart: int in range(1, arrLine.size(), 3):
+		@warning_ignore("integer_division")
+		var fltAlong: float = float(intPart / 3) * float(dicRoad.step) # Rounding down is meant: the height is the second of three.
+		arrLine[intPart] = 30.0 + 15.0 * clampf(1.0 - (absf(fltAlong - fltHigh) - 20.0) / 200.0, 0.0, 1.0)
+	dicRoad["bridges"] = [[fltHigh - 180.0, fltHigh + 180.0]]
+	var dicAbout: Dictionary = _about()
+	dicAbout["course"] = {"nodes": [_node(-500.0, {}), _node(500.0, {})], "roads": [dicRoad, _course().roads[1]], "routes": [{"name": "Over and under", "roads": [0, -2]}]}
+	_write(strPath, dicAbout, _heights())
+	var objPlace: PlaceMap = PlaceMap.open(strPath)
+	_expect(objPlace.strFault.is_empty(), "a road that crosses over itself is read")
+	var resPlace: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, objPlace)
+	await resPlace.prepare()
+	var objRoad: RoadLine = RoadNet.whole(resPlace.objRoads.arrRoads, 0)
+	for intLevel: int in 2:
+		var fltAlong: float = float(intLevels[intLevel]) * objRoad.fltStep
+		var bolRight: bool = true
+		for fltOff: float in [-12.0, -6.0, 0.0, 6.0, 12.0]:
+			var objSpot: RoadSides.Spot = RoadSides.Spot.new() # (A new one each time: a rider stays on the level they came along.)
+			bolRight = bolRight and resPlace.objRoads.objSides.find(objRoad.at(fltAlong + fltOff) + Vector3.UP * 0.5, objSpot) and absf(objSpot.fltAlong - fltAlong - fltOff) < 3.0
+		_expect(bolRight, "a rider on the %s level is taken to be there" % ["lower", "upper"][intLevel])
+	var vc3Low: Vector3 = objRoad.at(float(intLevels[0]) * objRoad.fltStep)
+	_expect(resPlace.height(vc3Low.x, vc3Low.z) < vc3Low.y + 0.01, "the land stays below the lower one")
+	var arrNone: Array[Dictionary] = []
+	_expect(not LandmarkView.pier_fits(objRoad.at(fltHigh), 5.0, resPlace.objRoads, arrNone) and LandmarkView.pier_fits(objRoad.at(fltHigh + 60.0), 5.0, resPlace.objRoads, arrNone), "no pier of the upper one stands on the lower one")
 
 
 static func _node(fltX: float, dicMore: Dictionary) -> Dictionary:

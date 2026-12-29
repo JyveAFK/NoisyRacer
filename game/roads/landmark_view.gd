@@ -31,9 +31,10 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 	var vc2iCount: Vector2i = Vector2i.ZERO
 	for objRoad: RoadLine in objNet.arrRoads:
 		for vc2Bridge: Vector2 in objRoad.vc2Bridges:
-			var objMesh: LandmarkMesh = LandmarkMesh.new()
-			var arrMesh: Array = objMesh.bridge(objRoad, vc2Bridge)
-			_add(arrMesh, objMesh.vc3Middle, _matBridge, VC2_FADE_BRIDGE.y + 200.0)
+			for vc2Piece: Vector2 in LandmarkMesh.pieces(vc2Bridge):
+				var objMesh: LandmarkMesh = LandmarkMesh.new()
+				var arrMesh: Array = objMesh.bridge(objRoad, vc2Bridge, vc2Piece, nodTerrain.settings.height, pier_fits.bind(objNet, arrLandmarks))
+				_add(arrMesh, objMesh.vc3Middle, _matBridge, VC2_FADE_BRIDGE.y + 200.0 + vc2Piece.y - vc2Piece.x)
 			vc2iCount.x += 1
 		for vc2Tunnel: Vector2 in objRoad.vc2Tunnels:
 			var resLand: IslandSettings = nodTerrain.settings as IslandSettings
@@ -57,6 +58,24 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 		_add(arrMesh, objMesh.vc3Middle, _matFar, VC2_FADE.y + 200.0)
 		vc2iCount.y += 1
 	return vc2iCount
+
+
+## May a pier of a road's bridge stand below this place on it? Not on another road (or the same one, further on) that goes
+## through below, nor where the great bridge carries it. fltHalf is how far its columns reach to each side.
+static func pier_fits(vc3At: Vector3, fltHalf: float, objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> bool:
+	for dicOne: Dictionary in arrLandmarks:
+		if str(dicOne.kind) == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.SUSPENSION_BRIDGE] and (dicOne.at as Vector2).distance_to(Vector2(vc3At.x, vc3At.z)) < float(dicOne.long) * 0.5 + float(dicOne.side):
+			return false
+	for objRoad: RoadLine in objNet.arrRoads:
+		var intPoint: int = 0
+		while intPoint < objRoad.vc3Points.size():
+			var vc3Here: Vector3 = objRoad.vc3Points[intPoint]
+			var fltFar: float = Vector2(vc3Here.x - vc3At.x, vc3Here.z - vc3At.z).length()
+			if vc3Here.y < vc3At.y - RoadGround.FLT_BELOW * 2.0 and fltFar < 40.0:
+				if fltFar < fltHalf + objRoad.half(float(intPoint) * objRoad.fltStep) + LandmarkMesh.FLT_PIER_CLEAR + objRoad.fltStep:
+					return false
+			intPoint += maxi(2, floori((fltFar - 40.0) / objRoad.fltStep)) # (It can't come near any sooner.)
+	return true
 
 
 ## Expressways and railways on piers, made on worker threads while the loading screen waits.
