@@ -42,6 +42,9 @@ static func make(dicFrom: Dictionary) -> PlacePlanner:
 			objPlanner.dicStarts[strRoute] = Vector2(float(dicRoute.start[0]), float(dicRoute.start[1]))
 		if dicRoute.get("pit") is Array:
 			objPlanner.dicPits[strRoute] = Vector2(float(dicRoute.pit[0]), float(dicRoute.pit[1]))
+		if dicRoute.get("banked") is Array:
+			for varBend: Variant in dicRoute.banked as Array:
+				objPlanner.vc2Banked.append(Vector2(float(varBend[0]), float(varBend[1])))
 	return objPlanner
 
 
@@ -290,7 +293,7 @@ static func fault(varCourse: Variant) -> String:
 		if not varNode is Dictionary or not _node_is_good(varNode as Dictionary, arrPoints):
 			return "one of its junctions is damaged"
 	for varRoute: Variant in dicFrom.routes as Array:
-		if not varRoute is Dictionary or not varRoute.get("roads") is Array or not varRoute.has("name") or not _route_is_good(varRoute.roads as Array, dicFrom.roads as Array) or not _place_is_good(varRoute.get("start")) or not _place_is_good(varRoute.get("pit")):
+		if not varRoute is Dictionary or not varRoute.get("roads") is Array or not varRoute.has("name") or not _route_is_good(varRoute.roads as Array, dicFrom.roads as Array) or not _place_is_good(varRoute.get("start")) or not _place_is_good(varRoute.get("pit")) or not _places_are_good(varRoute.get("banked")):
 			return "one of its routes is damaged"
 	return ""
 
@@ -328,6 +331,11 @@ static func _node_is_good(dicNode: Dictionary, arrPoints: Array[int]) -> bool:
 ## Where the start and finish stand, or a racetrack's pit lane (x, z), if the file says so.
 static func _place_is_good(varPlace: Variant) -> bool:
 	return varPlace == null or (varPlace is Array and (varPlace as Array).size() == 2 and (varPlace as Array).all(_is_number))
+
+
+## Where a racetrack's banked bends are, if the file says so.
+static func _places_are_good(varPlaces: Variant) -> bool:
+	return varPlaces == null or (varPlaces is Array and (varPlaces as Array).all(func(varPlace: Variant) -> bool: return varPlace is Array and _place_is_good(varPlace)))
 
 
 ## Each road begins where the last one ended, all the way round.

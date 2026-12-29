@@ -82,6 +82,8 @@ var arrRoutes: Array[Array] = []
 var dicStarts: Dictionary[String, Vector2] = {}
 ## And where a racetrack wants its pit lane (x, z).
 var dicPits: Dictionary[String, Vector2] = {}
+## A real place: where a racetrack's banked bends are (x, z).
+var vc2Banked: PackedVector2Array = PackedVector2Array()
 ## These are all the streets of a real place, for free riding (PlacePlanner), without routes; and where a ride may
 ## start on them: {"name", "at": Vector2, "way": Vector2}.
 var bolStreets: bool = false

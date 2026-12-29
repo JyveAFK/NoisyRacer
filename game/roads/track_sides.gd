@@ -1,13 +1,25 @@
 class_name TrackSides
 extends RefCounted
-## What stands beside a racetrack (RoadLine.bolTrack): run-off areas of gravel outside its sharper bends, kerbs painted black
+## Banks the bends of a racetrack (RoadLine.bolTrack) that its map wants banked, and says what stands beside it: run-off areas of gravel outside its sharper bends, kerbs painted black
 ## and white where riders cut in and run wide, and a steel barrier along both sides, behind the run-off and the pit lane.
 ## Where another part of the track is close by, there is less of it, or one barrier for both.
 ##
-## Drop it in: you don't; RoadWidths.lay_gravel() calls run_off(), and RoadSides the others, at every start. RoadSideMesh
+## Drop it in: you don't; RoadNet calls bank(), RoadWidths.lay_gravel() run_off(), and RoadSides the others, at every start. RoadSideMesh
 ## draws them. The kerbs are ridden like tarmac (RoadLine.kerb()).
 
 const FLT_LOOK: float = 4.0
+## A banked bend: one tighter than this radius, no further than this from where the map says. How high its outer edge is
+## above the inner one, but never steeper than this (metres up for each across). It comes and goes over so many metres,
+## for the most part before and after the bend itself, and there is none this near to where two roads join.
+const FLT_BANKED: float = 170.0
+const FLT_BANKED_NEAR: float = 90.0
+const FLT_BANK_HIGH: float = 2.3
+const FLT_BANK_STEEP: float = 0.25
+const FLT_BANK_EASE: float = 56.0
+const FLT_BANK_BEFORE: float = 44.0
+const FLT_BANK_CLEAR: float = 8.0
+## Two bends the same way with no more than this between them are banked as one (m).
+const FLT_BANK_GAP: float = 32.0
 ## Run-off outside bends of a smaller radius than this, at least so long; how wide it is outside the sharpest of them and
 ## the widest (radius, m), and over how many metres it comes and goes.
 const FLT_RUN_OFF: float = 220.0
@@ -58,6 +70,61 @@ static func bends(objRoad: RoadLine, fltRadius: float, fltLong: float) -> Array[
 		fltSharpest = maxf(fltSharpest, absf(fltBend))
 		fltAt += FLT_LOOK
 	return arrOut
+
+
+## Tilts the bends nearest to these places (x, z) towards their inside: the inner edge stays as high as it was, and the
+## outer one goes up.
+static func bank(arrRoads: Array[RoadLine], vc2Places: PackedVector2Array) -> void:
+	for vc2Place: Vector2 in vc2Places:
+		var objBest: RoadLine = null
+		var dicBest: Dictionary = {}
+		var fltBest: float = FLT_BANKED_NEAR
+		for objRoad: RoadLine in arrRoads:
+			if not objRoad.bolTrack:
+				continue
+			for dicBend: Dictionary in _together(bends(objRoad, FLT_BANKED, FLT_LONG)):
+				var fltAt: float = dicBend.from
+				while fltAt <= float(dicBend.to):
+					var vc3At: Vector3 = objRoad.at(fltAt)
+					var fltFar: float = Vector2(vc3At.x, vc3At.z).distance_to(vc2Place)
+					if fltFar < fltBest:
+						fltBest = fltFar
+						objBest = objRoad
+						dicBest = dicBend
+					fltAt += FLT_LOOK
+		if objBest == null:
+			push_warning("[TrackSides] there is no bend to bank at %s" % vc2Place)
+		else:
+			_tilt(objBest, dicBest)
+
+
+## Bends the same way with next to nothing between them, as one.
+static func _together(arrBends: Array[Dictionary]) -> Array[Dictionary]:
+	var arrOut: Array[Dictionary] = []
+	for dicBend: Dictionary in arrBends:
+		if not arrOut.is_empty() and arrOut[-1].way == dicBend.way and float(dicBend.from) - float(arrOut[-1].to) < FLT_BANK_GAP:
+			arrOut[-1].to = dicBend.to
+		else:
+			arrOut.append(dicBend)
+	return arrOut
+
+
+static func _tilt(objRoad: RoadLine, dicBend: Dictionary) -> void:
+	var vc2Whole: Vector2 = Vector2(maxf(float(dicBend.from) - FLT_BANK_BEFORE, FLT_BANK_CLEAR), minf(float(dicBend.to) + FLT_BANK_BEFORE, objRoad.length() - FLT_BANK_CLEAR))
+	for vc2Other: Vector2 in objRoad.vc2Banks:
+		if vc2Whole.x < vc2Other.y and vc2Whole.y > vc2Other.x: # It is banked already, or there is no room between them.
+			return
+	if objRoad.fltBank.is_empty():
+		objRoad.fltBank.resize(objRoad.vc3Points.size())
+	objRoad.vc2Banks.append(vc2Whole)
+	var fltHalf: float = objRoad.fltWide * 0.5 if objRoad.fltWide > 0.0 else RoadNet.FLT_HALF_WIDTH
+	var fltMost: float = minf(FLT_BANK_HIGH / (fltHalf * 2.0), FLT_BANK_STEEP)
+	var fltEase: float = minf(FLT_BANK_EASE, (vc2Whole.y - vc2Whole.x) * 0.5)
+	for intPoint: int in range(ceili(vc2Whole.x / objRoad.fltStep), floori(vc2Whole.y / objRoad.fltStep) + 1):
+		var fltAt: float = float(intPoint) * objRoad.fltStep
+		var fltTilt: float = fltMost * smoothstep(0.0, fltEase, minf(fltAt - vc2Whole.x, vc2Whole.y - fltAt))
+		objRoad.fltBank[intPoint] = fltTilt * float(dicBend.way)
+		objRoad.vc3Points[intPoint].y += fltTilt * fltHalf
 
 
 ## Gravel outside the bends, narrower where another part of the track is close.

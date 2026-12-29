@@ -38,8 +38,12 @@ const FLT_HELD: float = 2.5
 ## Beside a tunnel the banks are so many times as steep.
 const FLT_STEEP: float = 8.0
 ## Numbers kept for each piece: x, height, z of both ends, how far it is level, and on a bridge how far each end of it
-## is from the bridge's nearest end (elsewhere -1, and -2 in a tunnel). A square's list has the pieces on bridges first.
-const INT_EACH: int = 9
+## is from the bridge's nearest end (elsewhere -1, and -2 in a tunnel). For a banked bend also how much higher than the
+## middle the right edge of the tarmac is at both ends, and how far out that edge is; elsewhere 0. A square's list has the
+## pieces on bridges first.
+const INT_EACH: int = 12
+## In a banked bend the ground begins to climb this far in from the lower edge of the tarmac (m), so that it stays below it.
+const FLT_BANK_IN: float = 1.6
 const INT_TUNNEL: int = -300 # (Between -1 and -2, in units of FLT_UNIT.)
 
 var _intWide: int = ceili(IslandMap.FLT_HALF_X * 2.0 / FLT_BUCKET)
@@ -64,18 +68,24 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 	for objRoad: RoadLine in arrRoads:
 		var intLast: int = objRoad.vc3Points.size() - 1
 		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else (FLT_TRACK_FLAT if objRoad.bolTrack else FLT_FLAT)
-		for intPoint: int in range(0, intLast, 2):
+		var intNext: int = 0
+		while intNext < intLast:
+			var intPoint: int = intNext
+			var bolBanked: bool = not objRoad.fltBank.is_empty() and RoadLine.is_in(objRoad.vc2Banks, float(intPoint) * objRoad.fltStep, objRoad.fltStep * 2.0)
+			var intTo: int = mini(intPoint + (1 if bolBanked else 2), intLast) # (Shorter ones there: they follow the bend closely.)
+			intNext = intTo
 			var fltMiddle: float = float(intPoint + 1) * objRoad.fltStep
-			if RoadLine.is_in(objRoad.vc2Bridges, float(intPoint) * objRoad.fltStep + 0.1, 0.0) and RoadLine.is_in(objRoad.vc2Bridges, float(mini(intPoint + 2, intLast)) * objRoad.fltStep - 0.1, 0.0):
+			if RoadLine.is_in(objRoad.vc2Bridges, float(intPoint) * objRoad.fltStep + 0.1, 0.0) and RoadLine.is_in(objRoad.vc2Bridges, float(intTo) * objRoad.fltStep - 0.1, 0.0):
 				continue
 			var fltFlat: float = fltPlain
 			var fltBay: float = 0.0
-			for intHere: int in range(intPoint, mini(intPoint + 2, intLast) + 1): # Room for wider tarmac and gravel.
+			for intHere: int in range(intPoint, intTo + 1): # Room for wider tarmac and gravel.
 				var fltAt: float = float(intHere) * objRoad.fltStep
 				fltFlat = maxf(fltFlat, fltPlain - RoadNet.FLT_HALF_WIDTH + objRoad.half(fltAt) + maxf(objRoad.gravel(-1.0, fltAt), objRoad.gravel(1.0, fltAt)))
 				fltBay = maxf(fltBay, maxf(objRoad.pit(-1.0, fltAt), objRoad.pit(1.0, fltAt)))
 			# (Room for a bay only on its own side: what is level moves over by half of it.)
-			_add(objRoad.vc3Points[intPoint] + _to_bay(objRoad, intPoint), objRoad.vc3Points[mini(intPoint + 2, intLast)] + _to_bay(objRoad, mini(intPoint + 2, intLast)), fltFlat + fltBay * 0.5, dicSquares, -Vector2.ONE * (2.0 if objRoad.in_tunnel(fltMiddle) else 1.0))
+			_add(objRoad.vc3Points[intPoint] + _to_bay(objRoad, intPoint), objRoad.vc3Points[intTo] + _to_bay(objRoad, intTo), fltFlat + fltBay * 0.5, dicSquares, -Vector2.ONE * (2.0 if objRoad.in_tunnel(fltMiddle) else 1.0),
+					Vector3(-objRoad.fltBank[intPoint], -objRoad.fltBank[intTo], 1.0) * objRoad.half(float(intPoint) * objRoad.fltStep) if bolBanked else Vector3.ZERO)
 	for dicNode: Dictionary in arrNodes:
 		if not dicNode.has("end"):
 			var fltDisc: float = float(dicNode.turn) * FLT_TURNING if dicNode.has("turn") else FLT_JUNCTION
@@ -102,11 +112,11 @@ static func _to_bay(objRoad: RoadLine, intPoint: int) -> Vector3:
 	return Vector3(vc2Right.x, 0.0, vc2Right.y) * fltRight * 0.5
 
 
-func _add(vc3A: Vector3, vc3B: Vector3, fltFlat: float, dicSquares: Dictionary, vc2Deep: Vector2 = -Vector2.ONE) -> void:
+func _add(vc3A: Vector3, vc3B: Vector3, fltFlat: float, dicSquares: Dictionary, vc2Deep: Vector2 = -Vector2.ONE, vc3Bank: Vector3 = Vector3.ZERO) -> void:
 	var intPiece: int = _intPieces.size()
 	for fltOne: float in [vc3A.x, vc3A.y, vc3A.z, vc3B.x, vc3B.y, vc3B.z, fltFlat]:
 		_intPieces.append(roundi(fltOne / FLT_UNIT))
-	_intPieces.append_array([roundi(vc2Deep.x / FLT_UNIT), roundi(vc2Deep.y / FLT_UNIT)])
+	_intPieces.append_array([roundi(vc2Deep.x / FLT_UNIT), roundi(vc2Deep.y / FLT_UNIT), roundi(vc3Bank.x / FLT_UNIT), roundi(vc3Bank.y / FLT_UNIT), roundi(vc3Bank.z / FLT_UNIT)])
 	var fltReach: float = FLT_REACH + fltFlat - FLT_FLAT
 	var intU0: int = floori((minf(vc3A.x, vc3B.x) - fltReach + IslandMap.FLT_HALF_X) / FLT_BUCKET)
 	var intU1: int = floori((maxf(vc3A.x, vc3B.x) + fltReach + IslandMap.FLT_HALF_X) / FLT_BUCKET)
@@ -168,6 +178,8 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 		if fltOut > FLT_REACH - FLT_FLAT:
 			continue
 		var fltBed: float = lerpf(float(_intPieces[intAt + 1]), float(_intPieces[intAt + 4]), fltT) * FLT_UNIT - FLT_UNDER
+		if _intPieces[intAt + 11] > 0:
+			fltBed += _bank_bed(intAt, fltT, (fltBx * -fltOffZ + fltBz * fltOffX) / maxf(sqrt(fltBx * fltBx + fltBz * fltBz), 0.0001))
 		if _intPieces[intAt + 7] >= 0: # A bridge: the land only may not stand in its way.
 			fltMost = minf(fltMost, fltBed - FLT_BELOW + 0.6 * maxf(fltOut, 0.0))
 			if fltFar < fltBridge:
@@ -196,6 +208,14 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 	if fltLeast > fltMost: # Two roads disagree: share the difference.
 		return (fltLeast + fltMost) * 0.5
 	return clampf(fltLand, fltLeast, fltMost)
+
+
+## How much higher than under the middle of the road the ground is here in a banked bend, fltAcross metres to the right of it.
+func _bank_bed(intAt: int, fltT: float, fltAcross: float) -> float:
+	var fltRight: float = lerpf(float(_intPieces[intAt + 9]), float(_intPieces[intAt + 10]), fltT) * FLT_UNIT
+	var fltHalf: float = float(_intPieces[intAt + 11]) * FLT_UNIT
+	var fltIn: float = fltHalf + fltAcross * signf(fltRight) # From the lower edge.
+	return absf(fltRight) * (clampf((fltIn - FLT_BANK_IN) / (fltHalf * 2.0 - FLT_BANK_IN), 0.0, 1.0) * 2.0 - 1.0)
 
 
 ## 1 where a road holds the ground up, easing to 0 beside it. Not below or beside a bridge.

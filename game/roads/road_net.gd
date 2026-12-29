@@ -142,6 +142,7 @@ func sketch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = 
 	if bolIsland:
 		IslandRoads.add(resIsland, arrRoads, arrNodes) # (After saving: it is no part of the saved file.)
 	if not bolStreets:
+		TrackSides.bank(arrRoads, objPlanner.vc2Banked)
 		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts, objPlanner.dicPits)
 
 
@@ -365,9 +366,43 @@ func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2]
 		_join(objRoute)
 		if dicStarts.has(objRoute.strName):
 			_start_at(objRoute, dicStarts[objRoute.strName])
+		_bank_route(objRoute)
 		objRoute.vc2Pit = dicPits.get(objRoute.strName, Vector2.INF)
 		objRoute.use_pace(objPace)
 		arrRoutes.append(objRoute)
+
+
+## Where its roads are banked, as it rides them.
+func _bank_route(objRoute: RoadRoute) -> void:
+	objRoute.fltBank.clear()
+	for intRoad: int in objRoute.intRoads:
+		var objRoad: RoadLine = arrRoads[intRoad]
+		for vc2Bend: Vector2 in objRoad.vc2Banks:
+			if objRoute.fltBank.is_empty():
+				objRoute.fltBank.resize(objRoute.vc3Points.size())
+			var intFrom: int = maxi(floori(vc2Bend.x / objRoad.fltStep), 0)
+			var intTo: int = mini(ceili(vc2Bend.y / objRoad.fltStep), objRoad.vc3Points.size() - 1)
+			var recBend: Rect2 = Rect2(objRoad.vc3Points[intFrom].x, objRoad.vc3Points[intFrom].z, 0.0, 0.0)
+			for intPoint: int in range(intFrom + 1, intTo + 1):
+				recBend = recBend.expand(Vector2(objRoad.vc3Points[intPoint].x, objRoad.vc3Points[intPoint].z))
+			recBend = recBend.grow(RoadRoute.FLT_STEP)
+			for intPoint: int in objRoute.vc3Points.size():
+				var vc3At: Vector3 = objRoute.vc3Points[intPoint]
+				if not recBend.has_point(Vector2(vc3At.x, vc3At.z)):
+					continue
+				var intNear: int = -1
+				var fltNear: float = RoadRoute.FLT_STEP
+				for intThere: int in range(intFrom, intTo + 1):
+					var fltFar: float = Vector2(objRoad.vc3Points[intThere].x - vc3At.x, objRoad.vc3Points[intThere].z - vc3At.z).length()
+					if fltFar < fltNear:
+						fltNear = fltFar
+						intNear = intThere
+				if intNear < 0:
+					continue
+				var vc3Road: Vector3 = objRoad.vc3Points[mini(intNear + 1, objRoad.vc3Points.size() - 1)] - objRoad.vc3Points[maxi(intNear - 1, 0)]
+				var vc3Way: Vector3 = objRoute.vc3Points[objRoute.on(intPoint + 1)] - objRoute.vc3Points[objRoute.on(intPoint - 1)]
+				var fltAhead: float = Vector2(vc3At.x - objRoad.vc3Points[intNear].x, vc3At.z - objRoad.vc3Points[intNear].z).dot(Vector2(vc3Road.x, vc3Road.z).normalized())
+				objRoute.fltBank[intPoint] = objRoad.bank(float(intNear) * objRoad.fltStep + fltAhead) * signf(vc3Road.dot(vc3Way))
 
 
 ## Adds one entry of ARR_ROUTES to a route, as the lengths that road was cut into.
@@ -545,6 +580,7 @@ func open_route(intRoads: PackedInt32Array, bolForward: Array[bool], strName: St
 		for intNode: int in [arrRoads[intRoads[intItem]].intFrom, arrRoads[intRoads[intItem]].intTo]:
 			if _arrOfNode[intNode] != null and not arrHere.has(_arrOfNode[intNode]):
 				arrHere.append(_arrOfNode[intNode])
+	_bank_route(objRoute)
 	_make_room(objRoute, arrHere)
 	objRoute.use_pace(objPace)
 	_find_ends(objRoute)

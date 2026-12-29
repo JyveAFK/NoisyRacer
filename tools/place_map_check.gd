@@ -459,6 +459,7 @@ func _check_track(strPath: String) -> void:
 	var resPits: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, PlaceMap.open(strPath))
 	await resPits.prepare()
 	_check_pit_lane(resPits.objRoads)
+	await _check_banked(strPath, objNet)
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		var bolWas: bool = objJunction.bolTrack
 		var intPlain: int = _painted(objJunction, objNet)
@@ -506,13 +507,48 @@ func _check_pit_lane(objNet: RoadNet) -> void:
 	_expect(bolIn and not objPit.is_in(objSpot), "the boxes are in it, and the track is not")
 
 
+## One of the two bends banked: the road tilts there, everything beside it goes up with it, and riders go round it faster.
+func _check_banked(strPath: String, objFlat: RoadNet) -> void:
+	_write(strPath, _about().merged({"course": _loop(12.0, null, [["here", 0.0]])}), _heights())
+	_expect(not PlaceMap.open(strPath).strFault.is_empty(), "a banked bend that is nowhere is refused")
+	_write(strPath, _about().merged({"course": _loop(12.0, null, [[620.0, 0.0]])}), _heights())
+	var resPlace: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, PlaceMap.open(strPath))
+	await resPlace.prepare()
+	var objNet: RoadNet = resPlace.objRoads
+	var objRoad: RoadLine = objNet.arrRoads[0]
+	var fltBend: float = objRoad.length() * 0.5
+	_expect(objRoad.vc2Banks.size() == 1 and objNet.arrRoads[1].fltBank.is_empty() and objRoad.bank(150.0) == 0.0, "one bend is banked, and nothing else")
+	var fltHigh: Array = [-20.0, -6.0, 0.0, 6.0, 20.0].map(func(fltAcross: float) -> float: return snappedf(objRoad.at(fltBend).y + objRoad.rise(fltAcross, fltBend) - 30.0, 0.01))
+	_expect(str(fltHigh) == str([TrackSides.FLT_BANK_HIGH, TrackSides.FLT_BANK_HIGH, TrackSides.FLT_BANK_HIGH * 0.5, 0.0, 0.0]), "its outer edge is higher than the inner one, and it is level beyond both: %s" % [fltHigh])
+	var fltLeast: float = INF # How far the ground is below the tarmac, at least; it is drawn in squares of 2.7 m.
+	var fltAt: float = objRoad.vc2Banks[0].x - 20.0
+	while fltAt < objRoad.vc2Banks[0].y + 20.0:
+		var vc2Right: Vector2 = RoadSides._right(objRoad, fltAt)
+		for intAcross: int in range(-6, 7):
+			var vc3On: Vector3 = objRoad.at(fltAt) + Vector3(vc2Right.x, 0.0, vc2Right.y) * float(intAcross)
+			for vc2Way: Vector2 in [Vector2(1.9, 0.0), Vector2(0.0, 1.9), Vector2(1.35, 1.35), Vector2(1.35, -1.35)]:
+				var fltGround: float = (resPlace.height(vc3On.x + vc2Way.x, vc3On.z + vc2Way.y) + resPlace.height(vc3On.x - vc2Way.x, vc3On.z - vc2Way.y)) * 0.5
+				fltLeast = minf(fltLeast, vc3On.y + objRoad.rise(float(intAcross), fltAt) - fltGround)
+		fltAt += 3.0
+	_expect(fltLeast > 0.03, "the ground stays below the tarmac (%.2f m)" % fltLeast)
+	var objRoute: RoadRoute = objNet.arrRoutes[0]
+	var fltTilts: Array = Array(objRoute.fltBank)
+	_expect(fltTilts.max() > 0.15 and fltTilts.min() >= 0.0, "riders know that it falls to their right there")
+	_expect(objRoute.fltLapTime < objFlat.arrRoutes[0].fltLapTime - 0.2, "and go round it faster (%.1f s a lap, not %.1f)" % [objRoute.fltLapTime, objFlat.arrRoutes[0].fltLapTime])
+	var nodBike: MotorbikeController = MotorbikeController.new()
+	var fltFlat: float = nodBike.most_lean(1.0)
+	nodBike.fltCamber = 0.2
+	_expect(nodBike.most_lean(1.0) > fltFlat and nodBike.most_lean(-1.0) < fltFlat and nodBike.side_pull() > 1.9, "a bike can lean further into a banked bend, and less the other way")
+	nodBike.free()
+
+
 static func _painted(objJunction: RoadJunction, objNet: RoadNet) -> int:
 	var arrMesh: Array = RoadPaint.new().build(objJunction, objNet)
 	return (arrMesh[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if not arrMesh.is_empty() else 0
 
 
 ## A racetrack of two straights and two half circles, ridden one way round, with a pit lane there if it is told where.
-static func _loop(varWide: Variant, varPit: Variant = null) -> Dictionary:
+static func _loop(varWide: Variant, varPit: Variant = null, varBanked: Variant = null) -> Dictionary:
 	var arrRoads: Array[Dictionary] = []
 	for fltSide: float in [1.0, -1.0]:
 		var vc2Corners: PackedVector2Array = PackedVector2Array([Vector2(0.0, -120.0 * fltSide)])
@@ -522,7 +558,7 @@ static func _loop(varWide: Variant, varPit: Variant = null) -> Dictionary:
 		arrRoads.append(_road("Loop", 0 if fltSide > 0.0 else 1, 1 if fltSide > 0.0 else 0, vc2Corners).merged({"track": true, "width": varWide}))
 	return {
 		"nodes": [{"name": "North", "x": 0.0, "y": 30.0, "z": -120.0, "turn": 26.0}, {"name": "South", "x": 0.0, "y": 30.0, "z": 120.0, "turn": 26.0}],
-		"roads": arrRoads, "routes": [{"name": "Loop", "roads": [0, 1], "start": [100.0, -120.0]}.merged({"pit": varPit} if varPit != null else {})],
+		"roads": arrRoads, "routes": [{"name": "Loop", "roads": [0, 1], "start": [100.0, -120.0]}.merged({"pit": varPit} if varPit != null else {}).merged({"banked": varBanked} if varBanked != null else {})],
 	}
 
 
