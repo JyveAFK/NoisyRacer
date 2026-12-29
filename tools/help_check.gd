@@ -14,7 +14,7 @@ func _run() -> void:
 	var strPart: String = ""
 	var intRoute: int = 0
 	var strPlace: String = ""
-	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart, 6 roller skates, 7 the trolley.
+	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart, 6 roller skates, 7 the trolley, 8 the Grand Prix car, 9 the stock car.
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--place="):
 			strPlace = strArg.trim_prefix("--place=")

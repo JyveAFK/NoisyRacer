@@ -42,6 +42,12 @@ class Pace:
 	var fltCornering: float = RoadNet.FLT_CORNERING
 	var fltBraking: float = RoadNet.FLT_BRAKING
 	var fltAcceleration: float = RoadNet.FLT_ACCELERATION
+	## With wings (MotorbikeController.fltDownforce): so much more cornering for each (m/s)2; the share of its braking that the tyres hold
+	## at a standstill, and so much more of it for each (m/s)2; and how much harder it is pressed onto the road (m/s2 for each (m/s)2).
+	var fltDownforce: float = 0.0
+	var fltSlowBrakes: float = 1.0
+	var fltFastBrakes: float = 0.0
+	var fltPressed: float = 0.0
 	## The share of its cornering in a bend to the left (a sidecar's chair is on that side).
 	var fltToLeft: float = 1.0
 	## How much further than a bike it reaches to each side (m), and whether it has a racing line of its own.
@@ -53,11 +59,25 @@ class Pace:
 
 	func same_as(objOther: Pace) -> bool:
 		return fltTop == objOther.fltTop and fltCornering == objOther.fltCornering and fltBraking == objOther.fltBraking \
-				and fltAcceleration == objOther.fltAcceleration and fltToLeft == objOther.fltToLeft and fltWider == objOther.fltWider and bolLine == objOther.bolLine and fltSkating == objOther.fltSkating and fltRolling == objOther.fltRolling
+				and fltAcceleration == objOther.fltAcceleration and fltToLeft == objOther.fltToLeft and fltWider == objOther.fltWider and bolLine == objOther.bolLine and fltSkating == objOther.fltSkating and fltRolling == objOther.fltRolling \
+				and fltDownforce == objOther.fltDownforce and fltSlowBrakes == objOther.fltSlowBrakes and fltFastBrakes == objOther.fltFastBrakes and fltPressed == objOther.fltPressed
 
 	## Sideways for this bend (1 / m, positive to the right), in m/s2.
 	func cornering(fltBend: float) -> float:
 		return fltCornering * (fltToLeft if fltBend < 0.0 else 1.0)
+
+	## The fastest through this bend (1 / m, either way), with so much sideways (m/s2) at a standstill and fltHold of the full grip: wings
+	## add to that the faster it goes, and past some speed as much as the bend takes.
+	func through(fltBend: float, fltSideways: float, fltHold: float) -> float:
+		return sqrt(maxf(fltSideways, 1.0) / maxf(fltBend - fltDownforce * fltHold, 0.0001))
+
+	## How hard it brakes at this speed (m/s2).
+	func brakes(fltSpeed: float) -> float:
+		return fltBraking * minf(fltSlowBrakes + fltFastBrakes * fltSpeed * fltSpeed, 1.0)
+
+	## The fastest that it stays on the road at, where that falls away this much (1 / m).
+	func over_crest(fltFalls: float) -> float:
+		return sqrt(MotorbikeController.FLT_GRAVITY / maxf(fltFalls - fltPressed, 0.0001))
 
 	## How much faster it gets at this speed, on a road that climbs so many metres for each along (m/s2).
 	func gains(fltSpeed: float, fltClimb: float) -> float:
@@ -334,16 +354,16 @@ func racing_speeds(fltHold: float) -> PackedFloat32Array:
 		var fltTurn: float = RoadPlanner.bend(vc3Before, vc3Line[intPoint], vc3After)
 		var fltBend: float = absf(fltTurn)
 		var fltPull: float = MotorbikeController.FLT_GRAVITY * fltBank[intPoint] * signf(fltTurn) if not fltBank.is_empty() else 0.0
-		fltOut[intPoint] = sqrt(maxf(objPace.cornering(fltTurn) * fltHold + fltPull, 1.0) / maxf(fltBend, 0.0001))
+		fltOut[intPoint] = objPace.through(fltBend, objPace.cornering(fltTurn) * fltHold + fltPull, fltHold)
 		if fltBend >= FLT_CREST_BEND:
 			intLastBend = intRound
 		if intRound - intLastBend <= INT_CREST_AHEAD:
 			var fltFalls: float = (2.0 * vc3Points[intPoint].y - vc3Before.y - vc3After.y) / (9.0 * FLT_STEP * FLT_STEP)
-			fltOut[intPoint] = minf(fltOut[intPoint], sqrt(MotorbikeController.FLT_GRAVITY / maxf(fltFalls, 0.0001)))
+			fltOut[intPoint] = minf(fltOut[intPoint], objPace.over_crest(fltFalls))
 	for intRound: int in intCount * 2:
 		var intPoint: int = intCount - 1 - intRound % intCount
 		var fltNext: float = fltOut[(intPoint + 1) % intCount]
-		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(fltNext * fltNext + 2.0 * objPace.fltBraking * fltHold * FLT_STEP))
+		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(fltNext * fltNext + 2.0 * objPace.brakes(fltNext) * fltHold * FLT_STEP))
 	fltOut = _keep_bends(fltHold, fltOut)
 	for intRound: int in intCount * 2:
 		var intPoint: int = intRound % intCount
@@ -384,15 +404,15 @@ func _open_speeds(fltHold: float) -> PackedFloat32Array:
 			var fltBend: float = absf(RoadPlanner.bend(vc3Before, vc3Points[intPoint], vc3After))
 			var fltCorner: float = maxf(fltBend, maxf(fltTight[intPoint], maxf(fltTight[intPoint - 1], fltTight[intPoint + 1]))) # (No faster before it is through.)
 			var fltPull: float = MotorbikeController.FLT_GRAVITY * fltBank[intPoint] * signf(RoadPlanner.bend(vc3Before, vc3Points[intPoint], vc3After)) if not fltBank.is_empty() else 0.0
-			fltFast = minf(sqrt(maxf(objPace.fltCornering * objPace.fltToLeft * fltHold + fltPull, 1.0) / maxf(fltCorner, 0.0001)), fltFast)
+			fltFast = minf(objPace.through(fltCorner, objPace.fltCornering * objPace.fltToLeft * fltHold + fltPull, fltHold), fltFast)
 			if fltBend >= FLT_CREST_BEND:
 				intLastBend = intPoint
 			if intLastBend - intPoint <= INT_CREST_AHEAD:
 				var fltFalls: float = (2.0 * vc3Points[intPoint].y - vc3Before.y - vc3After.y) / (9.0 * FLT_STEP * FLT_STEP)
-				fltFast = minf(fltFast, sqrt(MotorbikeController.FLT_GRAVITY / maxf(fltFalls, 0.0001)))
+				fltFast = minf(fltFast, objPace.over_crest(fltFalls))
 		if bolDeadEnd and intPoint >= intCount - 2:
 			fltFast = FLT_DEAD_END
-		fltAfter = minf(fltFast, sqrt(fltAfter * fltAfter + 2.0 * objPace.fltBraking * fltHold * FLT_STEP))
+		fltAfter = minf(fltFast, sqrt(fltAfter * fltAfter + 2.0 * objPace.brakes(fltAfter) * fltHold * FLT_STEP))
 		fltOut[intPoint] = fltAfter
 	fltOut = _keep_bends(fltHold, fltOut)
 	for intPoint: int in range(1, intCount):

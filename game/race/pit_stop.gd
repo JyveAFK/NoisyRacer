@@ -217,8 +217,8 @@ func _round_others(nodBike: RoadBike, fltLine: float, fltInto: float) -> Vector2
 			continue
 		var fltWide: float = RaceEvent.FLT_BIKE_WIDE + 0.35 + nodBike.fltWider + nodOther.fltWider
 		var fltOwnThere: float = _objLine.aside(nodOther.fltAlong, fltLine)
-		if absf(nodOther.fltAcross - fltOwnThere) < fltWide or (fltAhead < 5.0 and absf(nodOther.fltAcross - nodBike.fltAcross) < fltWide * 0.8):
-			fltMost = minf(fltMost, maxf(RaceTraffic._behind(nodOther, fltAhead), 0.0))
+		if absf(nodOther.fltAcross - fltOwnThere) < fltWide or (fltAhead < 5.0 + nodOther.fltLonger and absf(nodOther.fltAcross - nodBike.fltAcross) < fltWide * 0.8):
+			fltMost = minf(fltMost, maxf(RaceTraffic._behind(nodOther, fltAhead - RaceTraffic._longer(nodBike, nodOther)), 0.0))
 	return Vector2(0.0, fltMost)
 
 

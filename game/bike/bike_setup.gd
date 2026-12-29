@@ -51,8 +51,16 @@ const DIC_OWN_SHARES: Dictionary[int, Dictionary] = {
 	MotorbikeController.Class.TROLLEY: {
 		0: {"fltTopSpeed": 0.008, "fltPower": -0.12, "fltLaunch": -0.12},
 	},
+	MotorbikeController.Class.GRAND_PRIX: {
+		0: {"fltTopSpeed": 0.025, "fltPower": -0.075, "fltLaunch": -0.075},
+	},
+	MotorbikeController.Class.STOCK_CAR: {
+		0: {"fltTopSpeed": 0.03, "fltPower": -0.012, "fltLaunch": -0.012},
+		2: {"fltTyreGrip": 0.013, "fltTopSpeed": -0.055},
+	},
 }
-## Dials that mean something else on a class, in place of the ones above: skates have no gears, and a trolley tips over before its tyres let go.
+## Dials that mean something else on a class, in place of the ones above: skates have no gears, a trolley tips over before its tyres let go,
+## and a Grand Prix car goes by its wings: its brakes are as good as its tyres, so there the steering is paid for with grip.
 const DIC_OWN_DIALS: Dictionary[int, Dictionary] = {
 	MotorbikeController.Class.SKATER: {
 		0: {
@@ -71,6 +79,18 @@ const DIC_OWN_DIALS: Dictionary[int, Dictionary] = {
 			"name": "Shopping", "low": "Light", "high": "Heavy",
 			"about": "Heavy sits lower and is harder to tip over, light pulls harder and is faster",
 			"shares": {"fltTipPull": 0.1, "fltTopSpeed": -0.0025, "fltPower": -0.03, "fltLaunch": -0.03},
+		},
+	},
+	MotorbikeController.Class.GRAND_PRIX: {
+		1: {
+			"name": "Steering", "low": "Steady", "high": "Quick",
+			"about": "Quick turns into bends sooner, steady holds a little more",
+			"shares": {"fltPullRate": 0.2, "fltSteerResponse": 0.15, "fltTyreGrip": -0.01},
+		},
+		2: {
+			"name": "Wings", "low": "Low", "high": "High",
+			"about": "High holds more in fast bends, low is faster on the straights",
+			"shares": {"fltDownforce": 0.12, "fltTopSpeed": -0.034},
 		},
 	},
 }

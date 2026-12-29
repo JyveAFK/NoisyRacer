@@ -71,7 +71,7 @@ func _process(_fltDelta: float) -> void:
 	# On a bank the wheels are above the ground the controller knows, but still on something.
 	var fltUp: float = 0.0 if nodBike.bolGrounded else maxf(vc3At.y - nodBike.ground_at(vc3At), 0.0)
 	var fltOver: float = sin(nodBike.fltShownLean) if not nodBike.bolCrashed else 0.0
-	var vc2Wide: Vector2 = Vector2(vc2Size.x * (1.0 + 0.5 * absf(fltOver)) + nodBike.fltWider * 2.0, vc2Size.y)
+	var vc2Wide: Vector2 = Vector2(vc2Size.x * (1.0 + 0.5 * absf(fltOver)) + nodBike.fltWider * 2.0, vc2Size.y + nodBike.fltLonger)
 	if nodBike.bolSkates:
 		vc2Wide *= VC2_SKATER
 	elif nodBike.enmClass == MotorbikeController.Class.TROLLEY:

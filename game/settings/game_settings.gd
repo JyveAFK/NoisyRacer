@@ -31,6 +31,8 @@ const ARR_BIKE_ORDER: Array[MotorbikeController.Class] = [
 	MotorbikeController.Class.SUPERBIKE,
 	MotorbikeController.Class.SIDECAR,
 	MotorbikeController.Class.KART,
+	MotorbikeController.Class.STOCK_CAR,
+	MotorbikeController.Class.GRAND_PRIX,
 	MotorbikeController.Class.TROLLEY,
 	MotorbikeController.Class.SKATER,
 ]
@@ -45,6 +47,8 @@ const DIC_FIRST_HELP: Dictionary[MotorbikeController.Class, float] = {
 	MotorbikeController.Class.KART: 0.3,
 	MotorbikeController.Class.SKATER: 0.3,
 	MotorbikeController.Class.TROLLEY: 0.3,
+	MotorbikeController.Class.GRAND_PRIX: 0.3,
+	MotorbikeController.Class.STOCK_CAR: 0.3,
 }
 
 ## The season: the one outside by the date, or one of Seasons.Season, plus 1.

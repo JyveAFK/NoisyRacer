@@ -33,7 +33,7 @@ func _run() -> void:
 		_set_stage()
 		root.size = Vector2i(540, 480)
 	for strCharacter: String in dicCharacters:
-		for strModel: String in ["bike", "sidecar", "kart", "skater", "trolley"]:
+		for strModel: String in ["bike", "sidecar", "kart", "skater", "trolley", "grand_prix", "stock_car"]:
 			if strOnly != "" and strOnly != strModel:
 				continue
 			await _try(strCharacter, dicCharacters[strCharacter], strModel, strOut)
@@ -59,6 +59,10 @@ func _new_model(strModel: String) -> MotorbikeModel:
 			return SkaterModel.new()
 		"trolley":
 			return TrolleyModel.new()
+		"grand_prix":
+			return GrandPrixModel.new()
+		"stock_car":
+			return StockCarModel.new()
 	return MotorbikeModel.new()
 
 
@@ -137,7 +141,7 @@ func _check_stiff() -> void:
 	scnBox.pack(nodBox)
 	nodBox.free()
 	var bolRight: bool = true
-	for strModel: String in ["bike", "sidecar", "kart", "skater", "trolley"]:
+	for strModel: String in ["bike", "sidecar", "kart", "skater", "trolley", "grand_prix", "stock_car"]:
 		var nodModel: MotorbikeModel = _new_model(strModel)
 		nodModel.scnRider = scnBox
 		root.add_child(nodModel)

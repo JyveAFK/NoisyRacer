@@ -93,7 +93,7 @@ const FLT_WARM_ON_THE_WAY: float = 0.7
 const FLT_TIP_COUNTS: float = 1.25
 ## What the names of laps, ghosts and numbers start with, for each MotorbikeController.Class. The superbike's have
 ## nothing in front: it is the bike there was before there were classes.
-const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_", "kart_", "skates_", "trolley_"]
+const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_", "kart_", "skates_", "trolley_", "grand_prix_", "stock_car_"]
 
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
@@ -196,6 +196,11 @@ func pace() -> RoadRoute.Pace:
 	objOut.fltCornering *= fltHolds / own_number("fltTyreGrip")
 	objOut.fltBraking *= fltBraking / own_number("fltBraking")
 	objOut.fltAcceleration *= minf(fltLaunch / own_number("fltLaunch"), fltPower / own_number("fltPower") * fltOwnTop / fltTopSpeed)
+	if fltDownforce > 0.0:
+		objOut.fltDownforce = objOut.fltCornering * fltDownforce / fltTyreGrip
+		objOut.fltSlowBrakes = minf(fltTyreGrip / fltBraking, 1.0)
+		objOut.fltFastBrakes = fltDownforce / fltBraking
+		objOut.fltPressed = fltDownforce * FLT_PRESSED
 	objOut.fltWider = fltWider
 	objOut.bolLine = bolSteers
 	if bolSkates:
@@ -606,7 +611,7 @@ func _look_after(fltDelta: float) -> void:
 		if not _bolInBay:
 			objNeeds.leave()
 		if not bolCrashed:
-			var fltCornering: float = side_pull() / maxf(fltTyreGrip * hold(), 0.1)
+			var fltCornering: float = side_pull() / maxf(tyre_grip() * hold(), 0.1)
 			objNeeds.ride(absf(fltSpeed) * fltDelta, fltThrottle, maxf(fltCornering, fltBrake), fltSurface, fltDelta)
 		return
 	var bolTyres: bool = intPitJob == RideNeeds.Job.ROAD_TYRES or intPitJob == RideNeeds.Job.WET_TYRES
@@ -899,11 +904,11 @@ func _free_line() -> float:
 		return 0.0
 	var fltFrom: float = fltAlong
 	for intBack: int in arrOthers.size() + 1:
-		fltAlong = objRoute.keep_on(fltFrom - float(intBack) * VC2_FREE.x)
+		fltAlong = objRoute.keep_on(fltFrom - float(intBack) * (VC2_FREE.x + fltLonger))
 		for fltTry: float in [-1.8, 1.8] if _is_coming() else [0.0, -1.8, 1.8]:
 			var bolFree: bool = true
 			for nodOther: RoadBike in arrOthers:
-				if absf(ahead(nodOther)) < VC2_FREE.x and absf(nodOther.fltAcross - objRoute.aside(fltAlong, fltTry)) < VC2_FREE.y + fltWider + nodOther.fltWider:
+				if absf(ahead(nodOther)) < VC2_FREE.x + (fltLonger + nodOther.fltLonger) * 0.5 and absf(nodOther.fltAcross - objRoute.aside(fltAlong, fltTry)) < VC2_FREE.y + fltWider + nodOther.fltWider:
 					bolFree = false
 			if bolFree:
 				return fltTry

@@ -193,7 +193,7 @@ func _check_notes(nodMain: Main) -> void:
 		nodRider.enmClass = enmClass
 		for intHow: int in [0, LiveRider.INT_CRASHED]:
 			nodRider._put(vc3There, 0.0, 0.3, Vector3(0.0, 0.0, -30.0), intHow, FLT_FRAME)
-		bolOwn = bolOwn and (nodRider._nodModel is SidecarModel) == (enmClass == MotorbikeController.Class.SIDECAR) and (nodRider._nodModel is KartModel) == (enmClass == MotorbikeController.Class.KART) and (nodRider._nodModel is TrolleyModel) == (enmClass == MotorbikeController.Class.TROLLEY)
+		bolOwn = bolOwn and (nodRider._nodModel is SidecarModel) == (enmClass == MotorbikeController.Class.SIDECAR) and (nodRider._nodModel is KartModel) == (enmClass in [MotorbikeController.Class.KART, MotorbikeController.Class.GRAND_PRIX, MotorbikeController.Class.STOCK_CAR]) and (nodRider._nodModel is GrandPrixModel) == (enmClass == MotorbikeController.Class.GRAND_PRIX) and (nodRider._nodModel is StockCarModel) == (enmClass == MotorbikeController.Class.STOCK_CAR) and (nodRider._nodModel is TrolleyModel) == (enmClass == MotorbikeController.Class.TROLLEY)
 	_expect(bolOwn, "every class can be shown, riding and crashed")
 	nodRider.free()
 	LiveRider.cbClock = Callable()

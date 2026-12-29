@@ -8,7 +8,7 @@ extends Node3D
 ##
 ## Drop it in:
 ##   1. Make a MotorbikeController node on the ground, facing -Z. Copy motorbike_model.gd, sidecar_model.gd,
-##      kart_model.gd, trolley_model.gd, trolley_wheel.gd, skater_model.gd and skate_legs.gd too: they make the bike and rider you see (placeholders, or your own models in their slots).
+##      kart_model.gd, grand_prix_model.gd, stock_car_model.gd, trolley_model.gd, trolley_wheel.gd, skater_model.gd and skate_legs.gd too: they make the bike and rider you see (placeholders, or your own models in their slots).
 ##   2. Ground with collision: set intGroundMask. Ground without (heightmaps, streamed worlds): set
 ##      cbGroundHeight to a func(x, z) -> float, in the same space as this node's global_position.
 ##   3. Optional: cbGrip, a func(x, z) -> float, 1 on tarmac and about 0.45 on grass. cbWall, a
@@ -43,7 +43,7 @@ extends Node3D
 ## It leaves the ground wherever the road drops away faster than gravity pulls it down.
 ##
 ## Classes: enmClass, or set_class() at any time, makes it a superbike (the numbers below as you set them), a
-## superstock, supersport or sportbike, a racing sidecar, a go-kart, a roller skater, or a shopping trolley with an engine; DIC_CLASSES has what each changes.
+## superstock, supersport or sportbike, a racing sidecar, a go-kart, a roller skater, a shopping trolley with an engine, a Grand Prix car or a stock car; DIC_CLASSES has what each changes.
 ##
 ## Tuning and colours of the player's own: fill in dicTune and arrPaint, then call set_class(). own_number() still gives
 ## the numbers without the tuning, for others on the same bike.
@@ -65,6 +65,11 @@ extends Node3D
 ## The shopping trolley steers as the go-kart does, but it is tall and narrow: turned harder than fltTipPull it goes up on two wheels
 ## (fltTip), and over if that goes on, long before its tyres let go. Ease off or steer the other way to put it down. One of its
 ## front wheels has a mind of its own (objWheel, TrolleyWheel) and pulls it aside. steer_for() stays below what tips it.
+##
+## The two cars steer, slide and spin as the go-kart does, but are much longer (fltLonger). The Grand Prix car's wings press it onto the
+## road, the faster the harder (fltDownforce): tyre_grip() is what its tyres hold at the speed it has now, so it can brake and turn far
+## harder at speed than slowly, and it stays down over crests that throw a bike into the air. The stock car is heavy, has little of that,
+## and takes a harder knock before it spins (fltSturdy, for the game to use).
 
 signal took_off
 signal landed(fltFallSpeed: float)
@@ -75,8 +80,8 @@ signal view_changed(bolRiderView: bool)
 ## Another class: nodModel may now be another node, with other parts.
 signal class_changed
 
-enum Class { SUPERBIKE, SUPERSTOCK, SUPERSPORT, SPORTBIKE, SIDECAR, KART, SKATER, TROLLEY }
-const ARR_CLASS_NAMES: Array[String] = ["Superbike", "Superstock", "Supersport", "Sportbike", "Sidecar", "Go-kart", "Roller skates", "Shopping trolley"]
+enum Class { SUPERBIKE, SUPERSTOCK, SUPERSPORT, SPORTBIKE, SIDECAR, KART, SKATER, TROLLEY, GRAND_PRIX, STOCK_CAR }
+const ARR_CLASS_NAMES: Array[String] = ["Superbike", "Superstock", "Supersport", "Sportbike", "Sidecar", "Go-kart", "Roller skates", "Shopping trolley", "Grand Prix car", "Stock car"]
 ## What each class has different from the numbers set on the node, which are the superbike's.
 const DIC_CLASSES: Dictionary = {
 	Class.SUPERBIKE: {},
@@ -116,6 +121,18 @@ const DIC_CLASSES: Dictionary = {
 		"fltRestartSpeed": 8.0, "fltTipPull": 7.5, "fltStrayPull": 0.9, "fltSnatchPull": 2.4,
 		"fltChaseNear": 3.2, "fltChaseFar": 4.8, "fltChaseHeight": 2.15, "fltChaseLookHeight": 0.95, "fltFastFov": 84.0,
 	},
+	Class.GRAND_PRIX: { # An open racing car with big wings: about 1000 hp in 900 kg. About 1.8 g in a slow bend, 4 g in a fast one.
+		"bolSteers": true, "bolSpins": true, "fltPullRate": 80.0, "fltTopSpeed": 96.0, "fltPower": 830.0, "fltLaunch": 13.0, "fltBraking": 44.0,
+		"fltCoasting": 3.0, "fltTyreGrip": 18.0, "fltDownforce": 0.0034, "fltMaxLeanDeg": 79.0, "fltSteerResponse": 3.6, "fltTightestTurn": 7.5, "fltStandingTurn": 5.0,
+		"fltWheelbase": 3.4, "fltWider": 0.65, "fltLonger": 3.4, "fltSlideDeg": 6.0, "fltSlideDrag": 1.0, "fltScrub": 9.0, "fltGrassDrag": 7.0,
+		"fltBrushSpeed": 6.5, "fltBrushLoss": 0.5, "fltChaseNear": 5.6, "fltChaseFar": 8.6, "fltChaseHeight": 2.05, "fltChaseLookHeight": 0.7, "fltFastFov": 92.0,
+	},
+	Class.STOCK_CAR: { # A big V8 in the front of 1600 kg of steel: about 670 hp, and brakes and tyres that have a lot to do.
+		"bolSteers": true, "bolSpins": true, "fltPullRate": 34.0, "fltTopSpeed": 87.0, "fltPower": 320.0, "fltLaunch": 7.2, "fltBraking": 12.5,
+		"fltCoasting": 1.8, "fltTyreGrip": 13.0, "fltDownforce": 0.0004, "fltMaxLeanDeg": 62.0, "fltSteerResponse": 3.6, "fltTightestTurn": 8.0, "fltStandingTurn": 5.5,
+		"fltWheelbase": 2.79, "fltWider": 0.65, "fltLonger": 2.9, "fltSturdy": 1.5, "fltSlideDeg": 12.0, "fltSlideDrag": 1.4, "fltScrub": 6.0,
+		"fltBrushSpeed": 10.0, "fltBrushLoss": 0.3, "fltChaseNear": 5.6, "fltChaseFar": 8.8, "fltChaseHeight": 2.4, "fltChaseLookHeight": 0.95,
+	},
 }
 
 const DIC_DEFAULT_KEYS: Dictionary = {
@@ -137,6 +154,8 @@ const DIC_DEFAULT_PAD_BUTTONS: Dictionary = {
 }
 const FLT_DEADZONE: float = 0.12
 const FLT_GRAVITY: float = 9.8
+## Pressed down this hard for each m/s2 that wings add to the grip (fltDownforce).
+const FLT_PRESSED: float = 0.6
 ## The longest step worked out in one go (s); longer frames are cut up.
 const FLT_STEP: float = 1.0 / 120.0
 ## Closer to the ground than this still counts as on it (m): the suspension's reach.
@@ -180,6 +199,8 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 ## Sideways pull the tyres can hold on tarmac (m/s²).
 @export var fltTyreGrip: float = 16.0
 @export var fltWheelbase: float = 1.42
+## Wings: so much more grip for each (m/s)² of speed (m/s²), as they press it onto the road. 0.0034 is 17 more at 70 m/s.
+@export var fltDownforce: float = 0.0
 
 @export_group("More than two wheels")
 ## It steers instead of leaning, and slides wide where a bike would fall.
@@ -189,6 +210,8 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 ## A crash is a spin, with the driver still in the seat.
 @export var bolSpins: bool = false
 @export var fltWider: float = 0.0               # how much further than a bike it reaches to each side (m)
+@export var fltLonger: float = 0.0              # and how much longer it is, half of it at each end (m)
+@export var fltSturdy: float = 1.0              # how many times harder than a bike it may bump into others before it crashes
 @export var fltSlideDeg: float = 11.0           # how far the tail comes out at the most
 @export var fltSlideDrag: float = 1.6           # m/s² that costs
 @export var fltScrub: float = 7.0               # m/s² lost while it slides wide
@@ -279,7 +302,7 @@ var cbCorner: Callable
 var dicTune: Dictionary[String, float] = {}
 ## The colours to show in place of the class's: see MotorbikeModel.arrPaint. Call set_class() after a change.
 var arrPaint: Array[Color] = []
-var nodModel: MotorbikeModel                    # what you see now: of a bike, a SidecarModel, a KartModel, a SkaterModel or a TrolleyModel
+var nodModel: MotorbikeModel                    # what you see now: of a bike, a SidecarModel, a KartModel, a SkaterModel, a TrolleyModel, a GrandPrixModel or a StockCarModel
 var nodCamera: Camera3D
 var fltThrottle: float = 0.0                    # 0 .. 1
 var fltBrake: float = 0.0                       # 0 .. 1
@@ -320,6 +343,8 @@ var _nodSidecarModel: SidecarModel = null
 var _nodKartModel: KartModel = null
 var _nodSkaterModel: SkaterModel = null
 var _nodTrolleyModel: TrolleyModel = null
+var _nodGrandPrixModel: GrandPrixModel = null
+var _nodStockCarModel: StockCarModel = null
 var _dicOwn: Dictionary = {}                    # the numbers as set on the node: the superbike's
 var _vc3Bank: Vector3 = Vector3.ZERO            # what cbBank gave last
 var _bolRolledIn: bool = false                  # has been faster than fltStandSpeed since it last stopped
@@ -345,6 +370,12 @@ func _ready() -> void:
 		if nodChild is SidecarModel:
 			_nodSidecarModel = nodChild
 			_nodSidecarModel.visible = false
+		elif nodChild is GrandPrixModel: # (Before the kart: both cars are KartModels too.)
+			_nodGrandPrixModel = nodChild
+			_nodGrandPrixModel.visible = false
+		elif nodChild is StockCarModel:
+			_nodStockCarModel = nodChild
+			_nodStockCarModel.visible = false
 		elif nodChild is KartModel:
 			_nodKartModel = nodChild
 			_nodKartModel.visible = false
@@ -391,7 +422,7 @@ static func ensure_actions() -> void:
 			InputMap.action_add_event(strAction, evButton)
 
 
-## Makes it a bike of another class, a sidecar, a go-kart, a skater or a trolley. Best while it stands still.
+## Makes it a bike of another class, a sidecar, a go-kart, a skater, a trolley or a car. Best while it stands still.
 func set_class(enmNew: Class) -> void:
 	for enmOne: Class in DIC_CLASSES:
 		for strNumber: String in DIC_CLASSES[enmOne]:
@@ -444,6 +475,18 @@ func _show_model() -> void:
 			_nodTrolleyModel.name = "TrolleyModel"
 			add_child(_nodTrolleyModel)
 		nodModel = _nodTrolleyModel
+	elif enmClass == Class.GRAND_PRIX:
+		if _nodGrandPrixModel == null:
+			_nodGrandPrixModel = GrandPrixModel.new()
+			_nodGrandPrixModel.name = "GrandPrixModel"
+			add_child(_nodGrandPrixModel)
+		nodModel = _nodGrandPrixModel
+	elif enmClass == Class.STOCK_CAR:
+		if _nodStockCarModel == null:
+			_nodStockCarModel = StockCarModel.new()
+			_nodStockCarModel.name = "StockCarModel"
+			add_child(_nodStockCarModel)
+		nodModel = _nodStockCarModel
 	else:
 		if _nodBikeModel == null:
 			_nodBikeModel = MotorbikeModel.new()
@@ -520,10 +563,20 @@ func hold() -> float:
 	return fltSurface * (lerpf(fltColdGrip, 1.0, fltTyreHeat) if bolTyreWarmth and not bolSkates else 1.0)
 
 
+## Sideways pull that warm tyres hold on dry tarmac at the speed it has now (m/s2): more the faster it goes, with wings.
+func tyre_grip() -> float:
+	return fltTyreGrip + fltDownforce * fltSpeed * fltSpeed
+
+
+## What keeps it on the road (m/s2): its weight, and what the wings add.
+func pressing() -> float:
+	return FLT_GRAVITY + fltDownforce * FLT_PRESSED * fltSpeed * fltSpeed
+
+
 ## The furthest it can lean on tarmac now without letting go (radians). A sidecar differs from side to side: below 0
 ## asks for the left, above 0 for the right.
 func most_lean(fltSide: float = 0.0) -> float:
-	return minf(_lean_limit(fltSide), atan(maxf(fltTyreGrip * hold() * 0.95 * side_hold(fltSide) / FLT_GRAVITY + _bank_help(fltSide), 0.05)))
+	return minf(_lean_limit(fltSide), atan(maxf(tyre_grip() * hold() * 0.95 * side_hold(fltSide) / FLT_GRAVITY + _bank_help(fltSide), 0.05)))
 
 
 ## How far to turn the bars (-1 to 1) for this lean, with fltFirm of what is still missing on top. It may ask for more than there is,
@@ -649,7 +702,7 @@ func _feel_grip() -> float:
 func _lean(fltDelta: float) -> void:
 	var fltFast: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
 	var fltMost: float = minf(_lean_limit(fltSteer), atan(fltSpeed * fltSpeed / (_tightest() * FLT_GRAVITY)))
-	fltMost = minf(fltMost, atan(maxf(fltTyreGrip * hold() * fltGrip * 0.95 * side_hold(fltSteer) / FLT_GRAVITY + _bank_help(fltSteer), 0.05)))
+	fltMost = minf(fltMost, atan(maxf(tyre_grip() * hold() * fltGrip * 0.95 * side_hold(fltSteer) / FLT_GRAVITY + _bank_help(fltSteer), 0.05)))
 	var fltRate: float = deg_to_rad(lerpf(fltLeanRateDeg, fltFastLeanRateDeg, fltFast)) * (1.0 if bolGrounded else 0.35)
 	var fltWanted: float = fltSteer * fltMost if fltPullRate <= 0.0 else atan(fltSteer * tan(fltMost))
 	if bolSkates and objLegs.fltWobble > 0.0: # Not quite where they want to go.
@@ -657,7 +710,7 @@ func _lean(fltDelta: float) -> void:
 	if fltBank > 0.0 and fltWanted * _vc3Bank.dot(forward().cross(Vector3.UP)) < 0.0: # No room to lean into the bank.
 		fltWanted *= lerpf(1.0, 0.3, fltBank)
 	# (A bank holds the tyres up, where flat grass would let them go.)
-	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and side_pull() > fltTyreGrip * hold() * fltGrip * 1.12
+	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and side_pull() > tyre_grip() * hold() * fltGrip * 1.12
 	if bolSliding and not bolSteers: # A sliding bike is slow to pick up.
 		fltRate *= 0.35
 	# Eased as it gets there, so it settles instead of stopping dead.
@@ -705,7 +758,7 @@ func _tip(fltDelta: float) -> void:
 func _warm_tyres(fltDelta: float) -> void:
 	var fltUsed: float = 0.0
 	if bolGrounded and fltSpeed > 1.0:
-		fltUsed = clampf(Vector2(side_pull(), _fltPull).length() / fltTyreGrip, 0.0, 1.0)
+		fltUsed = clampf(Vector2(side_pull(), _fltPull).length() / tyre_grip(), 0.0, 1.0)
 	var fltCools: float = fltTyreHeat / fltCoolTime * (0.3 + absf(fltSpeed) / fltTopSpeed) * (1.0 + fltWaterCools * (1.0 - fltSurface))
 	fltTyreHeat = clampf(fltTyreHeat + (fltUsed / fltWarmTime - fltCools) * fltDelta, 0.0, 1.0)
 
@@ -746,12 +799,12 @@ func _drive(fltDelta: float) -> void:
 	if bolSteers:
 		fltHold += fltSlideDrag * absf(fltSlide) / maxf(deg_to_rad(fltSlideDeg), 0.01)
 	# What turning leaves over for the brakes.
-	var fltTurning: float = clampf(side_pull() / maxf(fltTyreGrip * hold() * fltGrip, 0.1), 0.0, 0.97)
+	var fltTurning: float = clampf(side_pull() / maxf(tyre_grip() * hold() * fltGrip, 0.1), 0.0, 0.97)
 	if fltBrake > 0.0 and fltThrottle < 0.05 and fltSpeed < 0.6:
 		fltSpeed = move_toward(fltSpeed, -1.8 * fltBrake, 3.0 * fltDelta) # Feet down, walking it back.
 		_fltPull = 0.0
 		return
-	fltHold += fltBrake * minf(fltBraking, fltTyreGrip * hold() * fltGrip) * sqrt(1.0 - fltTurning * fltTurning)
+	fltHold += fltBrake * minf(fltBraking, tyre_grip() * hold() * fltGrip) * sqrt(1.0 - fltTurning * fltTurning)
 	fltSpeed += fltPush * fltDelta
 	fltSpeed = move_toward(fltSpeed, 0.0, fltHold * fltDelta)
 	if fltBefore > 0.0 and absf(fltSteer) > 0.4: # Kept rolling round a slow turn.
@@ -811,7 +864,8 @@ func _move(fltDelta: float) -> bool:
 	var vc3Go: Vector3 = forward() * fltSpeed * fltDelta + Vector3(_vc3Bank.x, 0.0, _vc3Bank.z) * 0.4 * fltDelta
 	if intWallMask != 0 and is_inside_tree() and fltSpeed > 0.5:
 		var vc3Middle: Vector3 = Vector3.UP * 0.55
-		var prmRay: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(vc3From + vc3Middle, vc3From + vc3Middle + vc3Go + forward() * 0.95, intWallMask)
+		var fltReach: float = 0.95 + fltLonger * 0.5
+		var prmRay: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(vc3From + vc3Middle, vc3From + vc3Middle + vc3Go + forward() * fltReach, intWallMask)
 		var dicHit: Dictionary = {}
 		var arrOver: Array[float] = [0.0] # Across the front: a sidecar's corners may meet the end of a wall.
 		if fltWider > 0.0:
@@ -819,7 +873,7 @@ func _move(fltDelta: float) -> bool:
 		for fltOver: float in arrOver:
 			var vc3Over: Vector3 = forward().cross(Vector3.UP) * fltOver
 			prmRay.from = vc3From + vc3Middle + vc3Over
-			prmRay.to = vc3From + vc3Middle + vc3Go + forward() * 0.95 + vc3Over
+			prmRay.to = vc3From + vc3Middle + vc3Go + forward() * fltReach + vc3Over
 			dicHit = get_world_3d().direct_space_state.intersect_ray(prmRay)
 			if not dicHit.is_empty():
 				break
@@ -906,9 +960,9 @@ func _follow_ground(fltDelta: float) -> void:
 	var fltGround: float = _contact(global_position)
 	var fltGroundRise: float = clampf((fltGround - _fltContact) / fltDelta, -absf(fltSpeed), absf(fltSpeed) * 0.35) # (A kerb is a hop, not a launch.)
 	_fltContact = fltGround
-	_fltLight = lerpf(_fltLight, clampf((_fltGroundRise - fltGroundRise) / (fltDelta * FLT_GRAVITY), 0.0, 1.0), _ease(20.0, fltDelta))
+	_fltLight = lerpf(_fltLight, clampf((_fltGroundRise - fltGroundRise) / (fltDelta * pressing()), 0.0, 1.0), _ease(20.0, fltDelta))
 	_fltGroundRise = fltGroundRise
-	fltRise -= FLT_GRAVITY * fltDelta
+	fltRise -= (pressing() if bolGrounded else FLT_GRAVITY) * fltDelta
 	global_position.y += fltRise * fltDelta
 	fltAir = global_position.y - fltGround
 	if fltAir <= 0.0:

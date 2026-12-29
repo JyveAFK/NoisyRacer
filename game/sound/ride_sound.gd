@@ -35,7 +35,7 @@ const VC2_SLIDE: Vector2 = Vector2(0.96, 1.15)
 const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 
 @export var nodMain: Main
-## One for each class: superbike, superstock, supersport, sportbike, sidecar, go-kart, none for roller skates, shopping trolley.
+## One for each class: superbike, superstock, supersport, sportbike, sidecar, go-kart, none for roller skates, shopping trolley, Grand Prix car, stock car.
 @export var arrEngines: Array[EngineSound] = []
 @export_group("How loud (dB)")
 @export_range(-40.0, 12.0, 0.5) var fltOwnEngine: float = -4.0
@@ -397,7 +397,7 @@ static func sliding(nodBike: MotorbikeController) -> float:
 		return nodBike.objLegs.fltDrag * 0.5
 	if nodBike.bolSidecar:
 		return clampf(absf(nodBike.fltSlide) / maxf(deg_to_rad(nodBike.fltSlideDeg), 0.01), 0.0, 1.0) * 0.6
-	var fltHolds: float = maxf(nodBike.fltTyreGrip * nodBike.hold() * nodBike.fltGrip, 0.1)
+	var fltHolds: float = maxf(nodBike.tyre_grip() * nodBike.hold() * nodBike.fltGrip, 0.1)
 	var fltAside: float = nodBike.side_pull() / fltHolds
 	var fltBraking: float = nodBike.fltBrake * minf(nodBike.fltBraking / fltHolds, 1.0) * 0.8
 	return smoothstep(VC2_SLIDE.x, VC2_SLIDE.y, Vector2(fltAside, fltBraking).length())
