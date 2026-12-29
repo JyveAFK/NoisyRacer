@@ -280,7 +280,7 @@ func _race(strCode: String, strSlot: String) -> void:
 
 ## The right side for riding together.
 func _make_live() -> void:
-	_faint(_boxLive).text = "See each other on the road as you ride. You can't touch: friends ride through one another."
+	_faint(_boxLive).text = "See each other on the road as you ride. You can't touch: friends ride through one another. Pick a race on the title card to race each other."
 	_btnOpen = Ui.button("Open a ride for friends", func() -> void: _go_live(_nodLive.open))
 	_boxLive.add_child(_btnOpen)
 	_lblJoin = _faint(_boxLive)
@@ -379,21 +379,21 @@ func _show_live() -> void:
 	var intLeader: int = _nodLive.leader()
 	if intLeader > 0:
 		var dicAbout: Dictionary = _nodLive.dicRiders[intLeader].dicAbout
-		_btnGo.visible = int(dicAbout.v) == LiveRide.INT_VERSION and (LiveRide.rides_freely(dicAbout) or not _nodLive.is_with(dicAbout))
-		_btnGo.text = ("Ride with %s" if LiveRide.rides_freely(dicAbout) else "Go to %s's road") % _nodLive.who(intLeader)
+		_btnGo.visible = int(dicAbout.v) == LiveRide.INT_VERSION and (LiveRide.rides_freely(dicAbout) or LiveRide.races(dicAbout) or not _nodLive.is_with(dicAbout))
+		_btnGo.text = ("Ride with %s" if LiveRide.rides_freely(dicAbout) else "Race %s" if LiveRide.races(dicAbout) else "Go to %s's road") % _nodLive.who(intLeader)
 
 
 static func _where(dicAbout: Dictionary) -> String:
 	if dicAbout.is_empty() or int(dicAbout.v) != LiveRide.INT_VERSION:
 		return "has another version of the game"
-	return "%s, %s%s" % [dicAbout.title, "a free ride" if bool(dicAbout.free) else dicAbout.route, "" if bool(dicAbout.riding) else " (not riding yet)"]
+	return "%s, %s%s" % [dicAbout.title, "a free ride" if bool(dicAbout.free) else ("a race, " if LiveRide.races(dicAbout) else "") + str(dicAbout.route), "" if bool(dicAbout.riding) else " (not riding yet)"]
 
 
-## To the land and route of the friend whose ride it is, or to right behind them if they are on a free ride. This card goes with the title screen it is on.
+## To the land and route of the friend whose ride it is, to right behind them if they are on a free ride, or to the grid of their race. This card goes with the title screen it is on.
 func _go_there() -> void:
 	var intLeader: int = _nodLive.leader()
 	if intLeader > 0:
 		var dicAbout: Dictionary = _nodLive.dicRiders[intLeader].dicAbout
-		_strLiveWrong = nodMain.join_friend(dicAbout, LiveRide.rides_freely(dicAbout))
+		_strLiveWrong = nodMain.join_friend(dicAbout, LiveRide.rides_freely(dicAbout) or LiveRide.races(dicAbout))
 		if not _strLiveWrong.is_empty():
 			_show_live()

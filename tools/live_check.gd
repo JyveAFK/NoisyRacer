@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks riding live with friends: notes there and back, nonsense, how smooth and how late a friend is on made-up networks, and
-## going where a friend is.
+## going where a friend is, and racing one: the grid, the start, who is where and the list at the end.
 ## godot --headless --path . -s tools/live_check.gd [-- --server=http://localhost:5090 --out=FOLDER --part=net]
 ## With --server it also opens a ride on a running NoisyServer (JyveAFK/NoisyServer), with a friend who rides ahead, and leaves
 ## nothing on it. --part=net does only the made-up networks. --out saves pictures (needs a display). It leaves the player's own
@@ -46,6 +46,7 @@ func _run() -> void:
 	if not bolNet:
 		_check_notes(nodMain)
 		_check_about(nodMain)
+		_check_places(nodMain)
 		if strServer.is_empty():
 			print("[live_check] no --server given: the rest needs one")
 		else:
@@ -235,9 +236,15 @@ func _check_about(nodMain: Main) -> void:
 		intPainted += 1 if dicSaid.is_empty() or not (dicSaid.paint as Array).is_empty() else 0
 	_expect(arrSeen == arrPaint and (dicAbout.paint as Array).is_empty() and intPainted == 0, "a bike's own colours go along, and silly ones are left out")
 	dicAbout.merge({"tide": -1.5, "seed": 7, "free": false, "event": RaceEvent.Kind.RACE, "season": 3, "weather": 2, "time": 4}, true)
+	dicAbout["race"] = {}
 	var strWrong: String = LiveRide.take(dicAbout)
 	_expect(strWrong.is_empty() and GameSettings.intSeed == 7 and GameSettings.intRoute == 2 and GameSettings.intEvent == RaceEvent.Kind.PRACTICE and GameSettings.bolBack and int(GameSettings.season()) == 3 and GameSettings.intWeather == 2 and GameSettings.intTime == 4, "going there takes the island, route, way round, season, weather and light, and no rivals")
 	_expect(GameSettings.fltTide == -1.5, "and how high the sea is")
+	dicAbout.merge({"race": {"at": 1}, "laps": 5, "stops": true}, true)
+	_expect(LiveRide.take(dicAbout).is_empty() and GameSettings.intEvent == RaceEvent.Kind.RACE and GameSettings.intLaps == 5 and GameSettings.bolStops, "but to the grid of a race with friends it takes the race, its laps and its stops")
+	GameSettings.intEvent = RaceEvent.Kind.PRACTICE
+	GameSettings.intLaps = 3
+	GameSettings.bolStops = false
 	GameSettings.fltTide = fltTideWas
 	GameSettings.bolBack = false
 	dicAbout.land = "7 roads 0"
@@ -350,6 +357,7 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	nodLive.nodRoom.nodServer.strUrl = strUrl
 	await _until(func() -> bool: return nodLive.nodRoom.enmState == LiveRoom.State.IN)
 	_expect(strTrouble.contains("server") and nodLive.nodRoom.enmState == LiveRoom.State.IN and nodLive.dicRiders.size() == 1, "after trouble it comes back by itself (%s)" % strTrouble)
+	await _check_race(nodMain, nodFriend, bytNotes)
 	await _check_card(nodMain, nodFriend)
 	nodFriend.leave()
 	await _until(func() -> bool: return nodLive.dicRiders.is_empty())
@@ -406,6 +414,154 @@ func _check_behind(nodMain: Main, nodSam: LiveRider, nodFriend: LiveRoom, bytNot
 	nodBike.stop()
 	nodMain.choose_route(0)
 	nodMain.ride_bike(true)
+
+
+## Racing friends without a server: what is said, the grid, and who is where.
+func _check_places(nodMain: Main) -> void:
+	var nodLive: LiveRide = nodMain.nodLive
+	var nodRace: RaceEvent = nodMain.nodRace
+	nodLive.nodRoom = LiveRoom.new()
+	nodLive.nodRoom.intNumber = 1
+	nodMain.ride_bike(true)
+	nodMain.nodBike.set_process(false)
+	nodRace.set_process(false)
+	nodRace.prepare(RaceEvent.Kind.RACE, 2, 0.5, false, nodLive.new_race())
+	var objLive: LiveRace = nodRace.objLive
+	_expect(nodRace.is_live() and nodRace.is_race() and nodRace.arrRiders.size() == 1 and nodMain.nodBike.bolHeld, "a race with friends has no computer riders")
+	var dicSaid: Dictionary = JSON.parse_string(JSON.stringify(objLive.say()))
+	_expect(int(LiveRace.read(dicSaid).at) == LiveRace.At.GRID and int(LiveRace.read(dicSaid).sky) == objLive.intSky, "being on the grid can be read")
+	var dicHome: Dictionary = {"at": 3.0, "sky": 5.0, "id": 7.0, "go": 1000.0, "laps": [90.5, 91.25], "crashes": 1.0, "help": 0.3, "total": 181.75}
+	_expect(LiveRace.read(dicHome).total == 181.75 and (LiveRace.read(dicHome).laps as PackedFloat64Array).size() == 2, "and a finish")
+	var intGood: int = 0
+	for dicBad: Dictionary in [{"at": 9.0}, {"id": 0.0}, {"total": -1.0}, {"total": "x"}, {"go": INF}, {"laps": [1.0, "x"]}, {"laps": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]}, {"laps": 4.0}, {"at": 2.0}]:
+		intGood += 1 if not LiveRace.read(dicHome.merged(dicBad, true)).is_empty() else 0
+	_expect(intGood == 0 and LiveRace.read(null).is_empty() and LiveRace.read([]).is_empty(), "nonsense can't")
+	var intSame: int = 0
+	var bolStraight: bool = true
+	for intOf: int in range(2, 9):
+		for intSpot: int in intOf:
+			bolStraight = bolStraight and LiveRace.spot(intSpot, intOf).x >= 0.0 and LiveRace.spot(intSpot, intOf).x <= LiveRace.FLT_STRAIGHT
+			for intOther: int in intSpot:
+				intSame += 1 if LiveRace.spot(intSpot, intOf).is_equal_approx(LiveRace.spot(intOther, intOf)) else 0
+	_expect(intSame == 0 and bolStraight, "everybody has a place of their own on the grid, up to eight")
+	# Two laps by a friend who is seen a second late, and crosses the line and the end of the route's points on the way.
+	objLive.intId = 7
+	objLive._add(2)
+	var objSam: LiveRace.Friend = objLive.arrFriends[0]
+	objSam.bolIn = true
+	var fltLap: float = nodRace.objRoute.length()
+	var fltFast: float = fltLap / 90.0
+	var fltWorst: float = 0.0
+	for intTenth: int in range(0, 1800, 2):
+		var fltTime: float = float(intTenth) * 0.1
+		if fltTime >= 89.0 and objSam.fltLaps.is_empty(): # (The lap time comes before the friend is seen there.)
+			objSam.fltLaps.append(90.0)
+		if intTenth % 300 > 20: # Nothing to be seen now and then.
+			objLive._place(objSam, nodRace.objRoute.at(fltTime * fltFast), fltTime)
+			fltWorst = maxf(fltWorst, absf(objSam.fltFar - fltTime * fltFast))
+	_expect(fltWorst < 5.0, "how far a friend is comes from where they are seen, over two laps (at most %.1f m wrong)" % fltWorst)
+	_expect(absf(objLive.progress_at(objSam, 100.0) - 100.0 * fltFast) < 60.0, "and where they were before")
+	# The player at 180 s is a little less far than the friend was then, but further than the friend is seen.
+	var objYou: RaceEvent.Rider = nodRace.objPlayer
+	objYou.fltPassed.clear()
+	for intNote: int in floori(fltLap * 2.0 / RaceEvent.FLT_NOTE):
+		objYou.fltPassed.append(float(intNote) * RaceEvent.FLT_NOTE / fltFast + 0.3)
+	objYou.fltLaps.append(90.3)
+	objYou.fltBefore = 90.3
+	nodMain.nodBike.fltClock = 180.2 - 90.3
+	nodMain.nodBike.fltRound = 179.9 * fltFast - fltLap
+	_expect(objYou.progress() > objSam.progress() and nodRace.order()[0] == objSam and nodRace.place_of(objYou) == 2, "riders are compared at the same time since Go, not as they are seen")
+	_expect(absf(nodRace.gap(objYou, objSam) - 0.3) < 0.15, "with the gap that goes with it: %.2f s" % nodRace.gap(objYou, objSam))
+	objSam.fltTotal = 180.3
+	objSam.fltOrder = 180.3
+	objSam.fltLaps.append(90.3)
+	_expect(nodRace.order()[0] == objSam and not objLive.is_over(), "a total that is still to come does not count yet")
+	objYou.fltTotal = 180.21
+	objYou.fltOrder = 180.21
+	_expect(nodRace.order()[0] == objYou and objLive.is_over() and absf(nodRace.gap(objSam, objYou) - 0.09) < 0.001, "at the end the totals count")
+	objLive._add(3)
+	objLive.arrFriends[1].bolIn = true
+	objLive.arrFriends[1].bolOut = true
+	_expect(nodRace.order().size() == 2 and objLive.order(true).size() == 3 and objLive.order(true)[2] == objLive.arrFriends[1] and objLive.is_over(), "who left is last on the list, and not waited for")
+	nodRace.stop()
+	_expect(LiveRace.dicPlaces.size() == 2 and LiveRace.dicPlaces.get(1) == 1 and LiveRace.dicPlaces.get(2) == 2 and not nodRace.is_on(), "the places are kept for the next grid")
+	LiveRace.dicPlaces.clear()
+	nodRace.set_process(true)
+	nodMain.nodBike.stop()
+	nodLive.nodRoom.free()
+	nodLive.nodRoom = null
+
+
+## A race against the friend, from the grid to the results.
+func _check_race(nodMain: Main, nodFriend: LiveRoom, bytNotes: Array[PackedByteArray]) -> void:
+	var nodRace: RaceEvent = nodMain.nodRace
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[0]
+	var intEvent: int = GameSettings.intEvent
+	var intLaps: int = GameSettings.intLaps
+	var strWas: String = nodFriend.strInfo
+	var ctlGrid: GridCard = nodMain.nodHud.get_node("GridCard") as GridCard
+	GameSettings.intEvent = RaceEvent.Kind.RACE
+	GameSettings.intLaps = 1
+	nodBike.stop()
+	nodMain.ride_bike(true)
+	nodRace.prepare(RaceEvent.Kind.RACE, 1, 0.5, false, nodMain.nodLive.new_race())
+	nodRace.go()
+	await create_timer(1.0).timeout
+	_expect(nodRace.enmState == RaceEvent.State.WAITING and ctlGrid.visible and ctlGrid._btnStart.visible and ctlGrid._btnStart.disabled, "alone on the grid it waits: %s" % ctlGrid._lblWait.text)
+	# The friend comes to the grid, and stands there; then 1 m a tenth of a second from Go.
+	var strGrid: String = strWas.replace("\"event\":0", "\"event\":2").replace("\"laps\":%d" % intLaps, "\"laps\":1").trim_suffix("}")
+	nodFriend.strInfo = strGrid + ",\"race\":{\"at\":1,\"sky\":5}}"
+	var intTheirGo: Array[int] = [0]
+	var intNoted: Array[int] = [Time.get_ticks_msec()]
+	var cbNote: Callable = func() -> void:
+		while Time.get_ticks_msec() - intNoted[0] >= 100:
+			intNoted[0] += 100
+			var fltFar: float = maxf(float(intNoted[0] - intTheirGo[0]) * 0.01, 0.0) if intTheirGo[0] > 0 else 0.0
+			var vc3Way: Vector3 = objRoute.at(fltFar + 2.0) - objRoute.at(fltFar)
+			bytNotes[0].append_array(LiveRider.pack(intNoted[0], objRoute.beside(fltFar, 1.5), atan2(-vc3Way.x, -vc3Way.z), 0.0, 0))
+	process_frame.connect(cbNote)
+	await _until(func() -> bool: return nodRace.objLive.arrFriends.size() == 1)
+	await create_timer(1.0).timeout
+	_expect(ctlGrid._btnStart.visible and not ctlGrid._btnStart.disabled and (ctlGrid._boxRiders.get_child(1) as Label).text == "Sam is ready" and nodRace.enmState == RaceEvent.State.WAITING, "the friend is on the grid: %s" % ctlGrid._btnStart.text)
+	await _picture("live_grid")
+	nodBike.fltHelp = 1.0
+	ctlGrid._btnStart.pressed.emit()
+	await _until(func() -> bool: return str(nodFriend.dicOthers.values()[0].info).contains("\"at\":2"))
+	var dicTheirs: Dictionary = LiveRide.read_about(str(nodFriend.dicOthers.values()[0].info)).race
+	var fltLead: float = nodRace.objLive.to_go()
+	intTheirGo[0] = int(dicTheirs.go) # (It is the same computer, so the clock is the same.)
+	_expect(int(dicTheirs.id) == nodRace.objLive.intId and fltLead > 3.0 and not ctlGrid.visible, "the friend hears of the start %.1f s before Go" % fltLead)
+	nodFriend.strInfo = strGrid + ",\"race\":{\"at\":2,\"sky\":5,\"id\":%d,\"go\":%d}}" % [dicTheirs.id, dicTheirs.go]
+	await _until(func() -> bool: return nodRace.enmState == RaceEvent.State.RUNNING)
+	_expect(absi(Time.get_ticks_msec() - intTheirGo[0]) < 100, "Go comes when it was said (%d ms off)" % (Time.get_ticks_msec() - intTheirGo[0]))
+	await create_timer(8.0).timeout
+	var objSam: LiveRace.Friend = nodRace.objLive.arrFriends[0]
+	_expect(nodRace.order()[0] == nodRace.objPlayer and objSam.fltFar > 60.0 and absf(objSam.fltFar - objSam.fltNow * 10.0) < 5.0, "the player leads, and the friend is %.0f m on after %.1f s" % [objSam.fltFar, objSam.fltNow])
+	_expect((nodMain.nodHud.get_node("RaceHud") as RaceHud)._lblMain.text.begins_with("1st of 2"), "along the top: %s" % (nodMain.nodHud.get_node("RaceHud") as RaceHud)._lblMain.text)
+	await _picture("live_racing")
+	# Home: first the friend, then the player.
+	nodFriend.strInfo = strGrid + ",\"race\":{\"at\":3,\"sky\":5,\"id\":%d,\"go\":%d,\"laps\":[6.0],\"total\":6.0,\"help\":0.3}}" % [dicTheirs.id, dicTheirs.go]
+	await _until(func() -> bool: return objSam.is_done())
+	nodBike.fltRound = objRoute.length()
+	await _until(func() -> bool: return nodRace.enmState == RaceEvent.State.FINISHED)
+	_expect(nodRace.place_of(nodRace.objPlayer) == 2 and nodRace.objLive.is_over() and str(nodMain.nodLive.about_me()).contains("\"total\""), "the friend was home first, and hears of the player's total")
+	var ctlResults: ResultsCard = ResultsCard.new()
+	ctlResults.nodRace = nodRace
+	nodMain._show_menu(ctlResults)
+	await process_frame
+	_expect(ctlResults._lblTitle.text == "You came 2nd" and ctlResults._grdRiders.get_child_count() == 10 and (ctlResults._grdRiders.get_child(1) as Label).text == "Sam", "the results: %s, %s" % [ctlResults._lblTitle.text, ctlResults._lblVerdict.text])
+	await _picture("live_results")
+	nodMain._show_menu(null)
+	process_frame.disconnect(cbNote)
+	nodRace.stop()
+	LiveRace.dicPlaces.clear()
+	nodFriend.strInfo = strWas
+	GameSettings.intEvent = intEvent
+	GameSettings.intLaps = intLaps
+	nodBike.stop()
+	nodMain.ride_bike(true)
+	await create_timer(1.0).timeout
 
 
 ## The Friends card while in a ride with a friend who goes to another route.

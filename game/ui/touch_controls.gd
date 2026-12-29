@@ -48,10 +48,10 @@ func _notification(intWhat: int) -> void:
 		let_go() # The end of a touch may never be heard of from here.
 
 
-## Out riding or looking round, with no menu up. The loading screen may still be in front, so a finger
+## Out riding or looking round, with no menu up, nor the card with those on the grid (GridCard). The loading screen may still be in front, so a finger
 ## already waiting on accelerate counts from the moment it goes.
 func _in_use() -> bool:
-	return GameSettings.touch_shown() and nodMain.bolPlaying and nodMain._ctlMenu == null
+	return GameSettings.touch_shown() and nodMain.bolPlaying and nodMain._ctlMenu == null and nodMain.nodRace.enmState != RaceEvent.State.WAITING
 
 
 func _process(_fltDelta: float) -> void:
