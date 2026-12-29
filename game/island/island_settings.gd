@@ -410,6 +410,19 @@ func field_cover(fltX: float, fltZ: float, fltH: float, fltLevel: float) -> floa
 	return 0.0 if _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_HEDGES else 1.0
 
 
+## All of the ground's colours at once, each thing worked out only once: the loading screen waits for hundreds of thousands
+## of these. Has to match moisture(), ground_extra() and field_cover() (tools/colour_check.gd compares them).
+func ground_colour(fltX: float, fltZ: float, fltH: float, fltLevel: float, bolFields: bool) -> Color:
+	var fltMoist: float = moisture(fltX, fltZ)
+	var fltRoad: float = _objGround.distance(fltX, fltZ) if _objGround != null else INF
+	var fltFarmed: float = 1.0
+	if bolFields:
+		var fltUp: float = fltH - sea_level
+		if fltUp < 7.0 or fltUp > 100.0 or fltLevel < 0.955 or fltMoist > 0.48 or fltRoad < FLT_NO_HEDGES:
+			fltFarmed = 0.0
+	return Color(fltMoist, NoiseTerrain.forest_cover(self, fltMoist, fltH, fltLevel), smoothstep(15.0, 7.0, fltRoad) if fltRoad < 15.0 else 0.0, fltFarmed)
+
+
 ## A number that changes whenever the island would: the saved map is only used if it matches.
 func map_key() -> int:
 	var arrParts: Array = [INT_VERSION]

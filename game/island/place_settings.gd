@@ -332,6 +332,22 @@ func field_cover(fltX: float, fltZ: float, fltH: float, fltLevel: float) -> floa
 	return 0.0 if _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_HEDGES else 1.0
 
 
+## As in IslandSettings: the three above at once.
+func ground_colour(fltX: float, fltZ: float, fltH: float, fltLevel: float, bolFields: bool) -> Color:
+	if CityLook.bolOn:
+		return Color(0.3, 0.0, 1.0, 0.0 if bolFields else 1.0)
+	var fltTown: float = town(fltX, fltZ)
+	var fltSand: float = sand(fltX, fltZ)
+	var bolWet: bool = by_water(fltX, fltZ, FLT_NO_TREES_WATER)
+	var fltMoist: float = 0.3 if bolWet else lerpf(super.moisture(fltX, fltZ), 0.3, maxf(fltTown, fltSand))
+	var fltRoad: float = _objGround.distance(fltX, fltZ) if _objGround != null else INF
+	var fltFarmed: float = 1.0
+	if bolFields and (fltH - sea_level <= FLT_LOWEST_FIELD or fltLevel < 0.955 or fltTown > 0.2 or fltSand > 0.05 or bolWet or fltMoist > 0.48 or fltRoad < FLT_NO_HEDGES):
+		fltFarmed = 0.0
+	return Color(fltMoist, NoiseTerrain.forest_cover(self, fltMoist, fltH, fltLevel),
+			maxf(smoothstep(15.0, 7.0, fltRoad) if fltRoad < 15.0 else 0.0, smoothstep(0.1, 0.5, fltTown)), fltFarmed)
+
+
 ## The whole map from the south, then the places named in the file, each from a little way off.
 func viewpoints() -> Array[Dictionary]:
 	var vc2Half: Vector2 = objPlace.half_size()
