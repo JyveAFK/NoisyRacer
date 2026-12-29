@@ -11,7 +11,10 @@ extends Control
 signal ride_pressed
 signal look_pressed
 signal time_changed
+## Another class, or other tuning.
 signal bike_changed
+## The same bike in other colours.
+signal bike_painted
 signal route_changed
 ## Free ride or a route.
 signal free_changed
@@ -61,9 +64,7 @@ var _rowRoute: Control # The laps.
 var _rowBike: Control
 var _optBike: OptionButton
 var _btnGear: Button
-var _pnlGear: PanelContainer
-var _lblGear: Label
-var _sldHelp: HSlider
+var _pnlGear: BikeSetupCard
 var _pnlCorner: PanelContainer
 var _picRoute: MapPicture
 var _lblRouteName: Label
@@ -138,7 +139,7 @@ func _ready() -> void:
 		GameSettings.intBike = intClass
 		GameSettings.save_settings()
 		bike_changed.emit()
-		_sldHelp.value = GameSettings.fltHelp # Each bike has its own.
+		_pnlGear.refresh() # Each bike has its own.
 		_show_choices())
 	_optBike.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_btnGear = Ui.button("", func() -> void: _show_gear(not _pnlGear.visible))
@@ -146,7 +147,7 @@ func _ready() -> void:
 	_btnGear.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btnGear.custom_minimum_size.x = 56.0
 	_btnGear.size_flags_horizontal = Control.SIZE_FILL
-	_btnGear.tooltip_text = "Set up this bike"
+	_btnGear.tooltip_text = "Colours, tuning and riding help of this bike"
 	_rowBike = _row("Bike", Ui.side_by_side([_optBike, _btnGear]))
 	boxCard.add_child(_rowBike)
 	boxCard.add_child(_row("Time of day", Ui.choice(GameSettings.ARR_TIME_NAMES, GameSettings.intTime, func(intPick: int) -> void:
@@ -173,7 +174,9 @@ func _ready() -> void:
 	_lblStart = Ui.words("", 17, Ui.COL_FAINT)
 	_lblStart.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boxCard.add_child(_lblStart)
-	_btnLook = Ui.button("Look round", func() -> void: look_pressed.emit())
+	_btnLook = Ui.button("Look round", func() -> void:
+		_pnlGear.settle()
+		look_pressed.emit())
 	_btnLook.tooltip_text = "Fly over the map with the camera"
 	_btnAbout = Ui.button("About", _show_about)
 	_btnShare = Ui.button("Friends", _show_share)
@@ -258,27 +261,29 @@ func _make_corner() -> void:
 	_lblKeys.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## What the gear by the bike opens. Colours and tuning go here later.
+## What the gear by the bike opens, in place of the corner.
 func _make_gear() -> void:
-	_pnlGear = PanelContainer.new()
+	_pnlGear = BikeSetupCard.new()
 	_pnlGear.visible = false
+	_pnlGear.cbLap = _tuned_lap
 	add_child(_pnlGear)
-	var boxGear: VBoxContainer = Ui.fill_card(_pnlGear, FLT_PICTURE)
 	_pnlGear.offset_left = FLT_BESIDE
-	_pnlGear.offset_right = FLT_BESIDE + FLT_PICTURE
-	_lblGear = Ui.text("", 26)
-	_lblGear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var btnShut: Button = Ui.button("Done", func() -> void: _show_gear(false))
-	btnShut.size_flags_horizontal = Control.SIZE_FILL
-	boxGear.add_child(Ui.side_by_side([_lblGear, btnShut]))
-	boxGear.add_child(Ui.text("Riding help"))
-	var boxHelp: HBoxContainer = Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
-		GameSettings.fltHelp = fltValue
-		GameSettings.save_settings()
-		options_changed.emit())
-	_sldHelp = boxHelp.get_child(0) as HSlider
-	boxGear.add_child(boxHelp)
-	boxGear.add_child(Ui.words("0 leaves it all to you, 1 rides by itself. Each bike keeps its own.", 17, Ui.COL_FAINT))
+	_pnlGear.offset_right = FLT_BESIDE + BikeSetupCard.FLT_WIDE
+	_pnlGear.closed.connect(_show_gear.bind(false))
+	_pnlGear.painted.connect(func() -> void: bike_painted.emit())
+	_pnlGear.help_changed.connect(func() -> void: options_changed.emit())
+	_pnlGear.tuned.connect(func() -> void:
+		bike_changed.emit()
+		_show_choices())
+
+
+## What the tuning makes of a lap of the picked route, if it is there to be worked out.
+func _tuned_lap() -> String:
+	if GameSettings.bolFree or nodMain.needs_loading() or nodMain.bolFree or not nodMain.can_ride() or _optRoute.selected < 0:
+		return ""
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var strLap: String = "Top speed %.0f mph. A good lap of %s: about %s" % [nodMain.nodBike.fltTopSpeed * ViewHud.FLT_MPH, objRoute.strName, RideStats.time_text(objRoute.fltLapTime)]
+	return strLap + (", not counting quicker steering" if BikeSetup.dial(GameSettings.intBike, BikeSetup.INT_STEERING) > 0.0 else "")
 
 
 static func _gear_icon() -> Texture2D:
@@ -287,11 +292,13 @@ static func _gear_icon() -> Texture2D:
 
 
 func _show_gear(bolOn: bool) -> void:
-	_pnlGear.visible = bolOn
-	_lblGear.text = MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike]
+	for ctlUnder: Control in [_pnlCorner, _lblKeys] as Array[Control]:
+		ctlUnder.visible = not bolOn
 	if bolOn:
-		_sldHelp.grab_focus()
+		_pnlGear.open()
 	else:
+		_pnlGear.settle()
+		_pnlGear.visible = false
 		_btnGear.grab_focus()
 
 
@@ -413,7 +420,6 @@ func _show_choices() -> void:
 	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE
 	_rowBike.visible = bolRide
 	_btnLook.visible = bolRide
-	_lblGear.text = MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike]
 
 	var strTitle: String = str(_dicInfo.title)
 	_btnRide.text = (["Ride", "Start the time trial", "Start the race"][event()] if not GameSettings.bolFree else "Ride freely") if bolRide else "Fly over %s" % strTitle
@@ -512,6 +518,7 @@ static func _riding_keys() -> String:
 
 
 func _on_ride() -> void:
+	_pnlGear.settle()
 	GameSettings.save_settings()
 	ride_pressed.emit()
 
@@ -526,6 +533,7 @@ func in_card() -> bool:
 func _show_own(bolOn: bool) -> void:
 	for ctlOwn: Control in [_pnlCard, _pnlCorner, _lblKeys] as Array[Control]:
 		ctlOwn.visible = bolOn
+	_pnlGear.settle()
 	_pnlGear.visible = false
 
 
@@ -557,7 +565,7 @@ func _show_options() -> void:
 
 func _hide_options() -> void:
 	_hide(_nodOptions)
-	_sldHelp.value = GameSettings.fltHelp
+	_pnlGear.refresh()
 	_show_choices()
 
 

@@ -50,7 +50,8 @@ func show_for(objRoute: RoadRoute) -> void:
 	_stand(scnSign, Transform3D(_level(trnSign.basis), trnSign.origin))
 	for objOne: RaceEvent.Rider in nodRace.arrRiders:
 		var nodRunner: RunningRider = RunningRider.new()
-		nodRunner.wear(objOne.nodRides.nodModel.colSuit, objOne.nodRides.nodModel.colHelmet)
+		var arrWorn: Array[Color] = objOne.nodRides.nodModel.colours()
+		nodRunner.wear(arrWorn[3], arrWorn[2])
 		nodRunner.visible = false
 		add_child(nodRunner)
 		_arrRunners.append(nodRunner)

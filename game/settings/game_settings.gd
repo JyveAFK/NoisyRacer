@@ -270,6 +270,7 @@ static func save_settings(strPath: String = path()) -> void:
 	cfgFile.set_value("race", "weather", intWeather)
 	for enmOne: MotorbikeController.Class in dicHelp:
 		cfgFile.set_value("riding_help", _help_key(enmOne), dicHelp[enmOne])
+	BikeSetup.store(cfgFile)
 	_store(cfgFile, "falling", intFalling)
 	cfgFile.set_value("options", "tyre_warmth", bolWarmth)
 	cfgFile.set_value("options", "camera", intCamera)
@@ -333,6 +334,7 @@ static func load_settings(strPath: String = path()) -> void:
 		# One amount for every bike, from before each had its own: it stays with the bike it was last used on.
 		# (Even older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off. Before that there was no help.)
 		fltHelp = _share(cfgFile.get_value("race", "help_share", float(_whole(cfgFile, "race", "help", 0, 3)) * 0.5), fltHelp)
+	BikeSetup.load_from(cfgFile)
 	intCamera = _whole(cfgFile, "options", "camera", intCamera, ARR_CAMERA_TIMES.size())
 	intDetail = _whole(cfgFile, "options", "detail", intDetail, ARR_DETAIL_CELLS.size())
 	intShadows = _whole(cfgFile, "options", "shadows", intShadows, ARR_SHADOW_TIMES.size())
