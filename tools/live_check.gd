@@ -204,15 +204,22 @@ func _check_about(nodMain: Main) -> void:
 	for strBad: String in ["", "[]", "{}", nodLive.about_me().replace("\"season\":1", "\"season\":9"), nodLive.about_me().replace("\"bike\":0", "\"bike\":\"x\""), nodLive.about_me().replace("\"seed\":1,", "\"seed\":-1,")]:
 		intGood += 1 if not LiveRide.read_about(strBad).is_empty() else 0
 	_expect(intGood == 0, "nonsense can't")
+	var arrTides: Array[float] = []
+	for strTide: String in ["-1.5", "99.0", "\"high\""]:
+		arrTides.append(float(LiveRide.read_about(nodLive.about_me().trim_suffix("}") + ",\"tide\":%s}" % strTide).get("tide", 0.0)))
+	_expect(is_nan(dicAbout.tide) and arrTides[0] == -1.5 and is_nan(arrTides[1]) and is_nan(arrTides[2]), "a tide is read if there is a good one: %s" % [arrTides])
 	dicAbout.route = nodMain.get_net().arrRoutes[2].strName
 	_expect(nodLive.is_here(dicAbout) and not nodLive.is_with(dicAbout), "another route is the same land, but not the same ride")
 	dicAbout.land = "7 roads %d" % RoadNet.INT_VERSION
 	_expect(not nodLive.is_here(dicAbout), "another island is not here")
 	# (take() saves the settings: put back after.)
 	var strWas: String = FileAccess.get_file_as_string(GameSettings.path()) if FileAccess.file_exists(GameSettings.path()) else ""
-	dicAbout.merge({"seed": 7, "free": false, "event": RaceEvent.Kind.RACE, "season": 3, "weather": 2, "time": 4}, true)
+	var fltTideWas: float = GameSettings.fltTide
+	dicAbout.merge({"tide": -1.5, "seed": 7, "free": false, "event": RaceEvent.Kind.RACE, "season": 3, "weather": 2, "time": 4}, true)
 	var strWrong: String = LiveRide.take(dicAbout)
 	_expect(strWrong.is_empty() and GameSettings.intSeed == 7 and GameSettings.intRoute == 2 and GameSettings.intEvent == RaceEvent.Kind.PRACTICE and int(GameSettings.season()) == 3 and GameSettings.intWeather == 2 and GameSettings.intTime == 4, "going there takes the island, route, season, weather and light, and no rivals")
+	_expect(GameSettings.fltTide == -1.5, "and how high the sea is")
+	GameSettings.fltTide = fltTideWas
 	dicAbout.land = "7 roads 0"
 	_expect(LiveRide.take(dicAbout).contains("same version"), "not with another version's roads")
 	dicAbout.merge({"land": "place_nowhere_at_all", "place": "nowhere-at-all.nrmap", "title": "Nowhere"}, true)
@@ -314,6 +321,7 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 		root.disable_3d = true
 		nodSam.set_process(true)
 		nodBike.set_process(true)
+	await _check_behind(nodMain, nodSam, nodFriend, bytNotes)
 	# The network goes, and comes back.
 	var strUrl: String = nodLive.nodRoom.nodServer.strUrl
 	nodLive.nodRoom.nodServer.strUrl = "http://127.0.0.1:9"
@@ -335,6 +343,49 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	nodFriend.leave()
 	for nodOne: NoisyServer in [nodTheirs, nodMain.nodShare.nodServer]:
 		await nodOne._ask(HTTPClient.METHOD_DELETE, "players/me", null, true)
+
+
+## A free ride that starts behind a friend who is out already.
+func _check_behind(nodMain: Main, nodSam: LiveRider, nodFriend: LiveRoom, bytNotes: Array[PackedByteArray]) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var strWas: String = nodFriend.strInfo
+	nodBike.stop()
+	_expect(nodMain.nodLive.to_ride_with() == null and not nodMain.ride_behind_friend(), "nobody to start behind on a route")
+	nodMain.bolFree = true
+	nodMain.choose_route(0)
+	_expect(nodMain.nodLive.to_ride_with() == null, "nor on a free ride while the friend rides a route")
+	nodFriend.strInfo = strWas.replace("\"free\":false", "\"free\":true")
+	# Along a road that has room, backwards, at 25 m/s.
+	var objRoad: RoadLine = nodMain.get_net().arrRoads[0]
+	for objOne: RoadLine in nodMain.get_net().arrRoads:
+		if objOne.length() > objRoad.length():
+			objRoad = objOne
+	var fltAlong: Array[float] = [objRoad.length() * 0.6]
+	var intNoted: Array[int] = [Time.get_ticks_msec()]
+	var cbNote: Callable = func() -> void:
+		while Time.get_ticks_msec() - intNoted[0] >= 100:
+			intNoted[0] += 100
+			fltAlong[0] -= 2.5
+			var vc3Way: Vector3 = objRoad.at(fltAlong[0] - 2.0) - objRoad.at(fltAlong[0])
+			bytNotes[0].append_array(LiveRider.pack(intNoted[0], objRoad.at(fltAlong[0]), atan2(-vc3Way.x, -vc3Way.z), 0.0, 0))
+	process_frame.connect(cbNote)
+	await create_timer(5.0).timeout
+	await _until(func() -> bool: return nodMain.nodLive.to_ride_with() == nodSam)
+	var bolBehind: bool = nodMain.ride_behind_friend()
+	var vc3Bike: Vector3 = nodMain.nodTerrain.to_world(nodBike.global_position)
+	var vc3To: Vector3 = nodSam.place() - vc3Bike
+	print("[live_check]   %.1f m behind, at %.1f m/s, the friend at %.1f m/s" % [vc3To.length(), nodBike.fltSpeed, nodSam.vc3Going.length()])
+	_expect(bolBehind and absf(vc3To.length() - nodMain.nodLive.gap()) < 4.0 and vc3To.normalized().dot(nodBike.forward()) > 0.9, "on a free ride the player starts just behind the friend, facing them")
+	_expect(nodBike.fltSpeed > 5.0 and nodBike.fltSpeed < 26.0, "and rolling as they do")
+	await create_timer(4.0).timeout
+	var fltFar: float = nodSam.place().distance_to(nodMain.nodTerrain.to_world(nodBike.global_position))
+	_expect(nodSam.visible and fltFar < 150.0, "4 s later they are still together (%.0f m)" % fltFar)
+	process_frame.disconnect(cbNote)
+	nodFriend.strInfo = strWas
+	nodMain.bolFree = false
+	nodBike.stop()
+	nodMain.choose_route(0)
+	nodMain.ride_bike(true)
 
 
 ## The Friends card while in a ride with a friend who goes to another route.

@@ -379,8 +379,8 @@ func _show_live() -> void:
 	var intLeader: int = _nodLive.leader()
 	if intLeader > 0:
 		var dicAbout: Dictionary = _nodLive.dicRiders[intLeader].dicAbout
-		_btnGo.visible = int(dicAbout.v) == LiveRide.INT_VERSION and not _nodLive.is_with(dicAbout)
-		_btnGo.text = "Go to %s's road" % _nodLive.who(intLeader)
+		_btnGo.visible = int(dicAbout.v) == LiveRide.INT_VERSION and (LiveRide.rides_freely(dicAbout) or not _nodLive.is_with(dicAbout))
+		_btnGo.text = ("Ride with %s" if LiveRide.rides_freely(dicAbout) else "Go to %s's road") % _nodLive.who(intLeader)
 
 
 static func _where(dicAbout: Dictionary) -> String:
@@ -389,10 +389,11 @@ static func _where(dicAbout: Dictionary) -> String:
 	return "%s, %s%s" % [dicAbout.title, "a free ride" if bool(dicAbout.free) else dicAbout.route, "" if bool(dicAbout.riding) else " (not riding yet)"]
 
 
-## To the land and route of the friend whose ride it is. This card goes with the title screen it is on.
+## To the land and route of the friend whose ride it is, or to right behind them if they are on a free ride. This card goes with the title screen it is on.
 func _go_there() -> void:
 	var intLeader: int = _nodLive.leader()
 	if intLeader > 0:
-		_strLiveWrong = nodMain.join_friend(_nodLive.dicRiders[intLeader].dicAbout)
+		var dicAbout: Dictionary = _nodLive.dicRiders[intLeader].dicAbout
+		_strLiveWrong = nodMain.join_friend(dicAbout, LiveRide.rides_freely(dicAbout))
 		if not _strLiveWrong.is_empty():
 			_show_live()

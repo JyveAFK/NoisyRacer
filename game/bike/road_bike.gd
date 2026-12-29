@@ -564,7 +564,7 @@ func step(fltDelta: float) -> void:
 		_count_lap()
 	var fltWater: float = (nodTerrain.settings as IslandSettings).water_level(vc3At.x, vc3At.z)
 	if vc3At.y < fltWater - 0.4:
-		crash("in the sea" if fltWater <= nodTerrain.settings.sea_level else "in the water")
+		crash("in the sea" if fltWater <= nodTerrain.settings.sea_level + nodTerrain.settings.tide else "in the water")
 	_fltCornerWait -= fltDelta
 	if _fltCornerWait <= 0.0:
 		_fltCornerWait = 0.1

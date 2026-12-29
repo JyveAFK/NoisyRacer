@@ -18,6 +18,13 @@ const FLT_FAR_FROM_SEA: float = 4000.0
 ## Trees and hedges stay this far from a dock or river (m).
 const FLT_NO_TREES_WATER: float = 6.0
 
+## The lowest and highest the sea can be (m from the middle), where there are beaches. Cleethorpes has a little lower and up to
+## 2 m higher, but the water is one flat sheet: above 1 m it would stand in the fields behind the sea wall, and on roads.
+const VC2_TIDE: Vector2 = Vector2(-2.5, 1.0)
+## Out at sea the heights are only a survey's patches of flat water. Under a beach's end they go down this much (m), or
+## low tide would show them as slabs.
+const FLT_UNDER_TIDE: float = 4.0
+
 var objPlace: PlaceMap = null
 var _intWide: int = 0
 var _intLong: int = 0
@@ -40,6 +47,7 @@ var _bytSand: PackedByteArray = PackedByteArray()
 var _intSandWide: int = 0
 var _intSandLong: int = 0
 var _fltSandStep: float = 1.0
+var _bolTide: bool = false
 ## Its docks and rivers, or null.
 var _objWater: PlaceWater = null
 
@@ -54,6 +62,16 @@ static func make(resIsland: IslandSettings, objFrom: PlaceMap) -> PlaceSettings:
 	resPlace.sea_level = objFrom.fltSea
 	resPlace.fltBeachTop = 1.5
 	return resPlace
+
+
+## Somewhere between VC2_TIDE's two. As with a real sea, more often near the ends than half-way.
+static func any_tide() -> float:
+	return lerpf(VC2_TIDE.x, VC2_TIDE.y, 0.5 + 0.5 * sin(randf() * TAU))
+
+
+## There is one where there are beaches to see it on. (A big city's quays are made for a sea that stays where it is.)
+func has_tide() -> bool:
+	return not objPlace.bytSand.is_empty() and objPlace.strLook.is_empty()
 
 
 func land_name() -> String:
@@ -87,6 +105,7 @@ func _load_land() -> void:
 	_intSandWide = objPlace.intSandWide
 	_intSandLong = objPlace.intSandLong
 	_fltSandStep = objPlace.fltSandStep
+	_bolTide = has_tide()
 	_bolMapReady = true
 	_find_sea()
 	_find_town()
@@ -134,9 +153,9 @@ func _noise_height(fltX: float, fltZ: float) -> float:
 
 func water_level(fltX: float, fltZ: float) -> float:
 	if _objWater == null:
-		return sea_level
+		return sea_level + tide
 	var vc4Here: Vector4 = _objWater.find(fltX, fltZ)
-	return vc4Here.y if vc4Here.x > 0.0 else sea_level
+	return vc4Here.y if vc4Here.x > 0.0 else sea_level + tide
 
 
 ## (The ground itself comes down behind a quay wall, below what is seen.)
@@ -165,6 +184,8 @@ func natural_height(fltX: float, fltZ: float) -> float:
 	intAt += _intWide
 	var fltBottom: float = float(_intMap[intAt]) * (1.0 - fltU) + float(_intMap[intAt + 1]) * fltU
 	var fltH: float = (fltTop * (1.0 - fltV) + fltBottom * fltV) * _fltUnit + _fltLowest
+	if fltH < sea_level - 0.8 and _bolTide:
+		fltH -= FLT_UNDER_TIDE * smoothstep(0.8, 1.4, sea_level - fltH) * (1.0 - sand(fltX, fltZ))
 	var fltOut: float = Vector2(maxf(absf(fltX) - _fltHalfX, 0.0), maxf(absf(fltZ) - _fltHalfZ, 0.0)).length()
 	return fltH if fltOut <= 0.0 else lerpf(fltH, minf(fltH, sea_level + FLT_SEA_BED), smoothstep(0.0, FLT_EDGE, fltOut))
 

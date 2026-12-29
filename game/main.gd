@@ -17,6 +17,8 @@ extends Node3D
 ## In the worst weather: how much of the sky is cloud, and how many times thicker the haze is.
 const FLT_BAD_CLOUDS: float = 0.8
 const FLT_BAD_FOG: float = 9.0
+## Joining a friend on a free ride: while the ground is made, the start moves along with them this often (s).
+const FLT_FOLLOW: float = 1.0
 
 ## Another route, or on a free ride another start (with bolOpen in it, and 0).
 signal route_changed(objRoute: RoadRoute, intClosed: int)
@@ -94,6 +96,8 @@ var bolPlaying: bool = false
 var _ctlMenu: Control = null
 ## What to do once the loading screen goes.
 var _cbReady: Callable = Callable()
+## Above 0 while the start moves along with a friend: until the next time (s).
+var _fltFollow: float = 0.0
 ## The tree setting this island was loaded with.
 var _intTrees: int = 0
 ## And the map file, or "" for the island.
@@ -134,6 +138,9 @@ func _enter_tree() -> void:
 	bolFree = GameSettings.bolFree
 	strPlacePath = PlaceMap.STR_FOLDER.path_join(_strPlace) if not _strPlace.is_empty() else ""
 	_use_place()
+	if is_nan(GameSettings.fltTide) or LiveRide.strRide.is_empty():
+		GameSettings.fltTide = PlaceSettings.any_tide()
+	use_tide(GameSettings.fltTide)
 	_intTrees = GameSettings.intTrees
 	var dicTerrain: Dictionary = GameSettings.ARR_TREE_TERRAIN[_intTrees]
 	for strSetting: String in dicTerrain:
@@ -172,6 +179,13 @@ func _use_place() -> void:
 	matGround.set_shader_parameter("sand_place", Vector4.ZERO) # None, but for the beaches of a real place.
 	if nodTerrain.settings is PlaceSettings:
 		(nodTerrain.settings as PlaceSettings).show_sand(matGround)
+
+
+## How high the sea is (m from the middle), at a place that has a tide. Changes at once.
+func use_tide(fltTide: float) -> void:
+	GameSettings.fltTide = fltTide
+	if nodTerrain.settings is PlaceSettings and (nodTerrain.settings as PlaceSettings).has_tide():
+		nodTerrain.settings.tide = fltTide
 
 
 func _ready() -> void:
@@ -221,8 +235,9 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 				nodStats.prepare(get_net())
 				nodRace.objRecords.prepare(get_net(), (nodTerrain.settings as IslandSettings).file_key())
 			choose_route(wanted_route())
-			_to_title()
-			_warm_up(false)
+			if not _go_straight_on():
+				_to_title()
+				_warm_up(false)
 			LoadTimings.step_done("Roads and towns put in the scene")
 			if get_place() == null:
 				IslandMap.tidy(nodTerrain.settings.seed)
@@ -358,20 +373,45 @@ func ride_bike(bolOn: bool, bolHere: bool = false) -> void:
 		nodBike.start(get_net().arrRoutes[intRoute], 0.0, 0.0, nodLive.start_line())
 
 
+## On the bike just behind the friend who rides freely now (LiveRide.to_ride_with()), and as fast as they go. False if there is none.
+func ride_behind_friend() -> bool:
+	var nodAhead: LiveRider = nodLive.to_ride_with()
+	if nodAhead == null:
+		return false
+	var vc3Way: Vector3 = -nodAhead.bike().global_basis.z
+	nodCamera.set_active(false)
+	nodFree.start_behind(get_net(), nodAhead.place(), Vector2(vc3Way.x, vc3Way.z), nodLive.gap())
+	# Not faster than the road allows there: they may have braked for a bend already.
+	var fltFast: float = nodAhead.vc3Going.length() if nodAhead.intDoing == 0 else 0.0
+	nodBike.start(nodFree.objRoute, nodFree.fltStart, minf(fltFast, nodFree.objRoute.speed_at(nodFree.fltStart) * 0.9), nodLive.start_line())
+	return true
+
+
 ## To the land, route, season, weather and light of a friend who rides live (LiveRide.read_about()), loading it if need be, and back
-## to the title card. Gives back "" or why it can't be done.
-func join_friend(dicAbout: Dictionary) -> String:
+## to the title card, or with bolRide straight on to ride behind them if they are on a free ride. Gives back "" or why it can't be done.
+func join_friend(dicAbout: Dictionary, bolRide: bool = false) -> String:
 	var strWrong: String = LiveRide.take(dicAbout)
 	if not strWrong.is_empty():
 		return strWrong
 	if needs_loading():
+		LiveRide.bolStraightOn = bolRide
 		get_tree().reload_current_scene()
 		return ""
 	set_free(GameSettings.bolFree)
 	use_options()
 	use_time()
-	_open_title()
+	LiveRide.bolStraightOn = bolRide
+	if not _go_straight_on():
+		_open_title()
 	return ""
+
+
+## Past the title card to a friend, if that was asked for and they can be seen riding.
+func _go_straight_on() -> bool:
+	if not LiveRide.bolStraightOn or nodLive.to_ride_with() == null:
+		return false
+	start_ride()
+	return true
 
 
 func _fly_from(nodSeen: Camera3D) -> void:
@@ -420,6 +460,9 @@ func _to_title() -> void:
 
 
 func _open_title() -> void:
+	if _go_straight_on(): # (They were not heard of yet when the roads were there.)
+		return
+	LiveRide.bolStraightOn = false
 	var ctlTitle: TitleMenu = TitleMenu.new()
 	ctlTitle.nodMain = self
 	ctlTitle.ride_pressed.connect(start_ride)
@@ -427,30 +470,50 @@ func _open_title() -> void:
 	ctlTitle.load_pressed.connect(func() -> void: get_tree().reload_current_scene())
 	ctlTitle.time_changed.connect(use_time)
 	ctlTitle.route_changed.connect(func() -> void: choose_route(wanted_route()))
-	ctlTitle.bike_changed.connect(func() -> void: choose_bike(GameSettings.intBike as MotorbikeController.Class))
+	ctlTitle.bike_changed.connect(func() -> void:
+		nodBike.fltHelp = GameSettings.fltHelp
+		choose_bike(GameSettings.intBike as MotorbikeController.Class))
 	ctlTitle.free_changed.connect(func() -> void: set_free(GameSettings.bolFree))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)
 
 
 ## On the bike at the start of the chosen route, once the ground there is ready: for a time trial or a race, if that was
-## picked, and otherwise to ride as long as one likes.
-func start_ride() -> void:
+## picked, and otherwise to ride as long as one likes. A free ride with a friend who is riding already starts just behind them, unless
+## bolFromStart.
+func start_ride(bolFromStart: bool = false) -> void:
+	LiveRide.bolStraightOn = false
 	_start_playing()
 	nodRide.stop()
 	nodRace.stop()
-	ride_bike(true)
+	var bolBehind: bool = not bolFromStart and ride_behind_friend()
+	if not bolBehind:
+		ride_bike(true)
 	if not bolFree:
 		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals, GameSettings.bolStops)
 	nodPits.show_for(nodRace.objRoute if nodRace.bolStops else null)
 	_use_ghosts()
 	nodBike.set_process(false)
+	_fltFollow = FLT_FOLLOW if bolBehind else 0.0
 	_cbReady = func() -> void:
+		if bolBehind:
+			ride_behind_friend() # Where they are by now.
+		_fltFollow = 0.0
 		nodBike.set_process(true)
 		nodRace.go()
 		_nodTimings.watch()
-	nodLoading.cover()
+	nodLoading.cover(bolBehind)
 	_warm_up(true)
+
+
+## Behind the loading screen, on the way to a friend who rides on: the bike waits where they are now, so that the ground is made there.
+func _follow_friend(fltDelta: float) -> void:
+	_fltFollow -= fltDelta
+	if _fltFollow > 0.0:
+		return
+	_fltFollow = FLT_FOLLOW
+	if ride_behind_friend():
+		nodBike.set_process(false)
 
 
 ## Has everything that was not drawn yet drawn once behind the loading screen, on the web and phones.
@@ -517,7 +580,7 @@ func pause() -> void:
 		ctlPause.bolWet = nodWeather.grip() < RoadBike.FLT_WET_LAP
 		nodStats.save()
 	ctlPause.resume_pressed.connect(_show_menu.bind(null))
-	ctlPause.restart_pressed.connect(start_ride)
+	ctlPause.restart_pressed.connect(start_ride.bind(nodBike.objRoute != null))
 	ctlPause.title_pressed.connect(_leave_for_title)
 	ctlPause.options_changed.connect(use_options)
 	_show_menu(ctlPause)
@@ -639,7 +702,9 @@ func use_time() -> void:
 
 
 ## The ground hears of the sun's new place on the next frame, and the roads copy it from there.
-func _process(_fltDelta: float) -> void:
+func _process(fltDelta: float) -> void:
+	if _fltFollow > 0.0:
+		_follow_friend(fltDelta)
 	if _intShareIn <= 0:
 		return
 	_intShareIn -= 1

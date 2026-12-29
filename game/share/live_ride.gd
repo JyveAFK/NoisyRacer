@@ -24,6 +24,9 @@ const ARR_COLOURS: Array[Color] = [
 	Color(0.25, 0.55, 1.0), Color(0.3, 0.82, 0.38), Color(0.75, 0.42, 0.95), Color(0.2, 0.85, 0.85),
 	Color(0.95, 0.45, 0.7), Color(0.9, 0.92, 0.95), Color(0.65, 0.9, 0.15), Color(0.95, 0.33, 0.28),
 ]
+## Joining a friend on a free ride: this far behind them (m), and every next three riders so much more.
+const FLT_BEHIND: float = 12.0
+const FLT_NEXT_ROW: float = 8.0
 ## Beside each other at the start: metres right of the line, by the number in the ride.
 const ARR_START_LINES: Array[float] = [0.0, 1.7, -1.7]
 
@@ -35,6 +38,8 @@ signal told(strWhat: String)
 ## The share code of the ride one is in, or "", for when the island is loaded again. And whether it is the player's own.
 static var strRide: String = ""
 static var bolOwn: bool = false
+## The island is being loaded to ride with a friend (Main.join_friend()): past the title card, if they still ride then.
+static var bolStraightOn: bool = false
 
 @export var nodMain: Main
 
@@ -113,7 +118,8 @@ func _process(fltDelta: float) -> void:
 	if not is_on():
 		return
 	var bolRiding: bool = _is_riding()
-	nodRoom.fltEvery = FLT_RIDING if bolRiding else FLT_RESTING
+	# (While the ground is made as well: a friend is shown less late then, to start behind.)
+	nodRoom.fltEvery = FLT_RIDING if nodMain.bolPlaying else FLT_RESTING
 	_fltSinceNote += fltDelta
 	if bolRiding and _fltSinceNote >= FLT_EVERY:
 		_fltSinceNote = fmod(_fltSinceNote, FLT_EVERY)
@@ -153,12 +159,15 @@ static func land_key(resLand: IslandSettings) -> String:
 func about_me() -> String:
 	var resLand: IslandSettings = nodMain.nodTerrain.settings as IslandSettings
 	var arrNames: Array[String] = nodMain.route_names()
-	return JSON.stringify({
+	var dicMe: Dictionary = {
 		"v": INT_VERSION, "land": land_key(resLand), "title": resLand.title(), "place": nodMain.strPlacePath.get_file() if resLand is PlaceSettings else "",
 		"seed": resLand.seed, "free": nodMain.bolFree, "route": arrNames[nodMain.intRoute] if nodMain.intRoute < arrNames.size() else "",
 		"event": GameSettings.intEvent, "laps": GameSettings.intLaps, "season": int(nodMain.enmSeason), "weather": GameSettings.intWeather, "time": GameSettings.intTime,
 		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(),
-	})
+	}
+	if resLand is PlaceSettings and (resLand as PlaceSettings).has_tide():
+		dicMe["tide"] = resLand.tide
+	return JSON.stringify(dicMe)
 
 
 # ---------------------------------------------------------------- the others
@@ -184,6 +193,10 @@ static func read_about(strInfo: String) -> Dictionary:
 		if not varNumber is float or not is_finite(varNumber) or float(varNumber) < 0.0 or float(varNumber) >= float(dicMost[strNumber]):
 			return {}
 		dicOut[strNumber] = int(varNumber)
+	# (Not everyone has one, so without it, or with a silly one, the rest still counts.)
+	var varTide: Variant = dicSaid.get("tide")
+	var bolTide: bool = varTide is float and float(varTide) >= PlaceSettings.VC2_TIDE.x - 0.01 and float(varTide) <= PlaceSettings.VC2_TIDE.y + 0.01
+	dicOut["tide"] = float(varTide) if bolTide else NAN
 	return dicOut
 
 
@@ -227,7 +240,18 @@ func _on_changed() -> void:
 		nodRider.bolHere = is_here(dicAbout)
 		if not dicAbout.is_empty():
 			nodRider.enmClass = int(dicAbout.bike) as MotorbikeController.Class
+	_share_tide()
 	changed.emit()
+
+
+## The sea is as high for everyone as for the one whose ride it is.
+func _share_tide() -> void:
+	var intHost: int = leader() if is_on() and not bolOwn else 0
+	if intHost == 0:
+		return
+	var dicAbout: Dictionary = read_about(str(nodRoom.dicOthers[intHost].info))
+	if is_here(dicAbout) and not is_nan(float(dicAbout.tide)) and not is_equal_approx(float(dicAbout.tide), GameSettings.fltTide):
+		nodMain.use_tide(dicAbout.tide)
 
 
 ## Who has come and who has gone.
@@ -260,6 +284,32 @@ func leader() -> int:
 		if intFirst == 0:
 			intFirst = intNumber
 	return intFirst if bolOwn else 0
+
+
+## The friend to start behind on a free ride, or null: the one whose ride it is, or else the first, of those who can be seen
+## riding freely on this land now.
+func to_ride_with() -> LiveRider:
+	if not is_on() or not nodMain.bolFree:
+		return null
+	var nodFirst: LiveRider = null
+	for intNumber: int in dicRiders:
+		var nodRider: LiveRider = dicRiders[intNumber]
+		if not nodRider.visible or not rides_freely(nodRider.dicAbout):
+			continue
+		if nodRoom.dicOthers.has(intNumber) and bool(nodRoom.dicOthers[intNumber].host):
+			return nodRider
+		if nodFirst == null:
+			nodFirst = nodRider
+	return nodFirst
+
+
+static func rides_freely(dicAbout: Dictionary) -> bool:
+	return not dicAbout.is_empty() and bool(dicAbout.free) and bool(dicAbout.riding)
+
+
+## How far behind a friend this player starts (m): those who come at the same moment are not to stand in one another.
+func gap() -> float:
+	return FLT_BEHIND + FLT_NEXT_ROW * floorf(float(maxi(nodRoom.intNumber - 1, 0)) / float(ARR_START_LINES.size()))
 
 
 ## Already on the same roads, and riding the same way.
@@ -297,6 +347,8 @@ static func take(dicAbout: Dictionary) -> String:
 		GameSettings.intSeason = int(dicAbout.season) + 1
 	GameSettings.intWeather = dicAbout.weather
 	GameSettings.intTime = dicAbout.time
+	if not is_nan(float(dicAbout.tide)): # (Main keeps it while in a ride.)
+		GameSettings.fltTide = dicAbout.tide
 	GameSettings.save_settings()
 	return ""
 

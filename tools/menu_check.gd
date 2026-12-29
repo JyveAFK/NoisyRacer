@@ -69,7 +69,7 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 
 
 func _check_files() -> void:
-	_expect(is_equal_approx(GameSettings.fltHelp, 0.3), "a new game starts with 0.3 riding help")
+	_check_help_files()
 	ConfigFile.new().save(STR_TEST)
 	GameSettings.load_settings(STR_TEST)
 	_expect(GameSettings.fltHelp == 0.0, "settings from before there was any keep riding alone")
@@ -106,7 +106,6 @@ func _check_files() -> void:
 	GameSettings.intDetail = 1
 	GameSettings.fltSharp = 1.0
 	GameSettings.intClouds = 2
-	GameSettings.fltHelp = 0.35
 	GameSettings.intSeason = 4
 	GameSettings.intWeather = 2
 	GameSettings.intFalling = 0
@@ -115,9 +114,10 @@ func _check_files() -> void:
 	GameSettings.intZoom = 3
 	GameSettings.intDials = 1
 	GameSettings.intBike = 4
+	GameSettings.fltHelp = 0.35
 	GameSettings.save_settings(STR_TEST)
-	GameSettings.intBike = 0
 	GameSettings.fltHelp = 0.0
+	GameSettings.intBike = 0
 	GameSettings.intMap = RouteMap.View.FULL
 	GameSettings.intZoom = 2
 	GameSettings.intDials = 2
@@ -126,12 +126,12 @@ func _check_files() -> void:
 	GameSettings.intFalling = 2
 	GameSettings.bolWarmth = true
 	GameSettings.load_settings(STR_TEST)
-	_expect(GameSettings.intBike == 4, "the bike is saved and loaded")
+	_expect(GameSettings.intBike == 4 and is_equal_approx(GameSettings.fltHelp, 0.35), "the bike is saved and loaded, with its riding help")
 	GameSettings.intBike = 0
 	_expect(GameSettings.intSeason == 4 and GameSettings.season() == Seasons.Season.WINTER and GameSettings.intWeather == 2 and GameSettings.intFalling == 0 and not GameSettings.bolWarmth, "season, weather and tyre warmth are saved and loaded")
 	GameSettings.intFalling = 2
 	GameSettings.bolWarmth = true
-	_expect(is_equal_approx(GameSettings.fltHelp, 0.35) and GameSettings.intMap == RouteMap.View.ZOOMED and GameSettings.intZoom == 3 and GameSettings.intDials == 1, "riding help, map and dials are saved and loaded")
+	_expect(GameSettings.fltHelp == RoadBike.FLT_EASY and GameSettings.intMap == RouteMap.View.ZOOMED and GameSettings.intZoom == 3 and GameSettings.intDials == 1, "the superbike's own riding help, map and dials are saved and loaded")
 	GameSettings.fltHelp = 0.0
 	GameSettings.intMap = RouteMap.View.FULL
 	GameSettings.intZoom = 2
@@ -163,6 +163,38 @@ func _check_files() -> void:
 		DirAccess.remove_absolute(strFolder.path_join(strFile))
 	DirAccess.remove_absolute(strFolder)
 	_expect(intIslands == IslandMap.INT_KEEP, "and the newest %d (%d)" % [IslandMap.INT_KEEP, intIslands])
+
+
+## Each bike has riding help of its own, new, saved, and out of files from before that.
+func _check_help_files() -> void:
+	var arrFirst: Array[float] = []
+	for enmOne: MotorbikeController.Class in GameSettings.ARR_BIKE_ORDER:
+		arrFirst.append(GameSettings.dicHelp[enmOne])
+	_expect(arrFirst == ([0.5, 0.4, 0.3, 0.2, 0.5] as Array[float]), "a new game has the most riding help on the slowest bike, less on each faster one, and the most on the sidecar: %s" % [arrFirst])
+	for intClass: int in arrFirst.size():
+		GameSettings.intBike = intClass
+		GameSettings.fltHelp = 0.1 * float(intClass) + 0.05
+	GameSettings.save_settings(STR_TEST)
+	GameSettings.dicHelp = GameSettings.DIC_FIRST_HELP.duplicate()
+	GameSettings.load_settings(STR_TEST)
+	var bolOwn: bool = true
+	for intClass: int in arrFirst.size():
+		GameSettings.intBike = intClass
+		bolOwn = bolOwn and is_equal_approx(GameSettings.fltHelp, 0.1 * float(intClass) + 0.05)
+	_expect(bolOwn, "what is set on one bike leaves the others alone, saved and loaded")
+	GameSettings.dicHelp = GameSettings.DIC_FIRST_HELP.duplicate()
+	var cfgOne: ConfigFile = ConfigFile.new() # As it was saved before each had its own.
+	cfgOne.set_value("race", "bike", 1)
+	cfgOne.set_value("race", "help_share", 0.75)
+	cfgOne.save(STR_TEST)
+	GameSettings.load_settings(STR_TEST)
+	var bolKept: bool = GameSettings.intBike == 1 and is_equal_approx(GameSettings.fltHelp, 0.75)
+	GameSettings.dicHelp.erase(MotorbikeController.Class.SUPERSTOCK)
+	for enmOne: MotorbikeController.Class in GameSettings.dicHelp:
+		bolKept = bolKept and GameSettings.dicHelp[enmOne] == GameSettings.DIC_FIRST_HELP[enmOne]
+	_expect(bolKept, "the one amount of an older file stays with the bike it was used on, and the others start with theirs")
+	GameSettings.dicHelp = GameSettings.DIC_FIRST_HELP.duplicate()
+	GameSettings.intBike = 0
 
 
 ## No jumps in the light all day and night, apart from the sun and moon changing places in the dark.
@@ -210,12 +242,28 @@ func _check_bikes(nodMain: Main, ctlTitle: TitleMenu) -> void:
 	_expect(bolAll and optBike.get_item_text(optBike.selected) == MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike], "every bike is in the list once, and the chosen one shows (%s)" % optBike.get_item_text(optBike.selected))
 	var bolRight: bool = true
 	var arrShown: Array[String] = []
+	var bolHelp: bool = true
+	GameSettings.dicHelp = GameSettings.DIC_FIRST_HELP.duplicate()
+	var dicWant: Dictionary[MotorbikeController.Class, float] = GameSettings.DIC_FIRST_HELP.duplicate()
 	for intPlace: int in optBike.item_count:
 		optBike.select(intPlace)
 		optBike.item_selected.emit(intPlace)
 		await _frames(1)
 		arrShown.append(optBike.get_item_text(intPlace))
 		bolRight = bolRight and MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike] == arrShown[-1] and nodMain.nodBike.enmClass == GameSettings.intBike
+		var fltOwn: float = GameSettings.dicHelp[GameSettings.ARR_BIKE_ORDER[intPlace]]
+		ctlTitle._show_options()
+		bolHelp = bolHelp and is_equal_approx(nodMain.nodBike.fltHelp, fltOwn) and is_equal_approx(ctlTitle._sldHelp.value, fltOwn) and is_equal_approx(ctlTitle._nodOptions._sldHelp.value, fltOwn) \
+				and ctlTitle._nodOptions._lblHelp.text.contains(arrShown[-1].to_lower())
+		if intPlace == 1:
+			await _picture("options_help")
+		# Moved for this bike only.
+		ctlTitle._nodOptions._sldHelp.value = 0.15
+		ctlTitle._hide_options()
+		bolHelp = bolHelp and is_equal_approx(nodMain.nodBike.fltHelp, 0.15) and is_equal_approx(ctlTitle._sldHelp.value, 0.15)
+		dicWant[GameSettings.ARR_BIKE_ORDER[intPlace]] = 0.15
+		for enmOne: MotorbikeController.Class in dicWant:
+			bolHelp = bolHelp and is_equal_approx(GameSettings.dicHelp[enmOne], dicWant[enmOne])
 		var pnlStats: StatsPanel = StatsPanel.new()
 		pnlStats.nodStats = nodMain.nodStats
 		pnlStats.intBike = GameSettings.intBike
@@ -226,7 +274,9 @@ func _check_bikes(nodMain: Main, ctlTitle: TitleMenu) -> void:
 		bolRight = bolRight and pnlStats.intBike == int(GameSettings.ARR_BIKE_ORDER[0])
 		pnlStats.free()
 	_expect(bolRight, "each name picks its own bike and its own laps: %s" % ", ".join(arrShown))
+	_expect(bolHelp, "and brings its own riding help to the bike, the title card and the options, where moving it leaves the others alone")
 	GameSettings.intBike = 0
+	GameSettings.fltHelp = 0.0
 	ctlTitle.bike_changed.emit()
 
 

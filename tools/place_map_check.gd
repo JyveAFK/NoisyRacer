@@ -268,6 +268,7 @@ func _check_bad(strPath: String) -> void:
 	var resPlace: PlaceSettings = PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath))
 	resPlace._load_land()
 	_expect(resPlace.sand(-1200.0, 0.0) == 1.0 and resPlace.sand(0.0, 0.0) == 0.0 and resPlace.sand(-9000.0, 0.0) == 0.0 and resPlace.field_cover(-1200.0, 0.0, 30.0, 1.0) == 0.0, "a beach is sand, where the file says, without fields")
+	_check_tide(strPath, dicBeach)
 	for varWrong: Variant in ["wide", [1.0, 2.0], -1.0] as Array[Variant]:
 		var dicAbout: Dictionary = _about()
 		var dicCourse: Dictionary = _course()
@@ -324,6 +325,30 @@ func _check_parts(strPath: String, strParts: String) -> void:
 		var objWith: PlaceMap = PlaceMap.open(strPath)
 		_expect(objWith.strFault.is_empty() == bool(arrParts[1]), "%s %s are %s" % [strParts, arrParts[0], "read" if bool(arrParts[1]) else "refused"])
 		_expect(not bool(arrParts[1]) or (objWith.arrLandmarks.size() == 1 and objWith.arrLandmarks[0].at == Vector2(5.0, 6.0)), "and the one landmark")
+
+
+## The sea moves and the land doesn't, only where there is a beach and no big city.
+func _check_tide(strPath: String, dicBeach: Dictionary) -> void:
+	var intFlat: PackedInt32Array = PackedInt32Array()
+	intFlat.resize(INT_WIDE * INT_LONG)
+	intFlat.fill(98 * 64) # 2 m under the middle of the tide.
+	_write(strPath, dicBeach, intFlat, PackedInt32Array(), _sand())
+	var resPlace: PlaceSettings = PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath))
+	resPlace._load_land()
+	_expect(resPlace.has_tide() and resPlace.height(-1200.0, 0.0) == -2.0 and resPlace.height(0.0, 0.0) == -2.0 - PlaceSettings.FLT_UNDER_TIDE, "low tide bares the beach, not the survey's sea")
+	resPlace.tide = PlaceSettings.VC2_TIDE.x
+	_expect(resPlace.water_level(-1200.0, 0.0) == PlaceSettings.VC2_TIDE.x and resPlace.height(-1200.0, 0.0) == -2.0 and (resPlace.thread_copy() as IslandSettings).water_level(0.0, 0.0) == PlaceSettings.VC2_TIDE.x, "the water goes down and the land stays")
+	var fltLeast: float = INF
+	var fltMost: float = -INF
+	for intTry: int in 500:
+		var fltTide: float = PlaceSettings.any_tide()
+		fltLeast = minf(fltLeast, fltTide)
+		fltMost = maxf(fltMost, fltTide)
+	_expect(fltLeast >= PlaceSettings.VC2_TIDE.x and fltLeast < -2.2 and fltMost <= PlaceSettings.VC2_TIDE.y and fltMost > 0.7, "tides from %.1f to %.1f m" % [fltLeast, fltMost])
+	_write(strPath, dicBeach.merged({"look": "tokyo"}), intFlat, PackedInt32Array(), _sand())
+	_expect(not PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath)).has_tide(), "none in a big city")
+	_write(strPath, _about(), intFlat)
+	_expect(not PlaceSettings.make(IslandSettings.new(), PlaceMap.open(strPath)).has_tide(), "nor without a beach")
 
 
 static func _node(fltX: float, dicMore: Dictionary) -> Dictionary:

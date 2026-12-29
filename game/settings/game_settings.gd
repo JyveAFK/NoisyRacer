@@ -31,6 +31,15 @@ const ARR_BIKE_ORDER: Array[MotorbikeController.Class] = [
 	MotorbikeController.Class.SUPERBIKE,
 	MotorbikeController.Class.SIDECAR,
 ]
+## How much riding help each bike starts with, until the player moves its slider: most on the slowest, less on each faster one.
+## 0 is none, 0.5 easy, 1 auto (RoadBike.fltHelp).
+const DIC_FIRST_HELP: Dictionary[MotorbikeController.Class, float] = {
+	MotorbikeController.Class.SPORTBIKE: 0.5,
+	MotorbikeController.Class.SUPERSPORT: 0.4,
+	MotorbikeController.Class.SUPERSTOCK: 0.3,
+	MotorbikeController.Class.SUPERBIKE: 0.2,
+	MotorbikeController.Class.SIDECAR: 0.5,
+}
 
 ## The season: the one outside by the date, or one of Seasons.Season, plus 1.
 const ARR_SEASON_NAMES: Array[String] = ["By the date", "Spring", "Summer", "Autumn", "Winter"]
@@ -101,15 +110,23 @@ static var intLaps: int = 3
 static var fltRivals: float = 0.5
 ## With stops for fuel, tyres and the toilet, in events that are long enough.
 static var bolStops: bool = false
+## How high the sea is at a real place with beaches (PlaceSettings.any_tide()), or NAN before the first. Not saved: every
+## time a map is loaded it is another, but not during a ride with friends, who all have the same.
+static var fltTide: float = NAN
 static var intTime: int = 2
 static var intSeason: int = 0
 static var intWeather: int = 0
 static var intFalling: int = 2
 ## Cold tyres hold less until they are warm (MotorbikeController.bolTyreWarmth).
 static var bolWarmth: bool = true
-## How much of the riding is done for you, 0 to 1 (RoadBike.fltHelp).
-## A new game starts with a little.
-static var fltHelp: float = 0.3
+## How much of the riding is done for you on each class of bike, 0 to 1 (RoadBike.fltHelp).
+static var dicHelp: Dictionary[MotorbikeController.Class, float] = DIC_FIRST_HELP.duplicate()
+## That of the bike chosen now (intBike). Choose the bike first, then set this.
+static var fltHelp: float:
+	get:
+		return dicHelp[intBike as MotorbikeController.Class]
+	set(fltShare):
+		dicHelp[intBike as MotorbikeController.Class] = fltShare
 static var intCamera: int = 1
 static var intDetail: int = 1
 static var intShadows: int = 2
@@ -251,7 +268,8 @@ static func save_settings(strPath: String = path()) -> void:
 	cfgFile.set_value("race", "time", intTime)
 	cfgFile.set_value("race", "season", intSeason)
 	cfgFile.set_value("race", "weather", intWeather)
-	cfgFile.set_value("race", "help_share", fltHelp)
+	for enmOne: MotorbikeController.Class in dicHelp:
+		cfgFile.set_value("riding_help", _help_key(enmOne), dicHelp[enmOne])
 	_store(cfgFile, "falling", intFalling)
 	cfgFile.set_value("options", "tyre_warmth", bolWarmth)
 	cfgFile.set_value("options", "camera", intCamera)
@@ -308,10 +326,13 @@ static func load_settings(strPath: String = path()) -> void:
 	intWeather = _whole(cfgFile, "race", "weather", intWeather, ARR_WEATHER_NAMES.size())
 	intFalling = _whole(cfgFile, "options", "falling", intFalling, ARR_FALLING.size())
 	bolWarmth = cfgFile.get_value("options", "tyre_warmth", bolWarmth) != false
-	# (Older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off. Before that there was no help.)
-	var varHelp: Variant = cfgFile.get_value("race", "help_share", float(_whole(cfgFile, "race", "help", 0, 3)) * 0.5 if cfgFile.has_section_key("race", "help") else 0.0)
-	if varHelp is float or varHelp is int:
-		fltHelp = clampf(float(varHelp), 0.0, 1.0)
+	if cfgFile.has_section("riding_help"):
+		for enmOne: MotorbikeController.Class in dicHelp:
+			dicHelp[enmOne] = _share(cfgFile.get_value("riding_help", _help_key(enmOne), dicHelp[enmOne]), dicHelp[enmOne])
+	else:
+		# One amount for every bike, from before each had its own: it stays with the bike it was last used on.
+		# (Even older versions saved you, easy or auto as 0, 1 or 2, and the map as on or off. Before that there was no help.)
+		fltHelp = _share(cfgFile.get_value("race", "help_share", float(_whole(cfgFile, "race", "help", 0, 3)) * 0.5), fltHelp)
 	intCamera = _whole(cfgFile, "options", "camera", intCamera, ARR_CAMERA_TIMES.size())
 	intDetail = _whole(cfgFile, "options", "detail", intDetail, ARR_DETAIL_CELLS.size())
 	intShadows = _whole(cfgFile, "options", "shadows", intShadows, ARR_SHADOW_TIMES.size())
@@ -344,6 +365,16 @@ static func load_settings(strPath: String = path()) -> void:
 static func _whole(cfgFile: ConfigFile, strPart: String, strName: String, intUsual: int, intCount: int) -> int:
 	var varValue: Variant = cfgFile.get_value(strPart, strName, intUsual)
 	return int(varValue) if varValue is int and int(varValue) >= 0 and int(varValue) < intCount else intUsual
+
+
+## 0 to 1, or the usual one if it is not a number.
+static func _share(varValue: Variant, fltUsual: float) -> float:
+	return clampf(float(varValue), 0.0, 1.0) if varValue is float or varValue is int else fltUsual
+
+
+## What the help of this class is saved by.
+static func _help_key(enmClass: MotorbikeController.Class) -> String:
+	return MotorbikeController.ARR_CLASS_NAMES[enmClass].to_lower()
 
 
 ## What the riding help is called at this setting.

@@ -1,14 +1,15 @@
 extends SceneTree
 ## Takes a picture from each viewpoint. Needs a display. Waits for the ground to finish building.
 ## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres --place=FILE
-##     --season=winter --weather=0.8 --time=1 --speed=90]
+##     --season=winter --weather=0.8 --time=1 --speed=90 --tide=-2.5]
 ## --look adds a view of your own: world x and z, metres above the ground, and which way to face and
 ## how far down, in degrees. --ride is the ride-along view that far round a route (0 is the test
 ## lap). Both repeatable. --place loads the map file of a real place instead of the island. --season, --weather (0 fair
 ## to 1 the worst) and --time (GameSettings.ARR_TIME_NAMES, from 0) change how it is outside; --speed (m/s) shows the
 ## rain as it looks at that speed on the rides. --free=x,z,way,map puts the bike on the road nearest there on a free ride,
 ## setting off that way (degrees, 0 is north), with every street if the place has them; map 1 also shows the read-outs
-## and the full map, 2 the zoomed one. Repeatable; --views and --look then show that land.
+## and the full map, 2 the zoomed one. --tide is how high the sea is at a place with beaches (PlaceSettings.VC2_TIDE). --free is
+## repeatable; --views and --look then show that land.
 
 var _strOut: String = "user://shots"
 var _fltSpeed: float = 0.0
@@ -26,6 +27,7 @@ func _run() -> void:
 	var strPlace: String = ""
 	var enmSeason: Seasons.Season = Seasons.Season.SUMMER
 	var fltWeather: float = 0.0
+	var fltTide: float = 0.0
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--out="):
 			_strOut = strArg.trim_prefix("--out=")
@@ -49,6 +51,8 @@ func _run() -> void:
 			GameSettings.intTime = int(strArg.trim_prefix("--time="))
 		elif strArg.begins_with("--speed="):
 			_fltSpeed = float(strArg.trim_prefix("--speed="))
+		elif strArg.begins_with("--tide="):
+			fltTide = float(strArg.trim_prefix("--tide="))
 	DirAccess.make_dir_recursive_absolute(_strOut)
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
@@ -61,6 +65,7 @@ func _run() -> void:
 	while nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
 	(nodMain.get_node("Loading") as LoadingScreen).visible = false
+	nodMain.use_tide(fltTide)
 	if fltWeather > 0.0 or enmSeason == Seasons.Season.WINTER:
 		nodMain.nodWeather.intMode = Weather.Mode.CHANGING
 		nodMain.nodWeather.fltHold = fltWeather
