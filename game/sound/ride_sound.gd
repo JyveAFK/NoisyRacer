@@ -32,7 +32,7 @@ const VC2_SLIDE: Vector2 = Vector2(0.96, 1.15)
 const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 
 @export var nodMain: Main
-## One for each class: superbike, superstock, supersport, sportbike, sidecar.
+## One for each class: superbike, superstock, supersport, sportbike, sidecar, go-kart.
 @export var arrEngines: Array[EngineSound] = []
 @export_group("How loud (dB)")
 @export_range(-40.0, 12.0, 0.5) var fltOwnEngine: float = -4.0
@@ -346,7 +346,9 @@ func _hear_loops(fltDelta: float) -> void:
 
 	var dicWant: Dictionary[String, float] = {"tyre_road": 0.0, "tyre_wet": 0.0, "tyre_gravel": 0.0, "tyre_grass": 0.0, "tyre_slide": 0.0, "scrape": 0.0}
 	_fltBrush = move_toward(_fltBrush, 0.0, fltDelta * 5.0)
-	if bolRiding and nodBike.bolCrashed:
+	if bolRiding and nodBike.bolCrashed and nodBike.bolSpins: # On its tyres, sideways.
+		dicWant["tyre_slide"] = smoothstep(1.0, 10.0, fltGoing) * db_to_linear(fltSliding)
+	elif bolRiding and nodBike.bolCrashed:
 		dicWant["scrape"] = smoothstep(1.0, 25.0, fltGoing) * db_to_linear(fltScrapes)
 	elif bolRiding:
 		dicWant["scrape"] = _fltBrush * smoothstep(1.0, 15.0, fltGoing) * db_to_linear(fltScrapes - 4.0)
@@ -420,4 +422,7 @@ func _on_landed(fltFall: float) -> void:
 
 
 func _on_crashed(strWhy: String) -> void:
-	_once("splash" if strWhy.begins_with("in the") else "crash", fltCrashes)
+	if strWhy.begins_with("in the"):
+		_once("splash", fltCrashes)
+	else: # (A kart only spins, so it is a knock and not the whole bike going down.)
+		_once("knock" if nodMain.nodBike.bolSpins else "crash", fltCrashes)
