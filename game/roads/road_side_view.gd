@@ -85,6 +85,8 @@ func _exit_tree() -> void:
 
 func show_sides(objNet: RoadNet) -> void:
 	_objNet = objNet
+	if CityLook.bolOn:
+		matSides.set_shader_parameter("signs", load(CityLook.STR_SIGNS) as Texture2D)
 	_use_reach()
 	_mshPost = _make_post()
 	for intRoad: int in objNet.arrRoads.size():

@@ -71,6 +71,7 @@ static func path_for(intSeed: int) -> String:
 ## Loads or plans the roads. The island must have its map and its view already. objPlanner is for the
 ## roads of a real place, which are never saved.
 func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
+	CityLook.use(resIsland)
 	var bolIsland: bool = objPlanner == null
 	if bolIsland:
 		objPlanner = RoadPlanner.new()

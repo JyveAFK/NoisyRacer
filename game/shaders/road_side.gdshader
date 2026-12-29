@@ -19,6 +19,12 @@ uniform vec2 fade = vec2(720.0, 860.0);
 uniform vec2 fade_in = vec2(0.0, 0.0);
 uniform float lamps_lit : hint_range(0.0, 1.0) = 0.0;
 
+// A big city (CityLook): the writing on its signs, and whether this draws its far blocks, a metre each way: they get their
+// size from where they stand, and what they are made of from their own colour.
+uniform sampler2D signs : filter_linear_mipmap_anisotropic, hint_default_black;
+uniform bool unit_blocks = false;
+uniform float block_foot = 0.0; // How far they go into the ground (m).
+
 uniform float sea_level = 0.0;
 uniform float flowers = 1.0; // How many there are in the long grass, against summer.
 
@@ -46,6 +52,21 @@ varying flat vec3 tint_raw; // The colour of its own that this face has (from RE
 void vertex() {
 	stuff = int(COLOR.r * 32.0 + 0.5);
 	tint_raw = COLOR.gba;
+	if (unit_blocks) {
+		vec3 big = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+		if (NORMAL.y > 0.5) {
+			tint_raw = stuff == 25 ? tint_raw : vec3(0.42, 0.43, 0.43);
+			stuff = stuff == 25 ? 25 : 12;
+			UV = VERTEX.xz * big.xz;
+		} else { // As CityMesh._city_wall() has it.
+			float side = NORMAL.z > 0.5 ? 0.0 : (NORMAL.x > 0.5 ? 1.0 : (NORMAL.z < -0.5 ? 2.0 : 3.0));
+			float along = side == 0.0 ? VERTEX.x * big.x : (side == 1.0 ? -VERTEX.z * big.z : (side == 2.0 ? -VERTEX.x * big.x : VERTEX.z * big.z));
+			UV = vec2(side * 256.0 + along, (VERTEX.y * big.y - block_foot) / 3.6);
+			if (stuff == 21 && abs(NORMAL.x) > 0.5) {
+				stuff = 22;
+			}
+		}
+	}
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	seen *= 1.0 - nearer * smoothstep(60.0, 700.0, length(seen));
@@ -92,6 +113,62 @@ vec3 house_front(vec2 at, vec3 wall, inout float rough, inout float lit_window) 
 	lit_window = is_glass * step(0.42, hash_at(number + vec2(11.0, 5.0))) * (0.5 + 0.5 * own);
 	rough = mix(rough, 0.25, is_glass);
 	return mix(mix(wall, vec3(0.86, 0.86, 0.83), is_frame), pane, is_glass);
+}
+
+// 1 within this far of the middle of each whole number, and the right share of it where that is too small to see.
+float rows(float at, float half_wide) {
+	float pixel = fwidth(at) + 0.0001;
+	float here = smoothstep(half_wide + pixel, half_wide - pixel, abs(fract(at) - 0.5));
+	return mix(here, min(half_wide * 2.0, 1.0), smoothstep(0.35, 0.9, pixel));
+}
+
+// The walls of a city's towers. at is metres from the middle of the wall, and storeys. What a building's windows are like
+// goes by its colour, of which each has a shade of its own.
+vec3 city_front(vec2 at, vec3 wall, vec3 sky, inout float rough, inout vec3 glow) {
+	if (at.y < 0.0) {
+		return wall * 0.6;
+	}
+	vec3 number = round(tint_raw * 255.0);
+	float own = hash_at(vec2(number.r + number.g * 7.0, number.b));
+	float bay = 2.4;
+	vec2 pane = vec2(0.47, 0.45); // All glass.
+	float chance = hash_at(vec2(floor(at.y), own * 997.0)) > 0.72 ? 0.8 : 0.24; // Some floors work late.
+	vec3 light = vec3(0.85, 0.93, 1.0);
+	vec3 colour = wall;
+	if (stuff == 20) {
+		if (own > 0.7) { // Bands right round.
+			pane = vec2(0.6, 0.27);
+		} else if (own > 0.4) { // A window each.
+			bay = 3.0;
+			pane = vec2(0.32, 0.3);
+		}
+	} else if (stuff == 21) { // Balconies: a parapet, and the shade behind it with the windows.
+		bay = 3.4;
+		pane = vec2(0.36, 0.3);
+		at.y += 0.18;
+		chance = 0.4;
+		light = vec3(1.0, 0.76, 0.45);
+		colour = mix(wall, wall * 0.35, rows(at.y, 0.31) * rows(at.x / 6.8 + 0.5, 0.485));
+	} else { // The end of a block of flats: hardly any windows.
+		bay = 1000.0;
+		pane = vec2(0.0006, 0.17);
+		chance = 0.4;
+		light = vec3(1.0, 0.76, 0.45);
+		colour = wall * (1.0 - 0.18 * rows(at.y + 0.5, 0.02));
+	}
+	vec2 cell = vec2(at.x / bay + (stuff == 22 ? 0.5 : 0.0), at.y);
+	if (stuff == 22) { // (Its middle is at a whole number of 256 metres.)
+		cell.x = (at.x - 256.0 * floor(at.x / 256.0 + 0.5)) / bay + 0.5;
+	}
+	float glass = rows(cell.x, pane.x) * rows(cell.y, pane.y);
+	vec2 window = floor(cell);
+	float shade = hash_at(window + vec2(own * 311.0, 4.0));
+	float far = smoothstep(0.35, 0.9, max(fwidth(cell.x), fwidth(cell.y)));
+	float lit = mix(step(1.0 - chance, hash_at(window + vec2(floor(own * 511.0), 71.0))), chance, far);
+	colour = mix(colour, sky * mix(0.7 + 0.6 * shade, 1.0, far), glass);
+	rough = mix(rough, 0.2, glass);
+	glow += light * lit * glass * (0.35 + 0.65 * mix(shade, 0.5, far)) * 0.8 * lamps_lit;
+	return colour;
 }
 
 void fragment() {
@@ -220,6 +297,42 @@ void fragment() {
 		float weather = texture(detail_noise, vec2(UV.x * 0.02 + world_pos.x * 0.004, world_pos.y * 0.035)).r;
 		colour = tint * (0.78 + 0.35 * brick.y) * (0.7 + 0.6 * weather) * (0.88 + 0.24 * mid);
 		colour = mix(colour, vec3(0.42, 0.38, 0.33), 0.45 * brick.x);
+	} else if (stuff >= 20 && stuff <= 22) {
+		// What the glass shows: the sky, brighter the higher it looks and the flatter it is looked at.
+		float up = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).y;
+		vec3 sky = mix(vec3(0.05, 0.075, 0.095), vec3(0.24, 0.36, 0.48), smoothstep(-0.15, 0.75, up) * 0.7 + 0.3 * pow(1.0 - abs(dot(VIEW, NORMAL)), 3.0));
+		colour = city_front(UV, tint, sky, rough, glow);
+	} else if (stuff == 23) { // Signs: CityLook.Sign is the whole part of UV.x.
+		int mode = int(floor(UV.x));
+		float ink = texture(signs, vec2(fract(UV.x), UV.y)).r;
+		if (mode == 1) { // Neon.
+			colour = mix(vec3(0.02, 0.02, 0.025), tint, ink);
+			glow = tint * ink * mix(0.5, 3.4, lamps_lit) + tint * 0.05 * lamps_lit;
+		} else if (mode == 2) {
+			colour = mix(vec3(0.85), tint * 0.7, ink);
+			glow = colour * 0.9 * lamps_lit;
+		} else {
+			colour = mix(tint, vec3(0.92), ink);
+			glow = colour * (mode == 3 ? 0.12 : 0.95) * lamps_lit;
+		}
+		rough = 0.45;
+	} else if (stuff == 24) { // Shop windows: UV in metres. Each shop has its own light.
+		float shop = floor(UV.x / 4.5);
+		float kind = hash_at(vec2(shop, floor(tint_raw.r * 255.0 + tint_raw.b * 97.0)));
+		float frame = max(1.0 - rows(UV.x / 1.5, 0.475), 1.0 - rows(UV.y / 3.4, 0.47));
+		float goods = texture(detail_noise, vec2(UV.x, UV.y * 1.7) / 5.0 + kind).r;
+		vec3 light = mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.95, 1.0), step(0.45, kind)) * (0.35 + 1.1 * smoothstep(0.35, 0.65, goods));
+		colour = mix(mix(vec3(0.06, 0.07, 0.08), light, 0.16), vec3(0.2), frame);
+		glow = light * (1.0 - frame) * (kind > 0.87 ? 0.05 : 1.0) * mix(0.12, 1.1, lamps_lit);
+		rough = 0.25;
+	} else if (stuff == 25) { // Lamps. Pure red ones blink, for aircraft.
+		bool red = tint_raw.r > 0.99 && tint_raw.g < 0.01;
+		colour = tint * 0.6;
+		glow = tint * lamps_lit * (red ? 5.0 * smoothstep(-0.2, 0.5, sin(TIME * 3.1)) : 2.2);
+	} else if (stuff == 26) { // Ribbed sheets, with a row of windows near the top.
+		float rib = rows(UV.x / 0.9, 0.42);
+		colour = tint * (0.84 + 0.16 * rib) * (0.92 + 0.16 * mid);
+		rough = 0.6;
 	} else {
 		colour = vec3(0.8, 0.78, 0.7);
 		glow = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;

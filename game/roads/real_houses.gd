@@ -7,10 +7,11 @@ extends RefCounted
 ## Drop it in: you don't; PlaceSettings makes one if the map file has buildings, and RoadPlaces then
 ## invents none. Everything but setup() and clear_roads() can be called on any thread.
 
-## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh, and RoadCivicMesh from COLLEGE on. CANOPY is a
+## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh, and RoadCivicMesh from COLLEGE on, CityMesh from TOWER on. CANOPY is a
 ## roof over petrol pumps, on posts, and CARPARK flat ground.
 enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC, PUB, PETROL, CANOPY, SCHOOL, SUPERMARKET, HOTEL, STATION, LIBRARY, FIRE, POLICE, HOSPITAL,
-	COLLEGE, TOWNHALL, TOWNHALL_CLASSIC, THEATRE, CINEMA, LEISURE, ICERINK, MUSEUM, MARKET, COURT, CREMATORIUM, BRICK_CHURCH, FASTFOOD, CARPARK, COTTAGE, GABLEHOUSE }
+	COLLEGE, TOWNHALL, TOWNHALL_CLASSIC, THEATRE, CINEMA, LEISURE, ICERINK, MUSEUM, MARKET, COURT, CREMATORIUM, BRICK_CHURCH, FASTFOOD, CARPARK, COTTAGE, GABLEHOUSE,
+	TOWER, APARTMENTS, HALL }
 
 ## Whole numbers for each box; NoisyMapMaker's FORMAT.md says what they are.
 const INT_EACH: int = 5
@@ -415,6 +416,8 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	objHouse.intKind = kind(intBox)
 	objHouse.bolMain = dicNames.has(intBox) or objHouse.intKind in [Kind.COTTAGE, Kind.GABLEHOUSE]
 	objHouse.strName = dicNames.get(intBox, "")
-	if RoadKindMesh.is_special(objHouse.intKind):
+	if CityMesh.is_city(objHouse.intKind):
+		CityMesh.dress(objHouse)
+	elif RoadKindMesh.is_special(objHouse.intKind):
 		RoadKindMesh.dress(objHouse)
 	return objHouse

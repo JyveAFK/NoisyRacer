@@ -22,12 +22,19 @@ var strName: String = ""
 var strBasedOn: String = ""
 var strWarning: String = ""
 var arrCredits: Array[String] = []
+## The look of the land: "" for a British one, or see CityLook.
+var strLook: String = ""
 ## The grid of heights: rows from north to south, its middle at 0, 0. Each is fltLowest + number * fltUnit (m).
 var intHeights: PackedInt32Array = PackedInt32Array()
-## Buildings that have a model of their own (LandmarkMesh): {"kind": what the file calls it, "at": Vector2, "turn": radians}.
+## Buildings that have a model of their own (LandmarkMesh): {"kind": what the file calls it, "at": Vector2, "turn": radians}, and for a
+## big bridge the sizes "long", "side", "deck" and "high" (see its FORMAT.md).
 var arrLandmarks: Array[Dictionary] = []
 ## Which of the buildings are pubs, churches and so on: {"name": String, "box": which of them has the sign}.
 var arrPlaces: Array[Dictionary] = []
+## Roads and railways on stilts that nobody rides on, for CityWorks to read. Empty in older files, and where there are none.
+var arrViaducts: Array = []
+## Trees by the roads: x, z and height in centimetres for each, by squares of 100 m.
+var intTrees: PackedInt32Array = PackedInt32Array()
 ## Bus stops: {"name": String, "at": Vector2, "way": which way its buses go (radians from south to east), "shelter": bool}.
 var arrStops: Array[Dictionary] = []
 ## The railway, for RailNet to read. Empty in older files, and where there is none.
@@ -150,6 +157,10 @@ func _read(strPath: String, bolStreets: bool) -> String:
 		intBuildings = zipFile.read_file("buildings").to_int32_array()
 		if intBuildings.size() % RealHouses.INT_EACH != 0 or intBuildings.size() > INT_MOST_POINTS:
 			return "it is damaged"
+	if zipFile.file_exists("trees"):
+		intTrees = zipFile.read_file("trees").to_int32_array()
+		if intTrees.size() % 3 != 0 or intTrees.size() > INT_MOST_POINTS:
+			return "it is damaged"
 	if zipFile.file_exists("sand"):
 		var dicSand: Dictionary = dicAbout.sand if dicAbout.get("sand") is Dictionary else {}
 		intSandWide = int(_number(dicSand, "wide"))
@@ -160,6 +171,7 @@ func _read(strPath: String, bolStreets: bool) -> String:
 			return "it is damaged"
 	strName = str(dicAbout.get("name", title_of(strPath.get_file())))
 	strBasedOn = str(dicAbout.get("based_on", strName))
+	strLook = str(dicAbout.get("look", ""))
 	strWarning = str(dicAbout.get("warning", ""))
 	if dicAbout.get("credits") is Array:
 		for varLine: Variant in dicAbout.credits:
@@ -171,7 +183,10 @@ func _read(strPath: String, bolStreets: bool) -> String:
 	if dicAbout.get("landmarks") is Array:
 		for varOne: Variant in dicAbout.landmarks:
 			if varOne is Dictionary:
-				arrLandmarks.append({"kind": str(varOne.get("kind", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "turn": _number(varOne, "turn")})
+				arrLandmarks.append({"kind": str(varOne.get("kind", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "turn": _number(varOne, "turn"),
+						"long": _number(varOne, "long"), "side": _number(varOne, "side"), "deck": _number(varOne, "deck"), "high": _number(varOne, "high")})
+	if dicAbout.get("viaducts") is Array:
+		arrViaducts = dicAbout.viaducts
 	if dicAbout.get("places") is Array:
 		for varOne: Variant in dicAbout.places:
 			if varOne is Dictionary:

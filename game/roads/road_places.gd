@@ -105,6 +105,8 @@ class House:
 	var intStoreys: int = 2
 	var intWindows: int = 2
 	var intDice: int = 0
+	## In a big city: which side has shops and signs (CityMesh.side()), or -1.
+	var intShown: int = -1
 	## With flowers, a bay window (town) or a porch (country) in front.
 	var bolBay: bool = false
 	var bolPorch: bool = false
