@@ -204,15 +204,22 @@ func _check_about(nodMain: Main) -> void:
 	for strBad: String in ["", "[]", "{}", nodLive.about_me().replace("\"season\":1", "\"season\":9"), nodLive.about_me().replace("\"bike\":0", "\"bike\":\"x\""), nodLive.about_me().replace("\"seed\":1,", "\"seed\":-1,")]:
 		intGood += 1 if not LiveRide.read_about(strBad).is_empty() else 0
 	_expect(intGood == 0, "nonsense can't")
+	var arrTides: Array[float] = []
+	for strTide: String in ["-1.5", "99.0", "\"high\""]:
+		arrTides.append(float(LiveRide.read_about(nodLive.about_me().trim_suffix("}") + ",\"tide\":%s}" % strTide).get("tide", 0.0)))
+	_expect(is_nan(dicAbout.tide) and arrTides[0] == -1.5 and is_nan(arrTides[1]) and is_nan(arrTides[2]), "a tide is read if there is a good one: %s" % [arrTides])
 	dicAbout.route = nodMain.get_net().arrRoutes[2].strName
 	_expect(nodLive.is_here(dicAbout) and not nodLive.is_with(dicAbout), "another route is the same land, but not the same ride")
 	dicAbout.land = "7 roads %d" % RoadNet.INT_VERSION
 	_expect(not nodLive.is_here(dicAbout), "another island is not here")
 	# (take() saves the settings: put back after.)
 	var strWas: String = FileAccess.get_file_as_string(GameSettings.path()) if FileAccess.file_exists(GameSettings.path()) else ""
-	dicAbout.merge({"seed": 7, "free": false, "event": RaceEvent.Kind.RACE, "season": 3, "weather": 2, "time": 4}, true)
+	var fltTideWas: float = GameSettings.fltTide
+	dicAbout.merge({"tide": -1.5, "seed": 7, "free": false, "event": RaceEvent.Kind.RACE, "season": 3, "weather": 2, "time": 4}, true)
 	var strWrong: String = LiveRide.take(dicAbout)
 	_expect(strWrong.is_empty() and GameSettings.intSeed == 7 and GameSettings.intRoute == 2 and GameSettings.intEvent == RaceEvent.Kind.PRACTICE and int(GameSettings.season()) == 3 and GameSettings.intWeather == 2 and GameSettings.intTime == 4, "going there takes the island, route, season, weather and light, and no rivals")
+	_expect(GameSettings.fltTide == -1.5, "and how high the sea is")
+	GameSettings.fltTide = fltTideWas
 	dicAbout.land = "7 roads 0"
 	_expect(LiveRide.take(dicAbout).contains("same version"), "not with another version's roads")
 	dicAbout.merge({"land": "place_nowhere_at_all", "place": "nowhere-at-all.nrmap", "title": "Nowhere"}, true)

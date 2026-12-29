@@ -153,12 +153,15 @@ static func land_key(resLand: IslandSettings) -> String:
 func about_me() -> String:
 	var resLand: IslandSettings = nodMain.nodTerrain.settings as IslandSettings
 	var arrNames: Array[String] = nodMain.route_names()
-	return JSON.stringify({
+	var dicMe: Dictionary = {
 		"v": INT_VERSION, "land": land_key(resLand), "title": resLand.title(), "place": nodMain.strPlacePath.get_file() if resLand is PlaceSettings else "",
 		"seed": resLand.seed, "free": nodMain.bolFree, "route": arrNames[nodMain.intRoute] if nodMain.intRoute < arrNames.size() else "",
 		"event": GameSettings.intEvent, "laps": GameSettings.intLaps, "season": int(nodMain.enmSeason), "weather": GameSettings.intWeather, "time": GameSettings.intTime,
 		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(),
-	})
+	}
+	if resLand is PlaceSettings and (resLand as PlaceSettings).has_tide():
+		dicMe["tide"] = resLand.tide
+	return JSON.stringify(dicMe)
 
 
 # ---------------------------------------------------------------- the others
@@ -184,6 +187,10 @@ static func read_about(strInfo: String) -> Dictionary:
 		if not varNumber is float or not is_finite(varNumber) or float(varNumber) < 0.0 or float(varNumber) >= float(dicMost[strNumber]):
 			return {}
 		dicOut[strNumber] = int(varNumber)
+	# (Not everyone has one, so without it, or with a silly one, the rest still counts.)
+	var varTide: Variant = dicSaid.get("tide")
+	var bolTide: bool = varTide is float and float(varTide) >= PlaceSettings.VC2_TIDE.x - 0.01 and float(varTide) <= PlaceSettings.VC2_TIDE.y + 0.01
+	dicOut["tide"] = float(varTide) if bolTide else NAN
 	return dicOut
 
 
@@ -227,7 +234,18 @@ func _on_changed() -> void:
 		nodRider.bolHere = is_here(dicAbout)
 		if not dicAbout.is_empty():
 			nodRider.enmClass = int(dicAbout.bike) as MotorbikeController.Class
+	_share_tide()
 	changed.emit()
+
+
+## The sea is as high for everyone as for the one whose ride it is.
+func _share_tide() -> void:
+	var intHost: int = leader() if is_on() and not bolOwn else 0
+	if intHost == 0:
+		return
+	var dicAbout: Dictionary = read_about(str(nodRoom.dicOthers[intHost].info))
+	if is_here(dicAbout) and not is_nan(float(dicAbout.tide)) and not is_equal_approx(float(dicAbout.tide), GameSettings.fltTide):
+		nodMain.use_tide(dicAbout.tide)
 
 
 ## Who has come and who has gone.
@@ -297,6 +315,8 @@ static func take(dicAbout: Dictionary) -> String:
 		GameSettings.intSeason = int(dicAbout.season) + 1
 	GameSettings.intWeather = dicAbout.weather
 	GameSettings.intTime = dicAbout.time
+	if not is_nan(float(dicAbout.tide)): # (Main keeps it while in a ride.)
+		GameSettings.fltTide = dicAbout.tide
 	GameSettings.save_settings()
 	return ""
 

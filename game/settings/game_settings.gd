@@ -110,6 +110,9 @@ static var intLaps: int = 3
 static var fltRivals: float = 0.5
 ## With stops for fuel, tyres and the toilet, in events that are long enough.
 static var bolStops: bool = false
+## How high the sea is at a real place with beaches (PlaceSettings.any_tide()), or NAN before the first. Not saved: every
+## time a map is loaded it is another, but not during a ride with friends, who all have the same.
+static var fltTide: float = NAN
 static var intTime: int = 2
 static var intSeason: int = 0
 static var intWeather: int = 0

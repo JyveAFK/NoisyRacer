@@ -134,6 +134,9 @@ func _enter_tree() -> void:
 	bolFree = GameSettings.bolFree
 	strPlacePath = PlaceMap.STR_FOLDER.path_join(_strPlace) if not _strPlace.is_empty() else ""
 	_use_place()
+	if is_nan(GameSettings.fltTide) or LiveRide.strRide.is_empty():
+		GameSettings.fltTide = PlaceSettings.any_tide()
+	use_tide(GameSettings.fltTide)
 	_intTrees = GameSettings.intTrees
 	var dicTerrain: Dictionary = GameSettings.ARR_TREE_TERRAIN[_intTrees]
 	for strSetting: String in dicTerrain:
@@ -172,6 +175,13 @@ func _use_place() -> void:
 	matGround.set_shader_parameter("sand_place", Vector4.ZERO) # None, but for the beaches of a real place.
 	if nodTerrain.settings is PlaceSettings:
 		(nodTerrain.settings as PlaceSettings).show_sand(matGround)
+
+
+## How high the sea is (m from the middle), at a place that has a tide. Changes at once.
+func use_tide(fltTide: float) -> void:
+	GameSettings.fltTide = fltTide
+	if nodTerrain.settings is PlaceSettings and (nodTerrain.settings as PlaceSettings).has_tide():
+		nodTerrain.settings.tide = fltTide
 
 
 func _ready() -> void:
