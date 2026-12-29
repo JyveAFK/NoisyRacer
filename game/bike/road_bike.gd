@@ -201,7 +201,7 @@ func pace() -> RoadRoute.Pace:
 		objOut.fltSlowBrakes = minf(fltTyreGrip / fltBraking, 1.0)
 		objOut.fltFastBrakes = fltDownforce / fltBraking
 		objOut.fltPressed = fltDownforce * FLT_PRESSED
-	objOut.fltWider = fltWider
+	objOut.fltWider = fltWider if fltLonger == 0.0 else fltWider * 2.0 # (Cars cut in with their length too.)
 	objOut.bolLine = bolSteers
 	if bolSkates:
 		objOut.fltSkating = lerpf(fltTiredPower, fltPower, 0.42) # Between sprints and rests.
