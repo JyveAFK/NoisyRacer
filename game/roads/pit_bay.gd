@@ -52,6 +52,11 @@ func into(fltAlong: float) -> float:
 	return fltAlong - fltFrom if bolForward else fltTo - fltAlong
 
 
+## From the middle of the route's line to the edge of the tarmac there (m).
+func edge(fltInto: float) -> float:
+	return objRoad.half(along(fltInto)) - objRoad.own_side(along(fltInto))
+
+
 ## How wide it is there: 0 before it and after it (m).
 static func wide(fltInto: float) -> float:
 	return FLT_WIDE * smoothstep(0.0, FLT_EASE, minf(fltInto, FLT_LONG - fltInto))
@@ -131,7 +136,7 @@ func _has_room(arrNodes: Array[Dictionary]) -> bool:
 	while fltHere <= fltTo:
 		if objRoad.on_bridge(fltHere, FLT_BRIDGE) or objRoad.on_rails(fltSide, fltHere, FLT_RAILS):
 			return false
-		if absf(RoadSides._bend(objRoad, fltHere)) > 1.0 / FLT_BEND or objRoad.half(fltHere) > RoadNet.FLT_HALF_WIDTH + objRoad.own_side(fltHere) + 0.02:
+		if absf(RoadSides._bend(objRoad, fltHere)) > 1.0 / FLT_BEND or objRoad.half(fltHere) > maxf(RoadNet.FLT_HALF_WIDTH, objRoad.fltWide * 0.5) + objRoad.own_side(fltHere) + 0.02:
 			return false
 		fltHere += FLT_LOOK
 	return true

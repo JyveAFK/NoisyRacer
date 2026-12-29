@@ -114,6 +114,8 @@ var arrWalls: Array[PackedVector3Array] = []
 var _vc2Tarmac: PackedVector2Array = PackedVector2Array()
 var _vc2Path: PackedVector2Array = PackedVector2Array()
 var _vc2Slope: PackedVector2Array = PackedVector2Array()
+## Is every road here a racetrack?
+var bolTrack: bool = false
 ## Its traffic lights, if it has any.
 var objLights: RoadLights = null
 
@@ -141,6 +143,7 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 		_strArrows.append(objHere.strArrows[0 if bool(dicEnd.start) else 1])
 		intRing = maxi(intRing, vc2iLanes[-1].x)
 		fltReserves.append(fltApart if fltApart >= RoadWidths.FLT_LEAST_RESERVE - 0.001 else 0.0)
+	bolTrack = arrEnds.all(func(dicEnd: Dictionary) -> bool: return objNet.arrRoads[int(dicEnd.road)].bolTrack)
 	_find_main(objNet)
 	var objRoad: RoadLine = objNet.arrRoads[int(arrEnds[0].road)]
 	var intKind: RoadSides.Kind = objNet.objSides.kind_at(int(arrEnds[0].road), 0.0 if bool(arrEnds[0].start) else objRoad.length())

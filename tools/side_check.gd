@@ -68,8 +68,8 @@ func _check_stretches(objNet: RoadNet) -> void:
 	var bolAll: bool = true
 	for intKind: int in fltKinds.size():
 		strKinds.append("%s %.1f" % [RoadSides.ARR_KIND_NAMES[intKind], fltKinds[intKind] / ViewHud.FLT_MILE])
-		bolAll = bolAll and fltKinds[intKind] > 0.0
-	_expect(bolAll, "every kind is used, in miles: %s" % ", ".join(strKinds))
+		bolAll = bolAll and (fltKinds[intKind] > 0.0) == (intKind != RoadSides.Kind.TRACK) # (Only map files have racetracks.)
+	_expect(bolAll, "every kind but racetracks is used, in miles: %s" % ", ".join(strKinds))
 	var bolClear: bool = true
 	var bolRoom: bool = true
 	for objRun: RoadSides.Run in objNet.objSides.arrRuns:

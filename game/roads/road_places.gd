@@ -1227,7 +1227,7 @@ func _name_corners() -> void:
 		var fltStart: float = -1.0
 		var fltSign: float = 0.0
 		var fltMost: float = 0.0
-		if is_lane(intRoad) or objRoad.bolLane or (_bolStreets and RoadSides.is_built_up(_objSides.kind_at(intRoad, objRoad.length() * 0.5))):
+		if is_lane(intRoad) or objRoad.bolLane or objRoad.bolTrack or (_bolStreets and RoadSides.is_built_up(_objSides.kind_at(intRoad, objRoad.length() * 0.5))):
 			continue
 		# Close to a turning too: the road is straight there.
 		var fltAt: float = 30.0 if _arrNodes[objRoad.intFrom].has("trunk") else 90.0

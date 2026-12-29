@@ -208,6 +208,8 @@ func _main_road(objJunction: RoadJunction) -> void:
 	var vc3Line: PackedVector3Array = objJunction.line_between(objJunction.intMainA, objJunction.intMainB, 0.0, 0.0, 48)
 	if objJunction.arrEnds.size() < 3 and objJunction.has_lane(): # Where a street becomes a small lane.
 		return
+	if objJunction.arrEnds.size() < 3 and objJunction.bolTrack: # A racetrack has none.
+		return
 	if objJunction.arrEnds.size() < 3: # No junction, only a sharp bend.
 		for fltSide: float in [-0.1475, 0.1475]:
 			_line(objJunction.edge(objJunction.intMainA, objJunction.intMainB, fltSide - RoadNet.FLT_HALF_WIDTH, 48), 0.0, INF, 0.12)

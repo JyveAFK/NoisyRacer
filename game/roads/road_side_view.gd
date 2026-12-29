@@ -133,8 +133,11 @@ func _share_trees(intTrees: PackedInt32Array) -> void:
 
 ## The kerbs of a junction. They are few, so they stay, and are hidden far off.
 func _add_corners(objJunction: RoadJunction) -> void:
+	var arrMesh: Array = RoadIslandMesh.new().build_corners(objJunction)
+	if arrMesh.is_empty(): # A racetrack has none.
+		return
 	var mshCorners: ArrayMesh = ArrayMesh.new()
-	mshCorners.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RoadIslandMesh.new().build_corners(objJunction))
+	mshCorners.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrMesh)
 	var nodCorners: MeshInstance3D = MeshInstance3D.new()
 	nodCorners.name = "Corners%d" % objJunction.intNode
 	nodCorners.mesh = mshCorners

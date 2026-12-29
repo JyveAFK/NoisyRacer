@@ -67,7 +67,7 @@ class Line:
 	## In the bay: how far right of the route's middle, so below 0.
 	func lane(fltInto: float) -> float:
 		var fltShare: float = smoothstep(FLT_IN + FLT_THERE, FLT_THERE, absf(fltInto - fltBox))
-		return -RoadNet.FLT_HALF_WIDTH - lerpf(PitBay.FLT_LANE_OUT - fltBike * 0.5, PitBay.FLT_BOX_OUT + fltBike * 0.8, fltShare)
+		return -objPit.edge(fltInto) - lerpf(PitBay.FLT_LANE_OUT - fltBike * 0.5, PitBay.FLT_BOX_OUT + fltBike * 0.8, fltShare)
 
 
 func setup(nodBike: RoadBike, intLaps: int, intAfter: int) -> void:
@@ -76,7 +76,7 @@ func setup(nodBike: RoadBike, intLaps: int, intAfter: int) -> void:
 	enmState = State.OUT
 	intBox = -1
 	_objLine = Line.new()
-	for strWhat: String in ["vc3Points", "fltLeft", "fltRight", "fltShift", "objPit", "fltPit", "objPace"]:
+	for strWhat: String in ["vc3Points", "fltLeft", "fltRight", "fltMost", "fltShift", "objPit", "fltPit", "objPace"]:
 		_objLine.set(strWhat, nodBike.objRoute.get(strWhat))
 	_objLine.fltBike = nodBike.fltWider
 
@@ -245,7 +245,7 @@ static func _is_new(nodBike: RoadBike, intJob: int) -> bool:
 func _is_someone_coming(nodBike: RoadBike) -> bool:
 	for nodOther: RoadBike in nodBike.arrOthers:
 		var fltAhead: float = nodBike.ahead(nodOther)
-		if fltAhead < 0.0 and fltAhead > -FLT_COMING and nodOther.fltSpeed > 2.0 and nodOther.fltAcross < -RoadNet.FLT_HALF_WIDTH * 0.6:
+		if fltAhead < 0.0 and fltAhead > -FLT_COMING and nodOther.fltSpeed > 2.0 and nodOther.fltAcross < -nodBike.objRoute.objPit.edge(PitBay.FLT_LONG) * 0.6:
 			return true
 	return false
 

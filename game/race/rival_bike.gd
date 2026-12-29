@@ -126,9 +126,9 @@ func _decide(fltDelta: float) -> void:
 	_choose_line(fltDelta)
 	_get_it_wrong(fltDelta)
 	if _fltMistake > FLT_GATHER_TIME:
-		ride_among(FLT_LATE, _fltWide * RoadRoute.FLT_MOST * 1.5, fltDelta)
+		ride_among(FLT_LATE, _fltWide * objRoute.fltMost * 1.5, fltDelta)
 	elif _fltMistake > 0.0:
-		ride_among(FLT_GATHER, _fltWide * RoadRoute.FLT_MOST, fltDelta)
+		ride_among(FLT_GATHER, _fltWide * objRoute.fltMost, fltDelta)
 	else:
 		ride_among(FLT_RIDE_IN if bolDone else 1.0, _fltOwnLine, fltDelta)
 

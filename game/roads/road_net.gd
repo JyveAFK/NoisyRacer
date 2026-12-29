@@ -656,7 +656,11 @@ func _keep_left(vc3Line: PackedVector3Array, intFirst: int, fltSides: PackedFloa
 ## line itself keeps to one side, and none in the middle of the road where an island stands.
 func _make_room(objRoute: RoadRoute, arrAt: Array[RoadJunction]) -> void:
 	var intCount: int = objRoute.vc3Points.size()
-	var fltMost: float = RoadRoute.FLT_MOST
+	# (A racetrack is as wide all along; its narrowest road counts.)
+	objRoute.fltMost = RoadRoute.FLT_MOST
+	if Array(objRoute.intRoads).all(func(intRoad: int) -> bool: return arrRoads[intRoad].bolTrack and arrRoads[intRoad].fltWide > 0.0):
+		objRoute.fltMost = Array(objRoute.intRoads).map(func(intRoad: int) -> float: return arrRoads[intRoad].fltWide * 0.5 - RoadRoute.FLT_FROM_EDGE).min()
+	var fltMost: float = objRoute.fltMost
 	objRoute.fltLeft.resize(intCount)
 	objRoute.fltLeft.fill(-fltMost)
 	objRoute.fltRight.resize(intCount)

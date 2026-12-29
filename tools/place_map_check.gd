@@ -48,6 +48,7 @@ func _run() -> void:
 		await _check_ride(strPath)
 		await _check_over(strPath)
 	await _check_crossing(strPath)
+	await _check_track(strPath)
 	DirAccess.remove_absolute(strPath)
 	if bolHad:
 		var objFile: FileAccess = FileAccess.open(GameSettings.STR_PATH, FileAccess.WRITE)
@@ -425,6 +426,58 @@ func _check_crossing(strPath: String) -> void:
 			_expect(intWith > intWithout + 60, "and bars from corner to corner")
 	CityLook.use(IslandSettings.new())
 	_expect(not CityLook.bolOn and not CityLook.has_screens(vc3At), "and none of it anywhere else")
+
+
+## A racetrack: one loop of two roads, without junctions, that is as wide as the file says. Riders use that width, there is
+## room for the pits, and the paint has no middle line.
+func _check_track(strPath: String) -> void:
+	for arrWide: Array in [[12.0, true], [9, true], [7.0, false], [40.0, false], ["wide", false]]:
+		_write(strPath, _about().merged({"course": _loop(arrWide[0])}), _heights())
+		_expect(PlaceMap.open(strPath).strFault.is_empty() == bool(arrWide[1]), "a racetrack %s m wide is %s" % [arrWide[0], "read" if bool(arrWide[1]) else "refused"])
+	_write(strPath, _about().merged({"course": _loop(12.0)}), _heights())
+	var resPlace: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, PlaceMap.open(strPath))
+	await resPlace.prepare()
+	var objNet: RoadNet = resPlace.objRoads
+	var objRoute: RoadRoute = objNet.arrRoutes[0]
+	var bolWide: bool = true
+	var bolKind: bool = true
+	for intRoad: int in objNet.arrRoads.size():
+		var objRoad: RoadLine = objNet.arrRoads[intRoad]
+		for intAt: int in floori(objRoad.length() / 10.0):
+			var fltAt: float = float(intAt) * 10.0
+			var bolBay: bool = objRoute.objPit != null and objRoute.objPit.objRoad == objRoad and fltAt > objRoute.objPit.fltFrom - 5.0 and fltAt < objRoute.objPit.fltTo + 5.0
+			bolWide = bolWide and (bolBay or is_equal_approx(objRoad.half(fltAt), 6.0))
+			bolKind = bolKind and objNet.objSides.kind_at(intRoad, fltAt) == RoadSides.Kind.TRACK
+	_expect(bolWide, "it is that wide all the way round")
+	_expect(bolKind, "and nothing of a public road stands beside it")
+	_expect(is_equal_approx(objRoute.fltMost, 6.0 - RoadRoute.FLT_FROM_EDGE) and Array(objRoute.fltRight).max() > RoadRoute.FLT_MOST, "riders use all of it")
+	_expect(objRoute.objPit != null, "it has a pit bay")
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		var bolWas: bool = objJunction.bolTrack
+		var intPlain: int = _painted(objJunction, objNet)
+		objJunction.bolTrack = false
+		_expect(bolWas and intPlain < _painted(objJunction, objNet), "its two roads join without a middle line")
+		objJunction.bolTrack = bolWas
+
+
+static func _painted(objJunction: RoadJunction, objNet: RoadNet) -> int:
+	var arrMesh: Array = RoadPaint.new().build(objJunction, objNet)
+	return (arrMesh[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if not arrMesh.is_empty() else 0
+
+
+## A racetrack of two straights and two half circles, ridden one way round.
+static func _loop(varWide: Variant) -> Dictionary:
+	var arrRoads: Array[Dictionary] = []
+	for fltSide: float in [1.0, -1.0]:
+		var vc2Corners: PackedVector2Array = PackedVector2Array([Vector2(0.0, -120.0 * fltSide)])
+		for intTurn: int in range(-90, 91, 10):
+			vc2Corners.append((Vector2(300.0, 0.0) + Vector2.from_angle(deg_to_rad(float(intTurn))) * 120.0) * fltSide)
+		vc2Corners.append(Vector2(0.0, 120.0 * fltSide))
+		arrRoads.append(_road("Loop", 0 if fltSide > 0.0 else 1, 1 if fltSide > 0.0 else 0, vc2Corners).merged({"track": true, "width": varWide}))
+	return {
+		"nodes": [{"name": "North", "x": 0.0, "y": 30.0, "z": -120.0, "turn": 26.0}, {"name": "South", "x": 0.0, "y": 30.0, "z": 120.0, "turn": 26.0}],
+		"roads": arrRoads, "routes": [{"name": "Loop", "roads": [0, 1], "start": [100.0, -120.0]}],
+	}
 
 
 static func _node(fltX: float, dicMore: Dictionary) -> Dictionary:
