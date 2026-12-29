@@ -16,6 +16,8 @@ extends Node3D
 const FLT_OUT: float = 1.6
 ## And never nearer to the middle of the route's line than this (m).
 const FLT_CLEAR: float = 5.1
+## The same away from large roundabouts, where the route's line may come close to a kerb.
+const FLT_CLEAR_CORNER: float = 4.8
 ## Past the kerb at both ends, onto the pavement (m).
 const FLT_MORE: float = 1.0
 ## Each length of barrier (m).
@@ -154,7 +156,30 @@ static func lines(objJunction: RoadJunction, objRoute: RoadRoute) -> Array[Packe
 				vc3Now = PackedVector3Array()
 		if RoadPaint.length(vc3Now) > 3.0:
 			arrLines.append(vc3Now)
+	for vc3Line: PackedVector3Array in arrLines:
+		_keep_off(vc3Line, objJunction, objRoute)
 	return arrLines
+
+
+## Moves the part of a row of barriers that is too near the route's line away from it.
+static func _keep_off(vc3Line: PackedVector3Array, objJunction: RoadJunction, objRoute: RoadRoute) -> void:
+	var fltReach: float = objJunction.fltTurn + 20.0
+	var vc2Near: PackedVector2Array = PackedVector2Array() # Two for each piece of the line.
+	for intPoint: int in objRoute.vc3Points.size():
+		var vc3Point: Vector3 = objRoute.vc3Points[intPoint]
+		if absf(vc3Point.x - objJunction.vc3At.x) < fltReach and absf(vc3Point.z - objJunction.vc3At.z) < fltReach:
+			var vc3Next: Vector3 = objRoute.vc3Points[objRoute.on(intPoint + 1)]
+			vc2Near.append_array([Vector2(vc3Point.x, vc3Point.z), Vector2(vc3Next.x, vc3Next.z)])
+	for intPoint: int in vc3Line.size():
+		var vc2At: Vector2 = Vector2(vc3Line[intPoint].x, vc3Line[intPoint].z)
+		var vc2Off: Vector2 = Vector2.ZERO
+		for intPiece: int in range(0, vc2Near.size(), 2):
+			var vc2Ridden: Vector2 = Geometry2D.get_closest_point_to_segment(vc2At, vc2Near[intPiece], vc2Near[intPiece + 1])
+			if vc2At.distance_to(vc2Ridden) < FLT_CLEAR_CORNER and (vc2Off == Vector2.ZERO or vc2At.distance_to(vc2Ridden) < vc2Off.length()):
+				vc2Off = vc2At - vc2Ridden
+		if vc2Off != Vector2.ZERO:
+			var vc2Moved: Vector2 = vc2Off.normalized() * (FLT_CLEAR_CORNER - vc2Off.length())
+			vc3Line[intPoint] += Vector3(vc2Moved.x, 0.0, vc2Moved.y)
 
 
 ## Every sign for riders of this route: "at", where it stands (world position), "look", the turn that makes it
@@ -166,8 +191,8 @@ static func detours(objNet: RoadNet, objRoute: RoadRoute) -> Array[Dictionary]:
 		var arrLines: Array[PackedVector3Array] = lines(objJunction, objRoute)
 		var intDone: PackedInt32Array = PackedInt32Array()
 		for intItem: int in intCount if not arrLines.is_empty() else 0:
-			var intInto: int = _end(objJunction, objRoute.intRoads[intItem], not objRoute.bolForward[intItem])
-			var intOut: int = _end(objJunction, objRoute.intRoads[(intItem + 1) % intCount], objRoute.bolForward[(intItem + 1) % intCount])
+			var intInto: int = objJunction.which_end(objRoute.intRoads[intItem], not objRoute.bolForward[intItem])
+			var intOut: int = objJunction.which_end(objRoute.intRoads[(intItem + 1) % intCount], objRoute.bolForward[(intItem + 1) % intCount])
 			if intInto < 0 or intOut < 0:
 				continue
 			for intEnd: int in objJunction.arrEnds.size():
@@ -191,14 +216,6 @@ static func detours(objNet: RoadNet, objRoute: RoadRoute) -> Array[Dictionary]:
 					"turn": 0.0 if absf(fltTurn) < FLT_STRAIGHT else signf(fltTurn) * PI * 0.5,
 				})
 	return arrOut
-
-
-## Which end of a junction this end of a road is, or -1.
-static func _end(objJunction: RoadJunction, intRoad: int, bolStart: bool) -> int:
-	for intEnd: int in objJunction.arrEnds.size():
-		if int(objJunction.arrEnds[intEnd].road) == intRoad and bool(objJunction.arrEnds[intEnd].start) == bolStart:
-			return intEnd
-	return -1
 
 
 ## A spot just behind the barriers across a closed road, by the middle of that road (from the middle of the junction),

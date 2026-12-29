@@ -1,12 +1,12 @@
 extends SceneTree
 ## Rides the bike round a route with a simple automatic rider, at different frame rates, and checks
 ## that it gets round on the tarmac; then crashes it on purpose and checks it comes back.
-## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --surface=1 --warmth=0 --class=0 --seed=1 --only=lap --place=FILE]
+## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --surface=1 --warmth=0 --class=0 --seed=1 --only=lap --place=FILE --back]
 ## Without --metres it rides the whole lap. --surface is the share of the grip a wet road leaves (0.75), and
 ## --warmth=1 starts it on cold tyres. The world is run by hand, so this is quicker than real time.
 ## --class is the bike, by MotorbikeController.Class (4 is the sidecar, 5 the go-kart and 6 roller skates, which pass only the
 ## lap: they do not fall over or stand up; class_check.gd has the rest), --seed another island, and --only=lap leaves out
-## the crashes. --place rides on the map file of a real place.
+## the crashes. --place rides on the map file of a real place, --back the other way round.
 
 var _intBad: int = 0
 
@@ -30,6 +30,7 @@ func _run() -> void:
 	nodMain.strPlacePath = strPlace
 	nodMain.nodTerrain.settings = nodMain.nodTerrain.settings.duplicate() as NoiseTerrainSettings
 	nodMain.nodTerrain.settings.seed = int(dicSet.seed)
+	nodMain.bolBack = OS.get_cmdline_user_args().has("--back")
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
@@ -54,7 +55,7 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 
 func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var fltDelta: float = 1.0 / float(dicSet.rate)
 	var fltGoal: float = float(dicSet.metres) if float(dicSet.metres) > 0.0 else objRoute.length()
 	var dicSeen: Dictionary = {"crashes": 0, "jumps": [], "grass": 0.0, "wide": 0.0, "top": 0.0, "lean": 0.0, "high": 0.0}
@@ -111,7 +112,7 @@ func _lap(nodMain: Main, dicSet: Dictionary) -> void:
 ## The headlight points to the side the bike leans to, and stays level with the road.
 func _beam(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	nodBike.start(nodMain.get_net().arrRoutes[nodMain.intRoute], 1000.0, 30.0)
+	nodBike.start(nodMain.chosen_route(), 1000.0, 30.0)
 	nodBike.set_process(false)
 	nodBike.nodModel.bolHeadlight = true
 	var nodBeam: SpotLight3D = nodBike.nodModel.find_child("MainBeam", true, false) as SpotLight3D
@@ -128,7 +129,7 @@ func _beam(nodMain: Main) -> void:
 
 func _crashes(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var arrSeen: Array[String] = []
 	nodBike.crashed.connect(func(strWhy: String) -> void: arrSeen.append(strWhy))
 	nodBike.recovered.connect(func() -> void: arrSeen.append("back"))

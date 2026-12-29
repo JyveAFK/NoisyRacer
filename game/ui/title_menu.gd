@@ -57,6 +57,7 @@ var _btnRide: Button
 var _lblStart: Label # What pressing it does first.
 var _btnLook: Button
 var _optRoute: OptionButton
+var _chkBack: CheckButton
 var _arrRoutes: Array[Dictionary] = [] # What is in it: {"name", "miles"}, 0 if not known.
 var _lblPick: Label
 var _rowPick: Control
@@ -107,7 +108,10 @@ func _ready() -> void:
 	_optRoute = Ui.choice([], -1, _on_route)
 	_optRoute.fit_to_longest_item = false # (Real places have long names.)
 	_optRoute.clip_text = true
-	_rowPick = _row("Route", _optRoute)
+	_optRoute.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_chkBack = Ui.tick("Backwards", GameSettings.bolBack, _on_back)
+	_optRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rowPick = _row("Route", Ui.side_by_side([_optRoute, _chkBack]))
 	_lblPick = _rowPick.get_child(0) as Label
 	boxCard.add_child(_rowPick)
 	var arrLaps: Array[String] = []
@@ -373,6 +377,14 @@ func _on_route(intPick: int) -> void:
 		route_changed.emit()
 
 
+func _on_back(bolOn: bool) -> void:
+	GameSettings.bolBack = bolOn
+	GameSettings.save_settings()
+	if not nodMain.needs_loading():
+		route_changed.emit()
+	_show_choices()
+
+
 ## What kind of ride on a route is picked, if any.
 static func event() -> RaceEvent.Kind:
 	return GameSettings.intEvent as RaceEvent.Kind if not GameSettings.bolFree else RaceEvent.Kind.PRACTICE
@@ -414,6 +426,13 @@ func _show_choices() -> void:
 		_arrKinds[intKind].set_pressed_no_signal(intKind == (GameSettings.intEvent if not GameSettings.bolFree else _arrKinds.size() - 1))
 		_arrKinds[intKind].disabled = not bolRide and not (intKind == _arrKinds.size() - 1 and bolCanFree)
 	_lblPick.text = "Start" if GameSettings.bolFree else "Route"
+	var arrLoaded: Array[RoadRoute] = []
+	if not bolLoad and nodMain.has_routes():
+		arrLoaded = nodMain.get_net().arrRoutes
+	_chkBack.visible = not GameSettings.bolFree
+	_chkBack.disabled = not arrLoaded.is_empty() and _optRoute.selected >= 0 and arrLoaded[posmod(_optRoute.selected, arrLoaded.size())].objBack == null
+	_chkBack.set_pressed_no_signal(GameSettings.bolBack and not _chkBack.disabled)
+	_chkBack.tooltip_text = "Round the route the other way" if not _chkBack.disabled else "Not here: it would turn across a dual carriageway"
 	_rowPick.visible = bolRide and not _arrRoutes.is_empty()
 	_rowRoute.visible = bolRide and event() != RaceEvent.Kind.PRACTICE
 	_chkStops.visible = RaceEvent.can_stop(GameSettings.intLaps, GameSettings.intBike)
@@ -441,16 +460,30 @@ func _show_route(bolLoad: bool, bolRide: bool, bolCanFree: bool) -> void:
 	var intShown: int = -1
 	if intPicked >= 0:
 		intShown = -1 if GameSettings.bolFree else _shown_as(str(_arrRoutes[intPicked].name))
+	var bolBack: bool = not GameSettings.bolFree and not _chkBack.disabled and GameSettings.bolBack
 	_picMap.show_map(_dicInfo, intShown)
+	_picRoute.enmArrows = MapPicture.Arrows.NONE if GameSettings.bolFree else MapPicture.Arrows.BACK if bolBack else MapPicture.Arrows.ALONG
 	_picRoute.show_map(_dicInfo, intShown)
 	_lblRouteName.text = str(_dicInfo.title) if intPicked < 0 else str(_arrRoutes[intPicked].name) if not GameSettings.bolFree else "From %s" % _arrRoutes[intPicked].name
+	if bolBack and intPicked >= 0:
+		_lblRouteName.text += RoadRoute.STR_BACK
 	_lblRoute.visible = bolRide
 	if GameSettings.bolFree:
 		_lblRoute.text = STR_FREE if bolCanFree or GameSettings.strPlace.is_empty() else STR_OLD_MAP if not _is_city() else STR_ROUTES_ONLY
 	elif not bolLoad and nodMain.can_ride() and not nodMain.bolFree and intPicked >= 0:
-		_lblRoute.text = _about(nodMain.get_net().arrRoutes[posmod(intPicked, nodMain.get_net().arrRoutes.size())])
+		_lblRoute.text = _about(_picked_route())
 	else:
 		_lblRoute.text = "%.1f miles a lap" % fltMiles if fltMiles > 0.0 else "Its length shows once the map is made"
+
+
+## The picked route of the loaded map, the way round it is picked, with its lap time for the chosen bike.
+func _picked_route() -> RoadRoute:
+	var objNet: RoadNet = nodMain.get_net()
+	var objRoute: RoadRoute = objNet.arrRoutes[posmod(_optRoute.selected, objNet.arrRoutes.size())]
+	if GameSettings.bolBack and objRoute.objBack != null:
+		objRoute = objRoute.objBack
+	objRoute.use_pace(objNet.objPace)
+	return objRoute
 
 
 ## Which of the map's routes has this name, or -1.

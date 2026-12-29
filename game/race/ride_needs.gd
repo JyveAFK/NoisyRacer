@@ -69,9 +69,9 @@ func setup(fltLap: float, intLaps: int, fltSurface: float, fltPitPart: float = 0
 
 ## The laps a full tank lasts: half of them and a little over, but always enough to choose between two laps at least for the
 ## only stop, as the bay is only passed once a lap. Where a racetrack has its pit lane part
-## of a lap past the line, a tank lasts that much longer.
+## of a lap past the line, or before it (below 0), a tank lasts that much longer.
 static func tank_laps(intLaps: int, fltPitPart: float = 0.0) -> float:
-	return float(floori(float(intLaps) * 0.5)) + 1.0 + FLT_SPARE + fltPitPart
+	return float(floori(float(intLaps) * 0.5)) + 1.0 + FLT_SPARE + absf(fltPitPart)
 
 
 func tank() -> float:

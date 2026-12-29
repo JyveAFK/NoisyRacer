@@ -22,6 +22,8 @@ const ARR_HOLDS: Array[float] = [1.0, 0.8, 0.6]
 ## points after it: in the air there is no turning, and a jump there ends in the wall.
 const FLT_CREST_BEND: float = 0.0004
 const INT_CREST_AHEAD: int = 20
+## What the name of a route ridden backwards has after it.
+const STR_BACK: String = " backwards"
 ## How fast to be where the road stops (m/s).
 const FLT_DEAD_END: float = 2.0
 ## Faster than any bike: where no bend ahead holds it back (m/s).
@@ -66,6 +68,10 @@ class Pace:
 
 
 var strName: String = ""
+## The same route ridden the other way round, with a name, a start and a pit bay of its own; or null where that can't be
+## done. RoadNet makes it, and its racing speeds are there once use_pace() was called. bolBack: this is such a one.
+var objBack: RoadRoute = null
+var bolBack: bool = false
 ## Not a lap but a way with two ends, and whether the road itself stops at the last one.
 var bolOpen: bool = false
 var bolDeadEnd: bool = false
@@ -123,6 +129,11 @@ func keep_on(fltAlong: float) -> float:
 	return clampf(fltAlong, 0.0, length()) if bolOpen else fposmod(fltAlong, length())
 
 
+## How far past the line the bay to stop in begins (m), or below 0 how far before the next one, whichever is nearer.
+func pit_past() -> float:
+	return fltPit if fltPit <= length() * 0.5 else fltPit - length()
+
+
 ## The middle of the route this far round it (m), curved smoothly between the points, in world positions.
 func at(fltAlong: float) -> Vector3:
 	var intSize: int = vc3Points.size()
@@ -158,7 +169,7 @@ func use_pace(objFor: Pace) -> void:
 ## The same route for another rider, with racing speeds of their own. The points and so on are shared, not copied.
 func ridden_by(objFor: Pace) -> RoadRoute:
 	var objOwn: RoadRoute = RoadRoute.new()
-	for strWhat: String in ["strName", "bolOpen", "bolDeadEnd", "fltEnds", "intRoads", "bolForward", "bolDual", "vc3Points", "fltLeft", "fltRight", "fltMost", "bolWalled", "fltBank", "objPit", "fltPit"]:
+	for strWhat: String in ["strName", "bolBack", "bolOpen", "bolDeadEnd", "fltEnds", "intRoads", "bolForward", "bolDual", "vc3Points", "fltLeft", "fltRight", "fltMost", "bolWalled", "fltBank", "objPit", "fltPit"]:
 		objOwn.set(strWhat, get(strWhat))
 	objOwn.use_pace(objFor)
 	return objOwn

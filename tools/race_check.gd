@@ -2,9 +2,9 @@ extends SceneTree
 ## Checks events: the countdown, a time trial and what is kept of it, cutting across, a race against the computer riders at any
 ## skill, riders touching, getting back on among others, the slipstream, the rivals' own lines, and stops for fuel, tyres and
 ## the toilet: what they do by hand (needs), and whole races with them (stops).
-## godot --headless --path . -s tools/race_check.gd [-- --part=start|trial|cut|touch|tow|lines|needs|stops|race --route=4 --class=0 --seed=1 --skill=0,0.5,1 --laps=1 --wet --place=FILE --no-tow --no-lines]
+## godot --headless --path . -s tools/race_check.gd [-- --part=start|trial|cut|touch|tow|lines|needs|stops|race --route=4 --class=0 --seed=1 --skill=0,0.5,1 --laps=1 --wet --place=FILE --no-tow --no-lines --back]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time. --route=all races on every
-## route in turn; with --part=race that is the way to see how rivals of a skill get round.
+## route in turn, --back backwards; with --part=race that is the way to see how rivals of a skill get round.
 
 const FLT_FRAME: float = 1.0 / 60.0
 
@@ -58,6 +58,7 @@ func _run() -> void:
 	nodMain.strPlacePath = strPlace
 	nodMain.nodTerrain.settings = nodMain.nodTerrain.settings.duplicate() as NoiseTerrainSettings
 	nodMain.nodTerrain.settings.seed = intSeed
+	nodMain.bolBack = OS.get_cmdline_user_args().has("--back")
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
@@ -180,7 +181,7 @@ func _check_start(nodMain: Main) -> void:
 ## A time trial by hand of the automatic rider (which counts, as the help is off): twice, the second quicker.
 func _check_trial(nodMain: Main) -> void:
 	var nodRace: RaceEvent = nodMain.nodRace
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var fltTotals: PackedFloat64Array = PackedFloat64Array()
 	for fltPace: float in [0.8, 0.95]:
 		_line_up(nodMain, RaceEvent.Kind.TRIAL, 2)

@@ -198,7 +198,7 @@ func prepare(objNet: RoadNet) -> void:
 	fltMetres = _number(cfgFile, "island", "metres")
 	intCrashes = floori(_number(cfgFile, "island", "crashes"))
 	dicRoutes.clear()
-	for objRoute: RoadRoute in objNet.arrRoutes:
+	for objRoute: RoadRoute in objNet.every_route():
 		var intKey: int = hash(objRoute.vc3Points)
 		# Times on another road are no use. The laps were still ridden.
 		var bolSame: bool = is_same(cfgFile.get_value(objRoute.strName, "key", 0), intKey)
