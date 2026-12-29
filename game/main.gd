@@ -433,9 +433,9 @@ func join_friend(dicAbout: Dictionary, bolRide: bool = false) -> String:
 	return ""
 
 
-## Past the title card to a friend, if that was asked for and they can be seen riding.
+## Past the title card to a friend, if that was asked for and they can be seen riding, or to the grid of their race.
 func _go_straight_on() -> bool:
-	if not LiveRide.bolStraightOn or nodLive.to_ride_with() == null:
+	if not LiveRide.bolStraightOn or (nodLive.to_ride_with() == null and not nodLive.has_race()):
 		return false
 	start_ride()
 	return true
@@ -559,7 +559,7 @@ func start_ride(bolFromStart: bool = false) -> void:
 	if not bolBehind:
 		ride_bike(true)
 	if not bolFree:
-		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals, GameSettings.bolStops)
+		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals, GameSettings.bolStops, nodLive.new_race() if nodLive.is_on() else null)
 	nodPits.show_for(nodRace.objRoute if nodRace.bolStops else null)
 	_use_ghosts()
 	nodBike.set_process(false)
@@ -640,6 +640,7 @@ func pause() -> void:
 	var ctlPause: PauseMenu = PauseMenu.new()
 	ctlPause.bolRiding = nodBike.objRoute != null
 	ctlPause.bolFree = bolFree
+	ctlPause.bolGoesOn = nodRace.is_live()
 	ctlPause.strEvent = RaceEvent.ARR_KIND_NAMES[nodRace.enmKind].to_lower() if nodRace.is_on() else ""
 	if can_ride(): # Without, the card has no numbers.
 		ctlPause.nodStats = nodStats
@@ -654,7 +655,10 @@ func pause() -> void:
 	ctlPause.options_changed.connect(use_options)
 	_show_menu(ctlPause)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().paused = true
+	if nodRace.is_live(): # The others don't wait: it only rolls on without a hand on it.
+		nodBike.bolInputEnabled = false
+	else:
+		get_tree().paused = true
 
 
 ## Puts this menu up in place of the one there, or none.
@@ -663,6 +667,8 @@ func _show_menu(ctlNew: Control) -> void:
 	if _ctlMenu != null:
 		_ctlMenu.queue_free()
 	_ctlMenu = ctlNew
+	if ctlNew == null and nodRace.is_live() and nodRace.enmState != RaceEvent.State.FINISHED:
+		nodBike.bolInputEnabled = true
 	if ctlNew != null:
 		nodMenus.add_child(ctlNew)
 

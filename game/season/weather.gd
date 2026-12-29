@@ -65,6 +65,7 @@ var _nseSpells: FastNoiseLite = FastNoiseLite.new()
 ## The camera is in a tunnel: nothing falls there, and the road is dry.
 var bolCovered: bool = false
 var _fltTime: float = 0.0
+var _bolWaits: bool = false
 var _fltSkyWas: float = 0.0
 var _vc3Eye: Vector3 = Vector3.INF
 
@@ -75,6 +76,19 @@ func _ready() -> void:
 	_nseSpells.fractal_type = FastNoiseLite.FRACTAL_NONE
 	_nseSpells.seed = randi() % 100000
 	settle()
+
+
+## For a race with friends: everyone who gives the same number has the same showers, from let_spells_go() on. Until then the
+## weather stays as it is at the beginning of them.
+func hold_spells(intSpells: int) -> void:
+	_nseSpells.seed = intSpells
+	_fltTime = 0.0
+	_bolWaits = true
+	settle()
+
+
+func let_spells_go() -> void:
+	_bolWaits = false
 
 
 ## Goes straight to the weather there should be now, with the road as wet as that makes it in the end.
@@ -98,7 +112,7 @@ func _process(fltDelta: float) -> void:
 
 ## The weather and the road this much later (s). Checks can call it themselves.
 func step(fltDelta: float) -> void:
-	_fltTime += fltDelta
+	_fltTime += fltDelta if not _bolWaits else 0.0
 	fltBad = move_toward(fltBad, _wanted(), fltDelta / FLT_EASE)
 	var fltRoad: float = _road_wanted()
 	fltRoadWet = move_toward(fltRoadWet, fltRoad, fltDelta * (maxf(fltBad, 0.3) / fltSoaks if fltRoad > fltRoadWet else 1.0 / fltDries))

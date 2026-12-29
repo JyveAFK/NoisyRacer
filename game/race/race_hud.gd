@@ -121,7 +121,7 @@ func _process(fltDelta: float) -> void:
 	_lblSplit.visible = _fltSplitLeft > 0.0
 	_lblSplit.modulate.a = minf(_fltSplitLeft * 2.0, 1.0)
 	_lblWhere.modulate.a = _lblSplit.modulate.a
-	_pnlTop.visible = not bolFinished
+	_pnlTop.visible = not bolFinished and nodRace.enmState != RaceEvent.State.WAITING
 	var fltTop: float = FLT_TOP_TOUCH if GameSettings.touch_shown() else FLT_TOP
 	_pnlTop.offset_top = fltTop
 	_pnlTop.offset_bottom = fltTop # (It grows down as it needs.)

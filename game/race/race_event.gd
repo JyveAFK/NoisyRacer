@@ -5,7 +5,7 @@ extends Node
 ##
 ## Drop it in: a Node with nodTerrain, nodBike, nodSides and nodStart set, after the bike in the tree. Main calls
 ## prepare() behind the loading screen with the player's bike on the route, go() once the ground is there, and stop()
-## to leave. RaceHud and ResultsCard show it, by the vars and signals here. The numbers of the rivals are on this node.
+## to leave. With a LiveRace the others are friends in place of computer riders, and go() only waits on the grid with them. RaceHud and ResultsCard show it, by the vars and signals here. The numbers of the rivals are on this node.
 ##
 ## More rivals: add names and colours; each takes the next place on the grid.
 
@@ -20,7 +20,7 @@ signal touched
 signal finished
 
 enum Kind { PRACTICE, TRIAL, RACE }
-enum State { OFF, READY, COUNTING, RUNNING, FINISHED }
+enum State { OFF, READY, WAITING, COUNTING, RUNNING, FINISHED }
 
 const ARR_KIND_NAMES: Array[String] = ["Practice", "Time trial", "Race"]
 const INT_MOST_LAPS: int = 6
@@ -96,7 +96,9 @@ var fltSkill: float = 0.5
 ## Fuel, tyres and the toilet matter, and there is a bay to stop in (PitBay).
 var bolStops: bool = false
 var objRoute: RoadRoute = null
-## Everybody, the player first; order() has them by place.
+## A race with friends who ride live, or null.
+var objLive: LiveRace = null
+## Everybody with a bike here, the player first; order() has them by place, and friends who ride live too.
 var arrRiders: Array[Rider] = []
 var objPlayer: Rider = null
 var objRecords: RaceRecords = RaceRecords.new()
@@ -167,7 +169,7 @@ class Rider:
 func _process(fltDelta: float) -> void:
 	if enmState == State.READY and not _arrToDo.is_empty():
 		(_arrToDo.pop_front() as Callable).call()
-	elif enmState in [State.COUNTING, State.RUNNING, State.FINISHED]:
+	elif enmState in [State.WAITING, State.COUNTING, State.RUNNING, State.FINISHED]:
 		step(minf(fltDelta, 0.1))
 
 
@@ -181,9 +183,14 @@ func is_race() -> bool:
 	return is_on() and enmKind == Kind.RACE
 
 
+## Against friends who ride live.
+func is_live() -> bool:
+	return is_on() and objLive != null
+
+
 ## The player's bike is at the start of the route: puts everybody on the grid. With bolWithStops they have to look after their fuel,
-## tyres and so on, if there are laps enough for that.
-func prepare(enmWhat: Kind, intOfLaps: int, fltOfRivals: float, bolWithStops: bool = false) -> void:
+## tyres and so on, if there are laps enough for that. With objWithFriends it is a race against them, without rivals.
+func prepare(enmWhat: Kind, intOfLaps: int, fltOfRivals: float, bolWithStops: bool = false, objWithFriends: LiveRace = null) -> void:
 	stop()
 	if enmWhat == Kind.PRACTICE:
 		return
@@ -200,7 +207,10 @@ func prepare(enmWhat: Kind, intOfLaps: int, fltOfRivals: float, bolWithStops: bo
 	_fltHelpWas = nodBike.fltHelp
 	objPlayer = _enter("You", RouteMap.COL_YOU, nodBike)
 	objPlayer.bolPlayer = true
-	if enmKind == Kind.RACE:
+	objLive = objWithFriends if enmKind == Kind.RACE else null
+	if objLive != null:
+		objLive.nodRace = self
+	elif enmKind == Kind.RACE:
 		for intRival: int in arrNames.size():
 			_add_rival(intRival)
 		var intRows: int = ceili(float(arrRiders.size()) * 0.5)
@@ -306,7 +316,15 @@ func _line_up(objOne: Rider, fltFrom: float, fltAside: float) -> void:
 	nodRides.set_process(false)
 
 
-## The ground is there: the countdown starts.
+## On the grid with friends: here, until somebody else comes or goes.
+func stand_at(fltFrom: float, fltAside: float) -> void:
+	_line_up(objPlayer, fltFrom, fltAside)
+	nodBike.set_process(true)
+	if bolStops: # (Getting on the bike took them away.)
+		_fill_up()
+
+
+## The ground is there: the countdown starts, or with friends the wait for them.
 func go() -> void:
 	if enmState != State.READY:
 		return
@@ -315,18 +333,26 @@ func go() -> void:
 	_arrToDo.clear()
 	for objOne: Rider in arrRiders:
 		objOne.nodRides.set_process(true)
-	enmState = State.COUNTING
+	enmState = State.COUNTING if objLive == null else State.WAITING
 	_fltCount = FLT_NUMBER * 3.0
+
+
+## Somebody on the grid with friends has started it (LiveRace).
+func start_count() -> void:
+	enmState = State.COUNTING
 
 
 ## Leaves the event. Before the finish of a race, it was not finished.
 func stop() -> void:
-	if enmState == State.RUNNING and enmKind == Kind.RACE and objPlayer.fltHelp < RoadBike.FLT_AUTO - 0.001 and objPlayer.progress() > FLT_NOTE:
+	if enmState == State.RUNNING and enmKind == Kind.RACE and objLive == null and objPlayer.fltHelp < RoadBike.FLT_AUTO - 0.001 and objPlayer.progress() > FLT_NOTE:
 		objRecords.add_race(objRoute.strName, _strFiled, 0)
 	if enmState == State.FINISHED:
 		nodBike.fltHelp = _fltHelpWas
 	enmState = State.OFF
 	enmKind = Kind.PRACTICE
+	if objLive != null:
+		objLive.stop()
+	objLive = null
 	for objOne: Rider in arrRiders:
 		if objOne.bolPlayer:
 			nodBike.lapped.disconnect(_on_lapped)
@@ -357,7 +383,15 @@ func step(fltDelta: float) -> void:
 		objOne.nodRides.fltTowMost = fltSlipstream if enmKind == Kind.RACE else 0.0
 		if not objOne.bolPlayer:
 			_share_weather(objOne.nodRides)
+	if enmState == State.WAITING:
+		objLive.wait()
+		return
+	if objLive != null:
+		objLive.follow()
 	if enmState == State.COUNTING:
+		if objLive != null: # By the clock, whatever the frames do.
+			objLive.look_for_start()
+			_fltCount = objLive.to_go() + fltDelta
 		_count(fltDelta)
 		return
 	if _fltCount > -FLT_NUMBER: # GO! stays for a moment.
@@ -376,12 +410,14 @@ func step(fltDelta: float) -> void:
 func _count(fltDelta: float) -> void:
 	_fltCount -= fltDelta
 	if _fltCount > 0.0:
-		_say(str(ceili(_fltCount / FLT_NUMBER)))
+		_say(str(ceili(_fltCount / FLT_NUMBER)) if _fltCount <= FLT_NUMBER * 3.0 else "Get ready")
 		return
 	_fltCount = 0.0
 	enmState = State.RUNNING
 	for objOne: Rider in arrRiders:
 		objOne.nodRides.bolHeld = false
+	if objLive != null:
+		objLive.go()
 	_say("GO!")
 
 
@@ -449,7 +485,7 @@ func _finish() -> void:
 		if enmKind == Kind.TRIAL:
 			bolNewBest = objPlayer.fltTotal < objBest.fltTotal
 			objRecords.add_trial(objRoute.strName, _strFiled, objPlayer.fltTotal, objPlayer.fltHelp, intScore, objPlayer.fltPassed)
-		else:
+		elif objLive == null: # (The wins are those against the computer riders.)
 			objRecords.add_race(objRoute.strName, _strFiled, place_of(objPlayer), intScore)
 	finished.emit()
 
@@ -468,6 +504,8 @@ func races_like_this() -> RaceRecords.Races:
 
 ## Everybody, the leader first.
 func order() -> Array[Rider]:
+	if objLive != null:
+		return objLive.order()
 	var arrOut: Array[Rider] = arrRiders.duplicate()
 	arrOut.sort_custom(func(objOne: Rider, objTwo: Rider) -> bool:
 		if objOne.is_done() or objTwo.is_done():
@@ -495,6 +533,8 @@ static func time_at(fltPassed: PackedFloat32Array, fltMetres: float) -> float:
 
 ## How many seconds one rider is behind another who is further on, or NAN right after the start.
 func gap(objBehind: Rider, objAhead: Rider) -> float:
+	if objLive != null:
+		return objLive.gap(objBehind, objAhead)
 	if objBehind.is_done() and objAhead.is_done():
 		return objBehind.fltTotal - objAhead.fltTotal
 	var fltThen: float = objAhead.reached(objBehind.progress())
