@@ -45,6 +45,9 @@ extends Node3D
 ## Classes: enmClass, or set_class() at any time, makes it a superbike (the numbers below as you set them), a
 ## superstock, supersport or sportbike, a racing sidecar, or a go-kart; DIC_CLASSES has what each changes.
 ##
+## Tuning and colours of the player's own: fill in dicTune and arrPaint, then call set_class(). own_number() still gives
+## the numbers without the tuning, for others on the same bike.
+##
 ## The sidecar (bolSidecar) has three wheels, with the chair on the left. It steers and does
 ## not lean: fltLean is then only how hard it turns. A passenger moves across by themselves to hold it down, out over the
 ## chair in left turns and behind the driver in right ones, and until they are there it can't turn as hard. It turns a
@@ -232,6 +235,10 @@ var cbBank: Callable
 var cbCorner: Callable
 
 # --- state -----------------------------------------------------------------
+## What tuning does to the numbers of any class: the name of a number -> how many times as much. Call set_class() after a change.
+var dicTune: Dictionary[String, float] = {}
+## The colours to show in place of the class's: see MotorbikeModel.arrPaint. Call set_class() after a change.
+var arrPaint: Array[Color] = []
 var nodModel: MotorbikeModel                    # what you see now: of a bike, a SidecarModel or a KartModel
 var nodCamera: Camera3D
 var fltThrottle: float = 0.0                    # 0 .. 1
@@ -339,8 +346,12 @@ func set_class(enmNew: Class) -> void:
 		for strNumber: String in DIC_CLASSES[enmOne]:
 			if not _dicOwn.has(strNumber):
 				_dicOwn[strNumber] = get(strNumber)
+	for strNumber: String in dicTune:
+		if not _dicOwn.has(strNumber):
+			_dicOwn[strNumber] = get(strNumber)
 	for strNumber: String in _dicOwn:
-		set(strNumber, (DIC_CLASSES[enmNew] as Dictionary).get(strNumber, _dicOwn[strNumber]))
+		var varNumber: Variant = (DIC_CLASSES[enmNew] as Dictionary).get(strNumber, _dicOwn[strNumber])
+		set(strNumber, float(varNumber) * dicTune[strNumber] if dicTune.has(strNumber) else varNumber)
 	enmClass = enmNew
 	fltPassenger = 0.0
 	fltSlide = 0.0
@@ -348,7 +359,7 @@ func set_class(enmNew: Class) -> void:
 	class_changed.emit()
 
 
-## One of the numbers as it was set on the node, whatever the class changed it to: the superbike's.
+## One of the numbers as it was set on the node, whatever the class and the tuning changed it to: the superbike's.
 func own_number(strNumber: String) -> float:
 	return float(_dicOwn.get(strNumber, get(strNumber)))
 
@@ -373,6 +384,7 @@ func _show_model() -> void:
 			_nodBikeModel.name = "Model"
 			add_child(_nodBikeModel)
 		nodModel = _nodBikeModel
+	nodModel.arrPaint = arrPaint
 	nodModel.show_class(enmClass)
 	if nodWas != null and nodWas != nodModel:
 		nodModel.bolHeadlight = nodWas.bolHeadlight

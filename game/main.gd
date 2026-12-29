@@ -211,7 +211,7 @@ func _ready() -> void:
 	_fltShadows = nodSun.directional_shadow_max_distance
 	_fltCast = nodTerrain.tree_cast_strength
 	_fltSunShade = nodTerrain.tree_sun_shade_strength
-	nodBike.set_class(GameSettings.intBike as MotorbikeController.Class)
+	BikeSetup.put_on(nodBike, GameSettings.intBike as MotorbikeController.Class)
 	_fltNear = nodBike.fltChaseNear
 	_fltFar = nodBike.fltChaseFar
 	GameSettings.fltZoomMiles = nodMap.fltZoomMiles
@@ -319,9 +319,9 @@ func choose_route(intWanted: int) -> void:
 		nodBike.start(objRoute)
 
 
-## Another class of bike, or the sidecar: the route's speeds, lap time and ghosts are then its own.
+## Another class of bike, or the sidecar, or the same one tuned differently: the route's speeds, lap time and ghosts are then its own.
 func choose_bike(enmClass: MotorbikeController.Class) -> void:
-	nodBike.set_class(enmClass)
+	BikeSetup.put_on(nodBike, enmClass)
 	if can_ride():
 		choose_route(intRoute)
 
@@ -479,6 +479,7 @@ func _open_title() -> void:
 	ctlTitle.bike_changed.connect(func() -> void:
 		nodBike.fltHelp = GameSettings.fltHelp
 		choose_bike(GameSettings.intBike as MotorbikeController.Class))
+	ctlTitle.bike_painted.connect(func() -> void: BikeSetup.put_on(nodBike, nodBike.enmClass))
 	ctlTitle.free_changed.connect(func() -> void: set_free(GameSettings.bolFree))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)

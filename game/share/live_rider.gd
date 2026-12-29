@@ -42,6 +42,8 @@ var nodBike: RoadBike
 var strWho: String = ""
 var colRider: Color = Color.WHITE
 var enmClass: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
+## The colours they gave their bike (BikeSetup), or none: it then has colRider, as their name always does.
+var arrPaint: Array[Color] = []
 ## What LiveRide.read_about() made of what they say.
 var dicAbout: Dictionary = {}
 ## On the same land: the places are the player's too.
@@ -232,7 +234,7 @@ func _show(fltDelta: float) -> void:
 
 ## The bike at this place in the island, going so fast.
 func _put(vc3At: Vector3, fltHeading: float, fltLean: float, vc3Speed: Vector3, intHow: int, fltDelta: float) -> void:
-	if _nodModel == null or _enmModel != enmClass:
+	if _nodModel == null or _enmModel != enmClass or _nodModel.arrPaint != arrPaint:
 		_make_model()
 	visible = true
 	vc3Going = vc3Speed
@@ -303,7 +305,7 @@ func _make_model() -> void:
 	_arrMeshes.clear()
 	_fltFaint = -1.0
 	_enmModel = enmClass
-	_nodModel = GhostBike.make_bike(_enmModel, colRider)
+	_nodModel = GhostBike.make_bike(_enmModel, colRider, arrPaint)
 	add_child(_nodModel)
 	for nodPart: Node in _nodModel.find_children("*", "MeshInstance3D", true, false):
 		var nodMesh: MeshInstance3D = nodPart as MeshInstance3D

@@ -1,8 +1,8 @@
 extends SceneTree
 ## Goes through the title, options and pause screens as a player would, and checks what each does:
 ## riding, pausing, looking round, the settings on the scene, saving them, and loading another seed.
-## godot --headless --path . -s tools/menu_check.gd [-- --seed=2 --out=FOLDER --part=events]
-## --part=events does only the time trial, the race and the pit stops. The player's own settings file is put back at the end,
+## godot --headless --path . -s tools/menu_check.gd [-- --seed=2 --out=FOLDER --part=events|menus]
+## --part=events does only the time trial, the race and the pit stops, --part=menus all the rest. The player's own settings file is put back at the end,
 ## and the numbers of their rides are not touched. --out saves a picture of each screen (needs a display). Another seed takes
 ## about 20 seconds the first time.
 
@@ -22,11 +22,14 @@ func _init() -> void:
 func _run() -> void:
 	var intOther: int = 2
 	var bolAll: bool = true
+	var bolEvents: bool = true
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--seed="):
 			intOther = int(strArg.trim_prefix("--seed="))
 		elif strArg == "--part=events":
 			bolAll = false
+		elif strArg == "--part=menus":
+			bolEvents = false
 		elif strArg.begins_with("--out="):
 			_strOut = strArg.trim_prefix("--out=")
 			DirAccess.make_dir_recursive_absolute(_strOut)
@@ -42,7 +45,8 @@ func _run() -> void:
 	GameSettings.intWeather = Weather.Mode.DRY
 	change_scene_to_file("res://game/main.tscn")
 	await _loaded()
-	await _check_events(current_scene as Main)
+	if bolEvents:
+		await _check_events(current_scene as Main)
 	if bolAll:
 		await _check_menus(intOther)
 	if bolHad:
@@ -253,14 +257,14 @@ func _check_bikes(nodMain: Main, ctlTitle: TitleMenu) -> void:
 		bolRight = bolRight and MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike] == arrShown[-1] and nodMain.nodBike.enmClass == GameSettings.intBike
 		var fltOwn: float = GameSettings.dicHelp[GameSettings.ARR_BIKE_ORDER[intPlace]]
 		ctlTitle._show_options()
-		bolHelp = bolHelp and is_equal_approx(nodMain.nodBike.fltHelp, fltOwn) and is_equal_approx(ctlTitle._sldHelp.value, fltOwn) and is_equal_approx(ctlTitle._nodOptions._sldHelp.value, fltOwn) \
+		bolHelp = bolHelp and is_equal_approx(nodMain.nodBike.fltHelp, fltOwn) and is_equal_approx(ctlTitle._pnlGear._sldHelp.value, fltOwn) and is_equal_approx(ctlTitle._nodOptions._sldHelp.value, fltOwn) \
 				and ctlTitle._nodOptions._lblHelp.text.contains(arrShown[-1].to_lower())
 		if intPlace == 1:
 			await _picture("options_help")
 		# Moved for this bike only.
 		ctlTitle._nodOptions._sldHelp.value = 0.15
 		ctlTitle._hide_options()
-		bolHelp = bolHelp and is_equal_approx(nodMain.nodBike.fltHelp, 0.15) and is_equal_approx(ctlTitle._sldHelp.value, 0.15)
+		bolHelp = bolHelp and is_equal_approx(nodMain.nodBike.fltHelp, 0.15) and is_equal_approx(ctlTitle._pnlGear._sldHelp.value, 0.15)
 		dicWant[GameSettings.ARR_BIKE_ORDER[intPlace]] = 0.15
 		for enmOne: MotorbikeController.Class in dicWant:
 			bolHelp = bolHelp and is_equal_approx(GameSettings.dicHelp[enmOne], dicWant[enmOne])
@@ -280,17 +284,58 @@ func _check_bikes(nodMain: Main, ctlTitle: TitleMenu) -> void:
 	ctlTitle.bike_changed.emit()
 
 
+## Colours and tuning on the card behind the gear, which is open.
+func _check_setup(nodMain: Main, ctlTitle: TitleMenu) -> void:
+	var nodCard: BikeSetupCard = ctlTitle._pnlGear
+	var nodBike: RoadBike = nodMain.nodBike
+	var arrPlain: Array[Color] = nodBike.nodModel.colours()
+	(nodCard._arrRows[0][5] as Button).pressed.emit()
+	(nodCard._arrRows[2][8] as Button).pressed.emit()
+	await _frames(2)
+	var arrWant: Array[Color] = [BikeSetup.ARR_COLOURS[5], arrPlain[1], BikeSetup.ARR_COLOURS[8], arrPlain[3]]
+	_expect(nodBike.nodModel.colours() == arrWant and nodCard._nodModel.colours() == arrWant and (nodCard._arrRows[0][5] as Button).button_pressed and not nodCard._btnPlain.disabled, "colours picked are on the bike, and the other parts keep theirs")
+	var fltTop: float = nodBike.fltTopSpeed
+	var strLap: String = nodCard._lblLap.text
+	nodCard._arrDials[0].value = 1.0
+	_expect(is_equal_approx(nodBike.fltTopSpeed, fltTop), "a dial waits for the next move")
+	await create_timer(BikeSetupCard.FLT_WAIT + 0.2).timeout
+	_expect(nodBike.fltTopSpeed > fltTop * 1.03 and nodCard._lblLap.text != strLap, "and then tunes the bike: %s" % nodCard._lblLap.text)
+	await _picture("gear_set_up")
+	nodCard._arrDials[2].value = 0.0
+	ctlTitle._show_gear(false)
+	_expect(nodBike.fltTopSpeed > fltTop * 1.07 and ctlTitle._pnlCorner.visible, "shut at once, the last move still counts")
+	GameSettings.save_settings(STR_TEST)
+	var dicPaint: Dictionary = BikeSetup.dicPaint.duplicate(true)
+	GameSettings.load_settings(STR_TEST)
+	_expect(BikeSetup.paint(GameSettings.intBike) == BikeSetup.read_colours(BikeSetup.colours_text(arrWant)) and dicPaint.size() == 1 and BikeSetup.dial(GameSettings.intBike, 0) == 1.0, "and it is all in the settings file")
+	GameSettings.intBike = 4
+	ctlTitle.bike_changed.emit()
+	ctlTitle._show_gear(true)
+	await _frames(2)
+	_expect(nodBike.arrPaint.is_empty() and nodBike.dicTune.is_empty() and nodCard._nodModel is SidecarModel and nodCard._btnLevel.disabled, "another class is as it comes")
+	await _picture("gear_sidecar")
+	GameSettings.intBike = 0
+	ctlTitle.bike_changed.emit()
+	nodCard.refresh()
+	_expect(nodBike.nodModel.colours() != arrPlain and not nodCard._btnLevel.disabled, "and the first one still has its own")
+	nodCard._btnPlain.pressed.emit()
+	nodCard._btnLevel.pressed.emit()
+	nodCard.settle()
+	_expect(nodBike.nodModel.colours() == arrPlain and is_equal_approx(nodBike.fltTopSpeed, fltTop) and nodCard._lblLap.text == strLap and BikeSetup.dicPaint.is_empty() and BikeSetup.dicDials.is_empty(), "one press each brings back what it came with")
+
+
 ## The rest of the title card: the gear by the bike, and the way to the maps card, to the build card and back.
 func _check_front(nodMain: Main, ctlTitle: TitleMenu) -> void:
 	var recCard: Rect2 = ctlTitle._pnlCard.get_global_rect()
 	_expect(not recCard.intersects(ctlTitle._pnlCorner.get_global_rect()) and Rect2(Vector2.ZERO, ctlTitle.size).encloses(ctlTitle._pnlCorner.get_global_rect()) and is_equal_approx(recCard.size.y, TitleMenu.FLT_HIGH), "the card %s, and the map in the corner %s" % [recCard, ctlTitle._pnlCorner.get_global_rect()])
 	ctlTitle._btnGear.pressed.emit()
 	await _frames(2)
-	_expect(ctlTitle._pnlGear.visible and ctlTitle._lblGear.text == MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike] and not ctlTitle._pnlGear.get_global_rect().intersects(recCard) and not ctlTitle._pnlGear.get_global_rect().intersects(ctlTitle._pnlCorner.get_global_rect()), "the gear opens beside it: %s" % ctlTitle._pnlGear.get_global_rect())
+	_expect(ctlTitle._pnlGear.visible and ctlTitle._pnlGear._lblName.text == MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike] and not ctlTitle._pnlGear.get_global_rect().intersects(recCard) and Rect2(Vector2.ZERO, ctlTitle.size).encloses(ctlTitle._pnlGear.get_global_rect()) and not ctlTitle._pnlCorner.visible, "the gear opens beside it, in place of the corner: %s" % ctlTitle._pnlGear.get_global_rect())
 	await _picture("gear")
-	ctlTitle._sldHelp.value = 0.6
+	ctlTitle._pnlGear._sldHelp.value = 0.6
 	_expect(is_equal_approx(nodMain.nodBike.fltHelp, 0.6), "with the riding help")
-	ctlTitle._sldHelp.value = 0.0
+	ctlTitle._pnlGear._sldHelp.value = 0.0
+	await _check_setup(nodMain, ctlTitle)
 	_press(KEY_ESCAPE)
 	await _frames(2)
 	_expect(not ctlTitle._pnlGear.visible and ctlTitle._pnlCard.visible, "Esc shuts it")
