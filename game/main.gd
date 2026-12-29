@@ -92,6 +92,11 @@ var intRoute: int = 0
 ## Past the title screen.
 var bolPlaying: bool = false
 
+## What Start or "Look round" on the title card asked for before the scene had to be loaded again; done once it is. Kept when the
+## scene goes.
+enum After { TITLE, RIDE, LOOK }
+static var enmAfter: After = After.TITLE
+
 ## The title or pause menu on screen, if there is one.
 var _ctlMenu: Control = null
 ## What to do once the loading screen goes.
@@ -236,7 +241,8 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 				nodStats.prepare(get_net())
 				nodRace.objRecords.prepare(get_net(), (nodTerrain.settings as IslandSettings).file_key())
 			choose_route(wanted_route())
-			if not _go_straight_on():
+			_know_map()
+			if not _go_straight_on() and not _go_on():
 				_to_title()
 				_warm_up(false)
 			LoadTimings.step_done("Roads and towns put in the scene")
@@ -466,9 +472,8 @@ func _open_title() -> void:
 	LiveRide.bolStraightOn = false
 	var ctlTitle: TitleMenu = TitleMenu.new()
 	ctlTitle.nodMain = self
-	ctlTitle.ride_pressed.connect(start_ride)
-	ctlTitle.look_pressed.connect(look_round)
-	ctlTitle.load_pressed.connect(func() -> void: get_tree().reload_current_scene())
+	ctlTitle.ride_pressed.connect(leave_title.bind(After.RIDE))
+	ctlTitle.look_pressed.connect(leave_title.bind(After.LOOK))
 	ctlTitle.time_changed.connect(use_time)
 	ctlTitle.route_changed.connect(func() -> void: choose_route(wanted_route()))
 	ctlTitle.bike_changed.connect(func() -> void:
@@ -477,6 +482,48 @@ func _open_title() -> void:
 	ctlTitle.free_changed.connect(func() -> void: set_free(GameSettings.bolFree))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)
+
+
+## From the title card on the bike, or to the fly camera. Loads what that needs first; then it goes on by itself.
+func leave_title(enmWhat: After) -> void:
+	if needs_loading():
+		enmAfter = enmWhat
+		get_tree().reload_current_scene()
+		return
+	if bolFree != GameSettings.bolFree: # (Picked while something else had to be loaded, which was then taken back.)
+		set_free(GameSettings.bolFree)
+	if enmWhat == After.RIDE and can_ride():
+		if intRoute != posmod(wanted_route(), route_names().size()):
+			choose_route(wanted_route())
+		start_ride()
+	else:
+		look_round()
+
+
+## Goes on with what the title card asked for before this was loaded. If the map was no good, the card comes back and says so.
+func _go_on() -> bool:
+	var enmWhat: After = enmAfter
+	enmAfter = After.TITLE
+	if enmWhat == After.TITLE or not strPlaceFault.is_empty():
+		return false
+	leave_title(enmWhat)
+	return true
+
+
+## Has the menus know what this map is like (MapInfo), if they don't yet.
+func _know_map() -> void:
+	if not strPlaceFault.is_empty():
+		return
+	if get_place() != null:
+		if not MapInfo.of_place(_strPlace).is_empty():
+			return
+		await MapInfo.make_place(_strPlace)
+	else:
+		if not MapInfo.of_island(nodTerrain.settings.seed).is_empty():
+			return
+		await MapInfo.make_island(nodTerrain.settings as IslandSettings)
+	if _ctlMenu is TitleMenu:
+		(_ctlMenu as TitleMenu).refresh()
 
 
 ## On the bike at the start of the chosen route, once the ground there is ready: for a time trial or a race, if that was
@@ -657,6 +704,11 @@ func needs_loading() -> bool:
 	if get_place() != null and _strPlace == GameSettings.strPlace and GameSettings.bolFree != get_net().bolStreets and get_place().bolHasStreets:
 		return true
 	return _strPlace != GameSettings.strPlace or (_strPlace.is_empty() and nodTerrain.settings.seed != GameSettings.intSeed) or _intTrees != GameSettings.intTrees or enmSeason != GameSettings.season()
+
+
+## The chosen map is the one that is loaded, whatever else has to be loaded for it.
+func is_same_land() -> bool:
+	return _strPlace == GameSettings.strPlace and (nodTerrain.settings.seed == GameSettings.intSeed if _strPlace.is_empty() else FileAccess.get_modified_time(strPlacePath) == _intPlaceTime)
 
 
 func use_options() -> void:

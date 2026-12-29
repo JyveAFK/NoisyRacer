@@ -235,22 +235,32 @@ func _check_barge(objWater: PlaceWater) -> void:
 		_expect(not objMesh.shells([objBarge] as Array[RoadPlaces.House], objBarge.trnAt.origin).is_empty() and not objMesh.trimmings([objBarge] as Array[RoadPlaces.House], objBarge.trnAt.origin).is_empty() and objMesh.arrWords.size() == 1 and str(objMesh.arrWords[0].text) == "THE TEST", "it has a hull and its name")
 
 
-## What Add and × beside the map on the title card of the web version do with a file (the browser's own part needs a browser).
+## What "Add a map file" on the maps card does with a file in the web version (the browser's own part needs a browser), and the title card
+## with it.
 func _check_added(nodMain: Main, strPath: String) -> void:
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+	var nodMaps: MapsMenu = ctlTitle._nodMaps
 	var bytMap: PackedByteArray = FileAccess.get_file_as_bytes(strPath)
 	var arrBefore: Array[String] = PlaceMap.files()
-	_expect(ctlTitle._btnRemove == null, "adding a map is only offered in a browser, as elsewhere there is the folder")
-	ctlTitle._on_map_file("holiday.jpg", "nonsense".to_utf8_buffer())
-	_expect(PlaceMap.files() == arrBefore and GameSettings.strPlace == STR_FILE and ctlTitle._lblKeys.text.begins_with("holiday.jpg is not") and not FileAccess.file_exists("user://places/holiday.nrmap.part"), "a file that is no map is not kept, and the card says so")
-	ctlTitle._on_map_file("place-map-check-2.zip", bytMap)
-	_expect(GameSettings.strPlace == "place-map-check-2.nrmap" and PlaceMap.files().size() == arrBefore.size() + 1, "a map is kept, with the usual ending")
-	_expect(ctlTitle._optMap.text == PlaceMap.title_of(GameSettings.strPlace) and nodMain.needs_loading() and ctlTitle._btnRide.text == "Load %s" % ctlTitle._optMap.text and not ctlTitle._btnRide.disabled, "and picked, ready to load")
-	ctlTitle._on_remove_map()
-	_expect(PlaceMap.files() == arrBefore and GameSettings.strPlace.is_empty() and ctlTitle._optMap.selected == 0, "removed, the island is picked")
-	_expect(ctlTitle._btnRide.text == "Make island %d" % GameSettings.intSeed, "and the button makes it (%s)" % ctlTitle._btnRide.text)
+	ctlTitle._btnMaps.pressed.emit()
+	nodMaps.add_file("holiday.jpg", "nonsense".to_utf8_buffer())
+	_expect(PlaceMap.files() == arrBefore and nodMaps._objPicked.strFile == STR_FILE and nodMaps._lblState.text.begins_with("holiday.jpg is not") and not FileAccess.file_exists("user://places/holiday.nrmap.part"), "a file that is no map is not kept, and the card says so")
+	nodMaps.add_file("place-map-check-2.zip", bytMap)
+	_expect(nodMaps._objPicked.strFile == "place-map-check-2.nrmap" and PlaceMap.files().size() == arrBefore.size() + 1 and GameSettings.strPlace == STR_FILE, "a map is kept, with the usual ending, and picked, but not used yet")
+	while not nodMaps._objPicked.bolKnown:
+		await process_frame
+	nodMaps._on_main()
+	_expect(GameSettings.strPlace == "place-map-check-2.nrmap" and nodMain.needs_loading() and ctlTitle._pnlCard.visible and ctlTitle._lblStart.text == "Loads %s first, then starts by itself" % ctlTitle._lblMap.text and not ctlTitle._btnRide.disabled, "then it is, and Start will load it: %s" % ctlTitle._lblStart.text)
+	ctlTitle._use_map("", GameSettings.intSeed, -1)
+	_expect(nodMain.needs_loading() and ctlTitle._btnRide.text == "Ride" and ctlTitle._lblStart.text.contains("%s first" % IslandList.title_of(GameSettings.intSeed)), "or the island again (%s)" % ctlTitle._lblStart.text)
+	nodMaps.open("place-map-check-2.nrmap", 0)
+	nodMaps._remove()
+	nodMaps._remove()
+	nodMaps.close()
+	_expect(PlaceMap.files() == arrBefore, "it can be removed")
 	OS.delay_msec(1100) # (A file's time is in whole seconds.)
-	ctlTitle._on_map_file(STR_FILE, bytMap)
+	nodMaps.add_file(STR_FILE, bytMap)
+	ctlTitle._use_map(STR_FILE, 0, -1)
 	_expect(PlaceMap.files() == arrBefore and FileAccess.get_file_as_bytes(strPath) == bytMap and nodMain.needs_loading() and not ctlTitle._btnRide.disabled, "a new file of the same name as the loaded one can be loaded")
 
 
@@ -466,20 +476,20 @@ func _check_ride(strPath: String) -> void:
 	arrCottage[4] = 0x200 + RealHouses.Kind.COTTAGE
 	_write(strPath, dicAbout, _heights(), PackedInt32Array(_box(-150.0, -150.0, 8.0, 8.0) + _box(100.0, -140.0, 20.0, 20.0) + _box(-900.0, 700.0, 9.0, 7.0) + arrCottage))
 	GameSettings.strPlace = STR_FILE
-	((current_scene as Main)._ctlMenu as TitleMenu).load_pressed.emit()
+	reload_current_scene()
 	await process_frame
 	var nodMain: Main = await _loaded()
 	_expect(nodMain.get_place() != null and nodMain.has_routes() and nodMain.nodStart.visible, "the same land with roads has a route and a start line")
 	if not nodMain.has_routes():
 		return
 	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
-	_expect(ctlTitle._btnRide.text == "Ride" and not ctlTitle._btnRide.disabled and ctlTitle._optRoute.text == "Round the houses" and ctlTitle._lblRoute.text.contains("miles") and not ctlTitle._spnSeed.is_visible_in_tree(), "the title card offers to ride it")
+	_expect(ctlTitle._btnRide.text == "Ride" and not ctlTitle._btnRide.disabled and ctlTitle._optRoute.text.begins_with("Round the houses, ") and ctlTitle._lblRoute.text.contains("miles") and ctlTitle._lblStart.text.begins_with("Already"), "the title card offers to ride it")
 	await _picture("ride_title")
 	var objNet: RoadNet = nodMain.get_net()
 	_expect(objNet.objSides.kind_at(0, 100.0) == RoadSides.Kind.ESTATE and objNet.objSides.kind_at(0, 250.0) == RoadSides.Kind.TOWN, "what stands beside the road is as the file says")
 	_expect(nodMain.nodBarriers.get_child_count() > 0, "the lane is closed off")
 	_expect(RaceBarriers.detours(objNet, objNet.arrRoutes[0]).size() == 1 and RaceBarriers.detours(objNet, objNet.arrRoutes[0])[0].turn == 0.0, "with a sign that says to ride straight on")
-	_expect(ctlTitle._optRoute.item_count == 3 and ctlTitle._optRoute.get_item_text(2) == "round the houses 2", "every route of the file is there to pick, each with a name of its own")
+	_expect(ctlTitle._optRoute.item_count == 3 and ctlTitle._optRoute.get_item_text(2).begins_with("round the houses 2, "), "every route of the file is there to pick, each with a name of its own")
 	ctlTitle._on_route(1)
 	var objRoute: RoadRoute = objNet.arrRoutes[1]
 	_expect(nodMain.intRoute == 1 and GameSettings.strPlaceRoute == "The other way" and nodMain.wanted_route() == 1, "another one can be picked, and is kept by its name")
@@ -695,18 +705,20 @@ func _check_game(strPath: String, bolOwn: bool) -> void:
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
 	await _ready_again(nodMain)
 	_expect(nodMain._ctlMenu is TitleMenu and not nodMain.needs_loading(), "and back to the title")
-	_check_added(nodMain, strPath)
+	await _check_added(nodMain, strPath)
 	# A damaged file: the island comes instead, and the card says why.
 	DirAccess.remove_absolute(strPath)
 	FileAccess.open(strPath, FileAccess.WRITE).store_string("nonsense")
-	(nodMain._ctlMenu as TitleMenu).load_pressed.emit()
+	reload_current_scene()
 	await process_frame
 	nodMain = await _loaded()
 	_expect(nodMain.get_place() == null and not nodMain.strPlaceFault.is_empty() and nodMain.has_routes(), "a damaged file gives the island")
+	var ctlFault: TitleMenu = nodMain._ctlMenu as TitleMenu
+	_expect(ctlFault._btnRide.disabled and ctlFault._lblStart.text.contains(nodMain.strPlaceFault), "and the card says why: %s" % ctlFault._lblStart.text)
 	await _picture("damaged")
 	GameSettings.strPlace = ""
 	_expect(nodMain.needs_loading(), "choosing the island again loads it")
-	(nodMain._ctlMenu as TitleMenu).load_pressed.emit()
+	reload_current_scene()
 	await process_frame
 	nodMain = await _loaded()
 	_expect(nodMain.get_place() == null and nodMain.has_routes() and nodMain.nodStart.visible, "and the island is back, with its roads")

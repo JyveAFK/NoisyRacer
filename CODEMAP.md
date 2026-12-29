@@ -42,7 +42,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - How many lanes go in and out of a large roundabout is `RoadLine.lanes()`: from the map file, or two in and one out. The road widens for them before it (`RoadWidths`), each side gets as wide as `RoadJunction.flare_for()` says, and `RoadJunction.arrows()` are the arrows in them.
 - Riders pass islands on the left, and go clockwise round a large roundabout. A route's line does that by itself there (`RoadJunction.way_round()`); `RoadRoute.aside()` says how far to either side of it there is room, which the riding help and the cameras use.
 
-- `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another seed, season or tree distance loads the whole scene again. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
+- `Main` runs the start: loading screen, title screen over `TitleCamera`, then the bike or the fly camera, and the pause menu. Another map, season or tree distance loads the whole scene again: `Main.leave_title()` does that if it has to and leaves a note in `Main.enmAfter` (static, so it outlives the scene), and `_go_on()` then starts the ride without stopping at the title card. The menus never load a map to show it: they ask `MapInfo`. With `bolShowTitle` off (the tools) there is no title screen and the player's settings are not used.
 - `GameSettings` (static) holds the player's choices. Shadows and the chase camera are multiples of what `main.tscn` has, so tune the normal values there. On a phone or tablet it starts with `use_phone_settings()`: everything that costs speed at its fastest; the web build on a computer with the `Main` node's group "Web build" and `use_browser_settings()`. Project settings ending in `.mobile` (the Compatibility renderer) are only for phones too, so computers keep Forward+.
 
 - `Seasons` dresses the island before the terrain starts (`Main._use_season()`): colours, trees, fields, and where snow lies. Summer is how everything is made, so it changes nothing. `Weather` then decides how bad the sky is and how wet the road, and tells the bike (`fltSurface`, the share of grip left) and the scene (`sky_changed`, for `Main.use_time()`). Every shader reads the same three global values, `snow_lie`, `road_wet` and `raining` (project settings, under Shader Globals), through `shaders/season.gdshaderinc`. Snow never lies on a road. With `bolShowTitle` off it is a dry summer, unless the tool sets something else.
@@ -73,7 +73,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/friend_ghost.gd` (`FriendGhost`) | A friend's ghost, in another colour, with a name and time above it. |
 | `game/share/ghost_share.gd` (`GhostShare`) | Sends the best laps to a server and fetches friends' laps; which map, route and roads a lap belongs to, and whether what comes in is a lap at all. Keeps `user://share`. |
 | `game/share/noisy_server.gd` (`NoisyServer`) | Talks to the server. A copy from JyveAFK/NoisyServer (`godot/`): fix it there and copy it back. |
-| `game/share/map_store.gd` (`MapStore`) | The maps a server offers: the list with what each says about itself, which are here already or have a newer version, fetching one to `user://places`, and saving its file outside the game. |
+| `game/share/map_store.gd` (`MapStore`) | The maps a server offers: the list, which are here already or have a newer version, fetching one to `user://places`, and saving its file outside the game. |
+| `game/share/map_info.gd` (`MapInfo`) | What the menus know of a map without loading it: name, picture, size, routes with their lines. From the server's `.info`, or worked out on a worker thread from a map file or an island. Keeps `user://map_info`. |
 | `game/share/live_room.gd` (`LiveRoom`) | Being in a live room on the server: sends and fetches a few times a second over one connection, waits for a friend who isn't there, comes back after trouble. A copy from JyveAFK/NoisyServer (`godot/`) as well. |
 | `game/share/live_ride.gd` (`LiveRide`) | Riding with friends at the same moment: opening and joining a ride, noting the player's bike, who is there, the settings of the friend whose ride it is, and whom to start behind on a free ride (`Main.ride_behind_friend()`). |
 | `game/share/live_rider.gd` (`LiveRider`) | A friend riding along: their bike and name, moved smoothly from the notes that come in, just late enough for the network. |
@@ -94,6 +95,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/sound/engines/*/`, `game/sound/effects/` | The sound files. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
+| `game/island/island_builder.gd` (`IslandBuilder`) | Makes the land and roads of a seed while a menu is up, without loading them (`IslandSettings.bolLookOnly`, `RoadNet.sketch()`). |
+| `game/island/island_list.gd` (`IslandList`) | The islands there are to choose from, and the names the player gave them (`user://islands.cfg`). `IslandMap.tidy()` keeps the named ones. |
 | `game/island/place_map.gd` (`PlaceMap`) | Reads the map file of a real place (`.nrmap` in `user://places`, made with JyveAFK/NoisyMapMaker, whose FORMAT.md says what is in it: land, roads, buildings, bus stops, railway, beaches), and says what is wrong with a bad one. A map file may also ask for a big city's look (`look`), and have expressways on piers (`viaducts`), single trees (`trees`) and paved ground (`paved`): see `CityLook`. |
 | `game/island/place_settings.gd` (`PlaceSettings`) | The land of such a place in place of the island: an `IslandSettings` with the file's heights, roads, buildings and viewpoints, how far the sea is, where there is sand, where a big city is paved, and where it is built up (no invented woods or fields there). |
 | `game/island/place_water.gd` (`PlaceWater`) | The docks and rivers inside a real place (`waters` in the map file): where their edges are, how high they stand, their beds, and the ground along quays and banks. |
@@ -140,10 +143,13 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/shaders/sea_light.gdshader` | A plain sea for phones, instead of the addon's, which has to read depth. Used with the tree setting for phones. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
-| `game/ui/map_picker.gd` (`MapPicker`) | Web only: the browser's file window behind **Add** on the title card. `PlaceMap.add()` checks the file and keeps it. |
-| `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
+| `game/ui/map_picker.gd` (`MapPicker`) | Web only: the browser's file window behind **Add a map file** on the maps card. `PlaceMap.add()` checks the file and keeps it. |
+| `game/ui/title_menu.gd` (`TitleMenu`) | The title card: map, kind of ride, route, laps, bike and its gear, time, season, the one Start button with what it loads first (`_what_loads()`), and the picture in the corner. Opens the cards below. |
+| `game/ui/options_menu.gd`, `pause_menu.gd`, `ui.gd` | The options and pause cards, and the shared look of all of them. |
 | `game/ui/about_menu.gd` (`AboutMenu`) | The About card: version, credits of the map data (from each map file), Godot's licence and those of what it is made with. |
-| `game/ui/maps_menu.gd` (`MapsMenu`) | The card behind **Get maps** on the title card: the server's maps, the picked one with its routes drawn on it, and buttons to put it in the game or save its file. Only a view of `MapStore`. |
+| `game/ui/maps_menu.gd` (`MapsMenu`) | The card behind **Change map**: islands, map files and what the server has besides, in one list; and for the picked one the buttons to use, install, update, download or remove it. |
+| `game/ui/build_menu.gd` (`BuildMenu`) | The card behind **Build a map**: a seed, the island it makes (`IslandBuilder`), and a name to keep it under. |
+| `game/ui/map_details.gd` (`MapDetails`), `map_picture.gd` (`MapPicture`) | What those two cards show of a map: picture, words, and routes to press; and the picture itself with the routes drawn on it, also on the title card. |
 | `game/ui/share_menu.gd` (`ShareMenu`) | The Friends card on the title screen: the server, sharing, the share code, and on the right picking a friend's lap or riding live. |
 | `game/ui/live_hud.gd` (`LiveHud`) | The upper left corner while riding live: each friend and how far away they are, who comes and goes, trouble with the connection. |
 | `game/ui/stats_panel.gd` (`StatsPanel`) | The right half of the pause card: the player's numbers from `RideStats`, for one bike class and a dry or a wet road. |
@@ -171,7 +177,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
 - `free_check.gd`: the free ride, in a small town of its own and on the island: the title card, turning off, dead ends, crashes, and that lap times stay. `--file=` rides every start of a real map file by itself.
 - `race_check.gd`: the countdown, a time trial, cutting across, riders touching, the slipstream (`--part=tow`), the rivals' lines (`--part=lines`), pit stops by hand (`--part=needs`) and in whole races (`--part=stops`, `--told` says who stops when), and whole races against rivals of any skill, on any route (`--route=all`), wet or dry, with any class of bike.
-- `maps_check.gd`: the maps from a server. With `--server=` and `--files=` it fetches, updates and refuses some, and `--out=` saves pictures of the card and the About page.
+- `maps_check.gd`: what the menus know of maps, the maps card and the build card (it builds an island twice, about 40 s), and the maps from a server. With `--server=` and `--files=` it fetches, updates and refuses some, and `--out=` saves pictures of the cards and the About page.
 - `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
 - `sound_check.gd`: every engine's files, and a ride with what should be heard and what not; `--out=FOLDER` saves a ride as a sound file, `--class=-1` one for each bike; `--part=ride` and `--part=friend` do half each.
 - `sounds/make_sounds.py`, `sounds/cut_loop.py` (Python): make all the game's sounds; cut an engine loop out of a recording.
@@ -207,7 +213,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **How a free ride chooses the way:** the numbers at the top of `free_ride.gd`: what the same name, a dead end, a lane, a smaller road or one ridden lately counts for, and how near a side road must be and how hard one must brake for a lean to choose it. Check with `free_check.gd`.
 - **How far off streets are drawn:** `FLT_FAR` and `FLT_NEAR` in `street_view.gd`; what stands beside them, `FLT_STREETS` in `road_side_view.gd`.
 - **Strings of flags:** `Strings of flags` in `island.tres`: how near the start and finish they hang, how far apart, and how long a straight elsewhere in a town needs to be for one.
-- **Another seed:** the title screen.
+- **Another seed:** **Change map** and **Build a map** on the title screen.
 - **An option:** its value and table in `game_settings.gd`, a row in `options_menu.gd`, and `Main.use_options()`. Check with `menu_check.gd`.
 - **What the web build starts with:** the group "Web build" on the `Main` node: Auto (by itself in a browser), On (on a computer too, to try it) or Off, the starting values, and the frame rate `AutoQuality` holds. Of what is drawn it saves only what the player picked (`GameSettings.pick()`), so a new option of that kind needs its name in `load_settings()` and `_store()`. Check with `web_check.gd`.
 - **The web export:** the Web preset in `export_presets.cfg`, with threads, which the game needs. Look at it with `python tools/serve_web.py FOLDER`.
@@ -235,7 +241,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.
 - **Tyres warming up:** `Tyre Warmth` on the `Bike` node: the grip of cold tyres, how long they take, how fast they cool.
 - **The server new players start with:** `Str First Server` on the `GhostShare` node in `main.tscn`: for maps, friends' laps and riding live, until they type another under Friends.
-- **What the list of the server's maps shows:** `_read()` in `map_store.gd`, from the `.info` files that NoisyMapMaker makes (its FORMAT.md). Check with `maps_check.gd`.
+- **What the menus show of a map:** `read()` in `map_info.gd` for what is taken from a server's `.info` files (NoisyMapMaker makes them, its FORMAT.md says what is in one), `_make_place()` and `_make_island()` there for what the game works out itself, and `_draw()` for the colours of its pictures. Files in `user://map_info` may be deleted at any time. Check with `maps_check.gd`.
 - **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.
 - **The dials:** size, scales and the red zone on `HUD/BikeDials`; the options multiply the size (`ARR_DIAL_TIMES`).
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.

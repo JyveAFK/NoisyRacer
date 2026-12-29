@@ -116,6 +116,8 @@ var bolMapWasSaved: bool = false
 var objRoads: RoadNet = null
 ## Beach lies below about this height above the sea (m), for the ground's shader.
 var fltBeachTop: float = 4.2
+## Set before prepare(): only the land and the lines of the roads are wanted, not what stands beside them (IslandBuilder).
+var bolLookOnly: bool = false
 
 ## The map (see IslandMap). Whole numbers because thread_copy() shares these between threads, but
 ## copies arrays of floats for every cell, which would be far too slow at this size.
@@ -158,7 +160,10 @@ func _load_land() -> void:
 	_bolMapReady = true
 	_find_view()
 	var objNet: RoadNet = RoadNet.new()
-	await objNet.fetch(self, bolSaveMap)
+	if bolLookOnly:
+		await objNet.sketch(self, bolSaveMap)
+	else:
+		await objNet.fetch(self, bolSaveMap)
 	objRoads = objNet
 	_objGround = objNet.objGround
 
@@ -170,7 +175,12 @@ func land_name() -> String:
 
 ## The same as a heading.
 func title() -> String:
-	return "Island %d" % seed
+	return IslandList.title_of(seed)
+
+
+## The map's own numbers, as IslandMap stores them.
+func land_heights() -> PackedInt32Array:
+	return _intMap
 
 
 ## What its lap times and ghosts are filed under.
