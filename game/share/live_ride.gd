@@ -24,6 +24,9 @@ const ARR_COLOURS: Array[Color] = [
 	Color(0.25, 0.55, 1.0), Color(0.3, 0.82, 0.38), Color(0.75, 0.42, 0.95), Color(0.2, 0.85, 0.85),
 	Color(0.95, 0.45, 0.7), Color(0.9, 0.92, 0.95), Color(0.65, 0.9, 0.15), Color(0.95, 0.33, 0.28),
 ]
+## Joining a friend on a free ride: this far behind them (m), and every next three riders so much more.
+const FLT_BEHIND: float = 12.0
+const FLT_NEXT_ROW: float = 8.0
 ## Beside each other at the start: metres right of the line, by the number in the ride.
 const ARR_START_LINES: Array[float] = [0.0, 1.7, -1.7]
 
@@ -35,6 +38,8 @@ signal told(strWhat: String)
 ## The share code of the ride one is in, or "", for when the island is loaded again. And whether it is the player's own.
 static var strRide: String = ""
 static var bolOwn: bool = false
+## The island is being loaded to ride with a friend (Main.join_friend()): past the title card, if they still ride then.
+static var bolStraightOn: bool = false
 
 @export var nodMain: Main
 
@@ -113,7 +118,8 @@ func _process(fltDelta: float) -> void:
 	if not is_on():
 		return
 	var bolRiding: bool = _is_riding()
-	nodRoom.fltEvery = FLT_RIDING if bolRiding else FLT_RESTING
+	# (While the ground is made as well: a friend is shown less late then, to start behind.)
+	nodRoom.fltEvery = FLT_RIDING if nodMain.bolPlaying else FLT_RESTING
 	_fltSinceNote += fltDelta
 	if bolRiding and _fltSinceNote >= FLT_EVERY:
 		_fltSinceNote = fmod(_fltSinceNote, FLT_EVERY)
@@ -278,6 +284,32 @@ func leader() -> int:
 		if intFirst == 0:
 			intFirst = intNumber
 	return intFirst if bolOwn else 0
+
+
+## The friend to start behind on a free ride, or null: the one whose ride it is, or else the first, of those who can be seen
+## riding freely on this land now.
+func to_ride_with() -> LiveRider:
+	if not is_on() or not nodMain.bolFree:
+		return null
+	var nodFirst: LiveRider = null
+	for intNumber: int in dicRiders:
+		var nodRider: LiveRider = dicRiders[intNumber]
+		if not nodRider.visible or not rides_freely(nodRider.dicAbout):
+			continue
+		if nodRoom.dicOthers.has(intNumber) and bool(nodRoom.dicOthers[intNumber].host):
+			return nodRider
+		if nodFirst == null:
+			nodFirst = nodRider
+	return nodFirst
+
+
+static func rides_freely(dicAbout: Dictionary) -> bool:
+	return not dicAbout.is_empty() and bool(dicAbout.free) and bool(dicAbout.riding)
+
+
+## How far behind a friend this player starts (m): those who come at the same moment are not to stand in one another.
+func gap() -> float:
+	return FLT_BEHIND + FLT_NEXT_ROW * floorf(float(maxi(nodRoom.intNumber - 1, 0)) / float(ARR_START_LINES.size()))
 
 
 ## Already on the same roads, and riding the same way.
