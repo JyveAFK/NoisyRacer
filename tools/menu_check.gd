@@ -344,6 +344,16 @@ func _check_menus(intOther: int) -> void:
 	ctlTitle._optRoute.select(3)
 	ctlTitle._optRoute.item_selected.emit(3)
 	_expect(nodMain.intRoute == 3 and ctlTitle._lblRoute.text.contains("20.3"), "another route: %s" % ctlTitle._lblRoute.text)
+	ctlTitle._chkBack.button_pressed = true
+	_expect(GameSettings.bolBack and nodMain.is_back() and nodMain.nodGhost.objRoute.strName == "Northern plain lap backwards" and ctlTitle._lblRouteName.text == "Northern plain lap backwards"
+			and nodMain.nodStats.dicRoutes.has("Northern plain lap backwards") and ctlTitle._lblRoute.text.contains("a lap"), "and backwards: %s" % ctlTitle._lblRoute.text)
+	ctlTitle._on_kind(3)
+	_expect(not ctlTitle._chkBack.visible and not nodMain.is_back(), "but not on a free ride")
+	ctlTitle._on_kind(0)
+	_expect(ctlTitle._chkBack.visible and ctlTitle._chkBack.button_pressed and nodMain.is_back(), "and is as it was after one")
+	await _picture("title_backwards")
+	ctlTitle._chkBack.button_pressed = false
+	_expect(not nodMain.is_back(), "and forwards again")
 	ctlTitle._optRoute.item_selected.emit(0)
 	# Options.
 	ctlTitle._show_options()

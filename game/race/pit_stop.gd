@@ -104,7 +104,7 @@ func setup(nodBike: RoadBike, intLaps: int, intAfter: int) -> void:
 	_objLine.fltBike = nodBike.fltWider
 
 
-## After how many laps one stop is enough for an event of this many, with the bay this share of a lap past the line.
+## After how many laps one stop is enough for an event of this many, with the bay this share of a lap past the line (below 0 before it).
 static func laps_for(intLaps: int, fltPart: float = 0.0) -> PackedInt32Array:
 	var intOut: PackedInt32Array = PackedInt32Array()
 	var fltLasts: float = RideNeeds.tank_laps(intLaps, fltPart) / FLT_BURN
@@ -172,10 +172,10 @@ func rest() -> void:
 	intBox = -1
 
 
-## How many laps it will have done where the bay is, for the next time it gets there.
+## How many laps it will have done where the bay is, for the next time it gets there: at the line that is nearest to it.
 func _laps_at(nodBike: RoadBike, fltInto: float) -> int:
 	var fltDone: float = float(nodBike.intLap - 1) * _objLine.length() + nodBike.fltRound
-	return roundi((fltDone - fltInto - _objLine.fltPit) / _objLine.length())
+	return roundi((fltDone - fltInto - _objLine.pit_past()) / _objLine.length())
 
 
 ## Near enough, and either its lap to stop or no fuel for another one.
@@ -234,7 +234,7 @@ func _arrive(nodBike: RoadBike, fltLeft: float, fltDelta: float) -> void:
 		_fltWaited = 0.0
 		_list_jobs(nodBike)
 	elif _fltWaited > FLT_GIVE_UP:
-		_intSkip = nodBike.intLap - 1
+		_intSkip = _laps_at(nodBike, _objLine.into(nodBike.fltAlong))
 		_go(nodBike)
 
 

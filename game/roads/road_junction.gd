@@ -260,6 +260,14 @@ func goes_on() -> bool:
 	return intRound == Round.NONE and intMainA != intMainB and fltReserves[intMainA] > 0.0 and fltReserves[intMainB] > 0.0 and (arrEnds.size() < 3 or not bool(dicNode.get("gap", true)))
 
 
+## Which of its ends is this end of a road, or -1.
+func which_end(intRoad: int, bolStart: bool) -> int:
+	for intEnd: int in arrEnds.size():
+		if int(arrEnds[intEnd].road) == intRoad and bool(arrEnds[intEnd].start) == bolStart:
+			return intEnd
+	return -1
+
+
 ## Can one ride from one road to another here? Not across that grass: only the way in on the left and out on the left.
 func can_turn(intInto: int, intOut: int) -> bool:
 	if not goes_on():

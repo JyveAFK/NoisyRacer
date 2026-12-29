@@ -13,6 +13,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - A place on a road is a distance along it and metres across. A `RoadRoute` is a list of them joined at junctions; `Main` holds the chosen one, `RaceBarriers` closes the rest.
 - The world has a floating origin: world positions are the island's, scene positions are the nodes'. `NoiseTerrain.to_world()` and `get_origin()` convert.
 
+- Riding a route backwards is another `RoadRoute`, `objBack` of the first (`RoadNet._turn_round()`): the same roads in the other order, joined afresh, so that it keeps left and goes round roundabouts the right way, with a name (`STR_BACK`), start, racing speeds, pit bay, lap times and ghosts of its own. Whatever has a `RoadRoute` need not know which way round it is. Ask `Main.chosen_route()` for the one being ridden, never `arrRoutes[intRoute]`, and `RoadNet.every_route()` for all of both sorts. The choice is `GameSettings.bolBack`.
+
 - A free ride (`Main.bolFree`, the player's choice in `GameSettings.bolFree`) has no route, barriers or clock. `FreeRide` keeps making the way ahead as a `RoadRoute` with two ends (`bolOpen`), on a worker thread (`RoadNet.open_route()`), and hands it to the bike (`RoadBike.follow()`); the bike then goes by the road it is on, not by that line, for the ground and the edges. Ask `Main.can_ride()` whether there is anything to ride, and `has_routes()` only for racing.
 - In a real place a free ride loads another set of roads, if its map file has it: every street and small lane (`RoadNet.bolStreets`, `RoadLine.bolLane`), thousands of them and no routes. So going from one to the other loads the scene again (`Main.needs_loading()`). Their tarmac, lines and kerbs are only there near the camera (`StreetView`), and laying them out is done on worker threads.
 
@@ -216,6 +218,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Traffic lights:** the times and sizes at the top of `road_lights.gd`. Where they are comes from a real place's map file, or from `IslandRoads`: the crossroads of the island's towns. Check with `junction_check.gd`.
 - **Roundabouts:** `ARR_ROUND_AT` and `VC2_PAIR_AT` in `road_planner.gd` for where they are (then raise `RoadNet.INT_VERSION`), the sizes at the top of `road_junction.gd`. Check with `junction_check.gd`.
 - **Turning lanes and gravel:** the numbers at the top of `road_widths.gd`; how much gravel slows the bike is `FLT_GRAVEL` and `FLT_GRAVEL_DRAG` in `road_bike.gd`.
+- **Riding backwards:** the switch is in the Route row of `title_menu.gd`; which way the arrows on the map point is `enmArrows` in `map_picture.gd`. `bike_check.gd`, `help_check.gd`, `race_check.gd` and `screenshot.gd` take `--back`; `road_check.gd`, `junction_check.gd` and `place_check.gd` look at both ways round.
 - **A new route:** a line in `RoadNet.ARR_ROUTES`: road numbers, link names, or part of a road as `[road, from, to]`. Those of a real place come from its map file; the one picked is kept by name (`GameSettings.strPlaceRoute`).
 - **How a free ride chooses the way:** the numbers at the top of `free_ride.gd`: what the same name, a dead end, a lane, a smaller road or one ridden lately counts for, and how near a side road must be and how hard one must brake for a lean to choose it. Check with `free_check.gd`.
 - **How far off streets are drawn:** `FLT_FAR` and `FLT_NEAR` in `street_view.gd`; what stands beside them, `FLT_STREETS` in `road_side_view.gd`.
@@ -247,13 +250,9 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Riding live:** how often places are noted and sent, the colours and where each starts (on a free ride, how far behind a friend who is out already) are at the top of `live_ride.gd`; how late friends are shown and what happens when notes stay away, at the top of `live_rider.gd`. Changed what is sent? Raise `LiveRide.INT_VERSION`. Check with `live_check.gd`.
 - **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.
 - **Tyres warming up:** `Tyre Warmth` on the `Bike` node: the grip of cold tyres, how long they take, how fast they cool.
-<<<<<<< HEAD
-- **The server new players start with:** `Str First Server` on the `GhostShare` node in `main.tscn`: for maps, friends' laps and riding live, until they type another under Friends.
-- **What the menus show of a map:** `read()` in `map_info.gd` for what is taken from a server's `.info` files (NoisyMapMaker makes them, its FORMAT.md says what is in one), `_make_place()` and `_make_island()` there for what the game works out itself, and `_draw()` for the colours of its pictures. Files in `user://map_info` may be deleted at any time. Check with `maps_check.gd`.
-=======
 - **The server the game is exported with:** `server_settings.tres` in the main folder, one line to fill in (in the Inspector, or as text). It is for maps, friends' laps and riding live, until a player types another under Friends. `GhostShare` reads it, and saves only an address that a player typed.
+- **What the menus show of a map:** `read()` in `map_info.gd` for what is taken from a server's `.info` files (NoisyMapMaker makes them, its FORMAT.md says what is in one), `_make_place()` and `_make_island()` there for what the game works out itself, and `_draw()` for the colours of its pictures. Files in `user://map_info` may be deleted at any time. Check with `maps_check.gd`.
 - **What the list of the server's maps shows:** `_read()` in `map_store.gd`, from the `.info` files that NoisyMapMaker makes (its FORMAT.md). Check with `maps_check.gd`.
->>>>>>> origin/main
 - **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.
 - **The dials:** size, scales and the red zone on `HUD/BikeDials`; the options multiply the size (`ARR_DIAL_TIMES`).
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.

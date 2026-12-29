@@ -113,6 +113,10 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 		objPlaces.add_crossings(objRails)
 	objSides.objPlaces = objPlaces
 	for objRoute: RoadRoute in arrRoutes:
+		if objRoute.objBack != null and can_follow(objRoute) and not can_follow(objRoute.objBack):
+			print("[RoadNet] %s can't be ridden backwards: it would turn across a dual carriageway" % objRoute.strName)
+			objRoute.objBack = null
+	for objRoute: RoadRoute in every_route():
 		_make_room(objRoute, arrJunctions)
 	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
 
@@ -160,7 +164,7 @@ func _lay_out(resIsland: IslandSettings) -> void:
 		objRails = RailNet.new()
 		objRails.setup(resIsland.real_rails())
 		objRails.cross(arrRoads)
-	objSides.setup(resIsland, arrRoads, arrNodes, arrRoutes)
+	objSides.setup(resIsland, arrRoads, arrNodes, every_route())
 	objGround.setup(arrRoads, arrNodes)
 	arrJunctions.clear()
 	_dicNear.clear()
@@ -354,23 +358,94 @@ static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: fl
 func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2], dicPits: Dictionary[String, Vector2]) -> void:
 	arrRoutes.clear()
 	for arrPlan: Array in arrPlans:
-		var objRoute: RoadRoute = RoadRoute.new()
-		objRoute.strName = str(arrPlan[0])
 		var arrWay: Array = arrPlan.slice(1)
 		if not arrWay.all(func(varEntry: Variant) -> bool: return not varEntry is String or _link(str(varEntry)) >= 0):
-			push_warning("[RoadNet] this island has no %s" % objRoute.strName)
+			push_warning("[RoadNet] this island has no %s" % arrPlan[0])
 			arrWay = arrPlans[0].slice(1)
+		var objRoute: RoadRoute = RoadRoute.new()
+		objRoute.strName = str(arrPlan[0])
 		for varEntry: Variant in arrWay:
 			_ride_along(objRoute, varEntry)
-		for intRoad: int in objRoute.intRoads:
-			objRoute.bolDual = objRoute.bolDual or not arrRoads[intRoad].fltApart.is_empty()
-		_join(objRoute)
-		if dicStarts.has(objRoute.strName):
-			_start_at(objRoute, dicStarts[objRoute.strName])
-		_bank_route(objRoute)
-		objRoute.vc2Pit = dicPits.get(objRoute.strName, Vector2.INF)
+		_finish_route(objRoute, dicStarts, dicPits, objRoute.strName)
 		objRoute.use_pace(objPace)
 		arrRoutes.append(objRoute)
+	var strNames: PackedStringArray = PackedStringArray()
+	for objRoute: RoadRoute in arrRoutes:
+		strNames.append(objRoute.strName.to_lower())
+	for objRoute: RoadRoute in arrRoutes:
+		_turn_round(objRoute, dicStarts, dicPits, strNames)
+
+
+func _finish_route(objRoute: RoadRoute, dicStarts: Dictionary[String, Vector2], dicPits: Dictionary[String, Vector2], strPlan: String) -> void:
+	for intRoad: int in objRoute.intRoads:
+		objRoute.bolDual = objRoute.bolDual or not arrRoads[intRoad].fltApart.is_empty()
+	_join(objRoute)
+	if objRoute.bolBack: # (Not the others: their lap times would start again.)
+		_ease_corners(objRoute)
+	if dicStarts.has(strPlan):
+		_start_at(objRoute, dicStarts[strPlan])
+	_bank_route(objRoute)
+	objRoute.vc2Pit = dicPits.get(strPlan, Vector2.INF)
+
+
+## Rounds off corners of its line that are tighter than one can ride. On the inside of a dual carriageway's bend just before a
+## junction the line can come to a point, where the way round that the map was made for has the outside.
+func _ease_corners(objRoute: RoadRoute) -> void:
+	const FLT_TIGHTEST: float = 6.0 # Radius (m).
+	const INT_AROUND: int = 3
+	for intTime: int in 12:
+		var bolMoved: PackedByteArray = PackedByteArray()
+		bolMoved.resize(objRoute.vc3Points.size())
+		for intPoint: int in objRoute.vc3Points.size():
+			var fltAt: float = float(intPoint) * RoadRoute.FLT_STEP
+			if absf(RoadPlanner.bend(objRoute.at(fltAt - 6.0), objRoute.at(fltAt), objRoute.at(fltAt + 6.0))) > 1.0 / FLT_TIGHTEST:
+				for intNear: int in range(-INT_AROUND, INT_AROUND + 1):
+					bolMoved[objRoute.on(intPoint + intNear)] = 1
+		if not bolMoved.has(1):
+			return
+		var vc3Was: PackedVector3Array = objRoute.vc3Points.duplicate()
+		for intPoint: int in vc3Was.size():
+			if bolMoved[intPoint] == 1:
+				objRoute.vc3Points[intPoint] = vc3Was[intPoint].lerp((vc3Was[objRoute.on(intPoint - 1)] + vc3Was[objRoute.on(intPoint + 1)]) * 0.5, 0.5)
+
+
+## Makes RoadRoute.objBack: the same roads from the last to the first, joined afresh, so that it too keeps left and goes
+## round roundabouts the right way. It starts at the same place, on the island at the other side of that junction. Its
+## racing speeds are worked out when it is chosen.
+func _turn_round(objRoute: RoadRoute, dicStarts: Dictionary[String, Vector2], dicPits: Dictionary[String, Vector2], strNames: PackedStringArray) -> void:
+	var objBack: RoadRoute = RoadRoute.new()
+	objBack.bolBack = true
+	objBack.strName = PlacePlanner.route_name(objRoute.strName + RoadRoute.STR_BACK, strNames)
+	strNames.append(objBack.strName.to_lower())
+	for intItem: int in range(objRoute.intRoads.size() - 1, -1, -1):
+		objBack.intRoads.append(objRoute.intRoads[intItem])
+		objBack.bolForward.append(not objRoute.bolForward[intItem])
+	_finish_route(objBack, dicStarts, dicPits, objRoute.strName)
+	objRoute.objBack = objBack
+
+
+## All routes as they are listed, and then all those that can be ridden backwards that way.
+func every_route() -> Array[RoadRoute]:
+	var arrAll: Array[RoadRoute] = arrRoutes.duplicate()
+	for objRoute: RoadRoute in arrRoutes:
+		if objRoute.objBack != null:
+			arrAll.append(objRoute.objBack)
+	return arrAll
+
+
+## Can one turn off everywhere this route does? Not where that is across the grass of a dual carriageway.
+func can_follow(objRoute: RoadRoute) -> bool:
+	for intItem: int in objRoute.intRoads.size():
+		var intNext: int = (intItem + 1) % objRoute.intRoads.size()
+		var objRoad: RoadLine = arrRoads[objRoute.intRoads[intItem]]
+		var objJunction: RoadJunction = junction_of(objRoad.intTo if objRoute.bolForward[intItem] else objRoad.intFrom)
+		if objJunction == null:
+			continue
+		var intInto: int = objJunction.which_end(objRoute.intRoads[intItem], not objRoute.bolForward[intItem])
+		var intOut: int = objJunction.which_end(objRoute.intRoads[intNext], objRoute.bolForward[intNext])
+		if intInto >= 0 and intOut >= 0 and not objJunction.can_turn(intInto, intOut):
+			return false
+	return true
 
 
 ## Where its roads are banked, as it rides them.
