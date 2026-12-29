@@ -73,6 +73,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/friend_ghost.gd` (`FriendGhost`) | A friend's ghost, in another colour, with a name and time above it. |
 | `game/share/ghost_share.gd` (`GhostShare`) | Sends the best laps to a server and fetches friends' laps; which map, route and roads a lap belongs to, and whether what comes in is a lap at all. Keeps `user://share`. |
 | `game/share/noisy_server.gd` (`NoisyServer`) | Talks to the server. A copy from JyveAFK/NoisyServer (`godot/`): fix it there and copy it back. |
+| `game/share/server_settings.gd` (`ServerSettings`) | What is in `server_settings.tres`: the address of the server the game is exported with. |
 | `game/share/map_store.gd` (`MapStore`) | The maps a server offers: the list with what each says about itself, which are here already or have a newer version, fetching one to `user://places`, and saving its file outside the game. |
 | `game/share/live_room.gd` (`LiveRoom`) | Being in a live room on the server: sends and fetches a few times a second over one connection, waits for a friend who isn't there, comes back after trouble. A copy from JyveAFK/NoisyServer (`godot/`) as well. |
 | `game/share/live_ride.gd` (`LiveRide`) | Riding with friends at the same moment: opening and joining a ride, noting the player's bike, who is there, the settings of the friend whose ride it is, and whom to start behind on a free ride (`Main.ride_behind_friend()`). |
@@ -234,7 +235,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Riding live:** how often places are noted and sent, the colours and where each starts (on a free ride, how far behind a friend who is out already) are at the top of `live_ride.gd`; how late friends are shown and what happens when notes stay away, at the top of `live_rider.gd`. Changed what is sent? Raise `LiveRide.INT_VERSION`. Check with `live_check.gd`.
 - **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.
 - **Tyres warming up:** `Tyre Warmth` on the `Bike` node: the grip of cold tyres, how long they take, how fast they cool.
-- **The server new players start with:** `Str First Server` on the `GhostShare` node in `main.tscn`: for maps, friends' laps and riding live, until they type another under Friends.
+- **The server the game is exported with:** `server_settings.tres` in the main folder, one line to fill in (in the Inspector, or as text). It is for maps, friends' laps and riding live, until a player types another under Friends. `GhostShare` reads it, and saves only an address that a player typed.
 - **What the list of the server's maps shows:** `_read()` in `map_store.gd`, from the `.info` files that NoisyMapMaker makes (its FORMAT.md). Check with `maps_check.gd`.
 - **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.
 - **The dials:** size, scales and the red zone on `HUD/BikeDials`; the options multiply the size (`ARR_DIAL_TIMES`).
