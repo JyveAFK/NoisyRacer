@@ -39,6 +39,7 @@ var _fltDuck: float = 0.0
 
 
 func _init() -> void:
+	bolLeans = false
 	_intClass = MotorbikeController.Class.SIDECAR
 	_fltRadius = FLT_SMALL_WHEEL
 	vc3Lamp = Vector3(0.3, 0.52, -1.24)
@@ -62,8 +63,8 @@ func _build() -> void:
 		_bend_passenger()
 
 
-## As MotorbikeModel's, but lean is how hard it turns (radians, as a bike would lean), and there may be two more: passenger
-## (-1 to 1) and slide (radians). A ghost has not noted those: they are then worked out from the lean.
+## As MotorbikeModel's, but lean is how hard it turns (radians, as a bike would lean), and there may be more: passenger
+## (-1 to 1), slide and camber (radians). A ghost has not noted those: they are then worked out from the lean.
 func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	var fltLean: float = float(dicNow.lean)
 	var fltEase: float = 1.0 - exp(-10.0 * fltDelta)
@@ -80,7 +81,8 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	var vc3Back: Vector3 = Vector3(0.0, 0.0, 0.85)
 	var trnSlide: Transform3D = _about(vc3Front, Basis(Vector3.UP, -float(dicNow.get("slide", fltLean * 0.1))))
 	var trnTip: Transform3D = Transform3D(Basis(Vector3.RIGHT, float(dicNow.slope)), Vector3.ZERO) * _about(vc3Back, Basis(Vector3.RIGHT, float(dicNow.wheelie)))
-	nodBike.transform = trnSlide * trnTip * _about(vc3Edge, Basis(Vector3.FORWARD, fltRoll))
+	# (In a banked bend it lies as the road does.)
+	nodBike.transform = Transform3D(Basis(Vector3.FORWARD, float(dicNow.get("camber", 0.0))), Vector3.ZERO) * trnSlide * trnTip * _about(vc3Edge, Basis(Vector3.FORWARD, fltRoll))
 	var fltDown: float = float(dicNow.dip) * 0.5
 	nodRider.transform = nodBike.transform * Transform3D(Basis.IDENTITY, Vector3.DOWN * fltDown)
 	nodPassenger.transform = nodRider.transform
@@ -125,10 +127,6 @@ func set_seen_from_seat(bolSeat: bool) -> void:
 			(_dicParts[strPart] as MeshInstance3D).visible = not bolSeat
 
 
-static func _about(vc3Point: Vector3, bscTurn: Basis) -> Transform3D:
-	return Transform3D(bscTurn, vc3Point - bscTurn * vc3Point)
-
-
 # ---------------------------------------------------------------- the placeholder driver and passenger
 
 ## The driver kneels, chest down behind the screen, and only moves a little.
@@ -158,31 +156,6 @@ func _bend_passenger() -> void:
 	for intSide: int in 2: # Between the hips and the feet, bent forwards.
 		arrKnees.append(arrNow[0].lerp(arrNow[5 + intSide], 0.45) + Vector3(-0.08 if intSide == 0 else 0.08, -0.04, -0.2 * (1.0 - fltShare * 0.6)))
 	_lay("Mate", arrNow, arrKnees)
-
-
-## Lays out a person's parts (strWho in front of their names): hips, chest, head, hands and feet, left ones first, and
-## their knees.
-func _lay(strWho: String, arrAt: Array[Vector3], arrKnees: Array[Vector3]) -> void:
-	var vc3Along: Vector3 = (arrAt[1] - arrAt[0]).normalized()
-	var vc3Side: Vector3 = vc3Along.cross(Vector3.UP).normalized() # To their right.
-	(_dicParts[strWho + "Hips"] as Node3D).position = arrAt[0]
-	_stretch(strWho + "Body", arrAt[0], arrAt[1])
-	(_dicParts[strWho + "Hump"] as Node3D).position = arrAt[1].lerp(arrAt[0], 0.12) + Vector3(0.0, 0.1, 0.0)
-	_stretch(strWho + "Neck", arrAt[1], arrAt[2])
-	(_dicParts[strWho + "Head"] as Node3D).position = arrAt[2]
-	(_dicParts[strWho + "Visor"] as Node3D).position = arrAt[2] + Vector3(0.0, 0.01, -0.075)
-	for intSide: int in 2:
-		var fltOut: float = -1.0 if intSide == 0 else 1.0
-		var strSide: String = "Left" if intSide == 0 else "Right"
-		var vc3Shoulder: Vector3 = arrAt[1] + vc3Side * fltOut * 0.18
-		var vc3Hand: Vector3 = arrAt[3 + intSide]
-		var vc3Elbow: Vector3 = (vc3Shoulder + vc3Hand) * 0.5 + vc3Side * fltOut * 0.09 + Vector3(0.0, -0.04, 0.0)
-		_stretch(strWho + "Arm" + strSide, vc3Shoulder, vc3Elbow)
-		_stretch(strWho + "Forearm" + strSide, vc3Elbow, vc3Hand)
-		_stretch(strWho + "Thigh" + strSide, arrAt[0] + vc3Side * fltOut * 0.09, arrKnees[intSide])
-		var vc3Foot: Vector3 = arrAt[5 + intSide]
-		_stretch(strWho + "Shin" + strSide, arrKnees[intSide], vc3Foot)
-		_stretch(strWho + "Boot" + strSide, vc3Foot, vc3Foot + Vector3(0.0, -0.05, 0.17))
 
 
 # ---------------------------------------------------------------- the placeholder outfit

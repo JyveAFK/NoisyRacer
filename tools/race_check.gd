@@ -29,7 +29,7 @@ func _init() -> void:
 func _run() -> void:
 	var strRoute: String = "4"
 	var strPlace: String = ""
-	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar.
+	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart.
 	var intSeed: int = 1
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--part="):

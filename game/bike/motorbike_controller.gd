@@ -7,8 +7,8 @@ extends Node3D
 ## happens through signals.
 ##
 ## Drop it in:
-##   1. Make a MotorbikeController node on the ground, facing -Z. Copy motorbike_model.gd and
-##      sidecar_model.gd too: they make the bike and rider you see (placeholders, or your own models in their slots).
+##   1. Make a MotorbikeController node on the ground, facing -Z. Copy motorbike_model.gd, sidecar_model.gd and
+##      kart_model.gd too: they make the bike and rider you see (placeholders, or your own models in their slots).
 ##   2. Ground with collision: set intGroundMask. Ground without (heightmaps, streamed worlds): set
 ##      cbGroundHeight to a func(x, z) -> float, in the same space as this node's global_position.
 ##   3. Optional: cbGrip, a func(x, z) -> float, 1 on tarmac and about 0.45 on grass. cbWall, a
@@ -43,13 +43,17 @@ extends Node3D
 ## It leaves the ground wherever the road drops away faster than gravity pulls it down.
 ##
 ## Classes: enmClass, or set_class() at any time, makes it a superbike (the numbers below as you set them), a
-## superstock, supersport or sportbike, or a racing sidecar; DIC_CLASSES has what each changes.
+## superstock, supersport or sportbike, a racing sidecar, or a go-kart; DIC_CLASSES has what each changes.
 ##
 ## The sidecar (bolSidecar) has three wheels, with the chair on the left. It steers and does
 ## not lean: fltLean is then only how hard it turns. A passenger moves across by themselves to hold it down, out over the
 ## chair in left turns and behind the driver in right ones, and until they are there it can't turn as hard. It turns a
 ## little less hard to the left, slides its tail out under power, slides wide where a bike would fall, and is wider
 ## (fltWider), for walls and for the edge of the road.
+##
+## The go-kart steers and slides wide as the sidecar does (bolSteers), without a passenger. It has more grip than any bike can
+## lean for, so its steering asks for sideways pull, not for lean (fltPullRate); fltLean is then only the lean that would
+## turn a bike as hard. A crash is a spin with the driver still in the seat (bolSpins).
 
 signal took_off
 signal landed(fltFallSpeed: float)
@@ -60,8 +64,8 @@ signal view_changed(bolRiderView: bool)
 ## Another class: nodModel may now be another node, with other parts.
 signal class_changed
 
-enum Class { SUPERBIKE, SUPERSTOCK, SUPERSPORT, SPORTBIKE, SIDECAR }
-const ARR_CLASS_NAMES: Array[String] = ["Superbike", "Superstock", "Supersport", "Sportbike", "Sidecar"]
+enum Class { SUPERBIKE, SUPERSTOCK, SUPERSPORT, SPORTBIKE, SIDECAR, KART }
+const ARR_CLASS_NAMES: Array[String] = ["Superbike", "Superstock", "Supersport", "Sportbike", "Sidecar", "Go-kart"]
 ## What each class has different from the numbers set on the node, which are the superbike's.
 const DIC_CLASSES: Dictionary = {
 	Class.SUPERBIKE: {},
@@ -78,9 +82,15 @@ const DIC_CLASSES: Dictionary = {
 		"fltSteerResponse": 4.8, "fltLeanRateDeg": 155.0, "fltFastLeanRateDeg": 108.0,
 	},
 	Class.SIDECAR: {
-		"bolSidecar": true, "fltTopSpeed": 69.5, "fltPower": 330.0, "fltLaunch": 7.0, "fltBraking": 13.0, "fltCoasting": 1.6,
+		"bolSteers": true, "bolSidecar": true, "fltTopSpeed": 69.5, "fltPower": 330.0, "fltLaunch": 7.0, "fltBraking": 13.0, "fltCoasting": 1.6,
 		"fltTyreGrip": 14.0, "fltSteerResponse": 4.0, "fltLeanRateDeg": 105.0, "fltFastLeanRateDeg": 78.0, "fltTightestTurn": 7.0, "fltStandingTurn": 3.0,
 		"fltWheelbase": 1.7, "fltWider": 0.5, "fltBrushLoss": 0.45,
+	},
+	Class.KART: { # A long circuit kart: 125 cc, about 45 hp and six gears. Little power, a lot of grip.
+		"bolSteers": true, "bolSpins": true, "fltPullRate": 75.0, "fltTopSpeed": 53.6, "fltPower": 180.0, "fltLaunch": 8.0, "fltBraking": 16.0,
+		"fltCoasting": 1.8, "fltTyreGrip": 20.0, "fltMaxLeanDeg": 68.0, "fltSteerResponse": 6.0, "fltTightestTurn": 4.5, "fltStandingTurn": 2.5,
+		"fltWheelbase": 1.05, "fltWider": 0.35, "fltSlideDeg": 13.0, "fltSlideDrag": 1.2, "fltBrushSpeed": 9.0, "fltBrushLoss": 0.4,
+		"fltChaseHeight": 1.75, "fltChaseLookHeight": 0.55,
 	},
 }
 
@@ -147,16 +157,24 @@ const ARR_GEARS: Array[float] = [0.36, 0.5, 0.63, 0.76, 0.88, 1.02]
 @export var fltTyreGrip: float = 16.0
 @export var fltWheelbase: float = 1.42
 
-@export_group("Sidecar")
-## Three wheels: the sidecar class switches it on.
-@export var bolSidecar: bool = false
+@export_group("More than two wheels")
+## It steers instead of leaning, and slides wide where a bike would fall.
+@export var bolSteers: bool = false
+## How fast the steering builds up sideways pull (m/s² each second). 0: it goes by lean, as a bike does.
+@export var fltPullRate: float = 0.0
+## A crash is a spin, with the driver still in the seat.
+@export var bolSpins: bool = false
 @export var fltWider: float = 0.0               # how much further than a bike it reaches to each side (m)
-@export var fltPassengerTime: float = 0.35      # for the passenger to get from the middle to one side (s)
-@export_range(0.5, 1.0) var fltNoPassenger: float = 0.78 # how hard it can turn before they are there, as a share
-@export_range(0.5, 1.0) var fltChairTurn: float = 0.93 # and to the left, with the chair on the inside
 @export var fltSlideDeg: float = 11.0           # how far the tail comes out at the most
 @export var fltSlideDrag: float = 1.6           # m/s² that costs
 @export var fltScrub: float = 7.0               # m/s² lost while it slides wide
+
+@export_group("Sidecar")
+## With a chair on the left and a passenger: the sidecar class switches it on, and bolSteers with it.
+@export var bolSidecar: bool = false
+@export var fltPassengerTime: float = 0.35      # for the passenger to get from the middle to one side (s)
+@export_range(0.5, 1.0) var fltNoPassenger: float = 0.78 # how hard it can turn before they are there, as a share
+@export_range(0.5, 1.0) var fltChairTurn: float = 0.93 # and to the left, with the chair on the inside
 
 @export_group("Tyre warmth")
 ## Off: the tyres always hold as if they were warm.
@@ -214,7 +232,7 @@ var cbBank: Callable
 var cbCorner: Callable
 
 # --- state -----------------------------------------------------------------
-var nodModel: MotorbikeModel                    # what you see now: of a bike, or a SidecarModel
+var nodModel: MotorbikeModel                    # what you see now: of a bike, a SidecarModel or a KartModel
 var nodCamera: Camera3D
 var fltThrottle: float = 0.0                    # 0 .. 1
 var fltBrake: float = 0.0                       # 0 .. 1
@@ -238,7 +256,7 @@ var intGear: int = 1
 var bolGrounded: bool = true
 var bolStanding: bool = false                   # stood on the pegs, in a slow turn
 var fltPassenger: float = 0.0                   # sidecar: where the passenger is, -1 over the chair .. 1 behind the driver
-var fltSlide: float = 0.0                       # sidecar: how far the tail is out, radians, positive in a right turn
+var fltSlide: float = 0.0                       # bolSteers: how far the tail is out, radians, positive in a right turn
 var bolCrashed: bool = false
 var fltCrashClock: float = 0.0
 # overrides (AI and tests)
@@ -249,6 +267,7 @@ var fltSteerOverride: float = 0.0
 
 var _nodBikeModel: MotorbikeModel = null
 var _nodSidecarModel: SidecarModel = null
+var _nodKartModel: KartModel = null
 var _dicOwn: Dictionary = {}                    # the numbers as set on the node: the superbike's
 var _vc3Bank: Vector3 = Vector3.ZERO            # what cbBank gave last
 var _bolRolledIn: bool = false                  # has been faster than fltStandSpeed since it last stopped
@@ -274,6 +293,9 @@ func _ready() -> void:
 		if nodChild is SidecarModel:
 			_nodSidecarModel = nodChild
 			_nodSidecarModel.visible = false
+		elif nodChild is KartModel:
+			_nodKartModel = nodChild
+			_nodKartModel.visible = false
 		elif nodChild is MotorbikeModel:
 			_nodBikeModel = nodChild
 			_nodBikeModel.visible = false
@@ -311,7 +333,7 @@ static func ensure_actions() -> void:
 			InputMap.action_add_event(strAction, evButton)
 
 
-## Makes it a bike of another class, or a sidecar. Best while it stands still.
+## Makes it a bike of another class, a sidecar or a go-kart. Best while it stands still.
 func set_class(enmNew: Class) -> void:
 	for enmOne: Class in DIC_CLASSES:
 		for strNumber: String in DIC_CLASSES[enmOne]:
@@ -333,15 +355,24 @@ func own_number(strNumber: String) -> float:
 
 func _show_model() -> void:
 	var nodWas: MotorbikeModel = nodModel
-	if bolSidecar and _nodSidecarModel == null:
-		_nodSidecarModel = SidecarModel.new()
-		_nodSidecarModel.name = "SidecarModel"
-		add_child(_nodSidecarModel)
-	elif not bolSidecar and _nodBikeModel == null:
-		_nodBikeModel = MotorbikeModel.new()
-		_nodBikeModel.name = "Model"
-		add_child(_nodBikeModel)
-	nodModel = _nodSidecarModel if bolSidecar else _nodBikeModel
+	if enmClass == Class.SIDECAR:
+		if _nodSidecarModel == null:
+			_nodSidecarModel = SidecarModel.new()
+			_nodSidecarModel.name = "SidecarModel"
+			add_child(_nodSidecarModel)
+		nodModel = _nodSidecarModel
+	elif enmClass == Class.KART:
+		if _nodKartModel == null:
+			_nodKartModel = KartModel.new()
+			_nodKartModel.name = "KartModel"
+			add_child(_nodKartModel)
+		nodModel = _nodKartModel
+	else:
+		if _nodBikeModel == null:
+			_nodBikeModel = MotorbikeModel.new()
+			_nodBikeModel.name = "Model"
+			add_child(_nodBikeModel)
+		nodModel = _nodBikeModel
 	nodModel.show_class(enmClass)
 	if nodWas != null and nodWas != nodModel:
 		nodModel.bolHeadlight = nodWas.bolHeadlight
@@ -349,9 +380,9 @@ func _show_model() -> void:
 	nodModel.visible = true
 
 
-## The lean to give a model: a sidecar's shows how hard it turns, by where the passenger is and how it slides.
+## The lean to give a model: one that steers shows how hard it turns, by how it slides and where a passenger is.
 func model_lean() -> float:
-	return fltLean if bolSidecar else fltShownLean
+	return fltLean if bolSteers else fltShownLean
 
 
 ## Puts the bike on the ground there, upright, at this speed. Only the heading of trnTo is used.
@@ -412,6 +443,13 @@ func hold() -> float:
 ## asks for the left, above 0 for the right.
 func most_lean(fltSide: float = 0.0) -> float:
 	return minf(_lean_limit(fltSide), atan(maxf(fltTyreGrip * hold() * 0.95 * side_hold(fltSide) / FLT_GRAVITY + _bank_help(fltSide), 0.05)))
+
+
+## How far to turn the bars (-1 to 1) for this lean, with fltFirm of what is still missing on top. It may ask for more than there is.
+func steer_for(fltWanted: float, fltFirm: float = 0.0) -> float:
+	if fltPullRate <= 0.0:
+		return fltWanted / most_lean(fltWanted) + (fltWanted - fltLean) * fltFirm
+	return (tan(fltWanted) + (tan(fltWanted) - tan(fltLean)) * fltFirm) / tan(most_lean(fltWanted))
 
 
 ## The furthest it can lean to this side before it touches the road.
@@ -520,18 +558,24 @@ func _lean(fltDelta: float) -> void:
 	var fltMost: float = minf(_lean_limit(fltSteer), atan(fltSpeed * fltSpeed / (_tightest() * FLT_GRAVITY)))
 	fltMost = minf(fltMost, atan(maxf(fltTyreGrip * hold() * fltGrip * 0.95 * side_hold(fltSteer) / FLT_GRAVITY + _bank_help(fltSteer), 0.05)))
 	var fltRate: float = deg_to_rad(lerpf(fltLeanRateDeg, fltFastLeanRateDeg, fltFast)) * (1.0 if bolGrounded else 0.35)
-	var fltWanted: float = fltSteer * fltMost
+	var fltWanted: float = fltSteer * fltMost if fltPullRate <= 0.0 else atan(fltSteer * tan(fltMost))
 	if fltBank > 0.0 and fltWanted * _vc3Bank.dot(forward().cross(Vector3.UP)) < 0.0: # No room to lean into the bank.
 		fltWanted *= lerpf(1.0, 0.3, fltBank)
 	# (A bank holds the tyres up, where flat grass would let them go.)
 	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and side_pull() > fltTyreGrip * hold() * fltGrip * 1.12
-	if bolSliding and not bolSidecar: # A sliding bike is slow to pick up.
+	if bolSliding and not bolSteers: # A sliding bike is slow to pick up.
 		fltRate *= 0.35
 	# Eased as it gets there, so it settles instead of stopping dead.
-	fltLean = move_toward(fltLean, fltWanted, minf(fltRate, absf(fltWanted - fltLean) * 9.0) * fltDelta)
+	if fltPullRate <= 0.0:
+		fltLean = move_toward(fltLean, fltWanted, minf(fltRate, absf(fltWanted - fltLean) * 9.0) * fltDelta)
+	else: # The same with the pull: near the most, a little more lean would be a lot more of it.
+		var fltPull: float = FLT_GRAVITY * tan(fltLean)
+		var fltPullWanted: float = FLT_GRAVITY * tan(fltWanted)
+		fltRate = fltPullRate * (1.0 if bolGrounded else 0.35)
+		fltLean = atan(move_toward(fltPull, fltPullWanted, minf(fltRate, absf(fltPullWanted - fltPull) * 12.0) * fltDelta) / FLT_GRAVITY)
 	if not bolGrounded:
 		return
-	if bolSidecar: # With three wheels it slides wide, and does not fall.
+	if bolSteers: # With three wheels or more it slides wide, and does not fall.
 		if bolSliding:
 			fltSpeed = move_toward(fltSpeed, 0.0, fltScrub * fltDelta)
 		return
@@ -556,7 +600,7 @@ func _stand() -> void:
 		_bolRolledIn = true
 	elif fltSpeed < 0.4:
 		_bolRolledIn = false
-	if bolSidecar:
+	if bolSteers:
 		bolStanding = false
 	elif bolStanding:
 		bolStanding = bolGrounded and _bolRolledIn and fltSpeed < fltStandSpeed * 1.15 and absf(fltSteer) > 0.15
@@ -583,7 +627,7 @@ func _drive(fltDelta: float) -> void:
 	fltPush += fltThrottle * minf(fltLaunch * lerpf(0.4, 1.0, fltGrip * hold()), fltPower / maxf(fltGoing, 1.0))
 	fltPush -= FLT_GRAVITY * sin(fltSlope)
 	var fltHold: float = fltCoasting * (1.0 - fltThrottle) + fltGrassDrag * clampf((1.0 - fltGrip) * 2.0, 0.0, 1.0) * clampf(fltGoing / 10.0, 0.0, 1.0)
-	if bolSidecar:
+	if bolSteers:
 		fltHold += fltSlideDrag * absf(fltSlide) / maxf(deg_to_rad(fltSlideDeg), 0.01)
 	# What turning leaves over for the brakes.
 	var fltTurning: float = clampf(side_pull() / maxf(fltTyreGrip * hold() * fltGrip, 0.1), 0.0, 0.97)
@@ -806,7 +850,7 @@ func _pose(fltDelta: float) -> void:
 	# (Only what you see goes up a bank, so that a bank can't throw it into the air.)
 	nodModel.position.y = lerpf(nodModel.position.y, _vc3Bank.y if not bolCrashed else 0.0, _ease(14.0, fltDelta))
 	fltShownLean = fltLean * lerpf(fltSlowLean, 1.0, smoothstep(fltSlowSpeed, fltFullLeanSpeed, absf(fltSpeed)))
-	if bolSidecar: # It only rolls a little, outwards, and its tail slides out with the throttle.
+	if bolSteers: # It only rolls a little, outwards, and its tail slides out with the throttle.
 		fltShownLean = fltLean * -0.045 + fltCamber
 		var fltOut: float = fltLean / deg_to_rad(fltMaxLeanDeg) * fltThrottle * smoothstep(8.0, 22.0, fltSpeed) if bolGrounded and not bolCrashed else 0.0
 		fltSlide = lerpf(fltSlide, deg_to_rad(fltSlideDeg) * fltOut, _ease(5.0, fltDelta))
@@ -820,7 +864,7 @@ func _pose(fltDelta: float) -> void:
 		return
 	# The front lifts under hard acceleration and over a crest, and dives under the brakes.
 	var fltLift: float = 0.0
-	if bolGrounded and not bolSidecar:
+	if bolGrounded and not bolSteers:
 		fltLift = deg_to_rad(16.0) * smoothstep(6.0, 9.5, _fltPull) * (1.0 - lean_share())
 	elif not bolGrounded:
 		fltLift = clampf(deg_to_rad(4.0) + fltThrottle * deg_to_rad(7.0) - fltAirTime * 0.05, -0.1, 0.25)
@@ -834,7 +878,7 @@ func _pose(fltDelta: float) -> void:
 		"dive": clampf(-_fltPull / fltBraking, 0.0, 1.0), "steer": fltSteer,
 		"tuck": smoothstep(0.35, 0.75, fltShare) * (1.0 - lean_share()) * (1.0 - fltBrake),
 		"speed": fltSpeed, "air": not bolGrounded,
-		"standing": bolStanding, "passenger": fltPassenger, "slide": fltSlide,
+		"standing": bolStanding, "passenger": fltPassenger, "slide": fltSlide, "camber": fltCamber,
 	}, fltDelta)
 
 

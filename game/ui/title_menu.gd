@@ -146,8 +146,8 @@ func _ready() -> void:
 	_btnGear.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btnGear.custom_minimum_size.x = 56.0
 	_btnGear.size_flags_horizontal = Control.SIZE_FILL
-	_btnGear.tooltip_text = "Set up this bike"
-	_rowBike = _row("Bike", Ui.side_by_side([_optBike, _btnGear]))
+	_btnGear.tooltip_text = "Set up this vehicle"
+	_rowBike = _row("Vehicle", Ui.side_by_side([_optBike, _btnGear]))
 	boxCard.add_child(_rowBike)
 	boxCard.add_child(_row("Time of day", Ui.choice(GameSettings.ARR_TIME_NAMES, GameSettings.intTime, func(intPick: int) -> void:
 		GameSettings.intTime = intPick
@@ -278,7 +278,7 @@ func _make_gear() -> void:
 		options_changed.emit())
 	_sldHelp = boxHelp.get_child(0) as HSlider
 	boxGear.add_child(boxHelp)
-	boxGear.add_child(Ui.words("0 leaves it all to you, 1 rides by itself. Each bike keeps its own.", 17, Ui.COL_FAINT))
+	boxGear.add_child(Ui.words("0 leaves it all to you, 1 rides by itself. Each vehicle keeps its own.", 17, Ui.COL_FAINT))
 
 
 static func _gear_icon() -> Texture2D:
@@ -507,8 +507,8 @@ func _about(objRoute: RoadRoute) -> String:
 
 static func _riding_keys() -> String:
 	if GameSettings.touch_shown():
-		return "On the bike: hold the left or right half of the screen to lean, further out for more. Up arrow: accelerate. Down arrow: brakes."
-	return "On the bike: W throttle, S brakes, A and D lean, C rider's view, Esc pause.\nGamepad: triggers, left stick, Y, Start."
+		return "Riding: hold the left or right half of the screen to lean or steer, further out for more. Up arrow: accelerate. Down arrow: brakes."
+	return "Riding: W throttle, S brakes, A and D lean or steer, C rider's view, Esc pause.\nGamepad: triggers, left stick, Y, Start."
 
 
 func _on_ride() -> void:
