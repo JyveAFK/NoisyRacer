@@ -7,6 +7,7 @@ render_mode cull_back;
 #include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://game/shaders/season.gdshaderinc"
+#include "res://game/shaders/tunnel.gdshaderinc"
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 sun_direction = vec3(0.3, 0.8, 0.3);
@@ -46,6 +47,7 @@ uniform vec3 gorse_green_color : source_color = vec3(0.13, 0.21, 0.06);
 
 varying vec3 world_pos;
 varying float sun_shade;
+varying float dark; // In a tunnel: how little of the daylight is left.
 varying flat int stuff;
 varying flat vec3 tint_raw; // The colour of its own that this face has (from RENDER on).
 
@@ -172,6 +174,7 @@ vec3 city_front(vec2 at, vec3 wall, vec3 sky, inout float rough, inout vec3 glow
 }
 
 void fragment() {
+	dark = 0.0;
 	vec3 tint = pow(tint_raw, vec3(2.2));
 	float lit_window = 0.0;
 	vec3 glow = vec3(0.0);
@@ -333,6 +336,18 @@ void fragment() {
 		float rib = rows(UV.x / 0.9, 0.42);
 		colour = tint * (0.84 + 0.16 * rib) * (0.92 + 0.16 * mid);
 		rough = 0.6;
+	} else if (stuff == 27) { // Inside a tunnel: UV.x from its nearest mouth, UV.y from the tarmac out, up and in.
+		float up = UV.y - 1.35;
+		vec3 panel = vec3(0.74, 0.75, 0.70) * (1.0 - 0.25 * (1.0 - rows(UV.x / 2.0, 0.49))) * (1.0 - 0.2 * (1.0 - rows(up / 1.5, 0.485)));
+		colour = up < 0.0 ? vec3(0.30, 0.30, 0.29) : (up < 3.0 ? panel : vec3(0.34, 0.33, 0.31));
+		colour = mix(colour, vec3(0.12, 0.30, 0.42), step(abs(up - 1.05), 0.16));
+		colour *= 0.85 + 0.3 * texture(detail_noise, vec2(UV.x, UV.y) / 7.0).r;
+		dark = tunnel_dark(UV.x);
+		glow = colour * tunnel_light(UV.x);
+		rough = 0.5;
+	} else if (stuff == 28) { // Always lit.
+		colour = tint * 0.5;
+		glow = tint * 1.9;
 	} else {
 		colour = vec3(0.8, 0.78, 0.7);
 		glow = vec3(1.0, 0.8, 0.5) * 3.0 * lamps_lit;
@@ -343,7 +358,7 @@ void fragment() {
 		colour *= mix(1.0, 0.7, road_wet);
 		rough = mix(rough, 0.4, road_wet);
 	}
-	if (snow_lie.x > 0.0 && stuff != 1 && stuff != 10 && stuff != 15) {
+	if (snow_lie.x > 0.0 && stuff != 1 && stuff != 10 && stuff != 15 && stuff < 27) {
 		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 		if (stuff == 8 || stuff == 11 || stuff == 16) { // Upright blades and twigs: on their tips.
 			up = 0.35 + 0.5 * UV.y;
@@ -361,7 +376,7 @@ void fragment() {
 	if (fade_in.y > 0.0 && dots >= smoothstep(fade_in.x, fade_in.y, length(VERTEX))) {
 		discard;
 	}
-	ALBEDO = scene_colour(colour);
+	ALBEDO = scene_colour(colour) * (1.0 - 0.8 * dark);
 	ROUGHNESS = rough;
 	SPECULAR = 0.2;
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
@@ -369,6 +384,6 @@ void fragment() {
 }
 
 void light() {
-	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade : 1.0;
+	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade * (1.0 - dark) : 1.0 + 4.0 * dark; // (A bike's headlight stays as it was.)
 	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * shade;
 }

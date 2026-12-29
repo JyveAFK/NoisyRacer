@@ -6,9 +6,11 @@ shader_type spatial;
 #include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
 #include "res://game/shaders/season.gdshaderinc"
+#include "res://game/shaders/tunnel.gdshaderinc"
 
 // UV2.x is how much wider than usual it is on each side (m): the middle is then painted on top as well. UV2.y
 // counts up over the last metres of a road that ends by itself, to "ending" at its end.
+// Below 0 it is in a tunnel: so many metres in from the nearest mouth.
 
 uniform vec3 tarmac_color : source_color = vec3(0.20, 0.20, 0.21);
 uniform vec3 worn_color : source_color = vec3(0.29, 0.285, 0.28);
@@ -28,6 +30,7 @@ uniform float nearer : hint_range(0.0, 0.1) = 0.02;
 
 varying vec3 world_pos;
 varying float sun_shade;
+varying float dark; // In a tunnel: how little of the daylight is left.
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -42,6 +45,7 @@ float line(float off, float half_line, float pixel) {
 }
 
 void fragment() {
+	dark = UV2.y < 0.0 ? tunnel_dark(-UV2.y) : 0.0;
 	float across = UV.x;
 	float pixel = max(fwidth(UV.x), 0.002);
 	float grain = texture(detail_noise, world_pos.xz / 3.0).r;
@@ -104,7 +108,8 @@ void fragment() {
 	}
 	float rough = 0.9;
 	float shine = 0.25;
-	if (road_wet > 0.0) {
+	EMISSION = UV2.y < 0.0 ? scene_colour(colour * tunnel_light(-UV2.y)) : vec3(0.0);
+	if (road_wet > 0.0 && dark < 0.5) {
 		vec2 at = world_pos.xz + world_origin;
 		float puddle = wet_look(texture(detail_noise, at / 23.0).r * 0.7 + patches * 0.3, colour, rough, shine);
 		// Drops make the water uneven, close by.
@@ -112,7 +117,7 @@ void fragment() {
 		rings *= puddle * raining * 0.12 * smoothstep(40.0, 5.0, length(VERTEX));
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(rings.x, 0.0, rings.y, 0.0)).xyz);
 	}
-	ALBEDO = scene_colour(colour);
+	ALBEDO = scene_colour(colour) * (1.0 - 0.8 * dark);
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
@@ -120,7 +125,7 @@ void fragment() {
 }
 
 void light() {
-	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade : 1.0;
+	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade * (1.0 - dark) : 1.0 + 4.0 * dark; // (A bike's headlight stays as it was.)
 	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * shade;
 	SPECULAR_LIGHT += wet_glint(NORMAL, LIGHT, VIEW, ROUGHNESS) * ATTENUATION * LIGHT_COLOR * shade;
 }

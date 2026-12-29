@@ -111,6 +111,18 @@ func _check_ride() -> void:
 	_nodMain.nodWeather.settle()
 	await _wait(1.0)
 	_expect(_nodSound.dicNow["rain"] > 0.05 and _nodSound.dicNow["tyre_wet"] > 0.01, "rain, and a wet road")
+	# As if every road was in a tunnel.
+	for objRoad: RoadLine in _nodMain.get_net().arrRoads:
+		objRoad.vc2Tunnels.append(Vector2(0.0, objRoad.length()))
+	await _wait(1.0)
+	var intOwn: int = AudioServer.get_bus_index(RideSound.STR_OWN)
+	var fxEcho: AudioEffectReverb = AudioServer.get_bus_effect(intOwn, 3) as AudioEffectReverb
+	_expect(AudioServer.is_bus_effect_enabled(intOwn, 3) and is_equal_approx(fxEcho.wet, _nodSound.fltEcho), "in a tunnel the engine comes back off the walls")
+	_expect(_nodSound.dicNow["rain"] < 0.01 and _nodSound.dicNow["tyre_wet"] < 0.01 and _nodMain.nodBike.fltSurface == 1.0, "no rain in there, and a dry road")
+	for objRoad: RoadLine in _nodMain.get_net().arrRoads:
+		objRoad.vc2Tunnels.clear()
+	await _wait(1.0)
+	_expect(not AudioServer.is_bus_effect_enabled(intOwn, 3) and _nodSound.dicNow["rain"] > 0.05, "outside again there is no echo, and the rain is back")
 	_nodMain.nodWeather.fltHold = 0.0
 	_nodMain.nodWeather.settle()
 

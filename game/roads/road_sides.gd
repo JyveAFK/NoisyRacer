@@ -171,7 +171,7 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		for dicStretch: Dictionary in arrStretches[intRoad]:
 			_furnish(resIsland, objRoad, intRoad, dicStretch)
 		for fltSide: float in [-1.0, 1.0]:
-			for vc2Bridge: Vector2 in objRoad.vc2Bridges:
+			for vc2Bridge: Vector2 in objRoad.walled():
 				var objParapet: Run = _run(Part.PARAPET, FLT_PARAPET, FLT_PARAPET_WIDE, FLT_PARAPET_HIGH)
 				var vc2Stands: Vector2 = objRoad.parapet(vc2Bridge, fltSide)
 				_keep(_whole(objParapet, kind_at(intRoad, vc2Bridge.x), intRoad, fltSide, vc2Stands.x, vc2Stands.y, PackedVector2Array()))
@@ -492,8 +492,8 @@ static func _part_of(objWhole: Run, fltFrom: float, fltTo: float) -> Run:
 
 
 func _keep(objRun: Run) -> void:
-	if objRun.intPart != Part.PARAPET: # Nothing else is on a bridge.
-		for vc2Bridge: Vector2 in _arrRoads[objRun.intRoad].vc2Bridges:
+	if objRun.intPart != Part.PARAPET: # Nothing else is on a bridge or in a tunnel.
+		for vc2Bridge: Vector2 in _arrRoads[objRun.intRoad].walled():
 			var vc2Clear: Vector2 = Vector2(vc2Bridge.x - FLT_PARAPET_MORE, vc2Bridge.y + FLT_PARAPET_MORE)
 			if objRun.fltFrom < vc2Clear.y - 0.01 and objRun.fltTo > vc2Clear.x + 0.01:
 				for vc2Left: Vector2 in [Vector2(objRun.fltFrom, vc2Clear.x), Vector2(vc2Clear.y, objRun.fltTo)]:

@@ -158,7 +158,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 				vc3Normals.append(vc3Up)
 				vc2Uvs.append(Vector2(fltAcross, fltAt))
 				colPaint.append(colHere if not objRoad.bolLane else Color(colHere.r, 0.0, 0.0, 0.0))
-				vc2Wider.append(Vector2(fltHalf - RoadNet.FLT_HALF_WIDTH, maxf(FLT_ENDING - objRoad.length() + fltAt, 0.0) if objRoad.bolDeadEnd else 0.0))
+				vc2Wider.append(Vector2(fltHalf - RoadNet.FLT_HALF_WIDTH, maxf(FLT_ENDING - objRoad.length() + fltAt, 0.0) if objRoad.bolDeadEnd else -_far_in(objRoad, fltAt)))
 		colLast = colNext
 		if intCut < fltCuts.size() - 1:
 			var intBase: int = vc3Vertices.size() - 4
@@ -184,6 +184,14 @@ static func _sparse(objRoad: RoadLine, fltCuts: PackedFloat32Array, bytBuiltUp: 
 					continue
 		fltOut.append(fltAt)
 	return fltOut
+
+
+## How far in from the nearest mouth of a tunnel this is (m), 0 outside.
+static func _far_in(objRoad: RoadLine, fltAt: float) -> float:
+	for vc2Tunnel: Vector2 in objRoad.vc2Tunnels:
+		if fltAt > vc2Tunnel.x and fltAt < vc2Tunnel.y:
+			return minf(fltAt - vc2Tunnel.x, vc2Tunnel.y - fltAt)
+	return 0.0
 
 
 ## The tarmac where roads meet, with rounded corners: its mesh arrays, round vc3Middle. Safe on any thread.

@@ -1,7 +1,8 @@
 class_name RoadGround
 extends RefCounted
 ## How the roads change the land: level under the tarmac and the verges, cut into banks above and
-## built up on slopes below (but not on a bridge), and nothing at all more than FLT_REACH from a road.
+## built up on slopes below (but not on a bridge), and nothing at all more than FLT_REACH from a road. Beside a tunnel
+## it goes steeply up again, for TunnelMesh to cover.
 ##
 ## Drop it in: you don't; RoadNet makes it and IslandSettings.height() asks it. The terrain builds
 ## its cells on several threads, and threads sharing one object queue up, so each gets its own
@@ -32,9 +33,12 @@ const FLT_UNDER_BRIDGE: float = 2.5
 const FLT_BRIDGE_BANK: float = 1.1
 ## Beside water a road holds the ground up for so many metres past where it is level.
 const FLT_HELD: float = 2.5
+## Beside a tunnel the banks are so many times as steep.
+const FLT_STEEP: float = 8.0
 ## Numbers kept for each piece: x, height, z of both ends, how far it is level, and on a bridge how far each end of it
-## is from the bridge's nearest end (elsewhere -1). A square's list has the pieces on bridges first.
+## is from the bridge's nearest end (elsewhere -1, and -2 in a tunnel). A square's list has the pieces on bridges first.
 const INT_EACH: int = 9
+const INT_TUNNEL: int = -300 # (Between -1 and -2, in units of FLT_UNIT.)
 
 var _intWide: int = ceili(IslandMap.FLT_HALF_X * 2.0 / FLT_BUCKET)
 var _intLong: int = ceili(IslandMap.FLT_HALF_Z * 2.0 / FLT_BUCKET)
@@ -59,7 +63,8 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 		var intLast: int = objRoad.vc3Points.size() - 1
 		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else FLT_FLAT
 		for intPoint: int in range(0, intLast, 2):
-			if objRoad.on_bridge(float(intPoint) * objRoad.fltStep + 0.1) and objRoad.on_bridge(float(mini(intPoint + 2, intLast)) * objRoad.fltStep - 0.1):
+			var fltMiddle: float = float(intPoint + 1) * objRoad.fltStep
+			if RoadLine.is_in(objRoad.vc2Bridges, float(intPoint) * objRoad.fltStep + 0.1, 0.0) and RoadLine.is_in(objRoad.vc2Bridges, float(mini(intPoint + 2, intLast)) * objRoad.fltStep - 0.1, 0.0):
 				continue
 			var fltFlat: float = fltPlain
 			var fltBay: float = 0.0
@@ -68,7 +73,7 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 				fltFlat = maxf(fltFlat, fltPlain - RoadNet.FLT_HALF_WIDTH + objRoad.half(fltAt) + maxf(objRoad.gravel(-1.0, fltAt), objRoad.gravel(1.0, fltAt)))
 				fltBay = maxf(fltBay, maxf(objRoad.pit(-1.0, fltAt), objRoad.pit(1.0, fltAt)))
 			# (Room for a bay only on its own side: what is level moves over by half of it.)
-			_add(objRoad.vc3Points[intPoint] + _to_bay(objRoad, intPoint), objRoad.vc3Points[mini(intPoint + 2, intLast)] + _to_bay(objRoad, mini(intPoint + 2, intLast)), fltFlat + fltBay * 0.5, dicSquares)
+			_add(objRoad.vc3Points[intPoint] + _to_bay(objRoad, intPoint), objRoad.vc3Points[mini(intPoint + 2, intLast)] + _to_bay(objRoad, mini(intPoint + 2, intLast)), fltFlat + fltBay * 0.5, dicSquares, -Vector2.ONE * (2.0 if objRoad.in_tunnel(fltMiddle) else 1.0))
 	for dicNode: Dictionary in arrNodes:
 		if not dicNode.has("end"):
 			var fltDisc: float = float(dicNode.turn) * FLT_TURNING if dicNode.has("turn") else FLT_JUNCTION
@@ -179,6 +184,8 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 				fltNearBed = fltBed
 			continue
 		# A gentle foot, then a bank, then as steep as it needs to be.
+		if _intPieces[intAt + 7] < INT_TUNNEL:
+			fltOut *= FLT_STEEP
 		var fltFree: float = 0.6 * fltOut * fltOut / (fltOut + 4.0) + fltOut * fltOut * fltOut * 0.0008
 		fltLeast = maxf(fltLeast, fltBed - fltFree)
 		fltMost = minf(fltMost, fltBed + fltFree)

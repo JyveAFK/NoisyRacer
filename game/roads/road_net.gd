@@ -64,6 +64,17 @@ const FLT_NEAR: float = 64.0
 const INT_EASE: int = 40
 
 
+## Is this place (in the world) in a tunnel, under its roof?
+func is_covered(vc3At: Vector3) -> bool:
+	for objRoad: RoadLine in arrRoads:
+		for vc2Tunnel: Vector2 in objRoad.vc2Tunnels:
+			for intPoint: int in range(floori(vc2Tunnel.x / objRoad.fltStep), ceili(vc2Tunnel.y / objRoad.fltStep) + 1):
+				var vc3Point: Vector3 = objRoad.vc3Points[mini(intPoint, objRoad.vc3Points.size() - 1)]
+				if absf(vc3At.x - vc3Point.x) < 6.0 and absf(vc3At.z - vc3Point.z) < 6.0 and vc3At.y < vc3Point.y + TunnelMesh.FLT_HIGH:
+					return true
+	return false
+
+
 static func path_for(intSeed: int) -> String:
 	return IslandMap.STR_FOLDER.path_join("roads_%d.map" % intSeed)
 
@@ -299,6 +310,8 @@ static func whole(arrAll: Array[RoadLine], intWhole: int) -> RoadLine:
 	for intRoad: int in intLengths:
 		for vc2Bridge: Vector2 in arrAll[intRoad].vc2Bridges:
 			objOut.vc2Bridges.append(vc2Bridge + Vector2.ONE * arrAll[intRoad].fltBefore)
+		for vc2Tunnel: Vector2 in arrAll[intRoad].vc2Tunnels:
+			objOut.vc2Tunnels.append(vc2Tunnel + Vector2.ONE * arrAll[intRoad].fltBefore)
 		objOut.vc3Points.append_array(arrAll[intRoad].vc3Points.slice(0 if intRoad == intWhole else 1))
 	return objOut
 

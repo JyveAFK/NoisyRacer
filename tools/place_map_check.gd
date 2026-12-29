@@ -285,16 +285,8 @@ func _check_bad(strPath: String) -> void:
 		dicAbout["course"] = dicCourse
 		_write(strPath, dicAbout, _heights())
 		_expect(PlaceMap.open(strPath).strFault.is_empty() == bool(arrLanes[1]), "lanes %s are %s" % [arrLanes[0], "read" if bool(arrLanes[1]) else "refused"])
-	for arrBridges: Array in [[[[100.0, 160.0]], true], [[], true], [[[160.0, 100.0]], false], [[[100.0]], false], [["here"], false], [7, false]]:
-		var dicAbout: Dictionary = _about()
-		var dicCourse: Dictionary = _course()
-		dicCourse.roads[0]["bridges"] = arrBridges[0]
-		dicAbout["course"] = dicCourse
-		dicAbout["landmarks"] = [{"kind": "dock_tower", "name": "Tower", "x": 5.0, "z": 6.0, "turn": 0.5}, 3]
-		_write(strPath, dicAbout, _heights())
-		var objWith: PlaceMap = PlaceMap.open(strPath)
-		_expect(objWith.strFault.is_empty() == bool(arrBridges[1]), "bridges %s are %s" % [arrBridges[0], "read" if bool(arrBridges[1]) else "refused"])
-		_expect(not bool(arrBridges[1]) or (objWith.arrLandmarks.size() == 1 and objWith.arrLandmarks[0].at == Vector2(5.0, 6.0)), "and the one landmark")
+	for strParts: String in ["bridges", "tunnels"]:
+		_check_parts(strPath, strParts)
 	_check_places(strPath)
 	# How big a road is and where one gives way: what is no number, or not true, is as if it were missing.
 	for arrPriority: Array in [[{}, [-1, -1], [false, false]], [{"rank_from": 1, "rank_to": 3, "gives_to": true}, [1, 3], [false, true]], [{"rank_from": "big", "gives_from": 1, "gives_to": []}, [-1, -1], [false, false]]]:
@@ -318,6 +310,20 @@ func _check_bad(strPath: String) -> void:
 		dicAbout["course"] = dicCourse
 		_write(strPath, dicAbout, _heights())
 		_expect(not PlaceMap.open(strPath).strFault.is_empty(), "%s of %s are refused" % arrWrong)
+
+
+## Where a road is on a bridge or in a tunnel: from and to.
+func _check_parts(strPath: String, strParts: String) -> void:
+	for arrParts: Array in [[[[100.0, 160.0]], true], [[], true], [[[160.0, 100.0]], false], [[[100.0]], false], [["here"], false], [7, false]]:
+		var dicAbout: Dictionary = _about()
+		var dicCourse: Dictionary = _course()
+		dicCourse.roads[0][strParts] = arrParts[0]
+		dicAbout["course"] = dicCourse
+		dicAbout["landmarks"] = [{"kind": "dock_tower", "name": "Tower", "x": 5.0, "z": 6.0, "turn": 0.5}, 3]
+		_write(strPath, dicAbout, _heights())
+		var objWith: PlaceMap = PlaceMap.open(strPath)
+		_expect(objWith.strFault.is_empty() == bool(arrParts[1]), "%s %s are %s" % [strParts, arrParts[0], "read" if bool(arrParts[1]) else "refused"])
+		_expect(not bool(arrParts[1]) or (objWith.arrLandmarks.size() == 1 and objWith.arrLandmarks[0].at == Vector2(5.0, 6.0)), "and the one landmark")
 
 
 static func _node(fltX: float, dicMore: Dictionary) -> Dictionary:
@@ -354,6 +360,7 @@ func _check_ride(strPath: String) -> void:
 	RideStats.strFolder = "user://place-map-check"
 	var dicAbout: Dictionary = _about()
 	dicAbout["course"] = _course()
+	dicAbout.course.roads[1]["tunnels"] = [[420.0, 600.0]]
 	DirAccess.remove_absolute(strPath)
 	# Bus stops: two beside the north road, one of a road that goes another way, and one far from any.
 	dicAbout["stops"] = [{"name": "Test Lane", "x": -120.0, "z": -145.0, "way": 90.0, "shelter": true}, {"name": "Test Lane", "x": -80.0, "z": -135.0, "way": 270.0, "shelter": false}, {"name": "Across", "x": 60.0, "z": -145.0, "way": 0.0, "shelter": false}, {"name": "Far", "x": 0.0, "z": 0.0, "way": 90.0}, 3]
@@ -388,6 +395,7 @@ func _check_ride(strPath: String) -> void:
 	_expect(Vector2(objRoute.at(0.0).x, objRoute.at(0.0).z).distance_to(Vector2(200.0, 140.0)) < 4.0, "it starts where the file says")
 	ctlTitle._on_route(0)
 	await _check_houses(nodMain)
+	_check_tunnel(objNet, nodMain.nodTerrain.settings as PlaceSettings)
 	ctlTitle.ride_pressed.emit()
 	await _ready_again(nodMain)
 	_expect(nodMain.nodBike.objRoute != null, "the bike is on it")
@@ -401,6 +409,29 @@ func _check_ride(strPath: String) -> void:
 		DirAccess.remove_absolute(RideStats.strFolder.path_join(strFile))
 	DirAccess.remove_absolute(RideStats.strFolder)
 	RideStats.strFolder = strWas
+
+
+## The south road's tunnel: a roof over the road, walls beside it, and the land cut down to it.
+func _check_tunnel(objNet: RoadNet, resPlace: PlaceSettings) -> void:
+	var objRoad: RoadLine = RoadNet.whole(objNet.arrRoads, 1)
+	_expect(objRoad.vc2Tunnels.size() == 1 and objRoad.in_tunnel(500.0) and not objRoad.in_tunnel(400.0), "the south road has its tunnel")
+	var vc3In: Vector3 = objRoad.at(500.0)
+	_expect(objNet.is_covered(vc3In + Vector3.UP * 2.0) and not objNet.is_covered(vc3In + Vector3.UP * 9.0) and not objNet.is_covered(objRoad.at(390.0) + Vector3.UP * 2.0), "one is under its roof there, not on top of it or before it")
+	_expect(resPlace.height(vc3In.x, vc3In.z) < vc3In.y, "the road is clear of the land")
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	var bolWalls: bool = objNet.objSides.find(vc3In, objSpot)
+	for fltSide: float in [-1.0, 1.0]:
+		var vc3Side: Vector3 = Vector3(objSpot.vc2Right.x, 0.0, objSpot.vc2Right.y) * fltSide
+		bolWalls = bolWalls and objNet.objSides.hit(objSpot, vc3In + vc3Side * 3.0, vc3In + vc3Side * 5.0, 0.5) != Vector2.ZERO
+	_expect(bolWalls, "with a wall on both sides")
+	var objMesh: TunnelMesh = TunnelMesh.new()
+	var arrInside: Array = objMesh.inside(objRoad, objRoad.vc2Tunnels[0])
+	var fltLow: float = INF # The lowest part over the road's middle, and whether anything stands in the way at the mouths.
+	for vc3Corner: Vector3 in arrInside[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		var vc3Here: Vector3 = vc3Corner + objMesh.vc3Middle
+		if absf(vc3Here.z - 140.0) < 2.0:
+			fltLow = minf(fltLow, vc3Here.y - 30.0)
+	_expect(fltLow > 4.0, "and %.1f m of room over the road, all the way through" % fltLow)
 
 
 ## A house in the map file's own numbers, looking south.

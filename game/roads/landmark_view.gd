@@ -1,6 +1,6 @@
 class_name LandmarkView
 extends Node3D
-## Shows what a real place is known by from far off, always there: the bridges of its roads and its landmarks
+## Shows what a real place is known by from far off, always there: the bridges and tunnels (TunnelMesh) of its roads and its landmarks
 ## (LandmarkMesh), and a big city's viaducts (CityWorks). There are few enough of them to be made at the start.
 ##
 ## Drop it in: TownView adds one. It needs nodTerrain and nodSides set, then show_all().
@@ -35,6 +35,14 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 			var arrMesh: Array = objMesh.bridge(objRoad, vc2Bridge)
 			_add(arrMesh, objMesh.vc3Middle, _matBridge, VC2_FADE_BRIDGE.y + 200.0)
 			vc2iCount.x += 1
+		for vc2Tunnel: Vector2 in objRoad.vc2Tunnels:
+			var resLand: IslandSettings = nodTerrain.settings as IslandSettings
+			var objInside: TunnelMesh = TunnelMesh.new()
+			var arrInside: Array = objInside.inside(objRoad, vc2Tunnel)
+			_add(arrInside, objInside.vc3Middle, _matBridge, VC2_FADE_BRIDGE.y + 200.0 + vc2Tunnel.y - vc2Tunnel.x)
+			var objHill: TunnelMesh = TunnelMesh.new()
+			var arrHill: Array = objHill.outside(objRoad, vc2Tunnel, resLand.natural_height, resLand.height)
+			_add(arrHill, objHill.vc3Middle, _matBridge, VC2_FADE_BRIDGE.y + 200.0 + vc2Tunnel.y - vc2Tunnel.x)
 	for dicOne: Dictionary in arrLandmarks:
 		var vc2At: Vector2 = dicOne.at
 		if str(dicOne.kind) == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.SUSPENSION_BRIDGE]:
