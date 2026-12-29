@@ -32,6 +32,7 @@ func _run() -> void:
 		await process_frame
 	nodMain.choose_route(0)
 	_check_laps(nodMain)
+	_check_first_server(nodMain)
 	if strServer.is_empty():
 		print("[share_check] no --server given: the rest needs one")
 	else:
@@ -65,6 +66,35 @@ func _check_typed() -> void:
 	_expect(NoisyServer.clean_code(" abc23 ") == "ABC23" and NoisyServer.clean_code("ABC10") == "" and NoisyServer.clean_code("ABCD") == "" and NoisyServer.clean_code(NoisyServer.new_code()) != "", "share codes as typed")
 	_expect(NoisyServer.new_key().length() == 64 and NoisyServer.new_key() != NoisyServer.new_key(), "keys")
 	_expect(NoisyServer.clean_name("  A\nn\tn ") == "Ann", "names")
+
+
+## The address in server_settings.tres reaches a player who typed none, also when another version of the game has another.
+func _check_first_server(nodMain: Main) -> void:
+	var objServer: ServerSettings = GhostShare.objServer
+	var strBefore: String = objServer.strAddress
+	var strUsed: PackedStringArray = PackedStringArray()
+	for strAddress: String in ["old.example.com", "new.example.com", ""] as Array[String]:
+		objServer.strAddress = strAddress
+		strUsed.append(_address_after_start(nodMain, ""))
+	_expect(strUsed == PackedStringArray(["https://old.example.com", "https://new.example.com", ""]), "the server the game is exported with: %s" % strUsed)
+	objServer.strAddress = "new.example.com"
+	_address_after_start(nodMain, "https://typed.example.com")
+	_expect(_address_after_start(nodMain, "") == "https://typed.example.com", "one that the player typed stays")
+	objServer.strAddress = strBefore
+	DirAccess.remove_absolute(GhostShare._path())
+
+
+## The address after starting the game, and then saves, with another one typed if there is one.
+func _address_after_start(nodMain: Main, strTyped: String) -> String:
+	var nodShare: GhostShare = GhostShare.new()
+	nodShare.nodGhost = nodMain.nodGhost
+	nodShare.setup()
+	var strFound: String = nodShare.nodServer.strUrl
+	if not strTyped.is_empty():
+		nodShare.nodServer.strUrl = strTyped
+	nodShare.save()
+	nodShare.free()
+	return strFound
 
 
 ## A lap at this share of racing speed.

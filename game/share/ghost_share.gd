@@ -25,11 +25,12 @@ const FLT_NEAR_ROAD: float = 60.0
 ## What is on the server or the friend being raced has changed.
 signal changed
 
+## The server of a player who has not typed one of their own.
+static var objServer: ServerSettings = preload("res://server_settings.tres")
+
 ## The checks use another folder, to leave the player's own alone.
 static var strFolder: String = "user://share"
 
-## The server of a player who has not typed one of their own, such as https://games.example.com. "": none.
-@export var strFirstServer: String = ""
 @export var nodTerrain: NoiseTerrain
 @export var nodGhost: GhostRider
 @export var nodFriend: FriendGhost
@@ -62,7 +63,7 @@ func setup() -> void:
 			push_warning("GhostShare: could not read %s (%s)" % [_path(), error_string(enmError)])
 	nodServer.strUrl = NoisyServer.clean_url(str(cfgFile.get_value("server", "address", "")))
 	if nodServer.strUrl.is_empty():
-		nodServer.strUrl = NoisyServer.clean_url(strFirstServer)
+		nodServer.strUrl = first_server()
 	nodServer.strKey = str(cfgFile.get_value("player", "key", ""))
 	nodServer.strCode = NoisyServer.clean_code(str(cfgFile.get_value("player", "code", "")))
 	nodServer.strName = NoisyServer.clean_name(str(cfgFile.get_value("player", "name", "")))
@@ -76,7 +77,8 @@ func setup() -> void:
 
 func save() -> void:
 	var cfgFile: ConfigFile = ConfigFile.new()
-	cfgFile.set_value("server", "address", nodServer.strUrl)
+	# (Only one the player typed: the others follow when a later version of the game has another server.)
+	cfgFile.set_value("server", "address", "" if nodServer.strUrl == first_server() else nodServer.strUrl)
 	cfgFile.set_value("server", "upload", bolUpload)
 	cfgFile.set_value("server", "sent", _dicSent)
 	cfgFile.set_value("player", "key", nodServer.strKey)
@@ -87,6 +89,11 @@ func save() -> void:
 	var enmError: Error = cfgFile.save(_path())
 	if enmError != OK:
 		push_warning("GhostShare: could not save %s (%s)" % [_path(), error_string(enmError)])
+
+
+## The address the game was exported with, or "".
+static func first_server() -> String:
+	return NoisyServer.clean_url(objServer.strAddress)
 
 
 static func _path() -> String:
