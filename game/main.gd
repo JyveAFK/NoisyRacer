@@ -89,6 +89,9 @@ var enmSeason: Seasons.Season = Seasons.Season.SUMMER
 var bolFree: bool = false
 ## The chosen route's number in RoadNet.arrRoutes; on a free ride, the start's in RoadNet.starts().
 var intRoute: int = 0
+## It is ridden backwards, if it can be: ask chosen_route() for the route itself. With the title screen it is the player's
+## choice; a tool can set it before choose_route().
+var bolBack: bool = false
 ## Past the title screen.
 var bolPlaying: bool = false
 
@@ -240,7 +243,7 @@ func _on_stage(intStep: int, _intTotal: int, _strTitle: String) -> void:
 			if can_ride():
 				nodStats.prepare(get_net())
 				nodRace.objRecords.prepare(get_net(), (nodTerrain.settings as IslandSettings).file_key())
-			choose_route(wanted_route())
+			choose_wanted()
 			_know_map()
 			if not _go_straight_on() and not _go_on():
 				_to_title()
@@ -292,6 +295,23 @@ func wanted_route() -> int:
 	return maxi(route_names().find(GameSettings.strPlaceRoute), 0)
 
 
+## The route to race on: the one with the number intRoute, or that backwards.
+func chosen_route() -> RoadRoute:
+	var objRoute: RoadRoute = get_net().arrRoutes[intRoute]
+	return objRoute.objBack if bolBack and objRoute.objBack != null else objRoute
+
+
+## Is that the way round now? Not on a free ride, nor where the route can only be ridden one way.
+func is_back() -> bool:
+	return has_routes() and not bolFree and chosen_route().bolBack
+
+
+## The route and the way round that were last picked on the title card.
+func choose_wanted() -> void:
+	bolBack = GameSettings.bolBack
+	choose_route(wanted_route())
+
+
 func choose_route(intWanted: int) -> void:
 	var objNet: RoadNet = get_net()
 	nodStart.visible = has_routes() and not bolFree
@@ -303,7 +323,7 @@ func choose_route(intWanted: int) -> void:
 		return
 	nodFree.stop()
 	intRoute = posmod(intWanted, objNet.arrRoutes.size())
-	var objRoute: RoadRoute = objNet.arrRoutes[intRoute]
+	var objRoute: RoadRoute = chosen_route()
 	objRoute.use_pace(objNet.objPace)
 	if bolShowTitle:
 		objRoute.prepare_slower()
@@ -344,14 +364,14 @@ func set_free(bolOn: bool) -> void:
 	if needs_loading():
 		return
 	bolFree = bolOn
-	choose_route(wanted_route())
+	choose_wanted()
 
 
 func ride(bolOn: bool) -> void:
 	if bolOn:
 		nodBike.stop()
 		nodCamera.set_active(false)
-		nodRide.start(get_net().arrRoutes[intRoute])
+		nodRide.start(chosen_route())
 	else:
 		_fly_from(nodRide)
 		nodRide.stop()
@@ -377,7 +397,7 @@ func ride_bike(bolOn: bool, bolHere: bool = false) -> void:
 		nodBike.start(nodRide.objRoute, nodRide.fltAlong, nodRide.fltSpeed)
 		nodRide.stop()
 	else:
-		nodBike.start(get_net().arrRoutes[intRoute], 0.0, 0.0, nodLive.start_line())
+		nodBike.start(chosen_route(), 0.0, 0.0, nodLive.start_line())
 
 
 ## On the bike just behind the friend who rides freely now (LiveRide.to_ride_with()), and as fast as they go. False if there is none.
@@ -475,7 +495,7 @@ func _open_title() -> void:
 	ctlTitle.ride_pressed.connect(leave_title.bind(After.RIDE))
 	ctlTitle.look_pressed.connect(leave_title.bind(After.LOOK))
 	ctlTitle.time_changed.connect(use_time)
-	ctlTitle.route_changed.connect(func() -> void: choose_route(wanted_route()))
+	ctlTitle.route_changed.connect(func() -> void: choose_wanted())
 	ctlTitle.bike_changed.connect(func() -> void:
 		nodBike.fltHelp = GameSettings.fltHelp
 		choose_bike(GameSettings.intBike as MotorbikeController.Class))
@@ -494,8 +514,8 @@ func leave_title(enmWhat: After) -> void:
 	if bolFree != GameSettings.bolFree: # (Picked while something else had to be loaded, which was then taken back.)
 		set_free(GameSettings.bolFree)
 	if enmWhat == After.RIDE and can_ride():
-		if intRoute != posmod(wanted_route(), route_names().size()):
-			choose_route(wanted_route())
+		if intRoute != posmod(wanted_route(), route_names().size()) or bolBack != GameSettings.bolBack:
+			choose_wanted()
 		start_ride()
 	else:
 		look_round()
@@ -625,7 +645,7 @@ func pause() -> void:
 	if can_ride(): # Without, the card has no numbers.
 		ctlPause.nodStats = nodStats
 		ctlPause.strLand = (nodTerrain.settings as IslandSettings).title()
-		ctlPause.strRoute = get_net().arrRoutes[intRoute].strName if not bolFree else ""
+		ctlPause.strRoute = chosen_route().strName if not bolFree else ""
 		ctlPause.intBike = nodBike.enmClass
 		ctlPause.bolWet = nodWeather.grip() < RoadBike.FLT_WET_LAP
 		nodStats.save()

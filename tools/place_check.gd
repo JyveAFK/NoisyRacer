@@ -225,7 +225,7 @@ func _check_signs(objNet: RoadNet) -> void:
 	for dicCorner: Dictionary in objNet.objPlaces.arrCorners:
 		dicNames[dicCorner.name] = true
 	_expect(dicNames.size() == objNet.objPlaces.arrCorners.size() and dicNames.size() > 10, "%d named corners, all different" % dicNames.size())
-	for objRoute: RoadRoute in objNet.arrRoutes:
+	for objRoute: RoadRoute in objNet.every_route():
 		var arrCorners: Array[Dictionary] = objNet.objPlaces.corners_on(objRoute)
 		_expect(arrCorners.size() >= 3, "%s: %d named corners" % [objRoute.strName, arrCorners.size()])
 		if OS.get_cmdline_user_args().has("--list"):

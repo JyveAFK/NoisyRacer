@@ -193,7 +193,7 @@ static func advice(nodRace: RaceEvent) -> String:
 		return ""
 	var objRoute: RoadRoute = nodRace.objRoute
 	var fltTo: float = fposmod(objRoute.fltPit - nodBike.fltAlong, objRoute.length())
-	var intAfter: int = roundi((nodRace.objPlayer.progress() + fltTo - objRoute.fltPit) / objRoute.length()) # Laps done by then.
+	var intAfter: int = roundi((nodRace.objPlayer.progress() + fltTo - objRoute.pit_past()) / objRoute.length()) # Laps done by then, or a little later at the line.
 	var strBay: String = "pit lane" if objRoute.objPit.is_lane() else "pit bay"
 	if intAfter < 1 or intAfter >= nodRace.intLaps:
 		return "Out of fuel: slowly on to the finish" if objNeeds.is_empty() else ""

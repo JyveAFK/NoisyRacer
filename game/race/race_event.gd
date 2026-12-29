@@ -237,9 +237,9 @@ static func can_stop(intOfLaps: int) -> bool:
 	return intOfLaps >= INT_STOP_LAPS
 
 
-## How much of a lap past the line the stop is, if that is enough to matter: a racetrack's pit lane.
+## How much of a lap past the line the stop is, or before it (below 0), if that is enough to matter: a racetrack's pit lane.
 func _pit_part() -> float:
-	return objRoute.fltPit / objRoute.length() if objRoute.objPit != null and objRoute.objPit.is_lane() else 0.0
+	return objRoute.pit_past() / objRoute.length() if objRoute.objPit != null and objRoute.objPit.is_lane() else 0.0
 
 
 ## Everybody starts with a full tank and new tyres for the road as it is. The rivals share the laps to stop on among them.

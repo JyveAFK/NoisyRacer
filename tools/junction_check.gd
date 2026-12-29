@@ -56,7 +56,7 @@ func _run() -> void:
 			continue
 		_check_shapes(resIsland.objRoads)
 		_check_rounds(resIsland.objRoads)
-		for objRoute: RoadRoute in resIsland.objRoads.arrRoutes:
+		for objRoute: RoadRoute in resIsland.objRoads.every_route():
 			_check_barriers(resIsland.objRoads, objRoute)
 			_check_start(resIsland.objRoads, objRoute)
 			if _bolPlace:
@@ -98,7 +98,7 @@ func _check_shapes(objNet: RoadNet) -> void:
 			if objJunction.surface(vc3In.x, vc3In.z) != RoadJunction.Surface.TARMAC or objJunction.surface(vc3Out.x, vc3Out.z) != RoadJunction.Surface.PATH:
 				print("[junction_check]     no kerb at %s, end %d of %d" % [objJunction.vc3At, intEnd, objJunction.arrEnds.size()])
 			bolWhole = bolWhole and objJunction.surface(vc3In.x, vc3In.z) == RoadJunction.Surface.TARMAC and objJunction.surface(vc3Out.x, vc3Out.z) == RoadJunction.Surface.PATH
-		for objRoute: RoadRoute in objNet.arrRoutes:
+		for objRoute: RoadRoute in objNet.every_route():
 			for vc3Point: Vector3 in objRoute.vc3Points:
 				if Vector2(vc3Point.x - objJunction.vc3At.x, vc3Point.z - objJunction.vc3At.z).length() < objJunction.fltTurn - 1.0:
 					if objJunction.surface(vc3Point.x, vc3Point.z) != RoadJunction.Surface.TARMAC:
@@ -285,7 +285,7 @@ func _check_rounds(objNet: RoadNet) -> void:
 		intLanes += 1 if objJunction.dicNode.has("lane") else 0
 	_expect(_bolPlace or intRounds[RoadJunction.Round.LARGE] == 2 and intRounds[RoadJunction.Round.SMALL] in [2, 4] and intLanes >= 3, "%d large roundabouts, %d small ones (4 where there is room for the pair), %d turning lanes" % [intRounds[RoadJunction.Round.LARGE], intRounds[RoadJunction.Round.SMALL], intLanes])
 	_check_ways_in(objNet)
-	for objRoute: RoadRoute in objNet.arrRoutes:
+	for objRoute: RoadRoute in objNet.every_route():
 		var fltNear: float = INF
 		var fltOff: float = 0.0
 		var fltStep: float = 0.0
@@ -434,7 +434,7 @@ func _check_duals(objNet: RoadNet) -> void:
 	var fltNear: float = INF
 	var fltEdge: float = INF
 	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
-	for objRoute: RoadRoute in objNet.arrRoutes:
+	for objRoute: RoadRoute in objNet.every_route():
 		var fltTight: float = 0.0
 		var fltWhere: float = 0.0
 		for intPoint: int in objRoute.vc3Points.size():

@@ -190,7 +190,7 @@ func about_me() -> String:
 	var dicMe: Dictionary = {
 		"v": INT_VERSION, "land": land_key(resLand), "title": resLand.title(), "place": nodMain.strPlacePath.get_file() if resLand is PlaceSettings else "",
 		"seed": resLand.seed, "free": nodMain.bolFree, "route": arrNames[nodMain.intRoute] if nodMain.intRoute < arrNames.size() else "",
-		"event": GameSettings.intEvent, "laps": GameSettings.intLaps, "season": int(nodMain.enmSeason), "weather": GameSettings.intWeather, "time": GameSettings.intTime,
+		"back": nodMain.is_back(), "event": GameSettings.intEvent, "laps": GameSettings.intLaps, "season": int(nodMain.enmSeason), "weather": GameSettings.intWeather, "time": GameSettings.intTime,
 		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(), "stops": GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps),
 	}
 	if nodMain.nodRace.is_live():
@@ -215,7 +215,7 @@ static func read_about(strInfo: String) -> Dictionary:
 		if not dicSaid.get(strText) is String:
 			return {}
 		dicOut[strText] = NoisyServer.clean_name(str(dicSaid[strText])) if strText == "title" else str(dicSaid[strText]).left(200)
-	for strYes: String in ["free", "riding"]:
+	for strYes: String in ["free", "riding", "back"]:
 		dicOut[strYes] = dicSaid.get(strYes) == true
 	dicOut["stops"] = dicSaid.get("stops") == true
 	dicOut["race"] = LiveRace.read(dicSaid.get("race"))
@@ -365,6 +365,8 @@ func gap() -> float:
 func is_with(dicAbout: Dictionary) -> bool:
 	if not is_here(dicAbout) or bool(dicAbout.free) != nodMain.bolFree:
 		return false
+	if not nodMain.bolFree and bool(dicAbout.back) != nodMain.is_back():
+		return false
 	return nodMain.route_names().find(str(dicAbout.route)) in [nodMain.intRoute, -1]
 
 
@@ -387,6 +389,7 @@ static func take(dicAbout: Dictionary) -> String:
 	else:
 		GameSettings.strPlaceRoute = dicAbout.route
 	GameSettings.bolFree = dicAbout.free
+	GameSettings.bolBack = dicAbout.back
 	if int(dicAbout.event) != RaceEvent.Kind.RACE or races(dicAbout): # (Older games only race the computer riders.)
 		GameSettings.intEvent = dicAbout.event
 		GameSettings.intLaps = maxi(int(dicAbout.laps), 1)

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks what rides, or helps to: every amount of riding help, easy and the auto ride round a route, the ghost of the best lap, what
-## counts as a lap and the numbers kept of them, and the route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|laps|map --place=FILE --class=0]
+## counts as a lap and the numbers kept of them, and the route map. godot --headless --path . -s tools/help_check.gd [-- --route=0 --part=easy|amount|line|auto|ghost|laps|map --place=FILE --class=0 --back]
 ## Without --part it does them all. The world is run by hand, so this is quicker than real time.
 
 var _intBad: int = 0
@@ -27,6 +27,7 @@ func _run() -> void:
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
 	nodMain.strPlacePath = strPlace
+	nodMain.bolBack = OS.get_cmdline_user_args().has("--back")
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:
 		await process_frame
@@ -50,7 +51,7 @@ func _run() -> void:
 		nodMain.nodGhost.objRoute = null # So that it keeps none of these laps.
 		_check_line_crossed(nodMain)
 		_check_stats(nodMain)
-		nodMain.nodGhost.prepare(nodMain.get_net().arrRoutes[nodMain.intRoute])
+		nodMain.nodGhost.prepare(nodMain.chosen_route())
 	if strPart in ["", "map"]:
 		_check_map(nodMain)
 	print("[help_check] %s" % ("all passed" if _intBad == 0 else "%d FAILED" % _intBad))
@@ -66,7 +67,7 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 ## Rides until the lap is done, or for some seconds. cbKeys, a func(fltTime), presses the keys.
 func _go(nodMain: Main, fltHelp: float, cbKeys: Callable, fltSeconds: float = INF, fltFrom: float = 0.0, fltAtSpeed: float = 0.0) -> Dictionary:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var dicSeen: Dictionary = {"crashes": 0, "why": [], "wide": 0.0, "time": 0.0, "done": false, "top": 0.0}
 	var cbCrashed: Callable = func(strWhy: String) -> void:
 		dicSeen.crashes += 1
@@ -122,7 +123,7 @@ func _check_easy(nodMain: Main) -> void:
 ## The help grows with fltHelp: more and more lean and braking up to easy, then throttle as well.
 func _check_amounts(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	# A place on a straight where the bends leave far more than the bike can do, and the hardest braking for a bend after it.
 	var fltStraight: float = 3000.0
 	while fltStraight < objRoute.length() and objRoute.bend_speed_at(fltStraight + 25.0) * nodBike.fltEasyPace < nodBike.fltTopSpeed + 5.0:
@@ -208,7 +209,7 @@ func _check_auto(nodMain: Main) -> void:
 ## comes next, without swinging back.
 func _check_lines(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	for fltHelp: float in [RoadBike.FLT_EASY, RoadBike.FLT_AUTO]:
 		var fltOff: float = 0.0
 		var fltBack: float = 0.0
@@ -249,7 +250,7 @@ func _check_lines(nodMain: Main) -> void:
 ## way and no drift back.
 func _check_nudge(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var fltFrom: float = 1000.0
 	while fltFrom < objRoute.length() and range(0, 300, 10).any(func(intOn: int) -> bool: return absf(objRoute.bend_at(fltFrom + intOn)) > 0.0012):
 		fltFrom += 20.0
@@ -283,7 +284,7 @@ func _check_nudge(nodMain: Main) -> void:
 ## The automatic rider holds the controls as a player would, for this many laps.
 func _ride_laps(nodMain: Main, intLaps: int, fltPace: float, fltHelp: float = 0.0, fltCrashAt: float = INF) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	nodMain.ride_bike(true)
 	nodBike.start(objRoute)
 	nodBike.set_process(false)
@@ -304,7 +305,7 @@ func _ride_laps(nodMain: Main, intLaps: int, fltPace: float, fltHelp: float = 0.
 func _check_ghost(nodMain: Main) -> void:
 	var nodGhost: GhostRider = nodMain.nodGhost
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	nodGhost.set_process(false)
 	var bytBefore: PackedByteArray = FileAccess.get_file_as_bytes(nodGhost._path()) # The player's own, put back at the end.
 	nodGhost.dicBest = {}
@@ -399,7 +400,7 @@ func _walk(nodBike: RoadBike, fltFrom: float, fltTo: float) -> void:
 
 func _check_line_crossed(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var fltLap: float = objRoute.length()
 	var arrLaps: Array[int] = [] # RoadBike.intLap at each time over the line.
 	var cbLapped: Callable = func(_fltSeconds: float) -> void: arrLaps.append(nodBike.intLap)
@@ -443,7 +444,7 @@ func _check_stats(nodMain: Main) -> void:
 	var nodStats: RideStats = nodMain.nodStats
 	var nodBike: RoadBike = nodMain.nodBike
 	var objNet: RoadNet = nodMain.get_net()
-	var objRoute: RoadRoute = objNet.arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var strWas: String = RideStats.strFolder
 	RideStats.strFolder = "user://help_check_stats"
 	var strFile: String = RideStats.path((nodMain.nodTerrain.settings as IslandSettings).file_key())
@@ -451,7 +452,7 @@ func _check_stats(nodMain: Main) -> void:
 		DirAccess.remove_absolute(strFile)
 	_expect(RideStats.time_text(0.0) == "0:00.0" and RideStats.time_text(59.99) == "0:59.9" and RideStats.time_text(372.4) == "6:12.4" and RideStats.time_text(3600.0) == "60:00.0" and RideStats.time_text(INF) == "–", "stats: times as text")
 	nodStats.prepare(objNet)
-	_expect(nodStats.dicRoutes.size() == objNet.arrRoutes.size() and nodStats.fltMetres == 0.0 and nodStats.intCrashes == 0, "stats: all from zero at first")
+	_expect(nodStats.dicRoutes.size() == objNet.every_route().size() and nodStats.fltMetres == 0.0 and nodStats.intCrashes == 0, "stats: all from zero at first")
 	var arrTimes: Array[float] = []
 	var cbLapped: Callable = func(fltSeconds: float) -> void: arrTimes.append(fltSeconds)
 	nodBike.lapped.connect(cbLapped)
@@ -542,7 +543,7 @@ func _check_scores() -> void:
 func _check_pace(nodMain: Main) -> void:
 	var nodGhost: GhostRider = nodMain.nodGhost
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var fltNotes: PackedFloat32Array = nodGhost.dicBest.own_standing.notes
 	var dicKept: Dictionary = nodGhost.dicBest
 	nodGhost.dicBest = {"easy_standing": {"time": 100.0, "help": 0.3, "notes": fltNotes}}
@@ -604,7 +605,7 @@ func _check_map(nodMain: Main) -> void:
 	# Zoomed: ahead is up from anywhere on the route, and the top edge is the distance set.
 	nodMap.show_view(RouteMap.View.ZOOMED)
 	var nodBike: RoadBike = nodMain.nodBike
-	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[nodMain.intRoute]
+	var objRoute: RoadRoute = nodMain.chosen_route()
 	var bolUp: bool = true
 	var bolSides: bool = true
 	var bolRoads: bool = true
