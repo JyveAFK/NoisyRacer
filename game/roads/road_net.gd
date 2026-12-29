@@ -68,9 +68,10 @@ const INT_EASE: int = 40
 func is_covered(vc3At: Vector3) -> bool:
 	for objRoad: RoadLine in arrRoads:
 		for vc2Tunnel: Vector2 in objRoad.vc2Tunnels:
+			var fltReach: float = maxf(objRoad.half(vc2Tunnel.x) + 1.2, 6.0)
 			for intPoint: int in range(floori(vc2Tunnel.x / objRoad.fltStep), ceili(vc2Tunnel.y / objRoad.fltStep) + 1):
 				var vc3Point: Vector3 = objRoad.vc3Points[mini(intPoint, objRoad.vc3Points.size() - 1)]
-				if absf(vc3At.x - vc3Point.x) < 6.0 and absf(vc3At.z - vc3Point.z) < 6.0 and vc3At.y < vc3Point.y + TunnelMesh.FLT_HIGH:
+				if absf(vc3At.x - vc3Point.x) < fltReach and absf(vc3At.z - vc3Point.z) < fltReach and vc3At.y < vc3Point.y + TunnelMesh.FLT_HIGH:
 					return true
 	return false
 
@@ -697,6 +698,7 @@ func _make_room(objRoute: RoadRoute, arrAt: Array[RoadJunction]) -> void:
 	objRoute.fltMost = RoadRoute.FLT_MOST
 	if Array(objRoute.intRoads).all(func(intRoad: int) -> bool: return arrRoads[intRoad].bolTrack and arrRoads[intRoad].fltWide > 0.0):
 		objRoute.fltMost = Array(objRoute.intRoads).map(func(intRoad: int) -> float: return arrRoads[intRoad].fltWide * 0.5 - RoadRoute.FLT_FROM_EDGE).min()
+		objRoute.bolWalled = Array(objRoute.intRoads).any(func(intRoad: int) -> bool: return arrRoads[intRoad].bolStreet)
 	var fltMost: float = objRoute.fltMost
 	objRoute.fltLeft.resize(intCount)
 	objRoute.fltLeft.fill(-fltMost)

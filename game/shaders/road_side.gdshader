@@ -24,6 +24,7 @@ uniform float lamps_lit : hint_range(0.0, 1.0) = 0.0;
 // size from where they stand, and what they are made of from their own colour.
 uniform sampler2D signs : filter_linear_mipmap_anisotropic, hint_default_black;
 uniform bool unit_blocks = false;
+uniform vec3 flat_top = vec3(0.42, 0.43, 0.43); // Their roofs.
 uniform float block_foot = 0.0; // How far they go into the ground (m).
 
 uniform float sea_level = 0.0;
@@ -78,7 +79,7 @@ void vertex() {
 	if (unit_blocks) {
 		vec3 big = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 		if (NORMAL.y > 0.5) {
-			tint_raw = stuff == 25 ? tint_raw : vec3(0.42, 0.43, 0.43);
+			tint_raw = stuff == 25 ? tint_raw : flat_top;
 			stuff = stuff == 25 ? 25 : 12;
 			UV = VERTEX.xz * big.xz;
 		} else { // As CityMesh._city_wall() has it.

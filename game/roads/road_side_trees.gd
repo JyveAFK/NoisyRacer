@@ -67,7 +67,7 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 				_add(Sort.SMALL, fltSide, fltAt, fltOut + 1.2 + fltDice, 4.5 + fltDice * 3.0, 4.0, 0.15))
 		_row(fltSide, fltFrom, fltTo, 7, 110.0, RoadSides.Kind.FARMLAND, func(fltAt: float, fltOut: float, fltDice: float) -> void:
 			_add(Sort.BROAD if fltDice < 0.5 else Sort.SMALL, fltSide, fltAt, fltOut + 2.0 + fltDice * 4.0, 6.0 + fltDice * 4.0, 0.0, 0.05))
-		for intBack: int in 3:
+		for intBack: int in 3 if not _objRoad.bolStreet else 0:
 			_row(fltSide, fltFrom, fltTo, 9 + intBack, 8.0, RoadSides.Kind.TRACK, func(fltAt: float, _fltOut: float, fltDice: float) -> void:
 				if _dice(floori(fltAt / FLT_TRACK_STRETCH), 60 + int(fltSide)) < FLT_TRACK_WOODS:
 					var fltOther: float = fposmod(fltDice * 7.0, 1.0)

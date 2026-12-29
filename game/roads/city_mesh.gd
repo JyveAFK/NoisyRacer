@@ -9,7 +9,6 @@ const FLT_PARAPET: float = 0.9
 const FLT_SHOP: float = 3.4
 const COL_DARK_FRAME: Color = Color(0.13, 0.14, 0.15)
 const COL_PLANT: Color = Color(0.55, 0.57, 0.58)
-const COL_FLAT_TOP: Color = Color(0.42, 0.43, 0.43)
 
 
 static func is_city(intKind: RealHouses.Kind) -> bool:
@@ -22,12 +21,12 @@ static func dress(objHouse: RoadPlaces.House) -> void:
 	objHouse.intStoreys = 0
 	objHouse.fltRoof = 0.0
 	objHouse.colWall = CityLook.wall(objHouse.intKind, objHouse.intDice)
-	objHouse.colRoof = COL_FLAT_TOP
+	objHouse.colRoof = CityLook.flat_top()
 
 
 ## What its front and back are made of, and its ends.
 static func stuff(intKind: RealHouses.Kind, bolEnd: bool) -> Stuff:
-	if intKind == RealHouses.Kind.APARTMENTS:
+	if intKind == RealHouses.Kind.APARTMENTS or CityLook.bolRiviera: # (Balconies on every front there.)
 		return Stuff.END_WALL if bolEnd else Stuff.BALCONIES
 	return Stuff.TOWER if intKind == RealHouses.Kind.TOWER else Stuff.CLADDING
 
@@ -65,7 +64,7 @@ static func crown(objHouse: RoadPlaces.House) -> Vector3:
 
 ## The board on the roof of some that stand by a road: its size, or zero without one.
 static func roof_board(objHouse: RoadPlaces.House) -> Vector2:
-	if objHouse.intShown < 0 or objHouse.intKind != RealHouses.Kind.TOWER or objHouse.vc3Size.y > 48.0 or (objHouse.intDice & 3) == 0:
+	if CityLook.bolRiviera or objHouse.intShown < 0 or objHouse.intKind != RealHouses.Kind.TOWER or objHouse.vc3Size.y > 48.0 or (objHouse.intDice & 3) == 0:
 		return Vector2.ZERO
 	var fltWide: float = minf(side_long(objHouse, objHouse.intShown) * 0.75, 16.0)
 	return Vector2(fltWide, fltWide * 0.25) if fltWide > 5.0 else Vector2.ZERO
@@ -144,6 +143,9 @@ func _street_front(objHouse: RoadPlaces.House) -> void:
 	var fltLong: float = side_long(objHouse, objHouse.intShown)
 	var fltHigh: float = objHouse.vc3Size.y
 	var intDice: int = objHouse.intDice
+	if CityLook.bolRiviera:
+		_awnings(objHouse, trnSide, fltLong)
+		return
 	if objHouse.intKind == RealHouses.Kind.HALL:
 		if fltLong > 14.0 and fltHigh > 7.0: # Its name, right across.
 			var fltName: float = minf(fltLong * 0.5, 18.0)
@@ -184,6 +186,30 @@ func _street_front(objHouse: RoadPlaces.House) -> void:
 		board(trnSide, vc3Board + Vector3(0.0, 0.0, 0.17), vc2Board, CityLook.lying((intDice >> 6) % 16), CityLook.Sign.NEON, board_colour(objHouse))
 		for fltPost: float in [-0.4, 0.4]:
 			_block(trnSide, Vector3(vc2Board.x * fltPost, fltHigh + 1.0, -1.2), Vector3(0.25, 2.2, 0.25), Stuff.RENDER, COL_DARK_FRAME)
+
+
+## By the Mediterranean: shop windows, and an awning over each. No writing.
+func _awnings(objHouse: RoadPlaces.House, trnSide: Transform3D, fltLong: float) -> void:
+	var intDice: int = objHouse.intDice
+	if objHouse.vc3Size.y < 6.0 or fltLong < 6.0 or (intDice & 3) == 0:
+		return
+	var intShops: int = clampi(roundi(fltLong / 6.5), 1, 8)
+	var fltEach: float = fltLong / float(intShops)
+	for intShop: int in intShops:
+		var intOwn: int = hash(Vector2i(intDice, intShop)) & 0xffff
+		if (intOwn & 3) == 0:
+			continue
+		var fltA: float = (float(intShop) / float(intShops) - 0.5) * fltLong + 0.6
+		var fltB: float = fltA + fltEach - 1.2
+		_colTint = objHouse.colWall
+		_quad(trnSide * Vector3(fltA, 0.0, 0.08), trnSide * Vector3(fltB, 0.0, 0.08), trnSide * Vector3(fltB, FLT_SHOP - 0.5, 0.08), trnSide * Vector3(fltA, FLT_SHOP - 0.5, 0.08),
+				Vector2.ZERO, Vector2(fltB - fltA, FLT_SHOP), Stuff.SHOP, false, Vector3.ZERO, trnSide.basis.z)
+		_colTint = CityLook.ARR_AWNINGS[(intOwn >> 3) % CityLook.ARR_AWNINGS.size()]
+		var vc3Edge: PackedVector3Array = PackedVector3Array([trnSide * Vector3(fltA - 0.2, FLT_SHOP, 0.05), trnSide * Vector3(fltB + 0.2, FLT_SHOP, 0.05), trnSide * Vector3(fltB + 0.2, FLT_SHOP - 0.55, 1.3), trnSide * Vector3(fltA - 0.2, FLT_SHOP - 0.55, 1.3)])
+		var vc3Down: Vector3 = Vector3(0.0, 0.25, 0.0)
+		for vc3Way: Vector3 in [Vector3.UP, Vector3.DOWN]:
+			_quad(vc3Edge[0], vc3Edge[1], vc3Edge[2], vc3Edge[3], Vector2.ZERO, Vector2(fltB - fltA, 1.4), Stuff.RENDER, false, Vector3.ZERO, vc3Way)
+		_quad(vc3Edge[3] - vc3Down, vc3Edge[2] - vc3Down, vc3Edge[2], vc3Edge[3], Vector2.ZERO, Vector2(fltB - fltA, 0.25), Stuff.RENDER, false, Vector3.ZERO, trnSide.basis.z)
 
 
 ## A great screen with moving pictures on the wall, by the famous crossing.

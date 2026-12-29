@@ -148,6 +148,11 @@ func is_close(intBox: int) -> bool:
 	return (intRows[intBox * INT_EACH + 4] & 0x200) != 0
 
 
+## Does it stand on the roof of a street circuit's tunnel (TunnelMesh.FLT_TOP over the road), not on the ground?
+func is_on_tunnel(intBox: int) -> bool:
+	return (intRows[intBox * INT_EACH + 4] & 0x400) != 0
+
+
 static func square_of(vc2At: Vector2) -> Vector2i:
 	return Vector2i(floori(vc2At.x / FLT_SQUARE), floori(vc2At.y / FLT_SQUARE))
 
@@ -219,7 +224,7 @@ func _near_roads(objGround: RoadGround) -> PackedFloat32Array:
 	for intBox: int in count():
 		var vc2At: Vector2 = middle(intBox)
 		var vc2Size: Vector2 = size(intBox)
-		if vc2Size == Vector2.ZERO:
+		if vc2Size == Vector2.ZERO or is_on_tunnel(intBox): # (The road goes through below it.)
 			continue
 		var fltPieces: PackedFloat32Array = objGround.close_to(vc2At.x, vc2At.y, vc2Size.length() * 0.5 + FLT_FROM_ROAD + (FLT_MOST_CLOSER if is_close(intBox) else FLT_MOST_MOVED) + 1.0)
 		if fltPieces.is_empty():
@@ -404,10 +409,18 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	# Its floor is level with the highest ground at its corners; its walls go down to the rest.
 	var fltMiddle: float = float(cbGround.call(vc2At.x, vc2At.y))
 	var fltFloor: float = fltMiddle
+	var fltLowest: float = fltMiddle
 	for vc2Corner: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
 		var vc3Corner: Vector3 = bssAt * Vector3(vc2Size.x * vc2Corner.x, 0.0, vc2Size.y * vc2Corner.y)
-		fltFloor = maxf(fltFloor, float(cbGround.call(vc2At.x + vc3Corner.x, vc2At.y + vc3Corner.z)))
-	objHouse.trnAt = Transform3D(bssAt, Vector3(vc2At.x, minf(fltFloor, fltMiddle + 2.0) + 0.12, vc2At.y))
+		var fltHere: float = float(cbGround.call(vc2At.x + vc3Corner.x, vc2At.y + vc3Corner.z))
+		fltFloor = maxf(fltFloor, fltHere)
+		fltLowest = minf(fltLowest, fltHere)
+	fltFloor = minf(fltFloor, fltMiddle + 2.0)
+	if CityLook.bolRiviera: # On a steep hill it is in the ground at the back, so that its walls reach the ground in front.
+		fltFloor = minf(fltFloor, fltLowest + RoadPlaces.FLT_FOOT - 0.4)
+	objHouse.trnAt = Transform3D(bssAt, Vector3(vc2At.x, fltFloor + 0.12, vc2At.y))
+	if is_on_tunnel(intBox): # Its walls end just inside the roof.
+		objHouse.trnAt.origin.y = fltMiddle + RoadGround.FLT_UNDER + TunnelMesh.FLT_TOP + RoadPlaces.FLT_FOOT - 0.5
 	objHouse.vc3Size = Vector3(vc2Size.x, vc2High.x, vc2Size.y)
 	objHouse.fltRoof = vc2High.y
 	objHouse.intDice = dice(intBox)
@@ -418,7 +431,12 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	var intOwn: int = objHouse.intDice >> 3
 	objHouse.colWall = ARR_WALLS[(intStreet if (intOwn & 3) != 0 else intOwn) % ARR_WALLS.size()]
 	objHouse.colRoof = ARR_ROOFS[((intStreet >> 4) if (intOwn & 12) != 0 else intOwn) % ARR_ROOFS.size()]
+	if CityLook.bolRiviera:
+		objHouse.colWall = CityLook.wall(kind(intBox), intOwn)
+		objHouse.colRoof = CityLook.ARR_TILES[(intOwn >> 4) % CityLook.ARR_TILES.size()]
 	match kind(intBox):
+		Kind.HOUSE when CityLook.bolRiviera: # (Bay windows and porches are British.)
+			pass
 		Kind.HOUSE:
 			objHouse.bolBay = vc2Size.x < 7.0 and objHouse.intWindows >= 2 and (intStreet & 1) == 0
 			objHouse.bolPorch = not objHouse.bolBay and (intOwn & 1) == 0

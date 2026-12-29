@@ -107,6 +107,8 @@ func share_look() -> void:
 		matOne.set_shader_parameter("fade", Vector2(_fltFar * 0.85, _fltFar))
 	_matCity.set_shader_parameter("unit_blocks", true)
 	_matCity.set_shader_parameter("block_foot", RoadPlaces.FLT_FOOT)
+	var colTop: Color = CityLook.flat_top()
+	_matCity.set_shader_parameter("flat_top", Vector3(colTop.r, colTop.g, colTop.b))
 
 
 func _process(_fltDelta: float) -> void:
@@ -182,7 +184,8 @@ func _build(vc3iKey: Vector3i) -> void:
 				if vc3iKey.z == 1 and objHouse.intKind in [RealHouses.Kind.CANOPY, RealHouses.Kind.CARPARK]: # As a block it would be a hall.
 					continue
 				if CityMesh.is_city(objHouse.intKind):
-					CityMesh.find_shown(objHouse, objGround)
+					if not objHouses.is_on_tunnel(intBox): # (No street goes past those.)
+						CityMesh.find_shown(objHouse, objGround)
 					(arrCity if vc3iKey.z == 1 else arrAll).append(objHouse)
 					continue
 				arrAll.append(objHouse)

@@ -38,6 +38,7 @@ const FLT_KERB_CLEAR: float = 32.0
 ## The barrier: how far behind the tarmac, the run-off or the pit lane, and how high. Another part of the track has to be
 ## this far from it; nearer than FLT_SHARED, one of the two parts goes without. Nothing shorter than FLT_SHORTEST.
 const FLT_BARRIER: float = 2.6
+const FLT_STREET_BARRIER: float = 1.2 # The same in the streets of a town.
 const FLT_BARRIER_WIDE: float = 0.2
 const FLT_BARRIER_HIGH: float = 0.85
 const FLT_BEYOND: float = 1.2
@@ -127,9 +128,16 @@ static func _tilt(objRoad: RoadLine, dicBend: Dictionary) -> void:
 		objRoad.vc3Points[intPoint].y += fltTilt * fltHalf
 
 
-## Gravel outside the bends, narrower where another part of the track is close.
+## How far behind the tarmac, the run-off or the pit lane the barrier stands (m).
+static func barrier_out(objRoad: RoadLine) -> float:
+	return FLT_STREET_BARRIER if objRoad.bolStreet else FLT_BARRIER
+
+
+## Gravel outside the bends, narrower where another part of the track is close. None in the streets of a town.
 static func run_off(arrRoads: Array[RoadLine], intRoad: int, objSides: RoadSides) -> void:
 	var objRoad: RoadLine = arrRoads[intRoad]
+	if objRoad.bolStreet:
+		return
 	for dicBend: Dictionary in bends(objRoad, FLT_RUN_OFF, FLT_LONG):
 		var fltSide: float = -float(dicBend.way)
 		var fltFrom: float = lerpf(float(dicBend.from), float(dicBend.to), 0.2)
@@ -146,7 +154,7 @@ static func _has_room(arrRoads: Array[RoadLine], intRoad: int, objSides: RoadSid
 	var objRoad: RoadLine = arrRoads[intRoad]
 	var fltAt: float = maxf(fltFrom, 0.0)
 	while fltAt <= minf(fltTo, objRoad.length()):
-		if _gap(arrRoads, intRoad, objSides, fltSide, fltAt, objRoad.half(fltAt) + fltWide + FLT_BARRIER).x < FLT_SHARED:
+		if _gap(arrRoads, intRoad, objSides, fltSide, fltAt, objRoad.half(fltAt) + fltWide + barrier_out(objRoad)).x < FLT_SHARED:
 			return false
 		fltAt += FLT_LOOK * 2.0
 	return true
@@ -196,7 +204,7 @@ static func barrier_parts(arrRoads: Array[RoadLine], intRoad: int, objSides: Roa
 	while fltAt <= fltEnd + FLT_LOOK:
 		var bolHere: bool = false
 		if fltAt <= fltEnd:
-			var vc2Gap: Vector2 = _gap(arrRoads, intRoad, objSides, fltSide, fltAt, objRoad.edge(fltSide, fltAt) + FLT_BARRIER + FLT_BARRIER_WIDE)
+			var vc2Gap: Vector2 = _gap(arrRoads, intRoad, objSides, fltSide, fltAt, objRoad.edge(fltSide, fltAt) + barrier_out(objRoad) + FLT_BARRIER_WIDE)
 			bolHere = vc2Gap.x > (FLT_BEYOND if vc2Gap.y > 0.0 else FLT_SHARED)
 		if bolHere and fltStart < 0.0:
 			fltStart = fltAt

@@ -1,7 +1,7 @@
 class_name LandmarkView
 extends Node3D
 ## Shows what a real place is known by from far off, always there: the bridges and tunnels (TunnelMesh) of its roads and its landmarks
-## (LandmarkMesh), and a big city's viaducts (CityWorks). There are few enough of them to be made at the start.
+## (LandmarkMesh), the boats in its harbour (BoatMesh) and a big city's viaducts (CityWorks). There are few enough of them to be made at the start.
 ##
 ## Drop it in: TownView adds one. It needs nodTerrain and nodSides set, then show_all().
 
@@ -58,6 +58,32 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 		_add(arrMesh, objMesh.vc3Middle, _matFar, VC2_FADE.y + 200.0)
 		vc2iCount.y += 1
 	return vc2iCount
+
+
+## The boats of a harbour. Returns how many there are.
+func show_boats(arrBoats: Array[Vector4]) -> int:
+	if arrBoats.is_empty():
+		return 0
+	var intCount: int = 0
+	var vc3Middle: Vector3 = Vector3(roundf(arrBoats[0].x), 0.0, roundf(arrBoats[0].y))
+	for bolSails: bool in [false, true]:
+		var arrPlaces: Array[Transform3D] = BoatMesh.places(arrBoats, bolSails, vc3Middle, nodTerrain.settings.sea_level)
+		if arrPlaces.is_empty():
+			continue
+		var mshBoat: ArrayMesh = ArrayMesh.new()
+		mshBoat.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, BoatMesh.new().sailing() if bolSails else BoatMesh.new().motor())
+		var mshBoats: MultiMesh = MultiMesh.new()
+		mshBoats.transform_format = MultiMesh.TRANSFORM_3D
+		mshBoats.mesh = mshBoat
+		mshBoats.instance_count = arrPlaces.size()
+		for intBoat: int in arrPlaces.size():
+			mshBoats.set_instance_transform(intBoat, arrPlaces[intBoat])
+		var nodBoats: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		nodBoats.multimesh = mshBoats
+		nodBoats.material_override = _matBridge
+		_put(nodBoats, vc3Middle, VC2_FADE_BRIDGE.y + 2000.0)
+		intCount += arrPlaces.size()
+	return intCount
 
 
 ## May a pier of a road's bridge stand below this place on it? Not on another road (or the same one, further on) that goes
@@ -120,6 +146,10 @@ func _add(arrMesh: Array, vc3Middle: Vector3, matLook: ShaderMaterial, fltSeen: 
 	var nodOne: MeshInstance3D = MeshInstance3D.new()
 	nodOne.mesh = mshOne
 	nodOne.material_override = matLook
+	_put(nodOne, vc3Middle, fltSeen)
+
+
+func _put(nodOne: GeometryInstance3D, vc3Middle: Vector3, fltSeen: float) -> void:
 	nodOne.visibility_range_end = fltSeen
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	nodOne.position = vc3Middle - Vector3(vc2Origin.x, 0.0, vc2Origin.y)

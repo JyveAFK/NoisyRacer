@@ -14,9 +14,12 @@ const FLT_BEND: float = 0.006
 const FLT_BEND_AHEAD: float = 1.6
 ## Braking too late: this much too fast for so long, then gathering it up again at this share of its speed (s).
 const FLT_LATE: float = 1.07
+const FLT_LATE_WALLED: float = 1.02 # The same between walls, where they take more care.
 const FLT_LATE_TIME: float = 3.2
 const FLT_GATHER: float = 0.75
 const FLT_GATHER_TIME: float = 1.3
+## Between walls nobody can run wide, so there it corners and brakes this share as hard: a leaning bike brakes less well.
+const VC2_WALLED: Vector2 = Vector2(0.96, 0.75)
 ## Past the finish it eases off.
 const FLT_RIDE_IN: float = 0.7
 
@@ -126,7 +129,7 @@ func _decide(fltDelta: float) -> void:
 	_choose_line(fltDelta)
 	_get_it_wrong(fltDelta)
 	if _fltMistake > FLT_GATHER_TIME:
-		ride_among(FLT_LATE, _fltWide * objRoute.fltMost * 1.5, fltDelta)
+		ride_among(FLT_LATE if not objRoute.bolWalled else FLT_LATE_WALLED, _fltWide * objRoute.fltMost * (1.5 if not objRoute.bolWalled else 0.8), fltDelta)
 	elif _fltMistake > 0.0:
 		ride_among(FLT_GATHER, _fltWide * objRoute.fltMost, fltDelta)
 	else:

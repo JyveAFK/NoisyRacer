@@ -29,6 +29,8 @@ var bolLane: bool = false
 ## edge (m). From the map file; 0 is as wide as any road.
 var bolTrack: bool = false
 var fltWide: float = 0.0
+## Such a racetrack through the streets of a town: its barriers stand right beside it, with houses close behind them.
+var bolStreet: bool = false
 ## In a real place, how big a road it is: 0 is a main road, 6 a street people live on, 7 a lane. -1 is not known.
 var intRank: int = -1
 ## The same at its start and at its end, where a road of a race route may have become another; and whether one really has
