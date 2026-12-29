@@ -67,6 +67,22 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 				_add(Sort.BROAD if fltDice < 0.6 else Sort.SMALL, fltSide, fltAt, fltOut + 0.8 + fltDice * 1.5, 7.0 + fltDice * 5.0, 7.0, 0.05))
 
 
+## The same for trees of a map file: x, z and height in centimetres for each. In a big city they stand closer to its walls.
+func plant_known(objNet: RoadNet, resIsland: IslandSettings, intTrees: PackedInt32Array) -> void:
+	for intItem: int in range(0, intTrees.size(), 3):
+		var vc2At: Vector2 = Vector2(float(intTrees[intItem]), float(intTrees[intItem + 1])) * 0.01
+		var fltHigh: float = float(intTrees[intItem + 2]) * 0.01
+		if objNet.objGround.distance(vc2At.x, vc2At.y) < CityLook.FLT_TREES or objNet.objPlaces.near_house(vc2At.x, vc2At.y, 1.6):
+			continue
+		var fltGround: float = resIsland.height(vc2At.x, vc2At.y)
+		if fltGround < resIsland.sea_level + 0.6 or resIsland.by_water(vc2At.x, vc2At.y, 2.0):
+			continue
+		var fltDice: float = float(hash(Vector2i(intTrees[intItem], intTrees[intItem + 1])) & 0xffff) / 65536.0
+		var intTree: Sort = Sort.SHRUB if fltHigh < 3.0 else (Sort.SMALL if fltHigh < 7.0 else (Sort.BROAD if fltDice < 0.65 else Sort.TALL))
+		arrPlaces[intTree].append(Transform3D(Basis(Vector3.UP, TAU * fltDice).scaled(Vector3.ONE * fltHigh), Vector3(vc2At.x, fltGround - 0.2, vc2At.y)))
+		arrRanks[intTree].append(0.05 if fltHigh >= 3.0 else 0.5)
+
+
 ## A few small trees in the middle of a large roundabout. The first of its roads plants them.
 func _in_roundabout(intNode: int, bolStart: bool) -> void:
 	if not RoadJunction.is_large(_objNet.arrNodes[intNode]):

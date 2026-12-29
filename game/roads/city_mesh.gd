@@ -207,3 +207,39 @@ func upright_sign(trnAt: Transform3D, intOwn: int) -> void:
 	_block(trnAt, Vector3(0.0, 3.0, 1.0), Vector3(0.24, 6.1, 1.6), Stuff.RENDER, COL_DARK_FRAME)
 	for fltFace: float in [-1.0, 1.0]:
 		board(trnAt * Transform3D(Basis(Vector3.UP, PI * 0.5 * fltFace), Vector3(0.13 * fltFace, 3.0, 1.0)), Vector3.ZERO, Vector2(1.5, 6.0), recCell, intSign, colTint)
+
+
+# ---------------------------------------------------------------- beside the road
+
+## A blue board over the edge of the road, with white arrows and the places they lead to.
+func _direction(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	var intCells: PackedInt32Array = PackedInt32Array()
+	for strCell: String in objPlace.strText.split(" "):
+		intCells.append(int(strCell))
+	var fltArm: float = 3.3 * -objPlace.fltSide * float(objPlace.intFacing)
+	var trnBoard: Transform3D = trnAt.translated_local(Vector3(fltArm, 6.1, 0.0))
+	_block(trnAt, Vector3(0.0, 3.4, -0.12), Vector3(0.2, 7.6, 0.2), Stuff.RENDER, COL_CITY_RAIL)
+	for fltUp: float in [5.6, 6.6]:
+		_block(trnAt, Vector3(fltArm * 0.5, fltUp, -0.12), Vector3(absf(fltArm), 0.1, 0.1), Stuff.RENDER, COL_CITY_RAIL)
+	_block(trnBoard, Vector3.ZERO, Vector3(4.2, 2.6, 0.06), Stuff.RENDER, COL_CITY_RAIL)
+	_block(trnBoard, Vector3(0.0, 0.0, 0.02), Vector3(4.08, 2.48, 0.06), Stuff.RENDER, CityLook.COL_ROAD_BLUE)
+	# The junction as a picture: up from the bottom, and an arm for each way.
+	_block(trnBoard, Vector3(0.0, -0.85 if intCells[1] < 0 else -0.45, 0.055), Vector3(0.2, 0.7 if intCells[1] < 0 else 1.5, 0.01), Stuff.RENDER, COL_CITY_RAIL)
+	if intCells[1] >= 0:
+		_point(trnBoard, Vector3(0.0, 0.3, 0.06), 0.0)
+		board(trnBoard, Vector3(0.0, 0.88, 0.06), Vector2(2.3, 0.57), CityLook.lying(intCells[1]), CityLook.Sign.ROAD, CityLook.COL_ROAD_BLUE)
+	for intSide: int in [0, 2]:
+		if intCells[intSide] < 0:
+			continue
+		var fltWay: float = -1.0 if intSide == 0 else 1.0
+		_block(trnBoard, Vector3(0.6 * fltWay, -0.5, 0.055), Vector3(1.2, 0.2, 0.01), Stuff.RENDER, COL_CITY_RAIL)
+		_point(trnBoard, Vector3(1.2 * fltWay, -0.5, 0.06), -PI * 0.5 * fltWay)
+		board(trnBoard, Vector3(1.15 * fltWay, 0.08, 0.06), Vector2(1.65, 0.41), CityLook.lying(intCells[intSide]), CityLook.Sign.ROAD, CityLook.COL_ROAD_BLUE)
+
+
+## An arrow's head on a board, turned this far to the left from up.
+func _point(trnBoard: Transform3D, vc3At: Vector3, fltTurn: float) -> void:
+	_colTint = COL_CITY_RAIL
+	var trnHead: Transform3D = trnBoard.translated_local(vc3At) * Transform3D(Basis(Vector3.BACK, fltTurn), Vector3.ZERO)
+	_quad(trnHead * Vector3(-0.3, 0.0, 0.0), trnHead * Vector3(0.3, 0.0, 0.0), trnHead * Vector3(0.0, 0.4, 0.0), trnHead * Vector3(0.0, 0.4, 0.0), Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, trnBoard.basis.z)

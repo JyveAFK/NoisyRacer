@@ -23,6 +23,21 @@ const INT_LYING: int = 24
 const INT_STOP: int = 31
 const DIC_PLACES: Dictionary[String, int] = {"Daiba": 24, "Ariake": 25, "Toyosu": 26, "Harumi": 27, "Shinonome": 28, "Seaside Park": 29, "Market": 30}
 
+## Wide pavements, with a rail near the kerb (m from the tarmac's edge).
+const FLT_PATH: float = 3.2
+const FLT_RAIL: float = 1.0
+## Trees of the map stay this far from the middle of a road (m).
+const FLT_TREES: float = 5.6
+## A zebra crossing before traffic lights: how long its bars are, how wide each and the gap to the next, and from its middle
+## back to the stop line (m).
+const FLT_ZEBRA: float = 4.0
+const FLT_ZEBRA_BAR: float = 0.45
+const FLT_ZEBRA_STOP: float = 3.6
+## Speed limit signs are this far apart (m), and say this (km/h).
+const FLT_LIMITS: float = 600.0
+const STR_LIMIT: String = "50"
+const COL_ROAD_BLUE: Color = Color(0.03, 0.2, 0.62)
+
 ## How high a storey is taken to be (m); road_side.gdshader has it too.
 const FLT_STOREY: float = 3.6
 ## Walls this near the middle of a road have shops and signs (m).

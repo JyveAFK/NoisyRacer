@@ -28,6 +28,9 @@ const FLT_BEHIND_KERB: float = 0.45
 const FLT_PAST_LINE: float = 0.8
 const FLT_ROOM: float = 0.45
 const FLT_HIGH: float = 3.45
+## In a big city the lamps lie side by side on an arm over the road: how long that is, and how high (m).
+const FLT_ARM: float = 3.4
+const FLT_ARM_HIGH: float = 5.5
 
 
 ## A pole with one head of three lamps.
@@ -37,11 +40,15 @@ class Pole:
 	var vc3Facing: Vector3 = Vector3.BACK
 	## The end of the junction those riders come from.
 	var intEnd: int = 0
+	## In a big city: how far its lamps are from the pole, to the right as one looks at it.
+	var fltArm: float = 0.0
 
 
 ## For each end of the junction: which turn it has, and how far from the junction's middle its stop line is (m).
 var intTurns: PackedInt32Array = PackedInt32Array()
 var fltStops: PackedFloat32Array = PackedFloat32Array()
+## In a big city, how far from the junction's middle the middle of the zebra crossing is, or -1 without room for one.
+var fltZebras: PackedFloat32Array = PackedFloat32Array()
 ## From the middle of the road to the kerb on the left there (m).
 var fltKerbs: PackedFloat32Array = PackedFloat32Array()
 var arrPoles: Array[Pole] = []
@@ -55,7 +62,12 @@ var fltRound: float = 0.0
 func setup(objJunction: RoadJunction) -> void:
 	_share_turns(objJunction)
 	for intEnd: int in objJunction.arrEnds.size():
-		fltStops.append(_stop_at(objJunction, intEnd))
+		fltZebras.append(-1.0)
+		if CityLook.bolOn and objJunction.fltHalves[intEnd] > RoadNet.FLT_HALF_WIDTH - 0.5:
+			var fltZebra: float = _stop_at(objJunction, intEnd) + CityLook.FLT_ZEBRA * 0.5 - 0.8
+			if fltZebra + CityLook.FLT_ZEBRA_STOP <= objJunction.mouth(intEnd) - FLT_INSIDE:
+				fltZebras[intEnd] = fltZebra
+		fltStops.append(_stop_at(objJunction, intEnd) if fltZebras[intEnd] < 0.0 else fltZebras[intEnd] + CityLook.FLT_ZEBRA_STOP)
 		fltKerbs.append(_kerb_at(objJunction, intEnd, fltStops[intEnd]))
 	for intEnd: int in objJunction.arrEnds.size():
 		_put_poles(objJunction, intEnd)
@@ -66,7 +78,7 @@ func shown(intEnd: int, fltClock: float) -> Lamps:
 	var fltIn: float = fposmod(fltClock - fltBegins[intTurns[intEnd]], fltRound)
 	var fltGreen: float = fltGreens[intTurns[intEnd]]
 	if fltIn < FLT_RED_AMBER:
-		return Lamps.RED_AMBER
+		return Lamps.RED_AMBER if not CityLook.bolOn else Lamps.GREEN
 	if fltIn < FLT_RED_AMBER + fltGreen:
 		return Lamps.GREEN
 	return Lamps.AMBER if fltIn < FLT_RED_AMBER + fltGreen + FLT_AMBER else Lamps.RED
@@ -135,7 +147,7 @@ func _put_poles(objJunction: RoadJunction, intEnd: int) -> void:
 	var vc2Middle: Vector2 = Vector2(objJunction.vc3At.x, objJunction.vc3At.z)
 	var vc2Line: Vector2 = vc2Middle + vc2Out * (fltStops[intEnd] - FLT_PAST_LINE)
 	_put(objJunction, intEnd, vc2Line + vc2Left * (objJunction.fltHalves[intEnd] - 0.5), vc2Left, 5.0, vc2Line)
-	for fltTurn: float in [-0.55, -0.8, -0.3, 0.35, 0.7]:
+	for fltTurn: float in [-0.55, -0.8, -0.3, 0.35, 0.7] if not CityLook.bolOn else [0.55, 0.8, 0.35, -0.35, -0.7]:
 		if _put(objJunction, intEnd, vc2Middle, (-vc2Out).rotated(-fltTurn), objJunction.fltTurn + 3.0, vc2Line):
 			return
 
@@ -159,6 +171,8 @@ func _put(objJunction: RoadJunction, intEnd: int, vc2From: Vector2, vc2Way: Vect
 	var vc2Facing: Vector2 = (vc2Riders + vc2Out * 25.0 - vc2At).normalized()
 	objPole.vc3Facing = Vector3(vc2Facing.x, 0.0, vc2Facing.y)
 	objPole.intEnd = intEnd
+	if CityLook.bolOn: # Towards the middle of the road.
+		objPole.fltArm = -FLT_ARM * signf((vc2At - Vector2(objJunction.vc3At.x, objJunction.vc3At.z)).dot(Vector2(vc2Out.y, -vc2Out.x)))
 	arrPoles.append(objPole)
 	return true
 
