@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## Drop it in: you don't; RoadSideView calls build() on worker threads. It only reads the roads.
 
-enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE, LAMP, TWIGS, RENDER, FACADE, ROOF, ARROWS, FLOWERS, GRAVEL, PAVING, BRICK }
+enum Stuff { GRASS, KERB, PATH, LEAVES, STONE, ROCK, METAL, WOOD, BLADES, GORSE, LAMP, TWIGS, RENDER, FACADE, ROOF, ARROWS, FLOWERS, GRAVEL, PAVING, BRICK,
+	TOWER, BALCONIES, END_WALL, SIGN, SHOP, GLOW, CLADDING }
 
 ## A field gate about this often in hedges, walls and fences, and how wide it is (m).
 const FLT_GATE_EVERY: float = 280.0
@@ -16,6 +17,7 @@ const FLT_GATE: float = 4.4
 ## A rail of the barrier in the middle of a dual carriageway, from its foot up its folded front and down its back:
 ## metres towards the road, and up. And its colour, galvanised steel.
 const ARR_RAIL: Array[Vector2] = [Vector2(-0.01, 0.46), Vector2(0.06, 0.51), Vector2(0.06, 0.56), Vector2(0.0, 0.62), Vector2(0.06, 0.68), Vector2(0.06, 0.73), Vector2(-0.01, 0.78), Vector2(-0.01, 0.46)]
+const COL_CITY_RAIL: Color = Color(0.86, 0.87, 0.86)
 const COL_RAIL: Color = Color(0.52, 0.54, 0.55)
 
 var vc3Middle: Vector3 = Vector3.ZERO           # world position of the mesh
@@ -345,6 +347,14 @@ func _rocks(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
 
 func _railing(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
 	var fltOut: float = objRun.fltOut
+	if CityLook.bolOn: # White pipes on white posts, on the pavement.
+		_colTint = COL_CITY_RAIL
+		for fltUp: float in [0.42, 0.78]:
+			_rail(objRun, fltA, fltB, fltOut + 0.04, fltUp, 0.07, Stuff.RENDER)
+		for fltAt: float in _every(objRun, fltA, fltB, 3.0):
+			_box(objRun, fltAt, fltOut + 0.075, 0.0, Vector3(0.09, 0.9, 0.09), Stuff.RENDER)
+		_colTint = Color.BLACK
+		return
 	_strip(objRun, fltA, fltB, [[fltOut, -0.3], [fltOut, 0.2], [fltOut + objRun.fltWide, 0.2], [fltOut + objRun.fltWide, -0.5]], Stuff.KERB, 0.0, 0.0)
 	for fltUp: float in [0.68, 1.12]:
 		_rail(objRun, fltA, fltB, fltOut + 0.13, fltUp, 0.05, Stuff.METAL)
@@ -364,6 +374,13 @@ func _fence(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
 
 func _lamps(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
 	for fltAt: float in _every(objRun, fltA, fltB, 45.0):
+		if CityLook.bolOn: # An arm out over the road.
+			_colTint = COL_RAIL
+			_box(objRun, fltAt, objRun.fltOut + 0.08, 0.0, Vector3(0.16, objRun.fltHigh, 0.16), Stuff.RENDER)
+			_box(objRun, fltAt, objRun.fltOut - 1.2, objRun.fltHigh - 0.05, Vector3(2.6, 0.09, 0.09), Stuff.RENDER)
+			_colTint = Color.BLACK
+			_box(objRun, fltAt, objRun.fltOut - 2.3, objRun.fltHigh - 0.16, Vector3(0.9, 0.12, 0.3), Stuff.LAMP)
+			continue
 		_box(objRun, fltAt, objRun.fltOut + 0.08, 0.0, Vector3(0.13, objRun.fltHigh, 0.13), Stuff.METAL)
 		_box(objRun, fltAt, objRun.fltOut - 0.45, objRun.fltHigh - 0.05, Vector3(1.2, 0.07, 0.07), Stuff.METAL)
 		_box(objRun, fltAt, objRun.fltOut - 0.9, objRun.fltHigh - 0.16, Vector3(0.5, 0.1, 0.2), Stuff.LAMP)

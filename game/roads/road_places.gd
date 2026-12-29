@@ -9,7 +9,7 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER, CROSSING, BOARDS }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER, CROSSING, BOARDS, DIRECTION }
 
 ## (SOLID is only for the bike to hit: something else draws what is there.)
 
@@ -105,6 +105,8 @@ class House:
 	var intStoreys: int = 2
 	var intWindows: int = 2
 	var intDice: int = 0
+	## In a big city: which side has shops and signs (CityMesh.side()), or -1.
+	var intShown: int = -1
 	## With flowers, a bay window (town) or a porch (country) in front.
 	var bolBay: bool = false
 	var bolPorch: bool = false
@@ -153,6 +155,9 @@ var arrCorners: Array[Dictionary] = []
 var vc2Starts: PackedVector2Array = PackedVector2Array()
 
 ## The buildings of a real place, or null. With them no house is invented, and arrHouses stays empty.
+## In a big city, where the places on its direction signs are: number of the writing (CityLook.DIC_PLACES) -> x and z.
+## RoadNet sets it before setup().
+var dicDistricts: Dictionary[int, Vector2] = {}
 var objReal: RealHouses = null
 
 var _resIsland: IslandSettings
@@ -206,9 +211,13 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 				_add_limits(intRoad, float(arrStretches[intStretch].from), arrStretches[intStretch - 1].kind, arrStretches[intStretch].kind, arrNodes)
 	_hang_flags()
 	_add_stops()
+	if CityLook.bolOn:
+		_add_city_signs()
 	if objReal == null:
 		_add_ends()
-	if _bolStreets:
+	if CityLook.bolOn: # No British street names.
+		pass
+	elif _bolStreets:
 		_name_all_streets()
 	else:
 		_name_streets()
@@ -1006,6 +1015,54 @@ func _no_signs(intRoad: int, bolStart: bool) -> float:
 	var objRoad: RoadLine = _arrRoads[intRoad]
 	var dicNode: Dictionary = _arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
 	return RoadNet.turn_of(dicNode) + 20.0 if dicNode.has("trunk") else maxf(FLT_JUNCTION, RoadNet.turn_of(dicNode)) + 20.0
+
+
+## Speed limits, and the big blue boards before traffic lights that say what lies which way. Their text is the numbers of
+## the writing: to the left, ahead and to the right, or -1.
+func _add_city_signs() -> void:
+	for intRoad: int in _arrRoads.size():
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		if objRoad.bolLane or is_lane(intRoad):
+			continue
+		var fltAt: float = 90.0
+		while fltAt < objRoad.length() - 90.0:
+			for intFacing: int in [1, -1]:
+				_sign(Sort.LIMIT, intRoad, fltAt + 20.0 * float(intFacing), intFacing).strText = CityLook.STR_LIMIT
+			fltAt += CityLook.FLT_LIMITS
+		for bolStart: bool in [true, false]:
+			var dicNode: Dictionary = _arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
+			var fltBack: float = RoadNet.turn_of(dicNode) + 28.0
+			if not dicNode.has("lights") or fltBack * 2.0 > objRoad.length():
+				continue
+			var fltAlong: float = fltBack if bolStart else objRoad.length() - fltBack
+			var vc3Way: Vector3 = way(objRoad, fltAlong) * (-1.0 if bolStart else 1.0)
+			var strText: String = _whither(intRoad, objRoad.intFrom if bolStart else objRoad.intTo, Vector2(vc3Way.x, vc3Way.z))
+			if not strText.is_empty():
+				_sign(Sort.DIRECTION, intRoad, fltAlong, -1 if bolStart else 1).strText = strText
+
+
+## Which district lies to the left, ahead and to the right of a junction one rides up to this way, by the roads there.
+func _whither(intRoad: int, intNode: int, vc2Way: Vector2) -> String:
+	var vc3Node: Vector3 = _arrNodes[intNode].at
+	var intOut: PackedInt32Array = PackedInt32Array([-1, -1, -1])
+	var dicUsed: Dictionary = {}
+	for intOther: int in _arrRoads.size():
+		var objOther: RoadLine = _arrRoads[intOther]
+		if intOther == intRoad or objOther.bolLane or (objOther.intFrom != intNode and objOther.intTo != intNode):
+			continue
+		var fltFar: float = minf(60.0, objOther.length())
+		var vc3There: Vector3 = objOther.at(fltFar if objOther.intFrom == intNode else objOther.length() - fltFar)
+		var vc2Out: Vector2 = Vector2(vc3There.x - vc3Node.x, vc3There.z - vc3Node.z).normalized()
+		var fltTurn: float = vc2Way.angle_to(vc2Out)
+		var intSide: int = 1 if absf(fltTurn) < 0.7 else (0 if fltTurn < 0.0 else 2)
+		var fltBest: float = 0.35
+		for intCell: int in dicDistricts:
+			var fltFits: float = (dicDistricts[intCell] - Vector2(vc3Node.x, vc3Node.z)).normalized().dot(vc2Out)
+			if fltFits > fltBest and not dicUsed.has(intCell) and dicDistricts[intCell].distance_to(Vector2(vc3Node.x, vc3Node.z)) > 250.0:
+				fltBest = fltFits
+				intOut[intSide] = intCell
+		dicUsed[intOut[intSide]] = true
+	return "" if intOut[0] + intOut[1] + intOut[2] < -1 else "%d %d %d" % [intOut[0], intOut[1], intOut[2]]
 
 
 ## A low street name at the corner of every side road where people live.

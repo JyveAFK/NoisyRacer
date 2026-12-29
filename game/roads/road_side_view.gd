@@ -35,6 +35,8 @@ var matLights: ShaderMaterial = ShaderMaterial.new()
 var _objNet: RoadNet = null
 ## Square -> [road, piece, road, piece...].
 var _dicSquares: Dictionary = {}
+## Vector2i(road, piece) -> the trees of the map file that are nearest to it: x, z and height of each, in centimetres.
+var _dicTrees: Dictionary = {}
 ## Vector2i(road, piece) -> Node3D with its meshes, or null when there is nothing there.
 var _dicShown: Dictionary = {}
 ## Vector2i(road, piece) -> the worker's task number.
@@ -85,6 +87,9 @@ func _exit_tree() -> void:
 
 func show_sides(objNet: RoadNet) -> void:
 	_objNet = objNet
+	if CityLook.bolOn:
+		matSides.set_shader_parameter("signs", load(CityLook.STR_SIGNS) as Texture2D)
+	matLights.set_shader_parameter("city", CityLook.bolOn)
 	_use_reach()
 	_mshPost = _make_post()
 	for intRoad: int in objNet.arrRoads.size():
@@ -97,9 +102,33 @@ func show_sides(objNet: RoadNet) -> void:
 			var intHere: PackedInt32Array = _dicSquares[vc2iSquare]
 			intHere.append_array([intRoad, intPiece])
 			_dicSquares[vc2iSquare] = intHere
+	if nodTerrain.settings is PlaceSettings:
+		_share_trees((nodTerrain.settings as PlaceSettings).objPlace.intTrees)
 	for objJunction: RoadJunction in objNet.arrJunctions if not objNet.bolStreets else ([] as Array[RoadJunction]): # (StreetView has theirs.)
 		_add_corners(objJunction)
 	set_process(true)
+
+
+## Gives every tree of a map file to the nearest piece of road, to come and go with it.
+func _share_trees(intTrees: PackedInt32Array) -> void:
+	for intItem: int in range(0, intTrees.size(), 3):
+		var vc2At: Vector2 = Vector2(float(intTrees[intItem]), float(intTrees[intItem + 1])) * 0.01
+		var vc2iSquare: Vector2i = Vector2i((vc2At / FLT_SQUARE).floor())
+		var fltBest: float = INF
+		var vc2iBest: Vector2i = Vector2i.ZERO
+		for intSquare: int in 9:
+			@warning_ignore("integer_division") # A row of three: rounding down is meant.
+			var intHere: PackedInt32Array = _dicSquares.get(vc2iSquare + Vector2i(intSquare % 3 - 1, intSquare / 3 - 1), PackedInt32Array())
+			for intPiece: int in range(0, intHere.size(), 2):
+				var vc2iKey: Vector2i = Vector2i(intHere[intPiece], intHere[intPiece + 1])
+				var fltFar: float = _middle(vc2iKey).distance_squared_to(vc2At)
+				if fltFar < fltBest:
+					fltBest = fltFar
+					vc2iBest = vc2iKey
+		if fltBest < INF:
+			var intOf: PackedInt32Array = _dicTrees.get(vc2iBest, PackedInt32Array())
+			intOf.append_array([intTrees[intItem], intTrees[intItem + 1], intTrees[intItem + 2]])
+			_dicTrees[vc2iBest] = intOf
 
 
 ## The kerbs of a junction. They are few, so they stay, and are hidden far off.
@@ -206,13 +235,15 @@ func _build(vc2iKey: Vector2i) -> void:
 	var arrRuns: Array[RoadSides.Run] = []
 	for intRun: int in objSides.runs_in(vc2iKey.x, vc2iKey.y):
 		arrRuns.append(objSides.arrRuns[intRun])
-	var objMesh: RoadPlaceMesh = RoadCivicMesh.new()
+	var objMesh: RoadPlaceMesh = CityMesh.new()
 	for intPlace: int in _objNet.objPlaces.places_in(vc2iKey.x, vc2iKey.y):
 		objMesh.arrPlaces.append(_objNet.objPlaces.arrPlaces[intPlace])
 	var fltFrom: float = float(vc2iKey.y) * FLT_PIECE
 	var arrMesh: Array = objMesh.build(_objNet.arrRoads[vc2iKey.x], arrRuns, fltFrom, fltFrom + FLT_PIECE)
 	var objTrees: RoadSideTrees = RoadSideTrees.new()
 	objTrees.plant(_objNet, nodTerrain.settings as IslandSettings, vc2iKey.x, fltFrom, minf(fltFrom + FLT_PIECE, _objNet.arrRoads[vc2iKey.x].length()))
+	if _dicTrees.has(vc2iKey):
+		objTrees.plant_known(_objNet, nodTerrain.settings as IslandSettings, _dicTrees[vc2iKey] as PackedInt32Array)
 	_mtxDone.lock()
 	_arrDone.append({"key": vc2iKey, "mesh": arrMesh, "middle": objMesh.vc3Middle, "trees": objTrees, "words": objMesh.arrWords})
 	_mtxDone.unlock()

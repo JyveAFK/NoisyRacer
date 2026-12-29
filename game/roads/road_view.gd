@@ -87,6 +87,9 @@ func share_look() -> void:
 			matMarks.set_shader_parameter(strName, varValue)
 	matRoad.set_shader_parameter("half_width", RoadNet.FLT_HALF_WIDTH)
 	matRoad.set_shader_parameter("ending", FLT_ENDING)
+	matRoad.set_shader_parameter("city", CityLook.bolOn)
+	if CityLook.bolOn:
+		matMarks.set_shader_parameter("signs", load(CityLook.STR_SIGNS) as Texture2D)
 
 
 ## For every point of a road, 1 where people live beside the stretch from there to the next.

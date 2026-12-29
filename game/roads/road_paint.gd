@@ -170,7 +170,7 @@ func build(objJunction: RoadJunction, objNet: RoadNet) -> Array:
 		var intNext: int = objJunction.next(intEnd)
 		if objJunction.fltReserves[intEnd] > 0.0 or objJunction.fltReserves[intNext] > 0.0:
 			_line(objJunction.edge(intEnd, intNext, -FLT_EDGE), 0.0, INF, FLT_EDGE_DUAL)
-		elif objJunction.bolBuiltUp:
+		elif objJunction.bolBuiltUp and not CityLook.bolOn:
 			_colPaint = Color.BLACK # Yellow, to the shader.
 			_line(objJunction.edge(intEnd, intNext, -VC2_YELLOW.x), 0.0, INF, FLT_YELLOW)
 			_line(objJunction.edge(intEnd, intNext, -VC2_YELLOW.y), 0.0, INF, FLT_YELLOW)
@@ -178,7 +178,10 @@ func build(objJunction: RoadJunction, objNet: RoadNet) -> Array:
 		else:
 			_line(objJunction.edge(intEnd, intNext, -FLT_EDGE), 0.0, INF, 0.12)
 		if objJunction.gives_way(intEnd) and objJunction.objLights == null:
-			_give_way(objJunction, intEnd)
+			if CityLook.bolOn:
+				_stop_here(objJunction, intEnd)
+			else:
+				_give_way(objJunction, intEnd)
 	var arrMesh: Array = []
 	arrMesh.resize(Mesh.ARRAY_MAX)
 	var vc3Normals: PackedVector3Array = PackedVector3Array()
@@ -536,6 +539,8 @@ func _stop_line(objJunction: RoadJunction, intEnd: int) -> void:
 	_line(PackedVector3Array([vc3Stop + vc3Left * (fltReserve + 0.05), vc3Stop + vc3Left * (objJunction.objLights.fltKerbs[intEnd] - 0.5)]), 0.0, INF, RoadLights.FLT_STOP_LINE)
 	if objJunction.fltHalves[intEnd] < RoadNet.FLT_HALF_WIDTH - 0.5: # A small lane has no lines of its own.
 		return
+	if objJunction.objLights.fltZebras[intEnd] > 0.0:
+		_zebra(objJunction, intEnd)
 	var fltLong: float = objJunction.mouth(intEnd) - fltStop
 	if fltReserve <= 0.0:
 		_line(PackedVector3Array([vc3Stop, vc3Stop + vc3Way * fltLong]), 0.0, INF, FLT_LINE)
@@ -553,6 +558,45 @@ func _stop_line(objJunction: RoadJunction, intEnd: int) -> void:
 	while fltAt + fltSlant < fltLong and fltHalf > 0.15:
 		_line(PackedVector3Array([vc3Stop + vc3Way * (fltAt + fltSlant) - vc3Left * fltHalf, vc3Stop + vc3Way * (fltAt - fltSlant) + vc3Left * fltHalf]), 0.0, INF, 0.2)
 		fltAt += 2.6
+
+
+## White bars right across the road, for those on foot.
+func _zebra(objJunction: RoadJunction, intEnd: int) -> void:
+	var vc2Out: Vector2 = objJunction.way_out(intEnd)
+	var vc3Way: Vector3 = Vector3(vc2Out.x, 0.0, vc2Out.y)
+	var vc3Left: Vector3 = Vector3(-vc2Out.y, 0.0, vc2Out.x)
+	var vc3Middle: Vector3 = objJunction.vc3At + vc3Way * objJunction.objLights.fltZebras[intEnd]
+	var intBars: int = floori((objJunction.fltHalves[intEnd] + 3.0) / (CityLook.FLT_ZEBRA_BAR * 2.0))
+	for intBar: int in range(-intBars, intBars + 1):
+		var fltAcross: float = float(intBar) * CityLook.FLT_ZEBRA_BAR * 2.0
+		var vc3At: Vector3 = vc3Middle + vc3Left * (fltAcross + 0.5 * signf(fltAcross))
+		if absf(fltAcross) >= objJunction.fltReserves[intEnd] and objJunction.surface(vc3At.x, vc3At.z) == RoadJunction.Surface.TARMAC:
+			vc3At = vc3Middle + vc3Left * fltAcross
+			_line(PackedVector3Array([vc3At - vc3Way * CityLook.FLT_ZEBRA * 0.5, vc3At + vc3Way * CityLook.FLT_ZEBRA * 0.5]), 0.0, INF, CityLook.FLT_ZEBRA_BAR)
+
+
+## A side road's end in a big city: a thick line across the half that comes up to the main road, and the word for stop
+## written before it, as they do in Japan.
+func _stop_here(objJunction: RoadJunction, intEnd: int) -> void:
+	var vc2Out: Vector2 = objJunction.way_out(intEnd)
+	var vc3Way: Vector3 = Vector3(vc2Out.x, 0.0, vc2Out.y)
+	var vc3Left: Vector3 = Vector3(-vc2Out.y, 0.0, vc2Out.x)
+	var fltStop: float = minf(RoadLights._stop_at(objJunction, intEnd), objJunction.mouth(intEnd) - 0.6)
+	var vc3Stop: Vector3 = objJunction.vc3At + vc3Way * fltStop
+	var fltHalf: float = objJunction.fltHalves[intEnd]
+	_line(PackedVector3Array([vc3Stop + vc3Left * (objJunction.fltReserves[intEnd] + 0.05), vc3Stop + vc3Left * (fltHalf - 0.4)]), 0.0, INF, 0.45)
+	if fltHalf < RoadNet.FLT_HALF_WIDTH - 0.5 or objJunction.mouth(intEnd) - fltStop < 6.5:
+		return
+	# Upright, as read by those who come up to it: its foot nearer to them.
+	var vc3Foot: Vector3 = vc3Stop + vc3Way * 6.3 + vc3Left * fltHalf * 0.5 - _vc3Middle
+	var recCell: Rect2 = CityLook.upright(CityLook.INT_STOP)
+	var vc3Corners: PackedVector3Array = PackedVector3Array([vc3Foot + vc3Left, vc3Foot - vc3Left, vc3Foot - vc3Left - vc3Way * 5.0, vc3Foot + vc3Left - vc3Way * 5.0])
+	var vc2Corners: PackedVector2Array = PackedVector2Array([recCell.position, Vector2(recCell.end.x, recCell.position.y), recCell.end, Vector2(recCell.position.x, recCell.end.y)])
+	for intCorner: int in [0, 2, 1, 0, 3, 2]:
+		_vc3Vertices.append(vc3Corners[intCorner])
+		_vc2Uvs.append(vc2Corners[intCorner])
+		_vc2Halves.append(Vector2.ONE)
+		_colPaints.append(Color(1.0, 0.0, 0.0))
 
 
 ## A side road's end: two rows of marks across the half that comes up to the main road, a thin one across

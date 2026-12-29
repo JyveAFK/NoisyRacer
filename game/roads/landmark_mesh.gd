@@ -8,8 +8,8 @@ extends RoadSideMesh
 ## ARR_KINDS, what of it is solid in DIC_SOLID, and a part of landmark().
 
 ## In the order of ARR_KINDS, what the map file calls them.
-enum Sort { DOCK_TOWER, WINDMILL, WATER_TOWER, WATER_TOWER_FRAME, SAND_FORT, FOOTBALL_GROUND, TELEPHONE_EXCHANGE }
-const ARR_KINDS: Array[String] = ["dock_tower", "windmill", "water_tower", "water_tower_frame", "sand_fort", "football_ground", "telephone_exchange"]
+enum Sort { DOCK_TOWER, WINDMILL, WATER_TOWER, WATER_TOWER_FRAME, SAND_FORT, FOOTBALL_GROUND, TELEPHONE_EXCHANGE, SUSPENSION_BRIDGE }
+const ARR_KINDS: Array[String] = ["dock_tower", "windmill", "water_tower", "water_tower_frame", "sand_fort", "football_ground", "telephone_exchange", "suspension_bridge"]
 ## What of each is solid for the bike, seen from above and from its middle (m).
 const DIC_SOLID: Dictionary[Sort, Array] = {
 	Sort.DOCK_TOWER: [Rect2(-4.7, -4.7, 9.4, 9.4)],

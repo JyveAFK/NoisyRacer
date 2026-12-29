@@ -74,6 +74,7 @@ static func key_of(strPlace: String) -> String:
 
 
 func _load_land() -> void:
+	CityLook.use(self)
 	_intMap = objPlace.intHeights
 	_intWide = objPlace.intWide
 	_intLong = objPlace.intLong
@@ -226,6 +227,7 @@ func _find_town() -> void:
 		_objHouses.setup(objPlace.intBuildings)
 		_objHouses.arrLandmarks = objPlace.arrLandmarks
 		_objHouses.set_places(objPlace.arrPlaces)
+		_objHouses.set_posts(CityWorks.posts(objPlace.arrViaducts))
 		_intTown = _objHouses.town_grid(Vector2(-_fltHalfX, -_fltHalfZ), _intTownWide, _intTownLong)
 	_clear_rails()
 
@@ -286,15 +288,19 @@ func show_sand(matGround: ShaderMaterial) -> void:
 
 ## The invented woods stay out of the real town, and off the beach.
 func moisture(fltX: float, fltZ: float) -> float:
+	if CityLook.bolOn: # A big city's trees are all in its map file.
+		return 0.3
 	return 0.3 if by_water(fltX, fltZ, FLT_NO_TREES_WATER) else lerpf(super.moisture(fltX, fltZ), 0.3, maxf(town(fltX, fltZ), sand(fltX, fltZ)))
 
 
 ## Gardens and greens in the town: the grass of the roads' verges, not fields of corn.
 func ground_extra(fltX: float, fltZ: float) -> float:
-	return maxf(super.ground_extra(fltX, fltZ), smoothstep(0.1, 0.5, town(fltX, fltZ)))
+	return 1.0 if CityLook.bolOn else maxf(super.ground_extra(fltX, fltZ), smoothstep(0.1, 0.5, town(fltX, fltZ)))
 
 
 func field_cover(fltX: float, fltZ: float, fltH: float, fltLevel: float) -> float:
+	if CityLook.bolOn:
+		return 0.0
 	if fltH - sea_level <= FLT_LOWEST_FIELD or fltLevel < 0.955 or town(fltX, fltZ) > 0.2 or sand(fltX, fltZ) > 0.05 or by_water(fltX, fltZ, FLT_NO_TREES_WATER) or moisture(fltX, fltZ) > 0.48:
 		return 0.0
 	return 0.0 if _objGround != null and _objGround.distance(fltX, fltZ) < FLT_NO_HEDGES else 1.0

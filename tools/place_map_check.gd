@@ -12,6 +12,8 @@ const FLT_STEP: float = 5.0
 const INT_WIDE_SAND: int = 251
 const INT_LONG_SAND: int = 201
 const FLT_STEP_SAND: float = 10.0
+## As a map file has the great bridge: its span, the sides beyond the towers, the road and the towers above the sea (m).
+const DIC_BRIDGE: Dictionary = {"turn": 0.4, "long": 570.0, "side": 114.0, "deck": 52.0, "high": 126.0}
 
 var _intBad: int = 0
 var _strOut: String = ""
@@ -151,11 +153,14 @@ func _check_food() -> void:
 func _check_landmarks() -> void:
 	var bolGood: bool = true
 	for strKind: String in LandmarkMesh.ARR_KINDS:
+		if strKind == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.SUSPENSION_BRIDGE]: # (Made to measure, and only to look at.)
+			bolGood = bolGood and not CityWorks.new().suspension_bridge(DIC_BRIDGE, Vector3.ZERO).is_empty()
+			continue
 		bolGood = bolGood and not LandmarkModels.new().landmark(strKind, Vector3.ZERO, 0.4).is_empty() and not LandmarkMesh.solids(strKind).is_empty()
 		for recSolid: Rect2 in LandmarkMesh.solids(strKind):
 			for vc2Corner: Vector2 in [recSolid.position, recSolid.end, Vector2(recSolid.position.x, recSolid.end.y), Vector2(recSolid.end.x, recSolid.position.y)]:
 				bolGood = bolGood and vc2Corner.length() < RealHouses.FLT_LANDMARK
-	_expect(bolGood, "all %d landmarks have a model and are solid" % LandmarkMesh.ARR_KINDS.size())
+	_expect(bolGood, "all %d landmarks have a model, and those within reach are solid" % LandmarkMesh.ARR_KINDS.size())
 	_expect(LandmarkModels.new().landmark("lighthouse", Vector3.ZERO, 0.0).is_empty(), "one that is not known is left out")
 	var objReal: RealHouses = RealHouses.new()
 	objReal.arrLandmarks.append({"kind": "football_ground", "at": Vector2(100.0, 50.0), "turn": PI * 0.5})

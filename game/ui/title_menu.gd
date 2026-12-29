@@ -25,6 +25,7 @@ const INT_CREDITS: int = 2
 ## What stands under the start of a free ride, and with a map file from before it had all the streets.
 const STR_FREE: String = "No barriers and no clock: turn off anywhere"
 const STR_OLD_MAP: String = "Only the routes' roads: make this map file again for every street"
+const STR_ROUTES_ONLY: String = "Only the routes' roads: this city has no other streets to ride"
 
 var nodMain: Main
 
@@ -398,7 +399,7 @@ func _show_place(bolLoad: bool) -> void:
 		elif objPlace.bolHasStreets:
 			_lblRoute.text = STR_FREE
 		else:
-			_lblRoute.text = STR_OLD_MAP
+			_lblRoute.text = STR_OLD_MAP if objPlace.strLook.is_empty() else STR_ROUTES_ONLY
 		strKeys = _riding_keys()
 	var arrLines: Array[String] = [strKeys, "", "Based on %s" % objPlace.strBasedOn]
 	arrLines.append_array(objPlace.arrCredits.slice(0, INT_CREDITS))

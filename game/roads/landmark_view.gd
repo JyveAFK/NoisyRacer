@@ -1,7 +1,7 @@
 class_name LandmarkView
 extends Node3D
 ## Shows what a real place is known by from far off, always there: the bridges of its roads and its landmarks
-## (LandmarkMesh). There are few enough of them to be made at the start.
+## (LandmarkMesh), and a big city's viaducts (CityWorks). There are few enough of them to be made at the start.
 ##
 ## Drop it in: TownView adds one. It needs nodTerrain and nodSides set, then show_all().
 
@@ -37,6 +37,11 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 			vc2iCount.x += 1
 	for dicOne: Dictionary in arrLandmarks:
 		var vc2At: Vector2 = dicOne.at
+		if str(dicOne.kind) == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.SUSPENSION_BRIDGE]:
+			var vc3Sea: Vector3 = Vector3(vc2At.x, nodTerrain.settings.sea_level, vc2At.y)
+			_add(CityWorks.new().suspension_bridge(dicOne, vc3Sea), vc3Sea, _matFar, VC2_FADE.y + 200.0)
+			vc2iCount.y += 1
+			continue
 		var objMesh: LandmarkModels = LandmarkModels.new()
 		var arrMesh: Array = objMesh.landmark(str(dicOne.kind), Vector3(vc2At.x, _foot(dicOne), vc2At.y), float(dicOne.turn))
 		if arrMesh.is_empty(): # A newer map file's: this game doesn't know it.
@@ -44,6 +49,30 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 		_add(arrMesh, objMesh.vc3Middle, _matFar, VC2_FADE.y + 200.0)
 		vc2iCount.y += 1
 	return vc2iCount
+
+
+## Expressways and railways on piers, made on worker threads while the loading screen waits.
+func show_viaducts(arrViaducts: Array) -> void:
+	var dicSquares: Dictionary = CityWorks.squares(arrViaducts)
+	var arrKeys: Array = dicSquares.keys()
+	if arrKeys.is_empty():
+		return
+	var arrMeshes: Array[Array] = []
+	arrMeshes.resize(arrKeys.size())
+	var mtxDone: Mutex = Mutex.new()
+	var intGroup: int = WorkerThreadPool.add_group_task(func(intKey: int) -> void:
+		var resLand: NoiseTerrainSettings = nodTerrain.settings.thread_copy()
+		var arrMesh: Array = CityWorks.new().viaducts(arrViaducts, dicSquares[arrKeys[intKey]] as PackedInt32Array, _middle_of(arrKeys[intKey] as Vector2i), func(fltX: float, fltZ: float) -> float: return resLand.height(fltX, fltZ))
+		mtxDone.lock()
+		arrMeshes[intKey] = arrMesh
+		mtxDone.unlock(), arrKeys.size(), -1, false, "Viaducts")
+	WorkerThreadPool.wait_for_group_task_completion(intGroup)
+	for intKey: int in arrKeys.size():
+		_add(arrMeshes[intKey], _middle_of(arrKeys[intKey] as Vector2i), _matBridge, VC2_FADE_BRIDGE.y + CityWorks.FLT_SQUARE)
+
+
+static func _middle_of(vc2iSquare: Vector2i) -> Vector3:
+	return Vector3((float(vc2iSquare.x) + 0.5) * CityWorks.FLT_SQUARE, 0.0, (float(vc2iSquare.y) + 0.5) * CityWorks.FLT_SQUARE)
 
 
 ## How high the ground under a landmark is: the highest at the corners of what is solid of it, and never below the sea.

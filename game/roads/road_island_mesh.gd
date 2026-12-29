@@ -8,6 +8,9 @@ extends RoadPlaceMesh
 
 const COL_YELLOW: Color = Color(0.95, 0.72, 0.08)
 const COL_BLUE: Color = Color(0.03, 0.2, 0.6)
+## The lamps of a big city's traffic lights: from one to the next, and half their width (m).
+const FLT_CITY_EVERY: float = 0.4
+const FLT_CITY_LAMP: float = 0.155
 const FLT_ISLAND_HIGH: float = RoadSides.FLT_PATH_HIGH
 ## What the raised middle is made of, from the kerb in: see _outline().
 const ARR_MADE_OF: Array[Stuff] = [Stuff.KERB, Stuff.KERB, Stuff.PAVING, Stuff.STONE, Stuff.STONE, Stuff.STONE, Stuff.GRASS, Stuff.GRASS, Stuff.GRASS]
@@ -106,6 +109,13 @@ static func _nearest(vc3At: Vector3, vc3A: Vector3, vc3B: Vector3) -> Vector3:
 ## A traffic light: a grey pole with a black box on a white-edged board, and a hood over each lamp.
 func _light(objPole: RoadLights.Pole) -> void:
 	var trnAt: Transform3D = _of_pole(objPole, vc3Middle)
+	if CityLook.bolOn:
+		_block(trnAt, Vector3(0.0, 2.6, -0.12), Vector3(0.18, 6.4, 0.18), Stuff.RENDER, COL_BOARD)
+		_block(trnAt, Vector3(objPole.fltArm * 0.5, RoadLights.FLT_ARM_HIGH + 0.12, -0.12), Vector3(absf(objPole.fltArm), 0.1, 0.1), Stuff.RENDER, COL_BOARD)
+		_block(trnAt, Vector3(objPole.fltArm, RoadLights.FLT_ARM_HIGH, 0.04), Vector3(1.3, 0.42, 0.18), Stuff.RENDER, COL_BOARD)
+		for intLamp: int in 3:
+			_block(trnAt, Vector3(objPole.fltArm + (float(intLamp) - 1.0) * FLT_CITY_EVERY, RoadLights.FLT_ARM_HIGH + 0.17, 0.24), Vector3(0.34, 0.03, 0.24), Stuff.RENDER, COL_BOARD)
+		return
 	_block(trnAt, Vector3(0.0, 1.3, -0.12), Vector3(0.11, 3.9, 0.11), Stuff.RENDER, COL_POLE)
 	_block(trnAt, Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY, -0.02), Vector3(0.62, 1.32, 0.03), Stuff.RENDER, COL_BLACK) # (Black from behind.)
 	_block(trnAt, Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY, 0.0), Vector3(0.62, 1.32, 0.02), Stuff.RENDER, COL_BOARD)
@@ -135,9 +145,11 @@ static func lamps(objJunction: RoadJunction) -> Array:
 		var intTurn: int = objLights.intTurns[objPole.intEnd]
 		for intLamp: int in 3: # Red at the top.
 			var vc3Lamp: Vector3 = Vector3(0.0, FLT_LAMP_LOW + FLT_LAMP_EVERY * float(2 - intLamp), 0.138)
+			if CityLook.bolOn: # Green on the left, red on the right.
+				vc3Lamp = Vector3(objPole.fltArm + (1.0 - float(intLamp)) * FLT_CITY_EVERY, RoadLights.FLT_ARM_HIGH, 0.138)
 			for intSide: int in INT_LAMP_SIDES:
 				for vc2On: Vector2 in [Vector2.ZERO, Vector2.from_angle(-float(intSide) * TAU / float(INT_LAMP_SIDES)), Vector2.from_angle(-float(intSide + 1) * TAU / float(INT_LAMP_SIDES))] as Array[Vector2]:
-					vc3Vertices.append(trnAt * (vc3Lamp + Vector3(vc2On.x, vc2On.y, 0.0) * FLT_LAMP))
+					vc3Vertices.append(trnAt * (vc3Lamp + Vector3(vc2On.x, vc2On.y, 0.0) * (FLT_LAMP if not CityLook.bolOn else FLT_CITY_LAMP)))
 					vc3Normals.append(objPole.vc3Facing)
 					vc2Uvs.append(vc2On + Vector2(4.0 * float(intLamp), 0.0))
 					vc2Times.append(Vector2(objLights.fltBegins[intTurn], objLights.fltGreens[intTurn]))

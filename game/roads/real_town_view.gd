@@ -34,7 +34,8 @@ var objGround: RoadGround
 var _matNear: ShaderMaterial
 var _matTrimmings: ShaderMaterial
 var _matFar: ShaderMaterial
-## [with a ridge, with a flat roof]: one block, a metre each way.
+var _matCity: ShaderMaterial
+## [with a ridge, with a flat roof, for a big city]: one block, a metre each way.
 var _arrBlocks: Array[ArrayMesh] = []
 ## Squares that have buildings.
 var _dicNearSquares: Dictionary = {}
@@ -58,7 +59,8 @@ func _ready() -> void:
 	_matNear = nodSides.matSides.duplicate() as ShaderMaterial
 	_matTrimmings = nodSides.matSides.duplicate() as ShaderMaterial
 	_matFar = nodSides.matSides.duplicate() as ShaderMaterial
-	_arrBlocks = [_make_block(true), _make_block(false)]
+	_matCity = nodSides.matSides.duplicate() as ShaderMaterial
+	_arrBlocks = [_make_block(true), _make_block(false), _make_block(false, true)]
 	for vc2iSquare: Vector2i in objHouses.squares():
 		_dicNearSquares[_bigger(vc2iSquare, FLT_NEAR_SQUARE)] = true
 		_dicFarSquares[_bigger(vc2iSquare, FLT_FAR_SQUARE)] = true
@@ -92,7 +94,7 @@ func count_shown() -> Vector2i:
 func share_look() -> void:
 	if _matNear == null:
 		return
-	for matOne: ShaderMaterial in [_matNear, _matTrimmings, _matFar]:
+	for matOne: ShaderMaterial in [_matNear, _matTrimmings, _matFar, _matCity]:
 		for dicSetting: Dictionary in nodSides.matSides.shader.get_shader_uniform_list():
 			var varValue: Variant = nodSides.matSides.get_shader_parameter(str(dicSetting.name))
 			if varValue != null:
@@ -100,8 +102,11 @@ func share_look() -> void:
 		matOne.set_shader_parameter("world_origin", nodTerrain.get_origin())
 	_matNear.set_shader_parameter("fade", VC2_CHANGE)
 	_matTrimmings.set_shader_parameter("fade", VC2_TRIMMINGS)
-	_matFar.set_shader_parameter("fade_in", VC2_CHANGE)
-	_matFar.set_shader_parameter("fade", Vector2(_fltFar * 0.85, _fltFar))
+	for matOne: ShaderMaterial in [_matFar, _matCity]:
+		matOne.set_shader_parameter("fade_in", VC2_CHANGE)
+		matOne.set_shader_parameter("fade", Vector2(_fltFar * 0.85, _fltFar))
+	_matCity.set_shader_parameter("unit_blocks", true)
+	_matCity.set_shader_parameter("block_foot", RoadPlaces.FLT_FOOT)
 
 
 func _process(_fltDelta: float) -> void:
@@ -114,7 +119,8 @@ func _process(_fltDelta: float) -> void:
 	if vc2At.distance_to(_vc2Looked) > 25.0 or fltFar != _fltFar:
 		_vc2Looked = vc2At
 		_fltFar = fltFar
-		_matFar.set_shader_parameter("fade", Vector2(_fltFar * 0.85, _fltFar))
+		for matOne: ShaderMaterial in [_matFar, _matCity]:
+			matOne.set_shader_parameter("fade", Vector2(_fltFar * 0.85, _fltFar))
 		_choose()
 	_add_finished()
 	while _dicBuilding.size() < INT_AT_ONCE and not _vc3iQueue.is_empty():
@@ -166,6 +172,7 @@ func _build(vc3iKey: Vector3i) -> void:
 	var objWater: PlaceWater = (resLand as PlaceSettings).real_water() if resLand is PlaceSettings else null
 	var arrAll: Array[RoadPlaces.House] = []
 	var arrTrimmed: Array[RoadPlaces.House] = []
+	var arrCity: Array[RoadPlaces.House] = [] # Far off: see CityMesh.far_blocks().
 	for intU: int in intEach:
 		for intV: int in intEach:
 			for intBox: int in objHouses.boxes_in(Vector2i(vc3iKey.x * intEach + intU, vc3iKey.y * intEach + intV)):
@@ -173,6 +180,10 @@ func _build(vc3iKey: Vector3i) -> void:
 				if objWater != null:
 					BargeMesh.launch(objHouse, objWater)
 				if vc3iKey.z == 1 and objHouse.intKind in [RealHouses.Kind.CANOPY, RealHouses.Kind.CARPARK]: # As a block it would be a hall.
+					continue
+				if CityMesh.is_city(objHouse.intKind):
+					CityMesh.find_shown(objHouse, objGround)
+					(arrCity if vc3iKey.z == 1 else arrAll).append(objHouse)
 					continue
 				arrAll.append(objHouse)
 				var objTower: RoadPlaces.House = RoadKindMesh.far_tower(objHouse) if vc3iKey.z == 1 else null
@@ -185,10 +196,10 @@ func _build(vc3iKey: Vector3i) -> void:
 					arrTrimmed.append(objHouse)
 	var dicDone: Dictionary = {"key": vc3iKey, "middle": vc3Middle}
 	if vc3iKey.z == 1:
-		dicDone["buffers"] = [_blocks(arrAll, vc3Middle, true), _blocks(arrAll, vc3Middle, false)]
+		dicDone["buffers"] = [_blocks(arrAll, vc3Middle, true), _blocks(arrAll, vc3Middle, false), CityMesh.far_blocks(arrCity, vc3Middle)]
 	else:
-		var objTrimmings: BargeMesh = BargeMesh.new()
-		dicDone["arrays"] = [BargeMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
+		var objTrimmings: CityMesh = CityMesh.new()
+		dicDone["arrays"] = [CityMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
 		dicDone["words"] = objTrimmings.arrWords
 	_mtxDone.lock()
 	_arrDone.append(dicDone)
@@ -223,8 +234,8 @@ func _add_finished() -> void:
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	nodSquare.position = (dicDone.middle as Vector3) - Vector3(vc2Origin.x, 0.0, vc2Origin.y)
 	if vc3iKey.z == 1:
-		for intSort: int in 2:
-			_add_blocks(nodSquare, dicDone.buffers[intSort] as PackedFloat32Array, _arrBlocks[intSort])
+		for intSort: int in 3:
+			_add_blocks(nodSquare, dicDone.buffers[intSort] as PackedFloat32Array, _arrBlocks[intSort], _matCity if intSort == 2 else _matFar)
 	else:
 		for intPart: int in 2:
 			_add_mesh(nodSquare, dicDone.arrays[intPart] as Array, _matNear if intPart == 0 else _matTrimmings)
@@ -246,7 +257,7 @@ func _add_mesh(nodSquare: Node3D, arrMesh: Array, matLook: ShaderMaterial) -> vo
 	nodSquare.add_child(nodHouses)
 
 
-func _add_blocks(nodSquare: Node3D, fltBuffer: PackedFloat32Array, mshBlock: ArrayMesh) -> void:
+func _add_blocks(nodSquare: Node3D, fltBuffer: PackedFloat32Array, mshBlock: ArrayMesh, matLook: ShaderMaterial) -> void:
 	if fltBuffer.is_empty():
 		return
 	var mshBlocks: MultiMesh = MultiMesh.new()
@@ -257,7 +268,7 @@ func _add_blocks(nodSquare: Node3D, fltBuffer: PackedFloat32Array, mshBlock: Arr
 	mshBlocks.buffer = fltBuffer
 	var nodBlocks: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	nodBlocks.multimesh = mshBlocks
-	nodBlocks.material_override = _matFar
+	nodBlocks.material_override = matLook
 	nodBlocks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	nodSquare.add_child(nodBlocks)
 
@@ -270,13 +281,16 @@ func _set_shadows(nodSquare: Node3D, fltOff: float) -> void:
 		(nodPart as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fltOff < FLT_SHADOWS else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## A plain house in the colour of its instance, a metre long, wide and high.
-static func _make_block(bolRidge: bool) -> ArrayMesh:
+## A plain house in the colour of its instance, a metre long, wide and high. For a city that says what it is made of too.
+static func _make_block(bolRidge: bool, bolCity: bool = false) -> ArrayMesh:
 	var fltEaves: float = 0.76 if bolRidge else 1.0
 	var srfBlock: SurfaceTool = SurfaceTool.new()
 	srfBlock.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var colWalls: Color = Color(float(RoadSideMesh.Stuff.RENDER) / 32.0, 0.92, 0.92, 0.92)
 	var colRoof: Color = Color(float(RoadSideMesh.Stuff.RENDER) / 32.0, 0.62, 0.58, 0.6)
+	if bolCity:
+		colWalls = Color.WHITE
+		colRoof = Color.WHITE
 	for fltFace: float in [1.0, -1.0]:
 		var fltX: float = 0.5 * fltFace
 		_side(srfBlock, [Vector3(-fltX, 0.0, fltX), Vector3(fltX, 0.0, fltX), Vector3(fltX, fltEaves, fltX), Vector3(-fltX, fltEaves, fltX)], Vector3(0.0, 0.0, fltFace), colWalls)

@@ -61,6 +61,8 @@ func _extras(fltFrom: float, fltTo: float) -> void:
 				_crossing(objPlace)
 			RoadPlaces.Sort.BOARDS:
 				_boards(objPlace)
+			RoadPlaces.Sort.DIRECTION:
+				_direction(objPlace)
 	_colTint = Color.BLACK
 
 
@@ -264,6 +266,11 @@ func _pole(objPlace: RoadPlaces.Place) -> void:
 			vc3From = vc3To
 
 
+## The big blue board of a city: CityMesh has it.
+func _direction(_objPlace: RoadPlaces.Place) -> void:
+	pass
+
+
 ## A round board on a post: a red ring with the number, or white with a black bar where the limit ends.
 func _limit(objPlace: RoadPlaces.Place) -> void:
 	var trnAt: Transform3D = _frame(objPlace)
@@ -275,7 +282,7 @@ func _limit(objPlace: RoadPlaces.Place) -> void:
 		_block(trnBar, Vector3.ZERO, Vector3(0.88, 0.12, 0.01), Stuff.RENDER, COL_BLACK)
 	else:
 		_disc(trnAt, Vector3(0.0, 2.6, 0.012), 0.35, COL_BOARD)
-		_words(objPlace.strText, trnAt, Vector3(0.0, 2.6, 0.03), 0.56, 0.4, COL_BLACK)
+		_words(objPlace.strText, trnAt, Vector3(0.0, 2.6, 0.03), 0.56, 0.4, COL_BLACK if not CityLook.bolOn else CityLook.COL_ROAD_BLUE)
 
 
 func _disc(trnAt: Transform3D, vc3At: Vector3, fltRadius: float, colTint: Color) -> void:

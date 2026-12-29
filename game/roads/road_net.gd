@@ -71,6 +71,7 @@ static func path_for(intSeed: int) -> String:
 ## Loads or plans the roads. The island must have its map and its view already. objPlanner is for the
 ## roads of a real place, which are never saved.
 func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
+	CityLook.use(resIsland)
 	var bolIsland: bool = objPlanner == null
 	if bolIsland:
 		objPlanner = RoadPlanner.new()
@@ -103,6 +104,12 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 		_lay_out(resIsland)
 	if resIsland.real_houses() != null:
 		await resIsland.real_houses().clear_roads(objGround)
+	if CityLook.bolOn:
+		for objRoute: RoadRoute in arrRoutes:
+			for strPlace: String in CityLook.DIC_PLACES:
+				if objRoute.strName.contains(strPlace):
+					var vc3Middle: Vector3 = objRoute.at(objRoute.length() * (0.5 if objRoute.strName.begins_with(strPlace) else 0.75))
+					objPlaces.dicDistricts[CityLook.DIC_PLACES[strPlace]] = Vector2(vc3Middle.x, vc3Middle.z)
 	objPlaces.vc2Starts = PackedVector2Array(starts().map(func(dicStart: Dictionary) -> Vector2: return dicStart.at))
 	if bolStreets:
 		await _wait_for(WorkerThreadPool.add_task(objPlaces.setup.bind(resIsland, arrRoads, arrNodes, objSides, objGround), false, "Beside the streets"))

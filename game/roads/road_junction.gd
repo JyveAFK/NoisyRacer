@@ -147,7 +147,7 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 	bolBuiltUp = RoadSides.is_built_up(intKind)
 	bolPaved = bolBuiltUp or intRound == Round.LARGE
 	if bolPaved:
-		fltPath = FLT_PATH_TOWN if intKind == RoadSides.Kind.TOWN else FLT_PATH_VILLAGE
+		fltPath = CityLook.FLT_PATH if CityLook.bolOn else FLT_PATH_TOWN if intKind == RoadSides.Kind.TOWN else FLT_PATH_VILLAGE
 	if intRound == Round.LARGE:
 		_make_corners()
 	_vc2Tarmac = outline(0.0)

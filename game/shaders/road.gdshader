@@ -19,6 +19,7 @@ uniform vec3 sun_direction = vec3(0.3, 0.8, 0.3);
 uniform float cloud_shadow_strength : hint_range(0.0, 1.0) = 0.6;
 uniform float half_width = 3.75;
 uniform float ending = 8.0;
+uniform bool city = false; // Lines as in Japan (CityLook): white along the edges, and a yellow one in the middle that nobody crosses.
 // The grass in the middle of a dual carriageway: its colour from afar, where its kerbs and blades are not drawn.
 uniform vec3 grass_color : source_color = vec3(0.27, 0.37, 0.12);
 // Drawn this share nearer than it is once it is far off, so that the coarser ground there does not
@@ -63,7 +64,7 @@ void fragment() {
 	pixel = max(pixel, UV2.y > 0.0 ? fwidth(UV2.y) : 0.0);
 	// A dual carriageway has white ones everywhere, a little thicker.
 	bool sides = dual || taper;
-	float yellows = sides ? 0.0 : built_up;
+	float yellows = sides || city ? 0.0 : built_up;
 	float white = line(abs(from_edge - 0.28), sides ? 0.075 : 0.06, pixel) * (1.0 - yellows);
 	float yellow = max(line(abs(from_edge - 0.2), 0.04, pixel), line(abs(from_edge - 0.37), 0.04, pixel)) * yellows;
 	// The middle: 3 m dashes and 6 m gaps, the other way round before a hazard, both shorter where
@@ -84,6 +85,15 @@ void fragment() {
 		float dash = step(fract(UV.y / mix(9.0, 6.0, built_up)), share);
 		dash = mix(dash, share, smoothstep(2.0, 6.0, fwidth(UV.y)));
 		middle = line(abs(across), 0.055, pixel) * dash;
+	}
+	if (city && !sides) {
+		// 5 m dashes and gaps; a whole white line before a hazard, and a yellow one instead of two.
+		float dash = mix(step(fract(UV.y / 10.0), 0.5), 0.5, smoothstep(2.0, 6.0, fwidth(UV.y)));
+		middle = line(abs(across), 0.075, pixel) * (COLOR.g > 0.125 ? 1.0 : dash);
+		if (COLOR.g > 0.375) {
+			yellow = middle * step(UV2.x, 0.02) * step(1.5, to_end);
+			middle = 0.0;
+		}
 	}
 	middle *= (sides ? 1.0 : step(UV2.x, 0.02)) * step(1.5, to_end);
 	float shown = COLOR.a * (0.75 + 0.25 * grain);

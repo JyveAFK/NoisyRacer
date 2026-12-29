@@ -9,6 +9,7 @@ render_mode cull_back;
 uniform float clock = 0.0; // In seconds; RoadSideView moves it on.
 uniform float red_amber = 2.0;
 uniform float amber = 3.0;
+uniform bool city = false; // No red and amber: green comes at once, as in Japan.
 uniform float nearer : hint_range(0.0, 0.1) = 0.02; // As in road_side.gdshader.
 uniform vec2 fade = vec2(720.0, 860.0);
 uniform float glow = 2.6;
@@ -22,6 +23,11 @@ void vertex() {
 	bool is_red = passed < red_amber || passed >= red_amber + UV2.y + amber;
 	bool is_green = passed >= red_amber && passed < red_amber + UV2.y;
 	bool is_amber = passed < red_amber || (!is_green && !is_red);
+	if (city && passed < red_amber) {
+		is_red = false;
+		is_amber = false;
+		is_green = true;
+	}
 	lit = float(lamp == 0 ? is_red : (lamp == 1 ? is_amber : is_green));
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	seen *= 1.0 - nearer * smoothstep(60.0, 700.0, length(seen));

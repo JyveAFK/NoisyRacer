@@ -123,6 +123,7 @@ var _arrLists: Array[Array] = []
 var _dicSquares: Dictionary = {}
 ## Every so many points are in there: fewer among streets, which are close together.
 const INT_SKIP: int = 4
+const FLT_CITY_PART: float = 240.0
 const INT_SKIP_STREETS: int = 2
 var _bolStreets: bool = false
 
@@ -231,6 +232,8 @@ func runs_in(intRoad: int, intList: int) -> PackedInt32Array:
 ## Looks at the land every FLT_LOOK metres, then lets every stretch too short to notice join the one
 ## before it.
 func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes: Array[Dictionary]) -> Array[Dictionary]:
+	if CityLook.bolOn:
+		return _city_split(objRoad)
 	var intLooks: int = maxi(ceili(objRoad.length() / FLT_LOOK), 1)
 	var intKinds: PackedInt32Array = PackedInt32Array()
 	var nseFarms: FastNoiseLite = FastNoiseLite.new()
@@ -269,6 +272,15 @@ func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes
 		if not arrOut.is_empty():
 			arrOut[-1].to = float(intStart) * FLT_LOOK
 		arrOut.append({"kind": intKinds[intStart] as Kind, "from": float(intStart) * FLT_LOOK, "to": objRoad.length()})
+	return arrOut
+
+
+## All of a big city is one town: cut only so that the lamps and rails are chosen anew now and then.
+static func _city_split(objRoad: RoadLine) -> Array[Dictionary]:
+	var arrOut: Array[Dictionary] = []
+	var intParts: int = maxi(roundi(objRoad.length() / FLT_CITY_PART), 1)
+	for intPart: int in intParts:
+		arrOut.append({"kind": Kind.TOWN, "from": objRoad.length() * float(intPart) / float(intParts), "to": objRoad.length() * float(intPart + 1) / float(intParts)})
 	return arrOut
 
 
@@ -326,7 +338,7 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 		var vc2Reach: Vector2 = reach(objRoad, _arrNodes, dicStretch, fltSide, FLT_JUNCTION)
 		fltFrom = vc2Reach.x
 		fltTo = vc2Reach.y
-		if fltTo - fltFrom < (FLT_LEAST_STREET if _bolStreets else FLT_LEAST_ROOM) and not (_bolStreets and is_built_up(intKind) and fltPathTo - fltPathFrom > FLT_LEAST_STREET):
+		if fltTo - fltFrom < (FLT_LEAST_STREET if _bolStreets else FLT_LEAST_ROOM) and not ((_bolStreets or CityLook.bolOn) and is_built_up(intKind) and fltPathTo - fltPathFrom > FLT_LEAST_STREET):
 			continue
 		var vc2Curves: PackedVector2Array = _curves(objRoad, maxf(fltFrom, 0.0), minf(fltTo, objRoad.length())) if is_built_up(intKind) and not _bolStreets else PackedVector2Array()
 		var bolPath: bool = fltSide == fltPathSide
@@ -334,12 +346,19 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 		var arrNew: Array[Run] = []
 		match intKind:
 			Kind.TOWN:
-				arrNew.append(_run(Part.PATH, 0.0, 2.0, FLT_PATH_HIGH, false))
-				if bolSea and fltSide == fltSeaSide:
+				if CityLook.bolOn:
+					arrNew.append(_run(Part.PATH, 0.0, CityLook.FLT_PATH, FLT_PATH_HIGH, false))
+					arrNew.append(_run(Part.RAILING, CityLook.FLT_RAIL, 0.14, 0.85))
+					arrNew.append(_run(Part.LAMPS, CityLook.FLT_RAIL + 0.35, 0.2, 9.0, false))
+				else:
+					arrNew.append(_run(Part.PATH, 0.0, 2.0, FLT_PATH_HIGH, false))
+				if CityLook.bolOn:
+					pass
+				elif bolSea and fltSide == fltSeaSide:
 					arrNew.append(_run(Part.RAILING, 2.1, 0.3, 1.15))
 				else:
 					arrNew.append(_run(Part.WALL, 2.05, 0.3, 0.95))
-				if bolPath:
+				if bolPath and not CityLook.bolOn:
 					arrNew.append(_run(Part.LAMPS, 1.7, 0.2, 7.0, false))
 			Kind.VILLAGE:
 				if bolPath:

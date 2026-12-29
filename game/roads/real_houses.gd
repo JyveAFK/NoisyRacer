@@ -7,10 +7,11 @@ extends RefCounted
 ## Drop it in: you don't; PlaceSettings makes one if the map file has buildings, and RoadPlaces then
 ## invents none. Everything but setup() and clear_roads() can be called on any thread.
 
-## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh, and RoadCivicMesh from COLLEGE on. CANOPY is a
+## From PUB on, and CHURCH, they have a look of their own: RoadKindMesh, and RoadCivicMesh from COLLEGE on, CityMesh from TOWER on. CANOPY is a
 ## roof over petrol pumps, on posts, and CARPARK flat ground.
 enum Kind { HOUSE, GARAGE, FLATS, CARAVAN, SHOP, WORKS, CHURCH, PUBLIC, PUB, PETROL, CANOPY, SCHOOL, SUPERMARKET, HOTEL, STATION, LIBRARY, FIRE, POLICE, HOSPITAL,
-	COLLEGE, TOWNHALL, TOWNHALL_CLASSIC, THEATRE, CINEMA, LEISURE, ICERINK, MUSEUM, MARKET, COURT, CREMATORIUM, BRICK_CHURCH, FASTFOOD, CARPARK, COTTAGE, GABLEHOUSE }
+	COLLEGE, TOWNHALL, TOWNHALL_CLASSIC, THEATRE, CINEMA, LEISURE, ICERINK, MUSEUM, MARKET, COURT, CREMATORIUM, BRICK_CHURCH, FASTFOOD, CARPARK, COTTAGE, GABLEHOUSE,
+	TOWER, APARTMENTS, HALL }
 
 ## Whole numbers for each box; NoisyMapMaker's FORMAT.md says what they are.
 const INT_EACH: int = 5
@@ -51,6 +52,8 @@ var intLeftOut: int = 0
 var _dicSquares: Dictionary = {}
 ## Square of FLT_NEAR -> numbers of the boxes that reach into it, for those near a road.
 var _dicNear: Dictionary = {}
+## Square of FLT_NEAR -> the posts whose middle is in it: see set_posts().
+var _dicPosts: Dictionary = {}
 
 
 func setup(intBuildings: PackedInt32Array) -> void:
@@ -93,6 +96,16 @@ func set_places(arrPlaces: Array[Dictionary]) -> void:
 				for intRoof: int in boxes_in(Vector2i(intU, intV)):
 					if kind(intRoof) == intBeside and not dicNames.has(intRoof) and middle(intRoof).distance_to(middle(intBox)) < FLT_CANOPY:
 						dicNames[intRoof] = dicNames[intBox]
+
+
+## Piers of viaducts, which are solid too: x, z and half as wide for each.
+func set_posts(vc3Posts: PackedVector3Array) -> void:
+	_dicPosts.clear()
+	for vc3Post: Vector3 in vc3Posts:
+		var vc2iSquare: Vector2i = Vector2i(floori(vc3Post.x / FLT_NEAR), floori(vc3Post.y / FLT_NEAR))
+		var vc3Here: PackedVector3Array = _dicPosts.get(vc2iSquare, PackedVector3Array())
+		vc3Here.append(vc3Post)
+		_dicPosts[vc2iSquare] = vc3Here
 
 
 func count() -> int:
@@ -312,6 +325,14 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vect
 		# Out through the side it came in by.
 		var vc2Out: Vector2 = Vector2(signf(vc2From.x), 0.0) if absf(vc2From.x) - vc2Half.x > absf(vc2From.y) - vc2Half.y else Vector2(0.0, signf(vc2From.y))
 		return vc2Out.rotated(-turn(intBox))
+	for intSquare: int in 9 if not _dicPosts.is_empty() else 0:
+		@warning_ignore("integer_division") # A row of three: rounding down is meant.
+		var vc2iSquare: Vector2i = Vector2i(floori(vc3To.x / FLT_NEAR), floori(vc3To.z / FLT_NEAR)) + Vector2i(intSquare % 3 - 1, intSquare / 3 - 1)
+		for vc3Post: Vector3 in _dicPosts.get(vc2iSquare, PackedVector3Array()) as PackedVector3Array:
+			var vc2Post: Vector2 = Vector2(vc3Post.x, vc3Post.y)
+			var vc2A: Vector2 = Vector2(vc3From.x, vc3From.z)
+			if Geometry2D.get_closest_point_to_segment(vc2Post, vc2A, Vector2(vc3To.x, vc3To.z)).distance_to(vc2Post) < vc3Post.z + fltBike:
+				return (vc2A - vc2Post).normalized()
 	for dicOne: Dictionary in arrLandmarks:
 		var vc2Off: Vector2 = Vector2(vc3To.x, vc3To.z) - (dicOne.at as Vector2)
 		if vc2Off.length_squared() > FLT_LANDMARK * FLT_LANDMARK:
@@ -415,6 +436,8 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	objHouse.intKind = kind(intBox)
 	objHouse.bolMain = dicNames.has(intBox) or objHouse.intKind in [Kind.COTTAGE, Kind.GABLEHOUSE]
 	objHouse.strName = dicNames.get(intBox, "")
-	if RoadKindMesh.is_special(objHouse.intKind):
+	if CityMesh.is_city(objHouse.intKind):
+		CityMesh.dress(objHouse)
+	elif RoadKindMesh.is_special(objHouse.intKind):
 		RoadKindMesh.dress(objHouse)
 	return objHouse
