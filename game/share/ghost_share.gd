@@ -101,14 +101,22 @@ func prepare(objFor: RoadRoute) -> void:
 
 ## Starts or stops sending the best laps. The first time, this makes the player's key and share code.
 func share(bolOn: bool) -> void:
-	if bolOn and nodServer.strKey.is_empty():
-		nodServer.strKey = NoisyServer.new_key()
-		nodServer.strCode = NoisyServer.new_code()
+	if bolOn:
+		make_player()
 	bolUpload = bolOn
 	strState = ""
 	save()
 	changed.emit()
 	send_laps()
+
+
+## The player's key and share code, if they have none yet: the server is only told of them with the next thing sent.
+func make_player() -> void:
+	if not nodServer.strKey.is_empty():
+		return
+	nodServer.strKey = NoisyServer.new_key()
+	nodServer.strCode = NoisyServer.new_code()
+	save()
 
 
 ## Sends the best laps of this route that the server doesn't have. Does nothing unless the player wants them shared.

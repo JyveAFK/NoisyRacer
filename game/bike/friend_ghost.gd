@@ -45,7 +45,8 @@ func _show() -> void:
 	if not visible:
 		return
 	if _lblName == null:
-		_make_name()
+		_lblName = make_name(COL_FRIEND.lightened(0.25))
+		add_child(_lblName)
 	var intSlower: int = roundi((1.0 - pace()) * 100.0)
 	_lblName.text = "%s  %s%s" % [who(dicLap), RideStats.time_text(float(dicLap.time)), "" if intSlower == 0 else "\n%d%% %s" % [absi(intSlower), "slower" if intSlower > 0 else "faster"]]
 	_lblName.global_position = _nodModel.global_position + Vector3(0.0, FLT_NAME_HIGH, 0.0)
@@ -62,14 +63,15 @@ static func who(dicOf: Dictionary) -> String:
 	return str(dicOf.code) if str(dicOf.name).is_empty() else str(dicOf.name)
 
 
-func _make_name() -> void:
-	_lblName = Label3D.new()
-	_lblName.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_lblName.fixed_size = true # As easy to read far off.
-	_lblName.pixel_size = 0.0006
-	_lblName.font_size = 56
-	_lblName.outline_size = 18
-	_lblName.modulate = COL_FRIEND.lightened(0.25)
-	_lblName.outline_modulate = Color.BLACK
-	_lblName.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	add_child(_lblName)
+## A name to hang above a bike, in this colour, as easy to read far off as near.
+static func make_name(colText: Color) -> Label3D:
+	var lblNew: Label3D = Label3D.new()
+	lblNew.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lblNew.fixed_size = true
+	lblNew.pixel_size = 0.0006
+	lblNew.font_size = 56
+	lblNew.outline_size = 18
+	lblNew.modulate = colText
+	lblNew.outline_modulate = Color.BLACK
+	lblNew.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	return lblNew

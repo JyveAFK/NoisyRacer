@@ -129,9 +129,36 @@ func remove_all(strKind: String) -> Dictionary:
 	return await _ask_as_player(HTTPClient.METHOD_DELETE, "%s/%s/mine" % [strGame, strKind])
 
 
+## Shares what the player has in this game: code, and secondsLeft until it stops working (-1 if it always works). In a game
+## in the server's ShareHours setting the time starts again, with the same code if that still worked and else a new one.
+## There, this is the only code that works, not strCode.
+func share() -> Dictionary:
+	var dicAnswer: Dictionary = await _ask_as_player(HTTPClient.METHOD_POST, "%s/share" % strGame)
+	if not dicAnswer.ok:
+		return dicAnswer
+	var dicData: Dictionary = dicAnswer.data
+	var strGiven: String = clean_code(str(dicData.get("shareCode", "")))
+	if strGiven.is_empty():
+		return {"ok": false, "error": "That is not a NoisyServer."}
+	return {"ok": true, "code": strGiven, "secondsLeft": int(dicData.secondsLeft) if dicData.get("secondsLeft") is float else -1}
+
+
+## As fetch_list(), of what the player has there. It needs no share code.
+func fetch_my_list(strKind: String, strBoard: String) -> Dictionary:
+	return _as_list(await _ask_as_player(HTTPClient.METHOD_GET, "%s/%s/mine?board=%s" % [strGame, strKind, strBoard.uri_encode()]))
+
+
+## As fetch_entry(), of the player's own.
+func fetch_my_entry(strKind: String, strBoard: String, strSlot: String) -> Dictionary:
+	return _as_entry(await _ask_as_player(HTTPClient.METHOD_GET, "%s/%s/mine/%s/%s" % [strGame, strKind, strBoard.uri_encode(), strSlot.uri_encode()]))
+
+
 ## What somebody shares on a board: name, and entries, an Array of {board, slot, score, info, bytes, updatedAt}.
 func fetch_list(strKind: String, strCodeOf: String, strBoard: String) -> Dictionary:
-	var dicAnswer: Dictionary = await _ask(HTTPClient.METHOD_GET, "%s/%s/shared/%s?board=%s" % [strGame, strKind, strCodeOf.uri_encode(), strBoard.uri_encode()])
+	return _as_list(await _ask(HTTPClient.METHOD_GET, "%s/%s/shared/%s?board=%s" % [strGame, strKind, strCodeOf.uri_encode(), strBoard.uri_encode()]))
+
+
+static func _as_list(dicAnswer: Dictionary) -> Dictionary:
 	if not dicAnswer.ok:
 		return dicAnswer
 	var dicData: Dictionary = dicAnswer.data
@@ -146,13 +173,21 @@ func fetch_list(strKind: String, strCodeOf: String, strBoard: String) -> Diction
 
 ## One of those with its data: name, score, info and data (PackedByteArray).
 func fetch_entry(strKind: String, strCodeOf: String, strBoard: String, strSlot: String) -> Dictionary:
-	var dicAnswer: Dictionary = await _ask(HTTPClient.METHOD_GET, "%s/%s/shared/%s/%s/%s" % [strGame, strKind, strCodeOf.uri_encode(), strBoard.uri_encode(), strSlot.uri_encode()])
+	return _as_entry(await _ask(HTTPClient.METHOD_GET, "%s/%s/shared/%s/%s/%s" % [strGame, strKind, strCodeOf.uri_encode(), strBoard.uri_encode(), strSlot.uri_encode()]))
+
+
+static func _as_entry(dicAnswer: Dictionary) -> Dictionary:
 	if not dicAnswer.ok:
 		return dicAnswer
 	var dicData: Dictionary = dicAnswer.data
 	if not (dicData.get("score") is float and dicData.get("info") is String and dicData.get("data") is String):
 		return {"ok": false, "error": "That is not a NoisyServer."}
 	return {"ok": true, "name": clean_name(str(dicData.get("name", ""))), "score": dicData.score, "info": dicData.info, "data": Marshalls.base64_to_raw(str(dicData.data))}
+
+
+## Out of the live room of whoever has this code (see LiveRoom).
+func leave_live(strCodeOf: String) -> Dictionary:
+	return await _ask_as_player(HTTPClient.METHOD_DELETE, "%s/live/%s" % [strGame, strCodeOf.uri_encode()])
 
 
 ## A name in one line, and not too long.
@@ -207,7 +242,7 @@ func _ask(enmMethod: HTTPClient.Method, strPath: String, varBody: Variant = null
 	if intCode >= 200 and intCode < 300:
 		return {"ok": true, "code": intCode, "data": dicData}
 	var strError: String = str(dicData.get("error", ""))
-	if intCode == 429:
+	if intCode == 429 and strError.is_empty():
 		strError = "Too many requests. Try again in a minute."
 	elif intCode >= 300 and intCode < 400:
 		strError = "The server has moved. Try its address with https:// in front."
