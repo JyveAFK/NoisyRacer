@@ -4,7 +4,7 @@ extends RefCounted
 ## weather and the time of day from the title screen, and everything on the options card. Static, no autoload.
 ##
 ## Drop it in: nothing to add. Main calls setup() before the terrain starts; later calls do nothing.
-## setup() also makes the Sound and Music audio buses, for when there is something to play on them.
+## setup() also makes the audio buses that the volume sliders are for (make_buses()). There is nothing on Music yet.
 ## On a phone or tablet everything starts at its fastest (use_phone_settings()), and in the web build on a computer lighter
 ## than in the game itself (use_browser_settings()); saved choices still win. What the web build starts with is on the
 ## Main node, group "Web build". Of how much it draws, it only saves what the player picked (pick()), so new values
@@ -80,7 +80,9 @@ const ARR_LIMITS: Array[int] = [0, 30, 60, 120, 144]
 ## The on-screen controls (TouchControls), in the order of intTouch.
 const ARR_TOUCH_NAMES: Array[String] = ["On phones and tablets", "Always", "Never"]
 ## Audio buses besides Master, each playing through it.
-const ARR_BUSES: Array[String] = ["Sound", "Music"]
+const ARR_BUSES: Array[String] = ["Engine", "Wind", "Sound", "Music"]
+## The volume sliders: what each bus is called. (Music gets one once there is any.)
+const DIC_BUS_NAMES: Dictionary[String, String] = {"Master": "Volume", "Engine": "Engines", "Wind": "Wind", "Sound": "Road and rain"}
 
 static var intSeed: int = INT_FIRST_SEED
 ## The map file of a real place (PlaceMap.files()), or "" for the island made from the seed.
@@ -129,7 +131,7 @@ static var intDials: int = 2
 static var bolGhost: bool = false
 static var bolFullscreen: bool = false
 ## Volume of each bus, 0 (silent) to 1.
-static var dicVolume: Dictionary = {"Master": 0.9, "Sound": 1.0, "Music": 0.6}
+static var dicVolume: Dictionary = {"Master": 0.9, "Engine": 1.0, "Wind": 1.0, "Sound": 1.0, "Music": 0.6}
 
 ## This is the web build, or it is being tried on a computer (Main.enmWebBuild).
 static var bolWeb: bool = false
@@ -159,12 +161,22 @@ static func setup(dicWeb: Dictionary[String, Variant] = {}) -> void:
 	if bolWeb:
 		AutoQuality.set_up(float(dicWeb.target_fps), float(dicWeb.lowest_sharp))
 	load_settings()
-	for strBus: String in ARR_BUSES:
-		if AudioServer.get_bus_index(strBus) < 0:
-			AudioServer.add_bus()
-			AudioServer.set_bus_name(AudioServer.bus_count - 1, strBus)
-			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	make_buses()
 	apply()
+
+
+static func make_buses() -> void:
+	for strBus: String in ARR_BUSES:
+		make_bus(strBus, "Master")
+
+
+## The number of the audio bus of this name, made if there is none yet.
+static func make_bus(strBus: String, strInto: String) -> int:
+	if AudioServer.get_bus_index(strBus) < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, strBus)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, strInto)
+	return AudioServer.get_bus_index(strBus)
 
 
 ## Everything that costs speed at its fastest: what a phone starts with.

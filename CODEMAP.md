@@ -47,6 +47,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `Seasons` dresses the island before the terrain starts (`Main._use_season()`): colours, trees, fields, and where snow lies. Summer is how everything is made, so it changes nothing. `Weather` then decides how bad the sky is and how wet the road, and tells the bike (`fltSurface`, the share of grip left) and the scene (`sky_changed`, for `Main.use_time()`). Every shader reads the same three global values, `snow_lie`, `road_wet` and `raining` (project settings, under Shader Globals), through `shaders/season.gdshaderinc`. Snow never lies on a road. With `bolShowTitle` off it is a dry summer, unless the tool sets something else.
 
+- Everything heard is `RideSound` (the `Sounds` node in `main.tscn`), which only listens: to the bike's numbers and signals, `Weather` and `RaceEvent`. Each engine is an `EngineVoice` playing an `EngineSound`: a folder of short loops at steady revs, whose file names say which (`on_09500.ogg` pulling, `off_06000.ogg` with the throttle shut), bent to the revs in between. Rivals' engines come from where they are; ghosts make no sound. All of it is made up by `tools/sounds/make_sounds.py`, so there is nobody to credit until real recordings go in. The buses are `GameSettings.ARR_BUSES`, one for each volume slider. In a browser everything is streamed (`playback_type`), as filters and `EngineVoice` need that.
+
 - The web and phones use the Compatibility renderer, which differs in three ways. It takes colours as they look on a screen: a shader has to put `source_light()` round every `source_color` it reads and `scene_colour()` round what goes into `ALBEDO` and `EMISSION` (the addon's `colour.gdshaderinc`), or it comes out too dark. A sun with shadows makes everything in it far too bright, so there are none (`GameSettings.can_shadow()`). And it makes shaders when they are first drawn, which freezes the picture: `ShaderWarmup` has each drawn once behind the loading screen. A new material that only comes into the scene during a ride goes in its `_want_later()`, and a new kind of lamp in its mixes. Try it on a computer with `--rendering-method gl_compatibility`.
 
 ## Files
@@ -84,6 +86,10 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/race/pit_stop.gd` (`PitStop`) | Stops for those that ride by themselves: after which lap, which box, which jobs, and the way in and out. |
 | `game/race/pit_view.gd` (`PitView`), `running_rider.gd` (`RunningRider`), `pit_box.tscn`, `pit_cabin.tscn`, `pit_sign.tscn` | What stands in the bay in an event with stops, and the riders running to the cabin and back. The scenes are there to change or replace. |
 | `game/race/pit_hud.gd` (`PitHud`) | The bars, the advice and the card with the jobs, and the keys to hold for them. |
+| `game/sound/ride_sound.gd` (`RideSound`) | All there is to hear on a ride, how loud each thing is, and when: engines, wind, tyres, rain, scrapes, landings and crashes. |
+| `game/sound/engine_voice.gd` (`EngineVoice`) | Plays one engine at any revs and throttle, with its gear changes, clutch and pops. |
+| `game/sound/engine_sound.gd` (`EngineSound`), `game/sound/engines/*.tres` | Which folder of loops an engine has, its top revs, and how to reshape it (pitch, grunt, bass). One for each bike class. |
+| `game/sound/engines/*/`, `game/sound/effects/` | The sound files. |
 | `game/island/island_settings.gd` (`IslandSettings`) | The island's shape (`shape_height()`), where woods grow, the viewpoints, and the key that says which saved map fits. |
 | `game/island/island_map.gd` (`IslandMap`) | The grid of heights: made on worker threads, saved, loaded and checked. |
 | `game/island/place_map.gd` (`PlaceMap`) | Reads the map file of a real place (`.nrmap` in `user://places`, made with JyveAFK/NoisyMapMaker, whose FORMAT.md says what is in it: land, roads, buildings, bus stops, railway, beaches), and says what is wrong with a bad one. |
@@ -158,6 +164,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `free_check.gd`: the free ride, in a small town of its own and on the island: the title card, turning off, dead ends, crashes, and that lap times stay. `--file=` rides every start of a real map file by itself.
 - `race_check.gd`: the countdown, a time trial, cutting across, riders touching, the slipstream (`--part=tow`), the rivals' lines (`--part=lines`), pit stops by hand (`--part=needs`) and in whole races (`--part=stops`, `--told` says who stops when), and whole races against rivals of any skill, on any route (`--route=all`), wet or dry, with any class of bike.
 - `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
+- `sound_check.gd`: every engine's files, and a ride with what should be heard and what not; `--out=FOLDER` saves a ride as a sound file, `--class=-1` one for each bike.
+- `sounds/make_sounds.py`, `sounds/cut_loop.py` (Python): make all the game's sounds; cut an engine loop out of a recording.
 - `live_check.gd`: riding live: notes, nonsense, how smooth and how late friends are on made-up networks (`--part=net` for only that), going where a friend is. With `--server=` also a ride with a friend on a running NoisyServer, and the card.
 - `menu_check.gd`: goes through every screen as a player would, a time trial and a race among them (`--part=events` for only those), and loads another seed.
 - `web_check.gd`: the web build's settings, and its automatic quality on made-up slow and fast machines.
@@ -196,6 +204,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **The touch controls:** sizes and how far out is a full lean at the top of `touch_controls.gd`, where the buttons are in `buttons()`; when they show in `GameSettings.touch_shown()`. Check with `menu_check.gd`.
 - **How the bike feels:** the `Bike` node in `main.tscn`. Check with `bike_check.gd`.
 - **The order of the bikes on the title screen and the pause card:** `ARR_BIKE_ORDER` in `game_settings.gd`. Not `ARR_CLASS_NAMES`: settings, laps and ghosts go by that one's order. Check with `menu_check.gd`.
+- **An engine's sound:** put loops named `on_<revs>.ogg` and `off_<revs>.ogg` (or .wav, .mp3) in its folder in `game/sound/engines/` in place of the made-up ones; `tools/sounds/cut_loop.py` cuts them out of a recording. For a car's engine raise `Flt Pitch`, `Flt Grunt` and `Flt Bass` in the engine's `.tres`. Which class has which is the list on the `Sounds` node. The made-up ones: `ENGINES` in `tools/sounds/make_sounds.py`. Credit recordings in `ARR_OWN` in `about_menu.gd`. Check with `sound_check.gd`; its `--out` saves a ride to listen to.
+- **How loud each sound is:** `How loud` on the `Sounds` node. The sliders are `DIC_BUS_NAMES` in `game_settings.gd`.
 - **What a bike class changes:** `DIC_CLASSES` in `motorbike_controller.gd` (in VehicleControllers, then copied back); the superbike is what the `Bike` node says. Check with `class_check.gd`, and ride laps with `bike_check.gd -- --class=N --only=lap`.
 - **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.
 - **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.

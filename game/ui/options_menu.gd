@@ -35,8 +35,8 @@ func _ready() -> void:
 	_add_choice(boxLeft, "Zoomed map", GameSettings.zoom_names(), GameSettings.intZoom, func(intPick: int) -> void: GameSettings.intZoom = intPick)
 	_add_choice(boxLeft, "Chase camera", GameSettings.ARR_CAMERA_NAMES, GameSettings.intCamera, func(intPick: int) -> void: GameSettings.intCamera = intPick)
 	_add_choice(boxLeft, "Touch controls", GameSettings.ARR_TOUCH_NAMES, GameSettings.intTouch, func(intPick: int) -> void: GameSettings.intTouch = intPick)
-	for strBus: String in GameSettings.dicVolume:
-		boxLeft.add_child(Ui.row("Volume" if strBus == "Master" else strBus, Ui.slider(0.05, float(GameSettings.dicVolume[strBus]), _percent, func(fltValue: float) -> void:
+	for strBus: String in GameSettings.DIC_BUS_NAMES:
+		boxLeft.add_child(Ui.row(GameSettings.DIC_BUS_NAMES[strBus], Ui.slider(0.05, float(GameSettings.dicVolume[strBus]), _percent, func(fltValue: float) -> void:
 			GameSettings.dicVolume[strBus] = fltValue
 			_change())))
 
@@ -83,7 +83,7 @@ except those you pick yourself. Off and on again hands them all back to it"
 		GameSettings.bolFullscreen = bolOn
 		_change()))
 
-	boxCard.add_child(Ui.text("There is no sound or music yet. Tree distance changes the next time the island is loaded, everything else at once.", 16))
+	boxCard.add_child(Ui.text("Tree distance changes the next time the island is loaded, everything else at once.", 16))
 	_btnBack = Ui.button("Back", func() -> void: closed.emit(), 50.0)
 	boxCard.add_child(_btnBack)
 

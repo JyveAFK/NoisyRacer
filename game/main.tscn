@@ -46,6 +46,13 @@
 [ext_resource type="PackedScene" path="res://game/race/pit_box.tscn" id="38_box"]
 [ext_resource type="PackedScene" path="res://game/race/pit_cabin.tscn" id="39_cabin"]
 [ext_resource type="PackedScene" path="res://game/race/pit_sign.tscn" id="40_sign"]
+[ext_resource type="Script" path="res://game/sound/ride_sound.gd" id="50_sound"]
+[ext_resource type="Script" path="res://game/sound/engine_sound.gd" id="51_engine"]
+[ext_resource type="Resource" path="res://game/sound/engines/superbike.tres" id="52_superbike"]
+[ext_resource type="Resource" path="res://game/sound/engines/superstock.tres" id="53_superstock"]
+[ext_resource type="Resource" path="res://game/sound/engines/supersport.tres" id="54_supersport"]
+[ext_resource type="Resource" path="res://game/sound/engines/sportbike.tres" id="55_sportbike"]
+[ext_resource type="Resource" path="res://game/sound/engines/sidecar.tres" id="56_sidecar"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -277,6 +284,11 @@ nodBike = NodePath("../Bike")
 script = ExtResource("29_weather")
 nodTerrain = NodePath("../NoiseTerrain")
 nodBike = NodePath("../Bike")
+
+[node name="Sounds" type="Node" parent="." node_paths=PackedStringArray("nodMain")]
+script = ExtResource("50_sound")
+nodMain = NodePath("..")
+arrEngines = Array[ExtResource("51_engine")]([ExtResource("52_superbike"), ExtResource("53_superstock"), ExtResource("54_supersport"), ExtResource("55_sportbike"), ExtResource("56_sidecar")])
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

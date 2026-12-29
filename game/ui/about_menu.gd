@@ -15,6 +15,7 @@ const STR_OSM: String = "https://www.openstreetmap.org/copyright"
 const ARR_OWN: Array[String] = [
 	"Made by Jyve.",
 	"The island, its roads and the names on them are invented. The bikes, houses, trees and everything else to see are the game's own, drawn in code.",
+	"The sounds are the game's own too, worked out from nothing: no recordings yet.",
 ]
 
 var _boxText: VBoxContainer
