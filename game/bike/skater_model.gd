@@ -77,7 +77,7 @@ func _colour(intWhat: int) -> Color:
 
 
 ## As MotorbikeModel's, and there may be more: effort, brake and wobble (0 to 1), and camber (radians the road falls to the right).
-## A ghost or a friend has not noted those: they are then worked out from the speed.
+## (lean is from upright, so on a tilted road the skates lie as it does.) A ghost or a friend has not noted those: they are then worked out from the speed.
 func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	var fltSpeed: float = float(dicNow.speed)
 	var fltLean: float = float(dicNow.lean)
@@ -102,7 +102,7 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 		nodRider.transform = Transform3D(bscRoad * Basis(Vector3.FORWARD, fltLean), Vector3.DOWN * float(dicNow.dip))
 	else:
 		nodRider.transform = nodBike.transform
-		_bend(_mix(float(dicNow.dip)), fltLean, fltSpeed, fltDelta)
+		_bend(_mix(float(dicNow.dip)), fltLean - float(dicNow.get("camber", 0.0)), fltSpeed, fltDelta)
 	if bolHeadlight:
 		_nodLamps.position = nodBike.basis.inverse() * (nodRider.transform * _vc3Eyes) - vc3Lamp + Vector3(0.0, 0.1, -0.16)
 		_aim_beams(fltLean, float(dicNow.slope))

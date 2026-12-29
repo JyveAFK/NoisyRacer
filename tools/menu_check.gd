@@ -170,7 +170,7 @@ func _check_help_files() -> void:
 	var arrFirst: Array[float] = []
 	for enmOne: MotorbikeController.Class in GameSettings.ARR_BIKE_ORDER:
 		arrFirst.append(GameSettings.dicHelp[enmOne])
-	_expect(arrFirst == ([0.5, 0.4, 0.3, 0.2, 0.5, 0.3] as Array[float]), "a new game has the most riding help on the slowest bike, less on each faster one, and the most on the sidecar: %s" % [arrFirst])
+	_expect(arrFirst == ([0.5, 0.4, 0.3, 0.2, 0.5, 0.3, 0.3] as Array[float]), "a new game has the most riding help on the slowest bike, less on each faster one, and the most on the sidecar: %s" % [arrFirst])
 	for intClass: int in arrFirst.size():
 		GameSettings.intBike = intClass
 		GameSettings.fltHelp = 0.1 * float(intClass) + 0.05

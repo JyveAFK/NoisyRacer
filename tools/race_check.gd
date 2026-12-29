@@ -29,7 +29,7 @@ func _init() -> void:
 func _run() -> void:
 	var strRoute: String = "4"
 	var strPlace: String = ""
-	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart.
+	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart, 6 roller skates.
 	var intSeed: int = 1
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--part="):
@@ -93,9 +93,9 @@ func _run() -> void:
 			_check_tow(nodMain)
 		if _strPart in ["", "lines"]:
 			_check_lines(nodMain)
-		if _strPart in ["", "needs"]:
+		if _strPart in ["", "needs"] and not nodMain.nodBike.bolSkates: # (Skaters have no stops.)
 			_check_needs(nodMain)
-		if _strPart in ["", "stops"]:
+		if _strPart in ["", "stops"] and not nodMain.nodBike.bolSkates:
 			for fltSkill: float in _fltSkills if _strPart == "stops" else PackedFloat64Array([0.5]):
 				_check_stops(nodMain, fltSkill)
 		if _strPart in ["", "race"]:
@@ -166,11 +166,11 @@ func _check_start(nodMain: Main) -> void:
 	_expect(nodMain.nodBike.global_position == vc3At and nodMain.nodBike.fltClock == 0.0 and nodMain.nodBike.fltRevs > 0.4, "full throttle until then: it revs, stays put, and the clock stands still")
 	for intFrame: int in 60:
 		_frame(nodMain)
-	_expect(nodMain.nodBike.fltSpeed > 5.0 and is_equal_approx(nodMain.nodBike.fltClock, 1.0), "and then it goes: %.1f m/s and %.2f s on the clock a second later" % [nodMain.nodBike.fltSpeed, nodMain.nodBike.fltClock])
+	_expect(nodMain.nodBike.fltSpeed > (5.0 if not nodMain.nodBike.bolSkates else 2.0) and is_equal_approx(nodMain.nodBike.fltClock, 1.0), "and then it goes: %.1f m/s and %.2f s on the clock a second later" % [nodMain.nodBike.fltSpeed, nodMain.nodBike.fltClock])
 	var arrGoing: Array[String] = []
 	for objOne: RaceEvent.Rider in nodRace.arrRiders:
 		arrGoing.append("%.1f" % objOne.nodRides.fltSpeed)
-	_expect(nodRace.arrRiders.all(func(objOne: RaceEvent.Rider) -> bool: return objOne.nodRides.fltSpeed > 2.0), "so do the rivals: %s m/s" % ", ".join(arrGoing))
+	_expect(nodRace.arrRiders.all(func(objOne: RaceEvent.Rider) -> bool: return objOne.nodRides.fltSpeed > (2.0 if not objOne.nodRides.bolSkates else 0.8)), "so do the rivals: %s m/s" % ", ".join(arrGoing))
 	_frame(nodMain)
 	_expect(_arrSaid[-1] == "", "GO! goes away")
 	nodRace.stop()
@@ -337,7 +337,7 @@ func _check_tow(nodMain: Main) -> void:
 			nodBike.fltBrakeOverride = 0.0
 			nodBike._process(FLT_FRAME)
 		fltEnds.append(nodBike.fltSpeed * ViewHud.FLT_MPH)
-	_expect(fltEnds[1] - fltEnds[0] > 2.0 and fltEnds[1] - fltEnds[0] < 16.0, "%.0f m flat out: %.1f mph alone, %.1f mph in the slipstream" % [fltLongest, fltEnds[0], fltEnds[1]])
+	_expect(fltEnds[1] - fltEnds[0] > (2.0 if not nodMain.nodBike.bolSkates else 0.8) and fltEnds[1] - fltEnds[0] < 16.0, "%.0f m flat out: %.1f mph alone, %.1f mph in the slipstream" % [fltLongest, fltEnds[0], fltEnds[1]])
 	var fltIn: float = nodBike.fltTow
 	nodAhead.fltAcross = nodBike.fltAcross + 2.5 + nodAhead.fltWider
 	for intStep: int in 40:

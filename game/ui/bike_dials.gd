@@ -172,7 +172,7 @@ func _doing() -> String:
 func _draw_text() -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var fltR: float = _radius()
-	_text(_ctlText, _middle(0) + Vector2(0.0, fltR * 0.42), _doing(), fltR * (0.42 if not _bolSkates else 0.28), COL_INK if not _bolSkates or nodBike.objLegs.fltWobble <= 0.15 else COL_RED)
+	_text(_ctlText, _middle(0) + Vector2(0.0, fltR * (0.42 if not _bolSkates else 0.3)), _doing(), fltR * (0.42 if not _bolSkates else 0.26), COL_INK if not _bolSkates or nodBike.objLegs.fltWobble <= 0.15 else COL_RED)
 	if nodBike.is_helped():
 		var strHelp: String = GameSettings.help_name(nodBike.fltHelp)
 		_text(_ctlText, _middle(0) + Vector2(0.0, fltR * 0.74), "help " + strHelp if strHelp.is_valid_float() else strHelp, fltR * 0.17, COL_RIM)
