@@ -14,6 +14,8 @@ var _btnBack: Button
 var _optClouds: OptionButton
 var _optSmooth: OptionButton
 var _sldSharp: HSlider
+var _sldHelp: HSlider
+var _lblHelp: Label
 var _bolShowing: bool = false # The values change by themselves, not by the player.
 
 
@@ -26,9 +28,15 @@ func _ready() -> void:
 	boxBoth.add_theme_constant_override("separation", 44)
 	boxCard.add_child(boxBoth)
 
-	boxLeft.add_child(Ui.row("Riding help", Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
+	var boxHelp: HBoxContainer = Ui.slider(0.05, GameSettings.fltHelp, GameSettings.help_name, func(fltValue: float) -> void:
+		if _bolShowing:
+			return
 		GameSettings.fltHelp = fltValue
-		_change())))
+		_change())
+	_sldHelp = boxHelp.get_child(0) as HSlider
+	boxLeft.add_child(Ui.row("Riding help", boxHelp))
+	_lblHelp = Ui.text("", 16)
+	boxLeft.add_child(_lblHelp)
 	boxLeft.add_child(Ui.text("Up to Easy it leans and brakes more and more. Past that it also\nadds throttle, and at Auto it rides by itself. A lap's score is\nless by the help used: 0.30 takes off 30%.", 16))
 	_add_choice(boxLeft, "Dials", GameSettings.ARR_DIAL_NAMES, GameSettings.intDials, func(intPick: int) -> void: GameSettings.intDials = intPick)
 	_add_choice(boxLeft, "Route map (M)", GameSettings.ARR_MAP_NAMES, GameSettings.intMap, func(intPick: int) -> void: GameSettings.intMap = intPick)
@@ -103,6 +111,7 @@ static func _percent(fltShare: float) -> String:
 ## Shows the card, ready for the keys or a gamepad.
 func open() -> void:
 	_show_quality()
+	_show_help()
 	visible = true
 	_btnBack.grab_focus.call_deferred()
 
@@ -124,6 +133,14 @@ func _show_quality() -> void:
 	_optSmooth.select(GameSettings.intSmooth)
 	_sldSharp.value = GameSettings.fltSharp
 	_bolShowing = false
+
+
+## The help of the bike chosen now, which the title card or F may have changed since.
+func _show_help() -> void:
+	_bolShowing = true
+	_sldHelp.value = GameSettings.fltHelp
+	_bolShowing = false
+	_lblHelp.text = "This is for the %s: each bike has its own." % MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike].to_lower()
 
 
 func _change() -> void:

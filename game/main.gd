@@ -427,7 +427,9 @@ func _open_title() -> void:
 	ctlTitle.load_pressed.connect(func() -> void: get_tree().reload_current_scene())
 	ctlTitle.time_changed.connect(use_time)
 	ctlTitle.route_changed.connect(func() -> void: choose_route(wanted_route()))
-	ctlTitle.bike_changed.connect(func() -> void: choose_bike(GameSettings.intBike as MotorbikeController.Class))
+	ctlTitle.bike_changed.connect(func() -> void:
+		nodBike.fltHelp = GameSettings.fltHelp
+		choose_bike(GameSettings.intBike as MotorbikeController.Class))
 	ctlTitle.free_changed.connect(func() -> void: set_free(GameSettings.bolFree))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)
