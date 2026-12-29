@@ -1,25 +1,26 @@
 class_name RideSound
 extends Node
-## Everything there is to hear on the ride: the player's engine and those of the rivals, the wind, what is under the
+## Everything there is to hear on the ride: the player's engine and those of the rivals and of friends
+## riding live, the wind, what is under the
 ## tyres, rain, and landings, scrapes and crashes. Nothing is heard on the title screen, behind the loading screen or, as the
 ## tree is paused then, while the game is paused.
 ##
 ## Drop it in: a Node with nodMain set, and an EngineSound for each class of bike in arrEngines, in the order of
 ## MotorbikeController.Class. How loud each thing is are the numbers below; the player has sliders for the buses (GameSettings).
 ##
-## Buses: "Engine" for all engines, with the player's going through "Own engine" first, where it gets its grunt and bass; "Wind"; and
+## Buses: "Engine" for all engines, with the player's going through "Own engine" first, where it gets its grunt and bass, and
+## all others through "Other engines", which is what a helmet leaves of them; "Wind"; and
 ## "Sound" for the rest. A limiter on Master keeps it all from distorting.
 
 const STR_EFFECTS: String = "res://game/sound/effects/"
 const STR_OWN: String = "Own engine"
+const STR_OTHERS: String = "Other engines"
 const ARR_LOOPS: Array[String] = ["wind_low", "wind_high", "tyre_road", "tyre_wet", "tyre_gravel", "tyre_grass", "tyre_slide", "scrape", "rain"]
 const ARR_POPS: Array[String] = ["pop_1", "pop_2", "pop_3"]
 ## Quieter than this share stops.
 const FLT_SILENT: float = 0.003
 ## How quickly loops change (per second).
 const FLT_EASE: float = 9.0
-## Rivals further from the camera than this are not heard (m).
-const FLT_HEARD: float = 400.0
 const FLT_SOUND_SPEED: float = 343.0
 ## The wind is about as loud as it gets at this speed (m/s).
 const FLT_FULL_WIND: float = 88.0
@@ -35,7 +36,6 @@ const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 @export var arrEngines: Array[EngineSound] = []
 @export_group("How loud (dB)")
 @export_range(-40.0, 12.0, 0.5) var fltOwnEngine: float = -4.0
-@export_range(-40.0, 24.0, 0.5) var fltRivals: float = 4.0
 @export_range(-40.0, 12.0, 0.5) var fltWind: float = -3.0
 @export_range(-40.0, 12.0, 0.5) var fltTyres: float = -14.0
 @export_range(-40.0, 12.0, 0.5) var fltWetTyres: float = -13.0
@@ -46,12 +46,23 @@ const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 @export_range(-40.0, 12.0, 0.5) var fltScrapes: float = -4.0
 @export_range(-40.0, 12.0, 0.5) var fltCrashes: float = -2.0
 @export_range(-40.0, 12.0, 0.5) var fltPops: float = -9.0
+@export_group("Other riders")
+## How loud a rival's or friend's engine is right beside the player (dB).
+@export_range(-40.0, 24.0, 0.5) var fltOthers: float = 0.0
+## As loud as that up to here, then a quarter (12 dB) for every time it is twice as far, twice as quick as in open air (m).
+@export_range(1.0, 50.0, 0.5) var fltNear: float = 8.0
+## Not heard at all from here on (m).
+@export_range(20.0, 1000.0, 10.0) var fltReach: float = 200.0
+## A helmet takes away what is higher than this (Hz). Lower is more muffled.
+@export_range(200.0, 16000.0, 50.0) var fltHelmetHz: float = 1800.0
+## How far to the left or right they sound: 0 not at all, 2 only in that ear.
+@export_range(0.0, 2.0, 0.05) var fltSides: float = 1.6
 
 ## By name, how loud each loop is now (0 to 1), before the dB above.
 var dicNow: Dictionary[String, float] = {}
 var objOwn: EngineVoice = EngineVoice.new()
-## The rivals' engines, by the bikes' instance ids, as a bike may be gone before its sound is.
-var dicRivals: Dictionary[int, EngineVoice] = {}
+## The rivals and friends to be heard, by their instance ids, as a bike may be gone before its sound is.
+var dicOthers: Dictionary[int, Other] = {}
 
 var _dicLoops: Dictionary[String, AudioStreamPlayer] = {}
 var _dicOnce: Dictionary[String, AudioStream] = {}
@@ -64,9 +75,19 @@ var _fxBass: AudioEffectLowShelfFilter
 var _fxGrunt: AudioEffectDistortion
 var _fxHelmet: AudioEffectLowPassFilter
 var _intOwnBus: int = -1
+var _fxOthers: AudioEffectLowPassFilter
+
+
+## Another rider's engine.
+class Other extends RefCounted:
+	var enmClass: MotorbikeController.Class
+	var nodPlayer: AudioStreamPlayer3D
+	var objVoice: EngineVoice = EngineVoice.new()
+	var objGuess: EngineGuess = null            # for a friend, whose throttle is not known
 
 
 func _ready() -> void:
+	process_priority = 20 # After every bike has moved.
 	_make_buses()
 	for strLoop: String in ARR_LOOPS:
 		var nodLoop: AudioStreamPlayer = _player(strLoop.to_pascal_case(), "Wind" if strLoop.begins_with("wind") else "Sound")
@@ -124,6 +145,10 @@ func _make_buses() -> void:
 	_fxBass = AudioServer.get_bus_effect(_intOwnBus, 0) as AudioEffectLowShelfFilter
 	_fxGrunt = AudioServer.get_bus_effect(_intOwnBus, 1) as AudioEffectDistortion
 	_fxHelmet = AudioServer.get_bus_effect(_intOwnBus, 2) as AudioEffectLowPassFilter
+	var intOthers: int = GameSettings.make_bus(STR_OTHERS, "Engine")
+	if AudioServer.get_bus_effect_count(intOthers) == 0:
+		AudioServer.add_bus_effect(intOthers, AudioEffectLowPassFilter.new())
+	_fxOthers = AudioServer.get_bus_effect(intOthers, 0) as AudioEffectLowPassFilter
 	if AudioServer.get_bus_effect_count(0) == 0:
 		var fxLimit: AudioEffectHardLimiter = AudioEffectHardLimiter.new()
 		fxLimit.ceiling_db = -0.5
@@ -144,8 +169,9 @@ func _process(fltDelta: float) -> void:
 			_stop_all()
 		return
 	_bolHeard = true
+	_fxOthers.cutoff_hz = fltHelmetHz
 	_hear_own(fltDelta)
-	_hear_rivals(fltDelta)
+	_hear_others(fltDelta)
 	_hear_loops(fltDelta)
 
 
@@ -158,8 +184,8 @@ func _stop_all() -> void:
 	for strLoop: String in _dicLoops:
 		_dicLoops[strLoop].stop()
 		dicNow[strLoop] = 0.0
-	for intRival: int in dicRivals.keys():
-		_forget(intRival)
+	for intOther: int in dicOthers.keys():
+		_forget(intOther)
 
 
 # ---------------------------------------------------------------- engines
@@ -191,56 +217,87 @@ func _hear_own(fltDelta: float) -> void:
 	objOwn.listen_to(nodBike, fltDelta)
 
 
-## The rivals, where they are, higher as they come and lower as they go.
-func _hear_rivals(fltDelta: float) -> void:
+## The rivals and the friends riding live, where they are, higher as they come and lower as they go.
+func _hear_others(fltDelta: float) -> void:
 	var camNow: Camera3D = get_viewport().get_camera_3d()
-	var arrOthers: Array[RoadBike] = nodMain.nodBike.arrOthers if nodMain.nodBike.objRoute != null else ([] as Array[RoadBike])
-	for intRival: int in dicRivals.keys():
-		var nodKnown: RoadBike = instance_from_id(intRival) as RoadBike
-		if nodKnown == null or not arrOthers.has(nodKnown):
-			_forget(intRival)
-	if camNow == null:
-		return
-	for nodRival: RoadBike in arrOthers:
-		var vc3Away: Vector3 = camNow.global_position - nodRival.global_position
-		if vc3Away.length() > FLT_HEARD:
-			_forget(nodRival.get_instance_id())
-			continue
-		if not dicRivals.has(nodRival.get_instance_id()):
-			_add_rival(nodRival)
-		var vc3Way: Vector3 = vc3Away.normalized()
-		var fltTimes: float = (FLT_SOUND_SPEED - nodMain.nodWeather.vc3Moving.dot(vc3Way)) / (FLT_SOUND_SPEED - (nodRival.forward() * nodRival.fltSpeed).dot(vc3Way))
-		dicRivals[nodRival.get_instance_id()].listen_to(nodRival, fltDelta, clampf(fltTimes, 0.5, 2.0))
+	var dicThere: Dictionary[int, bool] = {}
+	if camNow != null and nodMain.nodBike.objRoute != null:
+		for nodRival: RoadBike in nodMain.nodBike.arrOthers:
+			var objOther: Other = _other(nodRival, nodRival.enmClass, nodRival.global_position, camNow, dicThere)
+			if objOther != null:
+				objOther.objVoice.listen_to(nodRival, fltDelta, _doppler(nodRival.global_position, nodRival.forward() * nodRival.fltSpeed, camNow))
+	if camNow != null and nodMain.nodLive != null:
+		for intNumber: int in nodMain.nodLive.dicRiders:
+			var nodFriend: LiveRider = nodMain.nodLive.dicRiders[intNumber]
+			if not nodFriend.visible or nodFriend.bike() == null or nodFriend.intDoing == LiveRider.INT_PAUSED:
+				continue
+			var vc3At: Vector3 = nodFriend.bike().global_position
+			var objOther: Other = _other(nodFriend, nodFriend.enmClass, vc3At, camNow, dicThere)
+			if objOther == null:
+				continue
+			if objOther.objGuess == null:
+				objOther.objGuess = EngineGuess.new(nodFriend.enmClass, nodMain.nodBike)
+			var objGuess: EngineGuess = objOther.objGuess
+			objGuess.follow(nodFriend.vc3Going, fltDelta)
+			objOther.objVoice.follow(objGuess.fltRevs, objGuess.fltThrottle, objGuess.intGear, nodFriend.intDoing == LiveRider.INT_CRASHED, fltDelta, _doppler(vc3At, nodFriend.vc3Going, camNow))
+	for intOther: int in dicOthers.keys():
+		if not dicThere.has(intOther):
+			_forget(intOther)
 
 
-func _add_rival(nodRival: RoadBike) -> void:
+## The sound of this one, put where it is. null if it is too far off to be heard, or has no engine.
+func _other(nodOther: Node3D, enmClass: MotorbikeController.Class, vc3At: Vector3, camNow: Camera3D, dicThere: Dictionary[int, bool]) -> Other:
+	if camNow.global_position.distance_to(vc3At) > fltReach or engine_of(enmClass) == null:
+		return null
+	var intOther: int = nodOther.get_instance_id()
+	if dicOthers.has(intOther) and dicOthers[intOther].enmClass != enmClass: # Changed bikes.
+		_forget(intOther)
+	if not dicOthers.has(intOther):
+		dicOthers[intOther] = _add_other(enmClass, vc3At)
+	dicThere[intOther] = true
+	_place(dicOthers[intOther].nodPlayer, vc3At)
+	return dicOthers[intOther]
+
+
+## Where it is, and how it fades: every frame, so that the numbers can be tried out while the game runs.
+func _place(nodPlayer: AudioStreamPlayer3D, vc3At: Vector3) -> void:
+	nodPlayer.position = vc3At + Vector3.UP * 0.5 # (Below a plain Node, so that is where it is in the world.)
+	nodPlayer.unit_size = fltNear
+	nodPlayer.max_db = fltOthers
+	nodPlayer.volume_db = fltOthers
+	nodPlayer.max_distance = fltReach
+	nodPlayer.panning_strength = fltSides
+	nodPlayer.attenuation_filter_cutoff_hz = fltHelmetHz * 0.5 # Duller still with distance.
+
+
+## How much higher it sounds for coming, or lower for going, with the player moving too.
+func _doppler(vc3At: Vector3, vc3Going: Vector3, camNow: Camera3D) -> float:
+	var vc3Way: Vector3 = (camNow.global_position - vc3At).normalized()
+	return clampf((FLT_SOUND_SPEED - nodMain.nodWeather.vc3Moving.dot(vc3Way)) / (FLT_SOUND_SPEED - vc3Going.dot(vc3Way)), 0.5, 2.0)
+
+
+## (The players are not in the bikes: friends ride on while the game is paused, and must not be heard then.)
+func _add_other(enmClass: MotorbikeController.Class, vc3At: Vector3) -> Other:
+	var objOther: Other = Other.new()
+	objOther.enmClass = enmClass
 	var nodPlayer: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
-	nodPlayer.name = "EngineSound"
-	nodPlayer.bus = "Engine"
+	nodPlayer.bus = STR_OTHERS
 	nodPlayer.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	nodPlayer.stream = _many(6)
-	nodPlayer.unit_size = 5.0
-	nodPlayer.max_db = 6.0
-	nodPlayer.volume_db = fltRivals
-	nodPlayer.max_distance = FLT_HEARD
-	nodPlayer.position = Vector3(0.0, 0.5, 0.0)
-	nodRival.add_child(nodPlayer)
+	nodPlayer.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
+	_place(nodPlayer, vc3At)
+	add_child(nodPlayer)
 	nodPlayer.play()
-	var objVoice: EngineVoice = EngineVoice.new()
-	objVoice.use(engine_of(nodRival.enmClass))
-	objVoice.start(nodPlayer.get_stream_playback() as AudioStreamPlaybackPolyphonic)
-	dicRivals[nodRival.get_instance_id()] = objVoice
+	objOther.nodPlayer = nodPlayer
+	objOther.objVoice.use(engine_of(enmClass))
+	objOther.objVoice.start(nodPlayer.get_stream_playback() as AudioStreamPlaybackPolyphonic)
+	return objOther
 
 
-## (The bike may be gone already, and its player with it.)
-func _forget(intRival: int) -> void:
-	if not dicRivals.erase(intRival):
-		return
-	var nodRival: RoadBike = instance_from_id(intRival) as RoadBike
-	if nodRival != null and nodRival.has_node("EngineSound"):
-		var nodPlayer: Node = nodRival.get_node("EngineSound")
-		nodRival.remove_child(nodPlayer)
-		nodPlayer.queue_free()
+func _forget(intOther: int) -> void:
+	if dicOthers.has(intOther):
+		dicOthers[intOther].nodPlayer.queue_free()
+		dicOthers.erase(intOther)
 
 
 # ---------------------------------------------------------------- wind, road and rain

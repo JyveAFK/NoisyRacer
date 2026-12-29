@@ -1,7 +1,7 @@
 extends SceneTree
 ## Listens to the game: every engine's files, and then a ride, with what should be heard and what not. It runs in real time, about
-## 50 seconds.
-## godot --headless --path . -s tools/sound_check.gd -- [--out=FOLDER --class=0 --seconds=30 --only=ride]
+## 80 seconds; --part=ride and --part=friend each do about half, and can run at the same time.
+## godot --headless --path . -s tools/sound_check.gd -- [--out=FOLDER --class=0 --seconds=30 --only=ride --part=friend]
 ## --out saves what it heard there as ride_<class>.wav: a standing start on auto, riding for --seconds, on the bike of --class
 ## (MotorbikeController.Class, or -1 for all of them). --only=ride leaves the checks out.
 
@@ -19,6 +19,7 @@ func _run() -> void:
 	var intClass: int = 0
 	var fltSeconds: float = 30.0
 	var bolChecks: bool = true
+	var strPart: String = ""
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--out="):
 			strOut = strArg.trim_prefix("--out=")
@@ -27,6 +28,8 @@ func _run() -> void:
 			intClass = int(strArg.trim_prefix("--class="))
 		elif strArg.begins_with("--seconds="):
 			fltSeconds = float(strArg.trim_prefix("--seconds="))
+		elif strArg.begins_with("--part="):
+			strPart = strArg.trim_prefix("--part=")
 		elif strArg == "--only=ride":
 			bolChecks = false
 	_nodMain = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
@@ -39,8 +42,11 @@ func _run() -> void:
 	_nodMain.nodTerrain.set_process(false)
 	_nodMain.choose_route(0)
 	if bolChecks:
-		_check_engines()
-		await _check_ride()
+		if strPart != "friend":
+			_check_engines()
+			await _check_ride()
+		if strPart != "ride":
+			await _check_friend()
 	if not strOut.is_empty():
 		for intOne: int in MotorbikeController.ARR_CLASS_NAMES.size() if intClass < 0 else 1:
 			await _record(strOut, (intOne if intClass < 0 else intClass) as MotorbikeController.Class, fltSeconds)
@@ -74,13 +80,14 @@ func _wait(fltSeconds: float) -> void:
 	await create_timer(fltSeconds).timeout
 
 
-## The loudest there is on a bus over some time (dB).
-func _loudest(strBus: String, fltSeconds: float) -> float:
+## The loudest there is on a bus over some time (dB), in the left ear or the right.
+func _loudest(strBus: String, fltSeconds: float, bolRight: bool = false) -> float:
 	var fltMost: float = -200.0
 	var intUntil: int = Time.get_ticks_msec() + roundi(fltSeconds * 1000.0)
 	while Time.get_ticks_msec() < intUntil:
 		await process_frame
-		fltMost = maxf(fltMost, AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index(strBus), 0))
+		var intBus: int = AudioServer.get_bus_index(strBus)
+		fltMost = maxf(fltMost, AudioServer.get_bus_peak_volume_right_db(intBus, 0) if bolRight else AudioServer.get_bus_peak_volume_left_db(intBus, 0))
 	return fltMost
 
 
@@ -130,11 +137,11 @@ func _check_ride() -> void:
 	nodBike.arrOthers.append(nodRival)
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(RideSound.STR_OWN), true)
 	await _wait(0.4)
-	_expect(_nodSound.dicRivals.size() == 1 and await _loudest("Engine", 0.3) > -50.0, "a rival's engine near by")
+	_expect(_nodSound.dicOthers.size() == 1 and await _loudest("Engine", 0.3) > -50.0, "a rival's engine near by")
 	nodBike.arrOthers.clear()
 	nodRival.free()
 	await _wait(0.2)
-	_expect(_nodSound.dicRivals.is_empty() and await _loudest("Engine", 0.3) < -60.0, "gone with the rival")
+	_expect(_nodSound.dicOthers.is_empty() and await _loudest("Engine", 0.3) < -60.0, "gone with the rival")
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(RideSound.STR_OWN), false)
 
 	nodBike.crash("hit a wall")
@@ -147,6 +154,103 @@ func _check_ride() -> void:
 	_expect(await _loudest("Engine", 0.4) < -60.0, "no engine when flying")
 	_nodMain.bolPlaying = false
 	await _wait(0.3)
+
+
+## A friend riding live: first beside and behind the camera at places of our choosing, then riding what the player rode a moment ago.
+func _check_friend() -> void:
+	var nodBike: RoadBike = _nodMain.nodBike
+	_nodMain.ride_bike(true)
+	nodBike.fltHelp = 1.0
+	_nodMain.bolPlaying = true
+	var nodFriend: LiveRider = LiveRider.new()
+	nodFriend.nodTerrain = _nodMain.nodTerrain
+	nodFriend.nodBike = nodBike
+	nodFriend.enmClass = MotorbikeController.Class.SPORTBIKE
+	nodFriend.bolHere = true
+	_nodMain.nodLive.add_child(nodFriend)
+	nodFriend.set_process(false)
+	_nodMain.nodLive.dicRiders[99] = nodFriend
+	await _wait(0.2)
+	_expect(_nodSound.dicOthers.is_empty(), "a friend who can't be seen makes no sound")
+	var arrFar: Array[Vector2] = []
+	for vc2At: Vector2 in [Vector2(-8.0, 0.0), Vector2(8.0, 0.0), Vector2(16.0, 0.0), Vector2(32.0, 0.0), Vector2(100.0, 0.0), Vector2(230.0, 0.0)]:
+		await _hold_friend(nodFriend, vc2At.x, 0.5)
+		if _nodSound.dicOthers.is_empty():
+			arrFar.append(Vector2(-200.0, -200.0))
+			continue
+		arrFar.append(await _hold_friend(nodFriend, vc2At.x, 0.6))
+	var objFriend: RideSound.Other = _nodSound.dicOthers.get(nodFriend.get_instance_id())
+	_expect(arrFar[0].x > arrFar[0].y + 6.0 and arrFar[1].y > arrFar[1].x + 6.0, "8 m to the left %.1f dB left and %.1f right, 8 m to the right %.1f and %.1f" % [arrFar[0].x, arrFar[0].y, arrFar[1].x, arrFar[1].y])
+	_expect(arrFar[1].y > -35.0 and arrFar[1].y - arrFar[2].y > 8.0 and arrFar[2].y - arrFar[3].y > 8.0 and arrFar[3].y - arrFar[4].y > 12.0, "fades quickly: 8 m %.1f dB, 16 m %.1f, 32 m %.1f, 100 m %.1f" % [arrFar[1].y, arrFar[2].y, arrFar[3].y, arrFar[4].y])
+	_expect(objFriend == null and arrFar[5].y == -200.0, "nothing from 230 m")
+	await _hold_friend(nodFriend, 8.0, 0.3)
+	objFriend = _nodSound.dicOthers.get(nodFriend.get_instance_id())
+	_expect(objFriend != null and objFriend.objVoice.resEngine == _nodSound.engine_of(MotorbikeController.Class.SPORTBIKE), "with the engine of the friend's bike")
+	nodFriend.enmClass = MotorbikeController.Class.SIDECAR
+	await _hold_friend(nodFriend, 8.0, 0.3)
+	objFriend = _nodSound.dicOthers.get(nodFriend.get_instance_id())
+	_expect(_nodSound.dicOthers.size() == 1 and objFriend.objVoice.resEngine == _nodSound.engine_of(MotorbikeController.Class.SIDECAR), "and of another one after a change")
+	await _hold_friend(nodFriend, 8.0, 0.3, LiveRider.INT_PAUSED)
+	_expect(_nodSound.dicOthers.is_empty(), "quiet when the friend has paused")
+	await _hold_friend(nodFriend, 8.0, 0.3)
+	paused = true
+	await _wait(0.3)
+	_expect(await _loudest("Master", 0.4) < -60.0, "a friend is not heard while the player has paused")
+	paused = false
+
+	nodFriend.enmClass = nodBike.enmClass
+	nodFriend.set_process(true)
+	var arrRode: Array[Vector4] = [] # when, revs, throttle, gear
+	var intNoted: int = 0
+	var fltRevsOff: float = 0.0
+	var intSameGear: int = 0
+	var intSamePull: int = 0
+	var intSeen: int = 0
+	var intTurns: int = 0
+	var intGear: int = 0
+	var intStart: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() < intStart + 20000:
+		await process_frame
+		var intNow: int = Time.get_ticks_msec()
+		arrRode.append(Vector4(float(intNow - intStart) * 0.001, nodBike.fltRevs, nodBike.fltThrottle, float(nodBike.intGear)))
+		if intNow - intNoted >= 100:
+			intNoted = intNow
+			nodFriend.hear([LiveRider.pack(intNow, nodBike.nodTerrain.to_world(nodBike.global_position), nodBike.fltHeading, nodBike.model_lean(), 0)] as Array[PackedByteArray])
+		objFriend = _nodSound.dicOthers.get(nodFriend.get_instance_id())
+		if intNow < intStart + 4000 or objFriend == null or objFriend.objGuess == null:
+			continue
+		while arrRode.size() > 1 and arrRode[1].x < nodFriend.moment() - float(intStart) * 0.001:
+			arrRode.pop_front()
+		intSeen += 1
+		fltRevsOff += absf(objFriend.objGuess.fltRevs - arrRode[0].y)
+		intSameGear += 1 if objFriend.objGuess.intGear == int(arrRode[0].w) else 0
+		intSamePull += 1 if absf(objFriend.objGuess.fltThrottle - arrRode[0].z) < 0.35 else 0
+		if intGear != 0 and objFriend.objGuess.intGear != intGear:
+			intTurns += 1
+		intGear = objFriend.objGuess.intGear
+	var fltSeen: float = maxf(float(intSeen), 1.0)
+	_expect(intSeen > 100 and fltRevsOff / fltSeen < 0.06 and float(intSameGear) / fltSeen > 0.85 and float(intSamePull) / fltSeen > 0.7, "a friend's engine from the way they ride: revs %.3f off, the same gear %.0f%% and throttle %.0f%% of the time, %d gear changes" % [fltRevsOff / fltSeen, 100.0 * float(intSameGear) / fltSeen, 100.0 * float(intSamePull) / fltSeen, intTurns])
+	_nodMain.nodLive.dicRiders.erase(99)
+	nodFriend.free()
+	await _wait(0.3)
+	_expect(_nodSound.dicOthers.is_empty() and await _loudest(RideSound.STR_OTHERS, 0.3) < -60.0, "gone with the friend")
+	_nodMain.ride_bike(false)
+	_nodMain.bolPlaying = false
+
+
+## Keeps a friend so far to the right of the camera for a while, riding along. Gives back how loud the others are in the left and the right ear (dB).
+func _hold_friend(nodFriend: LiveRider, fltRight: float, fltSeconds: float, intHow: int = 0) -> Vector2:
+	var vc2Loud: Vector2 = Vector2(-200.0, -200.0)
+	var intBus: int = AudioServer.get_bus_index(RideSound.STR_OTHERS)
+	var intUntil: int = Time.get_ticks_msec() + roundi(fltSeconds * 1000.0)
+	while Time.get_ticks_msec() < intUntil:
+		var camNow: Camera3D = root.get_camera_3d()
+		var vc3Aside: Vector3 = Vector3(camNow.global_basis.x.x, 0.0, camNow.global_basis.x.z).normalized()
+		nodFriend._put(_nodMain.nodTerrain.to_world(camNow.global_position + vc3Aside * fltRight), _nodMain.nodBike.fltHeading, 0.0, _nodMain.nodBike.forward() * 50.0, intHow, 0.016)
+		await process_frame
+		vc2Loud.x = maxf(vc2Loud.x, AudioServer.get_bus_peak_volume_left_db(intBus, 0))
+		vc2Loud.y = maxf(vc2Loud.y, AudioServer.get_bus_peak_volume_right_db(intBus, 0))
+	return vc2Loud
 
 
 func _record(strFolder: String, enmClass: MotorbikeController.Class, fltSeconds: float) -> void:

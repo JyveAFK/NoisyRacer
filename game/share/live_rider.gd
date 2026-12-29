@@ -44,6 +44,9 @@ var enmClass: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
 var dicAbout: Dictionary = {}
 ## On the same land: the places are the player's too.
 var bolHere: bool = false
+## What is shown now, for its sound: how fast it goes (m/s), and how (INT_CRASHED, INT_PAUSED).
+var vc3Going: Vector3 = Vector3.ZERO
+var intDoing: int = 0
 
 ## The notes, oldest first: when (s on the friend's clock), where, heading, lean and how.
 var _fltTimes: PackedFloat64Array = PackedFloat64Array()
@@ -216,6 +219,8 @@ func _put(vc3At: Vector3, fltHeading: float, fltLean: float, vc3Speed: Vector3, 
 	if _nodModel == null or _enmModel != enmClass:
 		_make_model()
 	visible = true
+	vc3Going = vc3Speed
+	intDoing = intHow
 	var vc2Origin: Vector2 = nodTerrain.get_origin()
 	_nodModel.global_transform = Transform3D(Basis(Vector3.UP, fltHeading), vc3At - Vector3(vc2Origin.x, 0.0, vc2Origin.y))
 	if _nodModel.bolHeadlight != nodBike.nodModel.bolHeadlight:
@@ -240,6 +245,11 @@ func _put(vc3At: Vector3, fltHeading: float, fltLean: float, vc3Speed: Vector3, 
 ## Where they are on the island, if they can be seen.
 func place() -> Vector3:
 	return nodTerrain.to_world(_nodModel.global_position)
+
+
+## The bike itself, or null before there is one. (This node stays where it is.)
+func bike() -> MotorbikeModel:
+	return _nodModel
 
 
 func _label_it(intHow: int) -> void:
