@@ -314,6 +314,7 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 		root.disable_3d = true
 		nodSam.set_process(true)
 		nodBike.set_process(true)
+	await _check_behind(nodMain, nodSam, nodFriend, bytNotes)
 	# The network goes, and comes back.
 	var strUrl: String = nodLive.nodRoom.nodServer.strUrl
 	nodLive.nodRoom.nodServer.strUrl = "http://127.0.0.1:9"
@@ -335,6 +336,49 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	nodFriend.leave()
 	for nodOne: NoisyServer in [nodTheirs, nodMain.nodShare.nodServer]:
 		await nodOne._ask(HTTPClient.METHOD_DELETE, "players/me", null, true)
+
+
+## A free ride that starts behind a friend who is out already.
+func _check_behind(nodMain: Main, nodSam: LiveRider, nodFriend: LiveRoom, bytNotes: Array[PackedByteArray]) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var strWas: String = nodFriend.strInfo
+	nodBike.stop()
+	_expect(nodMain.nodLive.to_ride_with() == null and not nodMain.ride_behind_friend(), "nobody to start behind on a route")
+	nodMain.bolFree = true
+	nodMain.choose_route(0)
+	_expect(nodMain.nodLive.to_ride_with() == null, "nor on a free ride while the friend rides a route")
+	nodFriend.strInfo = strWas.replace("\"free\":false", "\"free\":true")
+	# Along a road that has room, backwards, at 25 m/s.
+	var objRoad: RoadLine = nodMain.get_net().arrRoads[0]
+	for objOne: RoadLine in nodMain.get_net().arrRoads:
+		if objOne.length() > objRoad.length():
+			objRoad = objOne
+	var fltAlong: Array[float] = [objRoad.length() * 0.6]
+	var intNoted: Array[int] = [Time.get_ticks_msec()]
+	var cbNote: Callable = func() -> void:
+		while Time.get_ticks_msec() - intNoted[0] >= 100:
+			intNoted[0] += 100
+			fltAlong[0] -= 2.5
+			var vc3Way: Vector3 = objRoad.at(fltAlong[0] - 2.0) - objRoad.at(fltAlong[0])
+			bytNotes[0].append_array(LiveRider.pack(intNoted[0], objRoad.at(fltAlong[0]), atan2(-vc3Way.x, -vc3Way.z), 0.0, 0))
+	process_frame.connect(cbNote)
+	await create_timer(5.0).timeout
+	await _until(func() -> bool: return nodMain.nodLive.to_ride_with() == nodSam)
+	var bolBehind: bool = nodMain.ride_behind_friend()
+	var vc3Bike: Vector3 = nodMain.nodTerrain.to_world(nodBike.global_position)
+	var vc3To: Vector3 = nodSam.place() - vc3Bike
+	print("[live_check]   %.1f m behind, at %.1f m/s, the friend at %.1f m/s" % [vc3To.length(), nodBike.fltSpeed, nodSam.vc3Going.length()])
+	_expect(bolBehind and absf(vc3To.length() - nodMain.nodLive.gap()) < 4.0 and vc3To.normalized().dot(nodBike.forward()) > 0.9, "on a free ride the player starts just behind the friend, facing them")
+	_expect(nodBike.fltSpeed > 5.0 and nodBike.fltSpeed < 26.0, "and rolling as they do")
+	await create_timer(4.0).timeout
+	var fltFar: float = nodSam.place().distance_to(nodMain.nodTerrain.to_world(nodBike.global_position))
+	_expect(nodSam.visible and fltFar < 150.0, "4 s later they are still together (%.0f m)" % fltFar)
+	process_frame.disconnect(cbNote)
+	nodFriend.strInfo = strWas
+	nodMain.bolFree = false
+	nodBike.stop()
+	nodMain.choose_route(0)
+	nodMain.ride_bike(true)
 
 
 ## The Friends card while in a ride with a friend who goes to another route.

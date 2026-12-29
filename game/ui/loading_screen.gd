@@ -16,7 +16,10 @@ const STR_BAKES: String = "user://noise_terrain_cache"
 @export var nodTerrain: NoiseTerrain
 @export var fltReadyRadius: float = 500.0           # full detail this far all round (m)
 @export var fltReadyAhead: float = 3000.0           # and this far in front of the camera (m)
+@export var fltMovingRadius: float = 300.0          # the same two for a place that moves on meanwhile (cover(true)), as the
+@export var fltMovingAhead: float = 1000.0          # ground further on is never finished then (m)
 @export var fltLongest: float = 120.0               # give up waiting for the ground after this long (s)
+@export var fltMovingLongest: float = 30.0          # and for such a place (s)
 @export var fltFade: float = 0.6
 @export var fltSettle: float = 1.5                  # web and phones: this long without a slow frame (s),
 @export var fltSettleMost: float = 8.0              # but no longer than this (s)
@@ -26,6 +29,7 @@ const STR_BAKES: String = "user://noise_terrain_cache"
 var nodWarmup: ShaderWarmup = null
 
 var _fltMap: float = 0.0
+var _bolMoves: bool = false
 var _intDone: int = 0
 var _intTotal: int = 0
 var _intStart: int = 0
@@ -94,8 +98,10 @@ func _ready() -> void:
 	(nodTerrain.settings as IslandSettings).map_progress.connect(_on_map_progress)
 
 
-## Hides the world again until the ground round the current camera is ready; then `finished` is sent.
-func cover() -> void:
+## Hides the world again until the ground round the current camera is ready; then `finished` is sent. bolMoves: the camera is moved
+## on meanwhile, so less ground will do.
+func cover(bolMoves: bool = false) -> void:
+	_bolMoves = bolMoves
 	if _twnFade != null:
 		_twnFade.kill()
 	if _bolHiding:
@@ -179,9 +185,9 @@ func _process(_fltDelta: float) -> void:
 				_show_stage("Preparing materials…   %d%%" % floori(nodWarmup.progress() * 100.0), nodWarmup.progress())
 			else:
 				_show_stage("Building the ground…   %d%%" % floori(fltShare * 100.0), fltShare)
-			if not bolWarming and nodTerrain.is_ready_around(fltReadyRadius, fltReadyAhead) and _has_settled():
+			if not bolWarming and nodTerrain.is_ready_around(fltMovingRadius if _bolMoves else fltReadyRadius, fltMovingAhead if _bolMoves else fltReadyAhead) and _has_settled():
 				_hide()
-	if nodTerrain.start_stage >= 3 and float(Time.get_ticks_msec() - _intGround) / 1000.0 > fltLongest:
+	if nodTerrain.start_stage >= 3 and float(Time.get_ticks_msec() - _intGround) / 1000.0 > (fltMovingLongest if _bolMoves else fltLongest):
 		_hide()
 
 

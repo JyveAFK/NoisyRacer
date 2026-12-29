@@ -6,7 +6,7 @@ extends Node
 ## lean held towards a side road chooses it, and the bike then turns off there: when braking for it, close by, so
 ## that ordinary steering never does; riding by itself the lean is enough.
 ##
-## Drop it in: a Node with nodTerrain and nodBike set. Call start_at() or start_near(), then put the bike on
+## Drop it in: a Node with nodTerrain and nodBike set. Call start_at(), start_near() or start_behind(), then put the bike on
 ## objRoute at fltStart; stop() ends it. changed tells the map about every new way ahead.
 
 signal changed(objRoute: RoadRoute)
@@ -84,6 +84,13 @@ func start_near(objNet: RoadNet, vc2At: Vector2, vc2Way: Vector2) -> RoadRoute:
 	var dicNear: Dictionary = objNet.nearest_road(vc2At)
 	var intRoad: int = dicNear.road
 	_make_now(intRoad, _is_forward(intRoad, float(dicNear.along), vc2Way), float(dicNear.along))
+	return objRoute
+
+
+## A free ride on the road somebody else is on, so far behind them (m), or where that road begins if it is nearer.
+func start_behind(objNet: RoadNet, vc3At: Vector3, vc2Way: Vector2, fltGap: float) -> RoadRoute:
+	start_near(objNet, Vector2(vc3At.x, vc3At.z), vc2Way)
+	fltStart = maxf(fltStart - fltGap, 0.0)
 	return objRoute
 
 
