@@ -16,15 +16,18 @@ const VC2_TUCK_SPEED: Vector2 = Vector2(3.0, 6.5)
 ## More than this share of the grip used for turning unsettles them.
 const FLT_EDGY: float = 0.9
 const FLT_GRAVITY: float = 9.8
+const FLT_LAUNCH: float = 3.2
+const FLT_PUSH_SPEED: float = 13.5
+const VC2_AIR: Vector2 = Vector2(0.0039, 0.0015) # upright, tucked in
+const FLT_ROLLING: float = 0.07
 
 var fltPower: float = 9.5                       # watts per kg with fresh legs, sprinting
 var fltTiredPower: float = 4.4                  # and with none left
-var fltLaunch: float = 3.2                      # m/s2, the hardest push from a standstill
-var fltPushSpeed: float = 13.5                  # legs can't follow faster wheels than this (m/s; 13.5 is 30 mph)
-var fltAirUpright: float = 0.0039               # the wind: this times the speed squared, in m/s2, stood up and pushing
-var fltAirTucked: float = 0.0015                # and tucked in
-var fltRolling: float = 0.07                    # m/s2 the wheels take
-var fltDragBrake: float = 5.0                   # m/s2 with a skate dragged behind
+var fltLaunch: float = FLT_LAUNCH                      # m/s2, the hardest push from a standstill
+var fltPushSpeed: float = FLT_PUSH_SPEED                  # legs can't follow faster wheels than this (m/s; 13.5 is 30 mph)
+var fltAirUpright: float = VC2_AIR.x               # the wind: this times the speed squared, in m/s2, stood up and pushing
+var fltAirTucked: float = VC2_AIR.y                # and tucked in
+var fltRolling: float = FLT_ROLLING                    # m/s2 the wheels take
 var fltTireTime: float = 45.0                   # of pushing flat out until the legs are empty (s); 0: they never tire
 var fltRestTime: float = 28.0                   # to get them back tucked or standing still (s)
 var fltWobbleTime: float = 2.6                  # of pushing much too fast until a fall (s); 0: no wobbling
@@ -36,6 +39,7 @@ var fltTuck: float = 0.0                        # 0 upright .. 1 tucked in
 var fltDrag: float = 0.0                        # 0 .. 1 a skate dragged behind
 var fltWobble: float = 0.0                      # 0 steady .. 1 down
 var bolFell: bool = false
+var fltClock: float = 0.0
 
 
 func reset(bolRested: bool = false) -> void:
@@ -50,6 +54,7 @@ func reset(bolRested: bool = false) -> void:
 ## One moment. fltPush and fltBrake are 0 to 1, fltGripUsed the share of the grip that turning takes, fltHold how much grip the ground
 ## leaves (1 on a dry road), bolGround false in the air. Gives m/s2 along the road; the hill's pull is for the caller to add.
 func step(fltDelta: float, fltSpeed: float, fltPush: float, fltBrake: float, fltGripUsed: float, fltHold: float, bolGround: bool) -> float:
+	fltClock += fltDelta
 	var fltGoing: float = absf(fltSpeed)
 	var fltPushing: float = fltPush * (1.0 - fltBrake) * (1.0 - smoothstep(0.55, 0.95, fltGripUsed)) if bolGround else 0.0
 	fltEffort = move_toward(fltEffort, fltPushing, fltDelta * 3.5)
@@ -58,15 +63,28 @@ func step(fltDelta: float, fltSpeed: float, fltPush: float, fltBrake: float, flt
 	fltTuck = move_toward(fltTuck, fltDown, fltDelta * (2.2 if fltDown > fltTuck else 3.5))
 	_tire(fltDelta, fltPushing)
 	_wobble(fltDelta, fltGoing, fltPushing, fltGripUsed, fltHold)
-	var fltAir: float = lerpf(fltAirUpright, fltAirTucked, fltTuck) * fltGoing * fltGoing
+	var fltAir: float = air_drag() * fltGoing * fltGoing
 	if not bolGround:
 		return -fltAir * signf(fltSpeed)
 	return push_now(fltGoing) * fltEffort * lerpf(0.6, 1.0, fltHold) - (fltAir + fltRolling * clampf(fltGoing * 2.0, 0.0, 1.0)) * signf(fltSpeed)
 
 
-## What the brake takes off, for the caller to keep to what the grip leaves (m/s2).
-func braking() -> float:
-	return fltDragBrake * fltDrag
+## The wind now: this times the speed squared (m/s2).
+func air_drag() -> float:
+	return lerpf(fltAirUpright, fltAirTucked, fltTuck)
+
+
+## Is there any use in pushing at this speed on this slope (radians up)? Not where tucked in would be faster.
+func should_push(fltSpeed: float, fltSlope: float) -> bool:
+	return fltSpeed < fltPushSpeed * 0.94 and coasting_speed(-fltSlope) < maxf(fltSpeed, 7.0) + 1.0
+
+
+## What a skater of so much power speeds up by at this speed, on a slope of so many metres up for each along: pushing or tucked, whichever
+## is better (m/s2). For lap times and racing speeds.
+static func racing_push(fltPower: float, fltSpeed: float, fltClimb: float) -> float:
+	var fltLegs: float = minf(FLT_LAUNCH, fltPower / maxf(fltSpeed, 0.5)) if fltSpeed < FLT_PUSH_SPEED else 0.0
+	var fltSquare: float = fltSpeed * fltSpeed
+	return maxf(fltLegs - VC2_AIR.x * fltSquare, -VC2_AIR.y * fltSquare) - FLT_ROLLING - FLT_GRAVITY * fltClimb
 
 
 ## The push the legs have in them at this speed (m/s2): less when they are tired, none when the wheels run away from them.

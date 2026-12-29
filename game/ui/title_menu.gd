@@ -409,7 +409,7 @@ func _show_choices() -> void:
 	_lblPick.text = "Start" if GameSettings.bolFree else "Route"
 	_rowPick.visible = bolRide and not _arrRoutes.is_empty()
 	_rowRoute.visible = bolRide and event() != RaceEvent.Kind.PRACTICE
-	_chkStops.visible = RaceEvent.can_stop(GameSettings.intLaps)
+	_chkStops.visible = RaceEvent.can_stop(GameSettings.intLaps, GameSettings.intBike)
 	_rowRivals.visible = bolRide and event() == RaceEvent.Kind.RACE
 	_rowBike.visible = bolRide
 	_btnLook.visible = bolRide
@@ -497,7 +497,7 @@ func _about(objRoute: RoadRoute) -> String:
 	if event() == RaceEvent.Kind.PRACTICE:
 		return "%.1f miles, about %s a lap" % [objRoute.length() / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime)]
 	var strAll: String = "%.1f miles, about %s in all" % [objRoute.length() * float(GameSettings.intLaps) / ViewHud.FLT_MILE, ViewHud.clock(objRoute.fltLapTime * float(GameSettings.intLaps))]
-	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps, GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps) and objRoute.objPit != null)
+	var strKind: String = RaceRecords.name_for(GameSettings.intBike as MotorbikeController.Class, nodMain.nodWeather.grip() < RoadBike.FLT_WET_LAP, GameSettings.intLaps, GameSettings.bolStops and RaceEvent.can_stop(GameSettings.intLaps, GameSettings.intBike) and objRoute.objPit != null)
 	if event() == RaceEvent.Kind.TRIAL:
 		var objBest: RaceRecords.Trial = nodMain.nodRace.objRecords.trial(objRoute.strName, strKind)
 		return strAll + ("\nBest %s" % RideStats.time_text(objBest.fltTotal) if is_finite(objBest.fltTotal) else "")

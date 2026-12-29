@@ -99,6 +99,7 @@ func _check_skates() -> void:
 		var fltToes: float = 0.0
 		var fltLongest: float = 0.0
 		var intUp: int = 0
+		var fltBent: float = 1.0
 		for intFrame: int in 240:
 			var arrWas: Array[Vector3] = _nodModel.arrTouch.duplicate()
 			var arrDown: Array[bool] = _nodModel.arrDown.duplicate()
@@ -107,6 +108,10 @@ func _check_skates() -> void:
 			for intSide: int in 2:
 				var nodSkate: Node3D = _nodModel._nodSkates[intSide]
 				var strSide: String = ["Left", "Right"][intSide]
+				# An elbow bends the forearm forwards, never back.
+				var vc3Arm: Vector3 = (_nodModel._dicParts["Arm" + strSide] as Node3D).basis.y.normalized()
+				var vc3Fore: Vector3 = (_nodModel._dicParts["Forearm" + strSide] as Node3D).basis.y.normalized()
+				fltBent = minf(fltBent, vc3Arm.cross(vc3Fore).x)
 				for strLimb: String in ["Thigh", "Shin"]:
 					fltLongest = maxf(fltLongest, (_nodModel._dicParts[strLimb + strSide] as Node3D).basis.y.length())
 				if not arrDown[intSide] or not _nodModel.arrDown[intSide]:
@@ -119,6 +124,7 @@ func _check_skates() -> void:
 				intSeen += 1
 				fltToes = maxf(fltToes, absf(_nodModel._arrToes[intSide]))
 		_expect(fltAll / float(intSeen) < 0.12 and fltMost < 0.8 and intUp == 0, "at %.0f mph skates roll: %.2f m/s sideways on average, %.2f at most, toes out %.0f degrees, always one down" % [fltSpeed * FLT_MPH, fltAll / float(intSeen), fltMost, rad_to_deg(fltToes)])
+		_expect(fltBent > 0.0, "elbows only bend forwards (%.2f)" % fltBent)
 		_expect(fltLongest < SkaterModel.FLT_THIGH + 0.02, "and legs keep their length (%.3f m)" % fltLongest)
 
 
@@ -205,7 +211,7 @@ func _film(strOut: String) -> void:
 		var bolBrake: bool = fltAt > 20.8
 		var fltBend: float = 0.55 * smoothstep(13.0, 13.8, fltAt) * (1.0 - smoothstep(14.6, 15.2, fltAt)) - 0.55 * smoothstep(15.2, 16.0, fltAt) * (1.0 - smoothstep(16.6, 17.3, fltAt))
 		for intStep: int in 4:
-			fltSpeed = maxf(fltSpeed + (objLegs.step(1.0 / 120.0, fltSpeed, 1.0 if bolPush else 0.0, 1.0 if bolBrake else 0.0, absf(fltBend), 1.0, true) - objLegs.braking() + SkateLegs.FLT_GRAVITY * sin(fltDownhill) * 1.6) / 120.0, 0.0)
+			fltSpeed = maxf(fltSpeed + (objLegs.step(1.0 / 120.0, fltSpeed, 1.0 if bolPush else 0.0, 1.0 if bolBrake else 0.0, absf(fltBend), 1.0, true) - 5.0 * objLegs.fltDrag + SkateLegs.FLT_GRAVITY * sin(fltDownhill) * 1.6) / 120.0, 0.0)
 		fltGone += fltSpeed / 30.0
 		fltLean = lerpf(fltLean, fltBend, 0.25)
 		_nodModel.pose(_now(fltSpeed, {"effort": objLegs.fltEffort, "tuck": objLegs.fltTuck, "brake": objLegs.fltDrag, "wobble": objLegs.fltWobble, "lean": fltLean, "slope": -fltDownhill}), 1.0 / 30.0)

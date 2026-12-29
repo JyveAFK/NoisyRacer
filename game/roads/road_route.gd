@@ -45,14 +45,23 @@ class Pace:
 	## How much further than a bike it reaches to each side (m), and whether it has a racing line of its own.
 	var fltWider: float = 0.0
 	var bolLine: bool = false
+	## A roller skater's: the power of their legs over a lap (watts per kg), which then goes for fltAcceleration. 0 for an engine.
+	var fltSkating: float = 0.0
 
 	func same_as(objOther: Pace) -> bool:
 		return fltTop == objOther.fltTop and fltCornering == objOther.fltCornering and fltBraking == objOther.fltBraking \
-				and fltAcceleration == objOther.fltAcceleration and fltToLeft == objOther.fltToLeft and fltWider == objOther.fltWider and bolLine == objOther.bolLine
+				and fltAcceleration == objOther.fltAcceleration and fltToLeft == objOther.fltToLeft and fltWider == objOther.fltWider and bolLine == objOther.bolLine and fltSkating == objOther.fltSkating
 
 	## Sideways for this bend (1 / m, positive to the right), in m/s2.
 	func cornering(fltBend: float) -> float:
 		return fltCornering * (fltToLeft if fltBend < 0.0 else 1.0)
+
+	## How much faster it gets at this speed, on a road that climbs so many metres for each along (m/s2).
+	func gains(fltSpeed: float, fltClimb: float) -> float:
+		if fltSkating > 0.0:
+			return SkateLegs.racing_push(fltSkating, fltSpeed, fltClimb)
+		var fltShare: float = fltSpeed / (fltTop * 1.08)
+		return fltAcceleration * (1.0 - fltShare * fltShare) - MotorbikeController.FLT_GRAVITY * fltClimb
 
 
 var strName: String = ""
@@ -329,8 +338,7 @@ func racing_speeds(fltHold: float) -> PackedFloat32Array:
 		var intBefore: int = (intPoint - 1 + intCount) % intCount
 		var fltBefore: float = fltOut[intBefore]
 		var fltClimb: float = (vc3Points[intPoint].y - vc3Points[intBefore].y) / FLT_STEP
-		var fltShare: float = fltBefore / (objPace.fltTop * 1.08)
-		var fltPush: float = objPace.fltAcceleration * (1.0 - fltShare * fltShare) - MotorbikeController.FLT_GRAVITY * fltClimb
+		var fltPush: float = objPace.gains(fltBefore, fltClimb)
 		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(maxf(fltBefore * fltBefore + 2.0 * fltPush * FLT_STEP, 25.0)))
 	return fltOut
 
@@ -378,8 +386,7 @@ func _open_speeds(fltHold: float) -> PackedFloat32Array:
 	for intPoint: int in range(1, intCount):
 		var fltBefore: float = fltOut[intPoint - 1]
 		var fltClimb: float = (vc3Points[intPoint].y - vc3Points[intPoint - 1].y) / FLT_STEP
-		var fltShare: float = fltBefore / (objPace.fltTop * 1.08)
-		var fltPush: float = objPace.fltAcceleration * (1.0 - fltShare * fltShare) - MotorbikeController.FLT_GRAVITY * fltClimb
+		var fltPush: float = objPace.gains(fltBefore, fltClimb)
 		fltOut[intPoint] = minf(fltOut[intPoint], sqrt(maxf(fltBefore * fltBefore + 2.0 * fltPush * FLT_STEP, 25.0)))
 	return fltOut
 

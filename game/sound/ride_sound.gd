@@ -21,6 +21,9 @@ const ARR_POPS: Array[String] = ["pop_1", "pop_2", "pop_3"]
 const FLT_SILENT: float = 0.003
 ## How quickly loops change (per second).
 const FLT_EASE: float = 9.0
+## Skates roll as loud as they get at this speed (m/s), and so much higher than a tyre.
+const FLT_SKATES_LOUD: float = 18.0
+const FLT_SKATES_PITCH: float = 1.7
 const FLT_SOUND_SPEED: float = 343.0
 ## The wind is about as loud as it gets at this speed (m/s).
 const FLT_FULL_WIND: float = 88.0
@@ -32,7 +35,7 @@ const VC2_SLIDE: Vector2 = Vector2(0.96, 1.15)
 const VC2_LANDING: Vector2 = Vector2(1.2, 10.0)
 
 @export var nodMain: Main
-## One for each class: superbike, superstock, supersport, sportbike, sidecar, go-kart.
+## One for each class: superbike, superstock, supersport, sportbike, sidecar, go-kart. Roller skates come after them and have none.
 @export var arrEngines: Array[EngineSound] = []
 @export_group("How loud (dB)")
 @export_range(-40.0, 12.0, 0.5) var fltOwnEngine: float = -4.0
@@ -222,7 +225,7 @@ func _stop_all() -> void:
 
 func _hear_own(fltDelta: float) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
-	if nodBike.objRoute == null:
+	if nodBike.objRoute == null or engine_of(nodBike.enmClass) == null:
 		if _nodOwn.playing:
 			objOwn.silence()
 			_nodOwn.stop()
@@ -354,6 +357,8 @@ func _hear_loops(fltDelta: float) -> void:
 		dicWant["scrape"] = _fltBrush * smoothstep(1.0, 15.0, fltGoing) * db_to_linear(fltScrapes - 4.0)
 	if bolRiding and nodBike.bolGrounded and not nodBike.bolCrashed:
 		var fltRolling: float = clampf(fltGoing / 55.0, 0.0, 1.2)
+		if nodBike.bolSkates: # Small hard wheels, loudest on the skate that pushes, and nothing to drown them.
+			fltRolling = clampf(fltGoing / FLT_SKATES_LOUD, 0.0, 1.2) * (1.0 + 0.7 * nodBike.objLegs.fltEffort * absf(sin((nodBike.nodModel as SkaterModel).fltStride * TAU)))
 		if nodBike.bolOnGravel:
 			dicWant["tyre_gravel"] = sqrt(fltRolling) * db_to_linear(fltGravel)
 		elif nodBike.fltGrip < FLT_GRASS:
@@ -363,7 +368,7 @@ func _hear_loops(fltDelta: float) -> void:
 			dicWant["tyre_wet"] = fltRolling * (0.0 if nodWeather.bolCovered else nodWeather.fltRoadWet) * db_to_linear(fltWetTyres)
 			dicWant["tyre_slide"] = sliding(nodBike) * db_to_linear(fltSliding)
 	for strLoop: String in dicWant:
-		_loop(strLoop, dicWant[strLoop], _pitch(strLoop, fltShare), fltDelta)
+		_loop(strLoop, dicWant[strLoop], _pitch(strLoop, fltShare) * (FLT_SKATES_PITCH if bolRiding and nodBike.bolSkates and strLoop == "tyre_road" else 1.0), fltDelta)
 
 	var camNow: Camera3D = get_viewport().get_camera_3d()
 	var fltHigh: float = camNow.global_position.y - nodMain.nodTerrain.settings.sea_level if camNow != null else 0.0
@@ -383,6 +388,8 @@ static func _pitch(strLoop: String, fltShare: float) -> float:
 static func sliding(nodBike: MotorbikeController) -> float:
 	if nodBike.fltSpeed < 6.0:
 		return 0.0
+	if nodBike.bolSkates and nodBike.objLegs.fltDrag > 0.0:
+		return nodBike.objLegs.fltDrag * 0.5
 	if nodBike.bolSidecar:
 		return clampf(absf(nodBike.fltSlide) / maxf(deg_to_rad(nodBike.fltSlideDeg), 0.01), 0.0, 1.0) * 0.6
 	var fltHolds: float = maxf(nodBike.fltTyreGrip * nodBike.hold() * nodBike.fltGrip, 0.1)

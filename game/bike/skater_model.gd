@@ -49,6 +49,8 @@ var _fltCorner: float = 0.0                     # crouched for a bend, 0 .. 1
 var _fltSide: float = 1.0                       # to the right .. -1 to the left
 var _fltShake: float = 0.0
 var _fltClock: float = 0.0
+var _fltWasFast: float = 0.0                     # for _guess()
+var _fltGains: float = 0.0
 var _arrToes: Array[float] = [0.0, 0.0]         # which way each skate points, radians to the right
 var _arrWas: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var _nodSkates: Array[Node3D] = []
@@ -62,6 +64,7 @@ func _init() -> void:
 	fltLampReach = 90.0
 	fltLampStrength = 30.0
 	colHelmet = Color(0.95, 0.75, 0.1)
+	_intClass = MotorbikeController.Class.SKATER
 
 
 ## There is no bike: an empty node, which the lamp on the helmet hangs on.
@@ -79,13 +82,15 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	var fltSpeed: float = float(dicNow.speed)
 	var fltLean: float = float(dicNow.lean)
 	var fltEase: float = _share(7.0, fltDelta)
+	if not dicNow.has("effort"):
+		dicNow = _guess(dicNow, fltDelta)
 	_fltTuck = lerpf(_fltTuck, float(dicNow.tuck), fltEase)
 	_fltStand = lerpf(_fltStand, 1.0 if bool(dicNow.air) else 0.0, _share(9.0, fltDelta))
-	_fltDragging = lerpf(_fltDragging, float(dicNow.get("brake", dicNow.dive)), fltEase)
+	_fltDragging = lerpf(_fltDragging, float(dicNow.get("brake", 0.0)), fltEase)
 	_fltMoving = lerpf(_fltMoving, smoothstep(0.2, 1.2, absf(fltSpeed)), fltEase)
 	_fltCorner = lerpf(_fltCorner, smoothstep(0.15, 0.45, absf(fltLean)), fltEase)
 	_fltSide = lerpf(_fltSide, clampf(fltLean / 0.15, -1.0, 1.0), fltEase)
-	var fltAsked: float = float(dicNow.get("effort", 1.0 - float(dicNow.tuck)))
+	var fltAsked: float = float(dicNow.effort)
 	_fltPushing = lerpf(_fltPushing, fltAsked * (1.0 - _fltCorner * 0.8), fltEase)
 	_fltShake = lerpf(_fltShake, float(dicNow.get("wobble", 0.0)), fltEase)
 	_fltClock += fltDelta
@@ -101,6 +106,20 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	if bolHeadlight:
 		_nodLamps.position = nodBike.basis.inverse() * (nodRider.transform * _vc3Eyes) - vc3Lamp + Vector3(0.0, 0.1, -0.16)
 		_aim_beams(fltLean, float(dicNow.slope))
+
+
+## The same with what a ghost's skater must have been doing: braking if they get slower quickly, tucked in down a hill or when too fast to push, and
+## otherwise pushing.
+func _guess(dicNow: Dictionary, fltDelta: float) -> Dictionary:
+	var fltSpeed: float = float(dicNow.speed)
+	if fltDelta > 0.0:
+		_fltGains = lerpf(_fltGains, clampf((fltSpeed - _fltWasFast) / fltDelta, -9.0, 9.0), _share(4.0, fltDelta))
+	_fltWasFast = fltSpeed
+	var bolBrakes: bool = _fltGains < -2.0 and fltSpeed > 1.0
+	var bolTucks: bool = not bolBrakes and fltSpeed > SkateLegs.VC2_TUCK_SPEED.y and (float(dicNow.slope) < -0.035 or fltSpeed > SkateLegs.FLT_PUSH_SPEED)
+	var dicOut: Dictionary = dicNow.duplicate()
+	dicOut.merge({"brake": 1.0 if bolBrakes else 0.0, "tuck": 1.0 if bolTucks else 0.0, "effort": 1.0 if not bolBrakes and not bolTucks and fltSpeed > 0.4 else 0.0}, true)
+	return dicOut
 
 
 ## The crash: rolling along, arms and legs in.
@@ -202,7 +221,7 @@ static func _three(vc4Of: Vector4) -> Vector3:
 ## A hand: in front and across the chest at 1, up behind the back at -1.
 static func _swing(fltFront: float) -> Vector3:
 	var fltShare: float = (fltFront + 1.0) * 0.5
-	var vc3Back: Vector3 = Vector3(0.16, -0.02, 0.5)
+	var vc3Back: Vector3 = Vector3(0.18, -0.12, 0.46)
 	var vc3Low: Vector3 = Vector3(0.14, -0.74, 0.0)
 	var vc3Front: Vector3 = Vector3(-0.16, -0.06, -0.46)
 	return vc3Back.lerp(vc3Low, fltShare).lerp(vc3Low.lerp(vc3Front, fltShare), fltShare)
@@ -274,7 +293,7 @@ func _bend(vc3Pose: PackedVector3Array, fltLean: float, fltSpeed: float, fltDelt
 		var vc3Shoulder: Vector3 = vc3Chest + bscBody * Vector3(fltOut * FLT_SHOULDER_WIDE, 0.02, 0.0)
 		var vc3Hand: Vector3 = vc3Shoulder + bscLevel * (vc3Pose[HAND_LEFT + intSide] * vc3Mirror)
 		vc3Hand = _within(vc3Shoulder, vc3Hand, FLT_UPPER_ARM + FLT_FOREARM)
-		var vc3Elbow: Vector3 = _joint(vc3Shoulder, vc3Hand, FLT_UPPER_ARM, FLT_FOREARM, bscLevel * Vector3(fltOut * 0.75, -0.4, 0.6))
+		var vc3Elbow: Vector3 = _joint(vc3Shoulder, vc3Hand, FLT_UPPER_ARM, FLT_FOREARM, bscLevel * _elbow_way(bscLevel.inverse() * (vc3Hand - vc3Shoulder), fltOut))
 		_place("Shoulder" + strSide, vc3Shoulder, bscBody)
 		_stretch("Arm" + strSide, vc3Shoulder, vc3Elbow)
 		_place("Elbow" + strSide, vc3Elbow, bscBody)
@@ -323,6 +342,12 @@ func _toes(intSide: int, fltOut: float, vc3Foot: Vector3, bolDown: bool, fltSpee
 	var fltRolled: float = maxf(absf(fltSpeed) - vc3Went.z, 0.6)
 	var fltWanted: float = clampf(atan2(vc3Went.x, fltRolled), -FLT_MOST_TOE, FLT_MOST_TOE)
 	return lerpf(_arrToes[intSide], fltWanted, _share(60.0, fltDelta))
+
+
+## The side of the arm that the elbow points to: behind a hanging arm, below one held in front, and above one swung back, as an elbow only
+## bends forwards.
+static func _elbow_way(vc3Arm: Vector3, fltOut: float) -> Vector3:
+	return vc3Arm.normalized().cross(Vector3.RIGHT) + Vector3(fltOut * 0.35, -0.1, 0.2)
 
 
 ## Where a knee or elbow is between two ends, bent towards vc3Way.

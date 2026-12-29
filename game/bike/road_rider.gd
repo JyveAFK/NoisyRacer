@@ -22,6 +22,8 @@ static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PA
 	var fltWanted: float = minf(speed(nodBike, objRoute, fltLine) * fltPace, fltMost)
 	nodBike.fltSteerOverride = steer(nodBike, objRoute, fltLine, 0.8, bolRound)
 	nodBike.fltThrottleOverride = throttle(nodBike, fltWanted)
+	if nodBike.bolSkates: # Rolling faster than they could have pushed is no reason to brake: only what is coming is.
+		fltWanted = minf(bend_speed(nodBike, objRoute, fltLine) * fltPace, fltMost)
 	nodBike.fltBrakeOverride = brake(nodBike, fltWanted)
 
 
@@ -71,6 +73,10 @@ static func _on_line(objRoute: RoadRoute, fltPlace: float, fltLine: float) -> fl
 
 
 static func throttle(nodBike: RoadBike, fltWanted: float) -> float:
+	if nodBike.bolSkates: # Pushes and rests, never half of each.
+		if not nodBike.objLegs.should_push(nodBike.fltSpeed, nodBike.fltSlope):
+			return 0.0
+		return 1.0 if nodBike.fltSpeed < fltWanted + (0.25 if nodBike.objLegs.fltEffort > 0.5 else -0.25) else 0.0
 	return clampf((fltWanted - nodBike.fltSpeed) * 0.6 + 0.3, 0.0, 1.0)
 
 
