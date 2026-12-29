@@ -30,6 +30,7 @@ const ARR_BIKE_ORDER: Array[MotorbikeController.Class] = [
 	MotorbikeController.Class.SUPERSTOCK,
 	MotorbikeController.Class.SUPERBIKE,
 	MotorbikeController.Class.SIDECAR,
+	MotorbikeController.Class.KART,
 ]
 ## How much riding help each bike starts with, until the player moves its slider: most on the slowest, less on each faster one.
 ## 0 is none, 0.5 easy, 1 auto (RoadBike.fltHelp).
@@ -39,6 +40,7 @@ const DIC_FIRST_HELP: Dictionary[MotorbikeController.Class, float] = {
 	MotorbikeController.Class.SUPERSTOCK: 0.3,
 	MotorbikeController.Class.SUPERBIKE: 0.2,
 	MotorbikeController.Class.SIDECAR: 0.5,
+	MotorbikeController.Class.KART: 0.3,
 }
 
 ## The season: the one outside by the date, or one of Seasons.Season, plus 1.

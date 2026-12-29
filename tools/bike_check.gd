@@ -4,8 +4,8 @@ extends SceneTree
 ## godot --headless --path . -s tools/bike_check.gd -- [--route=0 --rate=60 --pace=0.92 --from=metres --metres=METRES --surface=1 --warmth=0 --class=0 --seed=1 --only=lap --place=FILE --back]
 ## Without --metres it rides the whole lap. --surface is the share of the grip a wet road leaves (0.75), and
 ## --warmth=1 starts it on cold tyres. The world is run by hand, so this is quicker than real time.
-## --class is the bike, by MotorbikeController.Class (4 is the sidecar, which passes only the
-## lap: it does not fall over or stand up; class_check.gd has the rest), --seed another island, and --only=lap leaves out
+## --class is the bike, by MotorbikeController.Class (4 is the sidecar and 5 the go-kart, which pass only the
+## lap: they do not fall over or stand up; class_check.gd has the rest), --seed another island, and --only=lap leaves out
 ## the crashes. --place rides on the map file of a real place, --back the other way round.
 
 var _intBad: int = 0

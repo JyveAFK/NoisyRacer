@@ -90,7 +90,7 @@ const FLT_WET_LAP: float = 0.93
 const FLT_WARM_ON_THE_WAY: float = 0.7
 ## What the names of laps, ghosts and numbers start with, for each MotorbikeController.Class. The superbike's have
 ## nothing in front: it is the bike there was before there were classes.
-const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_"]
+const ARR_FILED: Array[String] = ["", "superstock_", "supersport_", "sportbike_", "sidecar_", "kart_"]
 
 @export var nodTerrain: NoiseTerrain
 ## Shows posts knocked over. Can be left empty.
@@ -128,7 +128,7 @@ var fltLapHelp: float = 0.0
 
 ## On the gravel beside the road.
 var bolOnGravel: bool = false
-## The line easy and auto keep to: metres right of the middle, where the player left it. For a sidecar, of its racing line.
+## The line easy and auto keep to: metres right of the middle, where the player left it. For a sidecar or a go-kart, of its racing line.
 var fltLine: float = 0.0
 
 ## Held at the start: the engine answers the throttle, but it stays where it is and the clock stands still.
@@ -193,9 +193,9 @@ func pace() -> RoadRoute.Pace:
 	objOut.fltBraking *= fltBraking / own_number("fltBraking")
 	objOut.fltAcceleration *= minf(fltLaunch / own_number("fltLaunch"), fltPower / own_number("fltPower") * fltOwnTop / fltTopSpeed)
 	objOut.fltWider = fltWider
+	objOut.bolLine = bolSteers
 	if bolSidecar:
 		objOut.fltToLeft = fltChairTurn
-		objOut.bolLine = true
 	return objOut
 
 
@@ -525,7 +525,7 @@ func _ease_straight(fltOut: float, fltShare: float) -> void:
 	_bolEasing = absf(fltOut) > 0.12
 	var fltPull: float = fltSpeed * fltSpeed * objRoute.bend_at(fltAlong + fltSpeed * 0.2) - fltOut / fltTime
 	var fltWanted: float = atan(fltPull / FLT_GRAVITY)
-	fltSteerOverride = clampf(fltWanted / most_lean(fltWanted) + (fltWanted - fltLean) * 0.8, -1.0, 1.0) * fltShare
+	fltSteerOverride = clampf(steer_for(fltWanted, 0.8), -1.0, 1.0) * fltShare
 
 
 ## Held at the start, the throttle can still be heard.

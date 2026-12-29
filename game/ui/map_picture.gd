@@ -17,7 +17,7 @@ var bolNear: bool = false
 var _dicInfo: Dictionary = {}
 ## Which way the picked route is ridden, with a few arrows on its line.
 enum Arrows { NONE, ALONG, BACK }
-const FLT_ARROW: float = 11.0 # How long each is, on the picture.
+const FLT_ARROW: float = 13.0 # How long each is, on the picture.
 const INT_ARROWS: int = 4
 var enmArrows: Arrows = Arrows.NONE
 var _intRoute: int = -1
@@ -105,8 +105,9 @@ func _draw_arrows(vc2Line: PackedVector2Array) -> void:
 		var vc2On: Vector2 = vc2Line[intPoint] - vc2Line[intPoint - 1]
 		while intDrawn < INT_ARROWS and vc2On.length() > 0.0 and fltDone + vc2On.length() >= fltLong * (float(intDrawn) + 0.5) / float(INT_ARROWS):
 			var vc2At: Vector2 = vc2Line[intPoint - 1] + vc2On.normalized() * (fltLong * (float(intDrawn) + 0.5) / float(INT_ARROWS) - fltDone)
-			var vc2Way: Vector2 = vc2On.normalized() * FLT_ARROW * (-1.0 if enmArrows == Arrows.BACK else 1.0)
-			var vc2Side: Vector2 = vc2Way.orthogonal() * 0.55
-			draw_colored_polygon(PackedVector2Array([vc2At + vc2Way * 0.6, vc2At - vc2Way * 0.4 + vc2Side, vc2At - vc2Way * 0.4 - vc2Side]), COL_ROUTE)
+			for bolInner: bool in [false, true]: # White, with a dark edge.
+				var vc2Way: Vector2 = vc2On.normalized() * FLT_ARROW * (-1.0 if enmArrows == Arrows.BACK else 1.0) * (1.0 if bolInner else 1.7)
+				var vc2Side: Vector2 = vc2Way.orthogonal() * 0.5
+				draw_colored_polygon(PackedVector2Array([vc2At + vc2Way * 0.6, vc2At - vc2Way * 0.4 + vc2Side, vc2At - vc2Way * 0.4 - vc2Side]), Color.WHITE if bolInner else COL_ROUTE)
 			intDrawn += 1
 		fltDone += vc2On.length()

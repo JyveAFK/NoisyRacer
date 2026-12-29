@@ -73,8 +73,8 @@ func _process(_fltDelta: float) -> void:
 		vc2Wide = Vector2.ONE * (vc2Size.x + vc2Size.y) * 0.5
 	_lay(self, vc3At + vc3Right * fltOver * fltLeanOut + Vector3.DOWN * fltUp, fltUp, vc2Wide)
 	global_basis = Basis(Vector3.UP, nodBike.fltHeading)
-	_nodRider.visible = nodBike.bolCrashed
-	if nodBike.bolCrashed:
+	_nodRider.visible = nodBike.bolCrashed and not nodBike.bolSpins
+	if _nodRider.visible:
 		var vc3Rider: Vector3 = nodBike.nodModel.nodRider.global_transform * Vector3(0.0, 0.85, 0.1) # The middle of the body.
 		var fltGround: float = nodBike.ground_at(vc3Rider)
 		_lay(_nodRider, Vector3(vc3Rider.x, fltGround, vc3Rider.z), maxf(vc3Rider.y - fltGround - 0.3, 0.0), Vector2(1.9, 1.9))

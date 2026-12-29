@@ -49,7 +49,7 @@ func _ready() -> void:
 		_cell(grdRest, str(arrOne[1]))
 	var btnAgain: Button = Ui.button("Race again" if bolRace else "Ride it again", func() -> void: again_pressed.emit(), 62.0)
 	boxCard.add_child(btnAgain)
-	boxCard.add_child(Ui.button("Title screen: another race, route or bike", func() -> void: title_pressed.emit()))
+	boxCard.add_child(Ui.button("Title screen: another race, route or vehicle", func() -> void: title_pressed.emit()))
 	_show_riders()
 	btnAgain.grab_focus.call_deferred()
 
