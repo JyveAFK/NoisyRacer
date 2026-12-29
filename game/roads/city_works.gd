@@ -28,6 +28,7 @@ const COL_CABLE_LAMP: Color = Color(0.8, 0.95, 1.0)
 const FLT_HALF: float = 14.5
 const FLT_LATTICE: float = 8.5
 const FLT_HANGERS: float = 19.0
+const FLT_DECK_LAMPS: float = 18.0 # Metres between two lamps over the lower deck.
 
 
 ## Which pieces of the viaducts are in which square: Vector2i -> [viaduct, point, viaduct, point...]; a piece goes on to the
@@ -223,8 +224,15 @@ func suspension_bridge(dicOne: Dictionary, vc3At: Vector3) -> Array:
 			var fltMiddle: float = (fltA + fltB) * 0.5
 			_beam(trnAt, Vector3(fltX, fltUnder, fltA), Vector3(fltX, fltDeck - 1.2, fltMiddle), 0.6, COL_WHITE_STEEL)
 			_beam(trnAt, Vector3(fltX, fltDeck - 1.2, fltMiddle), Vector3(fltX, fltUnder, fltB), 0.6, COL_WHITE_STEEL)
-	# The lower deck.
-	_solid(trnAt, Vector3(-FLT_HALF, fltUnder - 0.6, -fltEnd), Vector3(FLT_HALF, fltUnder + 0.2, fltEnd), Stuff.RENDER, COL_SOFFIT)
+	# The lower deck, which a road can lie on: that has its own tarmac.
+	_solid(trnAt, Vector3(-FLT_HALF, fltUnder - 0.6, -fltEnd), Vector3(FLT_HALF, fltUnder - 0.2, fltEnd), Stuff.RENDER, COL_SOFFIT)
+	# Lamps under the upper one, over both sides of the road.
+	var intLamps: int = roundi(fltEnd * 2.0 / FLT_DECK_LAMPS)
+	_colTint = COL_LAMP
+	for intLamp: int in intLamps:
+		var fltAt: float = lerpf(-fltEnd, fltEnd, (float(intLamp) + 0.5) / float(intLamps))
+		for fltX: float in [-9.0, 9.0]:
+			_block(trnAt, Vector3(fltX, fltDeck - 1.75, fltAt), Vector3(0.2, 0.3, 1.6), Vector3(0.2, 0.0, 1.6), Stuff.GLOW)
 	_solid(trnAt, Vector3(-FLT_HALF - 1.0, fltDeck - 1.5, -fltEnd), Vector3(FLT_HALF + 1.0, fltDeck - 0.7, fltEnd), Stuff.RENDER, COL_SOFFIT)
 	_colTint = Color.BLACK
 	return _arrays()
