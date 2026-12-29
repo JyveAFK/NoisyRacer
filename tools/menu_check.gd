@@ -392,6 +392,7 @@ func _check_menus(intOther: int) -> void:
 	ctlTitle._chkBack.button_pressed = true
 	_expect(GameSettings.bolBack and nodMain.is_back() and nodMain.nodGhost.objRoute.strName == "Northern plain lap backwards" and ctlTitle._lblRouteName.text == "Northern plain lap backwards"
 			and nodMain.nodStats.dicRoutes.has("Northern plain lap backwards") and ctlTitle._lblRoute.text.contains("a lap"), "and backwards: %s" % ctlTitle._lblRoute.text)
+	_expect(ctlTitle._pnlGear._lblLap.text.contains("Northern plain lap backwards: about %s" % RideStats.time_text(nodMain.chosen_route().fltLapTime)), "the gear tells of the lap backwards: %s" % ctlTitle._pnlGear._lblLap.text)
 	ctlTitle._on_kind(3)
 	_expect(not ctlTitle._chkBack.visible and not nodMain.is_back(), "but not on a free ride")
 	ctlTitle._on_kind(0)
