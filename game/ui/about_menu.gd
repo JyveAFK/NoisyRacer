@@ -16,6 +16,7 @@ const ARR_OWN: Array[String] = [
 	"Made by Jyve.",
 	"The island, its roads and the names on them are invented. The bikes, houses, trees and everything else to see are the game's own, drawn in code.",
 	"The sounds are the game's own too, worked out from nothing: no recordings yet.",
+	"The Japanese writing on the signs of Tokyo's streets was drawn with Noto Sans JP, © Adobe, SIL Open Font License 1.1 (openfontlicense.org).",
 ]
 
 var _boxText: VBoxContainer

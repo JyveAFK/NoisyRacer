@@ -77,11 +77,11 @@ static func board_colour(objHouse: RoadPlaces.House) -> Color:
 
 ## The same as blocks, for far off: rows as RealTownView._blocks() makes them, with what each is made of in the first
 ## colour. The shader puts the windows on them.
-static func far_blocks(arrHouses: Array[RoadPlaces.House], vc3Middle: Vector3) -> PackedFloat32Array:
+static func far_blocks(arrHouses: Array[RoadPlaces.House], vc3From: Vector3) -> PackedFloat32Array:
 	var fltOut: PackedFloat32Array = PackedFloat32Array()
 	for objHouse: RoadPlaces.House in arrHouses:
 		var vc3Size: Vector3 = objHouse.vc3Size
-		var trnAt: Transform3D = Transform3D(objHouse.trnAt.basis, objHouse.trnAt.origin - vc3Middle)
+		var trnAt: Transform3D = Transform3D(objHouse.trnAt.basis, objHouse.trnAt.origin - vc3From)
 		_far_block(fltOut, trnAt, Vector3(0.0, -RoadPlaces.FLT_FOOT, 0.0), vc3Size + Vector3(0.0, RoadPlaces.FLT_FOOT, 0.0), stuff(objHouse.intKind, false), objHouse.colWall)
 		var vc3Crown: Vector3 = crown(objHouse)
 		if vc3Crown != Vector3.ZERO:
@@ -92,7 +92,7 @@ static func far_blocks(arrHouses: Array[RoadPlaces.House], vc3Middle: Vector3) -
 		var vc2Board: Vector2 = roof_board(objHouse)
 		if vc2Board != Vector2.ZERO:
 			var trnBoard: Transform3D = side(objHouse, objHouse.intShown).translated_local(Vector3(0.0, vc3Size.y + 1.6, -0.9))
-			trnBoard.origin -= vc3Middle
+			trnBoard.origin -= vc3From
 			_far_block(fltOut, trnBoard, Vector3.ZERO, Vector3(vc2Board.x, vc2Board.y, 0.4), Stuff.GLOW, board_colour(objHouse) * 0.35)
 	return fltOut
 

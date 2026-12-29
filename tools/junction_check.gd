@@ -269,7 +269,8 @@ func _check_ways_in(objNet: RoadNet) -> void:
 						var vc3In: Vector3 = objPaint._in_lane(objJunction, objNet, intEnd, bolIn, fltAway, (float(intLane) + 0.5) / float(intHere))
 						if objJunction.surface(vc3In.x, vc3In.z) != RoadJunction.Surface.TARMAC or objJunction.on_island(vc3In.x, vc3In.z):
 							strBad.append("a lane off the tarmac at %s" % vc3In)
-	_expect(strBad.is_empty() and fltLeast > 2.4 and intWider > 0, "%d lanes in and out of large roundabouts, at least %.2f m wide, on %d roads that are wider for them %s" % [intLanes, fltLeast, intWider, strBad.slice(0, 5)])
+	var bolNone: bool = _bolPlace and not objNet.arrJunctions.any(func(objEach: RoadJunction) -> bool: return objEach.intRound == RoadJunction.Round.LARGE)
+	_expect(strBad.is_empty() and (bolNone or (fltLeast > 2.4 and intWider > 0)), "%d lanes in and out of large roundabouts, at least %.2f m wide, on %d roads that are wider for them %s" % [intLanes, fltLeast, intWider, strBad.slice(0, 5)])
 
 
 ## Roundabouts and turning lanes: how many, that the helpers' line keeps clear of every island and wall and
@@ -581,7 +582,7 @@ func _check_lights(objNet: RoadNet) -> void:
 					if intOpen >= 0 and intOpen != objLights.intTurns[intEnd]:
 						strBad.append("%s: two turns at once" % objJunction.vc3At)
 					intOpen = objLights.intTurns[intEnd]
-				if intTick > 0 and enmNow != intWas[intEnd] and enmNow != posmod(intWas[intEnd] + 1, 4):
+				if intTick > 0 and enmNow != intWas[intEnd] and enmNow != posmod(intWas[intEnd] + 1, 4) and not (CityLook.bolOn and enmNow == RoadLights.Lamps.GREEN and intWas[intEnd] == RoadLights.Lamps.RED): # (No red and amber in Japan.)
 					strBad.append("%s: %d after %d" % [objJunction.vc3At, enmNow, intWas[intEnd]])
 				if intTick == 0:
 					intWas.append(enmNow)
@@ -651,7 +652,9 @@ func _check_bridges(objNet: RoadNet, resIsland: IslandSettings) -> void:
 						var objSpot: RoadSides.Spot = RoadSides.Spot.new()
 						objNet.objSides.find(vc3At, objSpot)
 						if objSpot.intRoad != intRoad:
-							strBad.append("%s: %s is as near" % [strWhere, objNet.arrRoads[objSpot.intRoad].strName])
+							var objThat: RoadLine = objNet.arrRoads[objSpot.intRoad]
+							if minf(fltAlong, objRoad.length() - fltAlong) > 10.0 or not (objThat.intFrom in [objRoad.intFrom, objRoad.intTo] or objThat.intTo in [objRoad.intFrom, objRoad.intTo]): # (The next length of it may be, at its very end.)
+								strBad.append("%s: %s is as near" % [strWhere, objThat.strName])
 							break
 						if objNet.objSides.hit(objSpot, vc3In, vc3Out, 0.0).dot(vc2Right * fltSide) > -0.9:
 							strBad.append("%s: one rides off it, %.0f m along" % [strWhere, fltAlong])

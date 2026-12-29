@@ -146,6 +146,7 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 	var fltDeep: float = 0.0 # How far in from its ends this is, below or beside a bridge.
 	var fltBridge: float = INF
 	var fltBridgeBed: float = 0.0
+	var bolOnBridge: bool = false
 	for intItem: int in range(intList + 1, intList + 1 + _intLists[intList]):
 		var intAt: int = _intLists[intItem]
 		var fltAx: float = float(_intPieces[intAt]) * FLT_UNIT
@@ -166,9 +167,12 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 				fltBridge = fltFar
 				fltBridgeBed = fltBed
 				fltDeep = lerpf(float(_intPieces[intAt + 7]), float(_intPieces[intAt + 8]), fltT) * FLT_UNIT
+				bolOnBridge = fltOut <= 0.0
 			continue
 		if fltDeep > FLT_UNDER_BRIDGE and fltBed > fltBridgeBed - 3.0: # The bank at its end.
 			fltBed = maxf(fltBed - (fltDeep - FLT_UNDER_BRIDGE) * FLT_BRIDGE_BANK, minf(fltBed, fltLand))
+		if fltDeep > 0.0 and bolOnBridge and fltBed > fltBridgeBed - 3.0: # A bridge that starts downhill, in a cutting.
+			fltBed = minf(fltBed, fltBridgeBed)
 		if fltOut <= 0.0: # On the level part: the nearest piece alone decides.
 			if fltFar < fltNear:
 				fltNear = fltFar

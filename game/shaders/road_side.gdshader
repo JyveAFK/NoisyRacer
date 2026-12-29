@@ -167,7 +167,7 @@ vec3 city_front(vec2 at, vec3 wall, vec3 sky, inout float rough, inout vec3 glow
 	float lit = mix(step(1.0 - chance, hash_at(window + vec2(floor(own * 511.0), 71.0))), chance, far);
 	colour = mix(colour, sky * mix(0.7 + 0.6 * shade, 1.0, far), glass);
 	rough = mix(rough, 0.2, glass);
-	glow += light * lit * glass * (0.35 + 0.65 * mix(shade, 0.5, far)) * 0.8 * lamps_lit;
+	glow += light * lit * glass * (0.35 + 0.65 * mix(shade, 0.5, far)) * 0.6 * lamps_lit;
 	return colour;
 }
 
