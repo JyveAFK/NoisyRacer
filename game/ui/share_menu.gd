@@ -127,6 +127,8 @@ func _ready() -> void:
 	boxCard.add_child(_btnBack)
 	_nodShare.changed.connect(_show_now)
 	_nodLive.changed.connect(_show_live)
+	_nodLive.fetching.connect(_show_live)
+	visibility_changed.connect(_stop_fetching)
 
 
 static func _edit(strHint: String, intMost: int) -> LineEdit:
@@ -362,7 +364,9 @@ func _show_live() -> void:
 			_lblLive.text = "One moment..."
 		return
 	var nodRoom: LiveRoom = _nodLive.nodRoom
-	if not _strLiveWrong.is_empty():
+	if not _nodLive.strFetching.is_empty():
+		_lblLive.text = _nodLive.strFetching
+	elif not _strLiveWrong.is_empty():
 		_lblLive.text = _strLiveWrong
 	elif nodRoom.enmState == LiveRoom.State.WAITING:
 		_lblLive.text = "%s It keeps trying." % nodRoom.strTrouble if not nodRoom.strTrouble.is_empty() else "Connecting..."
@@ -381,6 +385,11 @@ func _show_live() -> void:
 		var dicAbout: Dictionary = _nodLive.dicRiders[intLeader].dicAbout
 		_btnGo.visible = int(dicAbout.v) == LiveRide.INT_VERSION and (LiveRide.rides_freely(dicAbout) or LiveRide.races(dicAbout) or not _nodLive.is_with(dicAbout))
 		_btnGo.text = ("Ride with %s" if LiveRide.rides_freely(dicAbout) else "Race %s" if LiveRide.races(dicAbout) else "Go to %s's road") % _nodLive.who(intLeader)
+		if LiveRide.lacks_map(dicAbout):
+			_btnGo.text = "Fetch their map and %s" % (_btnGo.text.left(1).to_lower() + _btnGo.text.substr(1))
+	if not _nodLive.strFetching.is_empty():
+		_btnGo.visible = true
+		_btnGo.text = "Stop"
 
 
 static func _where(dicAbout: Dictionary) -> String:
@@ -389,11 +398,19 @@ static func _where(dicAbout: Dictionary) -> String:
 	return "%s, %s%s" % [dicAbout.title, "a free ride" if bool(dicAbout.free) else ("a race, " if LiveRide.races(dicAbout) else "") + str(dicAbout.route), "" if bool(dicAbout.riding) else " (not riding yet)"]
 
 
-## To the land and route of the friend whose ride it is, to right behind them if they are on a free ride, or to the grid of their race. This card goes with the title screen it is on.
+## To the land and route of the friend whose ride it is, to right behind them if they are on a free ride, or to the grid of their race. A map
+## the player lacks is fetched first; the same button stops that. This card goes with the title screen it is on.
 func _go_there() -> void:
-	var intLeader: int = _nodLive.leader()
-	if intLeader > 0:
-		var dicAbout: Dictionary = _nodLive.dicRiders[intLeader].dicAbout
-		_strLiveWrong = nodMain.join_friend(dicAbout, LiveRide.rides_freely(dicAbout) or LiveRide.races(dicAbout))
-		if not _strLiveWrong.is_empty():
-			_show_live()
+	if not _nodLive.strFetching.is_empty():
+		_nodLive.stop_fetching()
+		return
+	_strLiveWrong = ""
+	_strLiveWrong = await _nodLive.go_to()
+	if not _strLiveWrong.is_empty():
+		_show_live()
+
+
+## Nobody waits for a map with the card gone.
+func _stop_fetching() -> void:
+	if not is_visible_in_tree():
+		_nodLive.stop_fetching()

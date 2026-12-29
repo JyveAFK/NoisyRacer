@@ -46,6 +46,7 @@
 [ext_resource type="Script" path="res://game/race/race_hud.gd" id="35_race_hud"]
 [ext_resource type="Script" path="res://game/race/pit_view.gd" id="36_pits"]
 [ext_resource type="Script" path="res://game/race/grid_card.gd" id="41_grid"]
+[ext_resource type="Script" path="res://game/ui/follow_card.gd" id="42_follow"]
 [ext_resource type="Script" path="res://game/race/pit_hud.gd" id="37_pit_hud"]
 [ext_resource type="PackedScene" path="res://game/race/pit_box.tscn" id="38_box"]
 [ext_resource type="PackedScene" path="res://game/race/pit_cabin.tscn" id="39_cabin"]
@@ -336,12 +337,17 @@ nodMain = NodePath("../..")
 script = ExtResource("39_live_hud")
 nodMain = NodePath("../..")
 
-[node name="TouchControls" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
+[node name="TouchControls" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain", "nodFollow")]
 script = ExtResource("26_touch")
 nodMain = NodePath("../..")
+nodFollow = NodePath("../FollowCard")
 
 [node name="GridCard" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
 script = ExtResource("41_grid")
+nodMain = NodePath("../..")
+
+[node name="FollowCard" type="PanelContainer" parent="HUD" node_paths=PackedStringArray("nodMain")]
+script = ExtResource("42_follow")
 nodMain = NodePath("../..")
 
 [node name="Menus" type="CanvasLayer" parent="."]
