@@ -24,7 +24,21 @@ const FLT_WHEEL_WIDE: float = 0.15
 ## Spinning, it turns this much for each metre it slides (radians), but no faster than the second (radians a second).
 const FLT_SPIN: float = 0.45
 const FLT_SPIN_MOST: float = 8.0
+## The corners of a body's outline seen from the front (_loft()).
+const INT_ROUND: int = 20
 
+## Where its front and back wheels are, the middle of the steering wheel, how far that lies back and its size. The cars that
+## extend this set their own.
+var _vc3Front: Vector3 = VC3_FRONT
+var _vc3Back: Vector3 = VC3_BACK
+var _vc3Wheel: Vector3 = VC3_WHEEL
+var _fltWheelBack: float = FLT_WHEEL_BACK
+var _fltWheelWide: float = FLT_WHEEL_WIDE
+## How much it rolls outwards in the hardest bends, and how much its nose dips under the brakes (radians).
+var _fltRolls: float = 0.03
+var _fltDives: float = 0.0
+## Spinning, no faster than this (radians a second).
+var _fltSpinMost: float = FLT_SPIN_MOST
 var _arrFront: Array[Node3D] = []
 var _fltSpun: float = 0.0
 var _fltSpinClock: float = 0.0
@@ -65,11 +79,11 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	_fltStand = lerpf(_fltStand, 1.0 if bool(dicNow.air) else 0.0, fltEase)
 	var fltSlide: float = float(dicNow.get("slide", fltLean * 0.1))
 	# It hardly rolls, outwards, on the wheels on that side.
-	var fltRoll: float = -_fltHang * 0.03
-	var vc3Edge: Vector3 = Vector3(VC3_BACK.x * signf(fltRoll), 0.0, 0.0)
+	var fltRoll: float = -_fltHang * _fltRolls
+	var vc3Edge: Vector3 = Vector3(_vc3Back.x * signf(fltRoll), 0.0, 0.0)
 	var trnRoad: Transform3D = Transform3D(Basis(Vector3.RIGHT, float(dicNow.slope)) * Basis(Vector3.FORWARD, float(dicNow.get("camber", 0.0))), Vector3.ZERO)
-	var trnTip: Transform3D = _about(Vector3(0.0, 0.0, VC3_BACK.z), Basis(Vector3.RIGHT, float(dicNow.wheelie)))
-	var trnSlide: Transform3D = _about(Vector3(0.0, 0.0, VC3_FRONT.z), Basis(Vector3.UP, -fltSlide))
+	var trnTip: Transform3D = _about(Vector3(0.0, 0.0, _vc3Back.z), Basis(Vector3.RIGHT, float(dicNow.wheelie) - float(dicNow.dive) * _fltDives))
+	var trnSlide: Transform3D = _about(Vector3(0.0, 0.0, _vc3Front.z), Basis(Vector3.UP, -fltSlide))
 	nodBike.transform = trnRoad * trnSlide * trnTip * _about(vc3Edge, Basis(Vector3.FORWARD, fltRoll))
 	nodRider.transform = nodBike.transform * Transform3D(Basis.IDENTITY, Vector3.DOWN * float(dicNow.dip) * 0.2)
 	_turn_wheels(float(dicNow.speed), fltDelta)
@@ -98,7 +112,7 @@ func pose_crash(fltClock: float, fltSliding: float, _vc3Rider: Vector3, _vc3Ride
 		_fltSpinClock = 0.0
 	var fltDelta: float = fltClock - _fltSpinClock
 	_fltSpinClock = fltClock
-	_fltSpun += minf(fltSliding * FLT_SPIN, FLT_SPIN_MOST) * fltDelta
+	_fltSpun += minf(fltSliding * FLT_SPIN, _fltSpinMost) * fltDelta
 	var fltSide: float = 1.0 if fltLean >= 0.0 else -1.0
 	nodBike.transform = Transform3D(Basis(Vector3.UP, fltSide * _fltSpun) * Basis(Vector3.FORWARD, fltSide * minf(fltSliding * 0.006, 0.08)), Vector3.ZERO)
 	nodRider.transform = nodBike.transform
@@ -119,9 +133,9 @@ func _bend_rider(fltDive: float) -> void:
 	var vc3Chest: Vector3 = Vector3(fltOutwards * 0.04, 0.57 + _fltStand * 0.04, 0.38 - fltDive * 0.06)
 	var vc3Head: Vector3 = vc3Chest + Vector3(fltOutwards * 0.05, 0.24, -0.06 - fltDive * 0.04)
 	_vc3Eyes = Vector3(vc3Head.x * 0.7, vc3Head.y - 0.01, vc3Head.z - 0.2)
-	var bscTurned: Basis = Basis(Vector3.RIGHT, FLT_WHEEL_BACK) * Basis(Vector3.UP, _fltBarTurn * 2.2)
-	var vc3Left: Vector3 = VC3_WHEEL + bscTurned * Vector3(-FLT_WHEEL_WIDE, 0.0, 0.0)
-	var vc3Right: Vector3 = VC3_WHEEL + bscTurned * Vector3(FLT_WHEEL_WIDE, 0.0, 0.0)
+	var bscTurned: Basis = Basis(Vector3.RIGHT, _fltWheelBack) * Basis(Vector3.UP, _fltBarTurn * 2.2)
+	var vc3Left: Vector3 = _vc3Wheel + bscTurned * Vector3(-_fltWheelWide, 0.0, 0.0)
+	var vc3Right: Vector3 = _vc3Wheel + bscTurned * Vector3(_fltWheelWide, 0.0, 0.0)
 	_lay("", [vc3Hips, vc3Chest, vc3Head, vc3Left, vc3Right, Vector3(-0.17, 0.2, -0.56), Vector3(0.17, 0.2, -0.56)],
 			[Vector3(-0.21, 0.4, -0.16), Vector3(0.21, 0.4, -0.16)])
 	for strSide: String in ["Left", "Right"]: # Toes up, on the pedals.
@@ -177,23 +191,84 @@ func _make_bike() -> Node3D:
 		var nodBack: Node3D = _kart_wheel("Back" + strSide, 0.21, FLT_BACK_WHEEL)
 		nodBack.position = VC3_BACK * Vector3(fltOut, 1.0, 1.0)
 		nodRoot.add_child(nodBack)
-	# The steering wheel on its column.
-	var nodColumn: MeshInstance3D = _add(nodRoot, "Column", _tube(0.014, 0.5), VC3_WHEEL - Basis(Vector3.RIGHT, FLT_WHEEL_BACK).y * 0.25, matMetal)
-	nodColumn.rotation.x = FLT_WHEEL_BACK
+	_add_steering_wheel(nodRoot, matDark, matMetal)
+	return nodRoot
+
+
+## The steering wheel on its column.
+func _add_steering_wheel(nodRoot: Node3D, matDark: Material, matMetal: Material) -> void:
+	var nodColumn: MeshInstance3D = _add(nodRoot, "Column", _tube(0.014, 0.5), _vc3Wheel - Basis(Vector3.RIGHT, _fltWheelBack).y * 0.25, matMetal)
+	nodColumn.rotation.x = _fltWheelBack
 	var nodBars: Node3D = Node3D.new()
 	nodBars.name = "Bars"
-	nodBars.position = VC3_WHEEL
-	nodBars.rotation.x = FLT_WHEEL_BACK
+	nodBars.position = _vc3Wheel
+	nodBars.rotation.x = _fltWheelBack
 	nodRoot.add_child(nodBars)
 	var mshRim: TorusMesh = TorusMesh.new()
-	mshRim.outer_radius = FLT_WHEEL_WIDE + 0.015
-	mshRim.inner_radius = FLT_WHEEL_WIDE - 0.015
+	mshRim.outer_radius = _fltWheelWide + 0.015
+	mshRim.inner_radius = _fltWheelWide - 0.015
 	mshRim.rings = 24
 	mshRim.ring_segments = 8
 	_add(nodBars, "Rim", mshRim, Vector3.ZERO, matDark)
-	_add(nodBars, "Spokes", _box(Vector3(FLT_WHEEL_WIDE * 2.0, 0.01, 0.03)), Vector3.ZERO, matMetal)
+	_add(nodBars, "Spokes", _box(Vector3(_fltWheelWide * 2.0, 0.01, 0.03)), Vector3.ZERO, matMetal)
 	_add(nodBars, "Display", _box(Vector3(0.1, 0.03, 0.06)), Vector3(0.0, 0.01, -0.02), matDark)
-	return nodRoot
+
+
+## A smooth body through these outlines, from front to back: each is where it is along the car (z), half its width, its underside and its
+## top (m). fltSquare is how square the outlines are: 2 is an oval, 8 nearly a box.
+static func _loft(arrOutlines: Array[Vector4], fltSquare: float = 4.0) -> ArrayMesh:
+	var stShape: SurfaceTool = SurfaceTool.new()
+	stShape.begin(Mesh.PRIMITIVE_TRIANGLES)
+	stShape.set_smooth_group(0)
+	for intOutline: int in arrOutlines.size() - 1:
+		for intCorner: int in INT_ROUND:
+			var arrAt: Array[Vector3] = [
+				_on_outline(arrOutlines[intOutline], intCorner, fltSquare), _on_outline(arrOutlines[intOutline], intCorner + 1, fltSquare),
+				_on_outline(arrOutlines[intOutline + 1], intCorner + 1, fltSquare), _on_outline(arrOutlines[intOutline + 1], intCorner, fltSquare),
+			]
+			for intPoint: int in [0, 2, 1, 0, 3, 2]:
+				stShape.add_vertex(arrAt[intPoint])
+	stShape.set_smooth_group(-1)
+	for bolFront: bool in [true, false]: # The two ends, flat.
+		var vc4End: Vector4 = arrOutlines[0] if bolFront else arrOutlines[-1]
+		for intCorner: int in INT_ROUND:
+			stShape.add_vertex(Vector3(0.0, (vc4End.z + vc4End.w) * 0.5, vc4End.x))
+			stShape.add_vertex(_on_outline(vc4End, intCorner + (0 if bolFront else 1), fltSquare))
+			stShape.add_vertex(_on_outline(vc4End, intCorner + (1 if bolFront else 0), fltSquare))
+	stShape.generate_normals()
+	return stShape.commit()
+
+
+static func _on_outline(vc4At: Vector4, intCorner: int, fltSquare: float) -> Vector3:
+	var fltTurn: float = TAU * float(intCorner % INT_ROUND) / float(INT_ROUND)
+	var vc2Way: Vector2 = Vector2(cos(fltTurn), sin(fltTurn))
+	var vc2Out: Vector2 = Vector2(signf(vc2Way.x) * pow(absf(vc2Way.x), 2.0 / fltSquare), signf(vc2Way.y) * pow(absf(vc2Way.y), 2.0 / fltSquare))
+	return Vector3(vc2Out.x * vc4At.y, lerpf(vc4At.z, vc4At.w, vc2Out.y * 0.5 + 0.5), vc4At.x)
+
+
+## A round bar from one place to another.
+static func _bar(nodParent: Node3D, strName: String, vc3A: Vector3, vc3B: Vector3, fltRadius: float, matLook: Material) -> MeshInstance3D:
+	var nodBar: MeshInstance3D = _add(nodParent, strName, _tube(fltRadius, vc3A.distance_to(vc3B)), (vc3A + vc3B) * 0.5, matLook)
+	var vc3Up: Vector3 = (vc3B - vc3A).normalized()
+	var vc3Side: Vector3 = vc3Up.cross(Vector3.BACK if absf(vc3Up.z) < 0.9 else Vector3.RIGHT).normalized()
+	nodBar.basis = Basis(vc3Side, vc3Up, vc3Side.cross(vc3Up))
+	return nodBar
+
+
+## A racing car's wheel: smooth, with a coloured ring on each side of the tyre and arms that show it rolling.
+func _car_wheel(strName: String, fltWide: float, fltRadius: float, colRing: Color) -> Node3D:
+	var nodWheel: Node3D = Node3D.new()
+	nodWheel.name = strName
+	_add(nodWheel, "Tyre", _tube(fltRadius, fltWide), Vector3.ZERO, _paint(Color(0.045, 0.045, 0.05), 0.85)).rotation.z = PI * 0.5
+	_add(nodWheel, "Ring", _tube(fltRadius * 0.86, fltWide + 0.006), Vector3.ZERO, _paint(colRing, 0.5)).rotation.z = PI * 0.5
+	_add(nodWheel, "Wall", _tube(fltRadius * 0.81, fltWide + 0.01), Vector3.ZERO, _paint(Color(0.045, 0.045, 0.05), 0.85)).rotation.z = PI * 0.5
+	_add(nodWheel, "Rim", _tube(fltRadius * 0.66, fltWide + 0.014), Vector3.ZERO, _paint(Color(0.16, 0.16, 0.18), 0.4)).rotation.z = PI * 0.5
+	var matArm: StandardMaterial3D = _paint(Color(0.62, 0.63, 0.66), 0.35)
+	for intArm: int in 5:
+		var nodArm: MeshInstance3D = _add(nodWheel, "Arm", _box(Vector3(fltWide + 0.022, fltRadius * 0.6, 0.045)), Vector3.ZERO, matArm)
+		nodArm.basis = Basis(Vector3.RIGHT, TAU * float(intArm) / 5.0)
+		nodArm.position = nodArm.basis.y * fltRadius * 0.33
+	return nodWheel
 
 
 ## Small, wide and smooth, with a hub whose arms show it rolling.

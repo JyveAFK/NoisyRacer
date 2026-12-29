@@ -1,5 +1,5 @@
 extends SceneTree
-## Checks the classes of bike: what each can do, the sidecar with its passenger, width and racing line, the go-kart, the trolley, and that laps, ghosts
+## Checks the classes of bike: what each can do, the sidecar with its passenger, width and racing line, the go-kart, the trolley, the two cars, and that laps, ghosts
 ## and numbers are kept apart, with those from before there were classes as the superbike's.
 ## godot --headless --path . -s tools/class_check.gd
 ## A lap by the automatic rider in a class: bike_check.gd with --class. The player's own numbers and ghosts are left alone.
@@ -34,6 +34,7 @@ func _run() -> void:
 	_check_sidecar(nodMain)
 	_check_kart(nodMain)
 	_check_trolley(nodMain)
+	_check_cars(nodMain)
 	_check_walls(nodMain)
 	_check_line(nodMain)
 	_check_kept(nodMain)
@@ -391,6 +392,75 @@ func _check_trolley(nodMain: Main) -> void:
 
 func _passenger_at(nodModel: SidecarModel) -> float:
 	return (nodModel._dicParts["MateHead"] as Node3D).position.x
+
+
+## The Grand Prix car holds and brakes far harder at speed than slowly, stays down where the stock car takes off, and both have models of their own.
+func _check_cars(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	nodMain.choose_bike(MotorbikeController.Class.GRAND_PRIX)
+	nodBike.set_process(false)
+	var arrKept: Array[Callable] = [nodBike.cbGroundHeight, nodBike.cbWall, nodBike.cbBank, nodBike.cbGrip]
+	nodBike.cbGroundHeight = func(_fltX: float, _fltZ: float) -> float: return 0.0
+	nodBike.cbWall = Callable()
+	nodBike.cbBank = Callable()
+	nodBike.cbGrip = Callable()
+	nodBike.fltGrip = 1.0
+	nodBike.fltCamber = 0.0
+	var intMask: int = nodBike.intWallMask
+	nodBike.intWallMask = 0
+	nodBike.bolUseOverride = true
+	var dicPulls: Dictionary = {}
+	var dicJumps: Dictionary = {}
+	for enmClass: MotorbikeController.Class in [MotorbikeController.Class.GRAND_PRIX, MotorbikeController.Class.STOCK_CAR]:
+		nodMain.choose_bike(enmClass)
+		nodBike.set_process(false)
+		var nodGhost: MotorbikeModel = GhostBike.new_model(enmClass)
+		var bolSame: bool = nodBike.nodModel.get_script() == nodGhost.get_script()
+		nodGhost.free()
+		_expect(nodBike.nodModel.visible and bolSame and nodBike.nodModel is KartModel, "the %s has its own model" % MotorbikeController.ARR_CLASS_NAMES[enmClass])
+		var fltPulls: Array[float] = []
+		var fltBrakes: Array[float] = []
+		for fltFast: float in [20.0, 70.0]:
+			nodBike.place(Transform3D.IDENTITY, fltFast)
+			nodBike.fltThrottleOverride = 0.0
+			nodBike.fltBrakeOverride = 0.0
+			nodBike.fltSteerOverride = 1.0
+			var fltMost: float = 0.0
+			for intFrame: int in 60:
+				nodBike.fltSpeed = fltFast
+				_ride(nodBike)
+				fltMost = maxf(fltMost, nodBike.side_pull())
+			fltPulls.append(fltMost)
+			nodBike.place(Transform3D.IDENTITY, fltFast)
+			nodBike.fltSteerOverride = 0.0
+			nodBike.fltBrakeOverride = 1.0
+			for intFrame: int in 6:
+				_ride(nodBike)
+			fltBrakes.append((fltFast - nodBike.fltSpeed) / 0.1)
+		dicPulls[enmClass] = [fltPulls, fltBrakes]
+		# Over a crest of 260 m radius at 60 m/s: a bike's weight is not enough for that.
+		nodBike.cbGroundHeight = func(_fltX: float, fltZ: float) -> float: return -pow(clampf(-fltZ - 60.0, 0.0, 70.0), 2.0) / 520.0
+		nodBike.place(Transform3D.IDENTITY, 60.0)
+		nodBike.fltBrakeOverride = 0.0
+		nodBike.fltThrottleOverride = 0.6
+		var intAir: int = 0
+		for intFrame: int in 110:
+			_ride(nodBike)
+			intAir += int(not nodBike.bolGrounded)
+		dicJumps[enmClass] = intAir
+		nodBike.cbGroundHeight = func(_fltX: float, _fltZ: float) -> float: return 0.0
+	var arrWings: Array = dicPulls[MotorbikeController.Class.GRAND_PRIX]
+	var arrHeavy: Array = dicPulls[MotorbikeController.Class.STOCK_CAR]
+	_expect(arrWings[0][1] > arrWings[0][0] * 1.6 and arrWings[1][1] > arrWings[1][0] * 1.5, "the Grand Prix car holds %.0f m/s2 at 45 mph and %.0f at 157, and brakes at %.0f and %.0f" % [arrWings[0][0], arrWings[0][1], arrWings[1][0], arrWings[1][1]])
+	_expect(arrHeavy[0][1] < arrHeavy[0][0] * 1.2 and arrHeavy[0][1] < arrWings[0][0], "the stock car %.0f and %.0f, and brakes at %.0f and %.0f" % [arrHeavy[0][0], arrHeavy[0][1], arrHeavy[1][0], arrHeavy[1][1]])
+	_expect(dicJumps[MotorbikeController.Class.GRAND_PRIX] == 0 and dicJumps[MotorbikeController.Class.STOCK_CAR] > 5, "over a crest the wings hold it down (%d frames in the air), where the stock car takes off (%d)" % [dicJumps[MotorbikeController.Class.GRAND_PRIX], dicJumps[MotorbikeController.Class.STOCK_CAR]])
+	nodBike.fltThrottleOverride = 0.0
+	nodBike.bolUseOverride = false
+	nodBike.intWallMask = intMask
+	nodBike.cbGroundHeight = arrKept[0]
+	nodBike.cbWall = arrKept[1]
+	nodBike.cbBank = arrKept[2]
+	nodBike.cbGrip = arrKept[3]
 
 
 ## Along a hedge or wall, closer and closer: how near the middle of it gets.

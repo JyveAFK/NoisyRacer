@@ -26,6 +26,8 @@
 [ext_resource type="Script" path="res://game/bike/kart_model.gd" id="58_kartmodel"]
 [ext_resource type="Script" path="res://game/bike/skater_model.gd" id="59_skatermodel"]
 [ext_resource type="Script" path="res://game/bike/trolley_model.gd" id="60_trolleymodel"]
+[ext_resource type="Script" path="res://game/bike/grand_prix_model.gd" id="62_grandprixmodel"]
+[ext_resource type="Script" path="res://game/bike/stock_car_model.gd" id="63_stockcarmodel"]
 [ext_resource type="Script" path="res://game/title/title_camera.gd" id="17_title"]
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_fields.gd" id="20_fields"]
 [ext_resource type="Shader" path="res://game/shaders/road_side.gdshader" id="18_side"]
@@ -59,6 +61,8 @@
 [ext_resource type="Resource" path="res://game/sound/engines/sidecar.tres" id="56_sidecar"]
 [ext_resource type="Resource" path="res://game/sound/engines/kart.tres" id="57_kart"]
 [ext_resource type="Resource" path="res://game/sound/engines/trolley.tres" id="61_trolley"]
+[ext_resource type="Resource" path="res://game/sound/engines/grand_prix.tres" id="64_grandprix"]
+[ext_resource type="Resource" path="res://game/sound/engines/stock_car.tres" id="65_stockcar"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -217,6 +221,12 @@ script = ExtResource("59_skatermodel")
 [node name="TrolleyModel" type="Node3D" parent="Bike"]
 script = ExtResource("60_trolleymodel")
 
+[node name="GrandPrixModel" type="Node3D" parent="Bike"]
+script = ExtResource("62_grandprixmodel")
+
+[node name="StockCarModel" type="Node3D" parent="Bike"]
+script = ExtResource("63_stockcarmodel")
+
 [node name="BikeShadow" type="Decal" parent="." node_paths=PackedStringArray("nodBike")]
 script = ExtResource("25_bike_shadow")
 nodBike = NodePath("../Bike")
@@ -303,7 +313,7 @@ nodBike = NodePath("../Bike")
 [node name="Sounds" type="Node" parent="." node_paths=PackedStringArray("nodMain")]
 script = ExtResource("50_sound")
 nodMain = NodePath("..")
-arrEngines = Array[ExtResource("51_engine")]([ExtResource("52_superbike"), ExtResource("53_superstock"), ExtResource("54_supersport"), ExtResource("55_sportbike"), ExtResource("56_sidecar"), ExtResource("57_kart"), null, ExtResource("61_trolley")])
+arrEngines = Array[ExtResource("51_engine")]([ExtResource("52_superbike"), ExtResource("53_superstock"), ExtResource("54_supersport"), ExtResource("55_sportbike"), ExtResource("56_sidecar"), ExtResource("57_kart"), null, ExtResource("61_trolley"), ExtResource("64_grandprix"), ExtResource("65_stockcar")])
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

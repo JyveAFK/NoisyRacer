@@ -91,6 +91,7 @@ static func pace_for(nodBike: RoadBike, fltAs: float, vc4Slow: Vector4, vc4Fast:
 	var objPace: RoadRoute.Pace = nodBike.pace()
 	objPace.fltTop *= vc4Now.x
 	objPace.fltCornering *= vc4Now.y
+	objPace.fltDownforce *= vc4Now.y
 	objPace.fltBraking *= vc4Now.z
 	objPace.fltAcceleration *= vc4Now.w
 	objPace.fltSkating *= vc4Now.w

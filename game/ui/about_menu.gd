@@ -17,7 +17,7 @@ const STR_LICENCE: String = "Available under the Open Database License"
 ## What the game itself is made of.
 const ARR_OWN: Array[String] = [
 	"Made by Jyve.",
-	"The island, its roads and the names on them are invented. The bikes, karts, trolleys, houses, trees and everything else to see are the game's own, drawn in code.",
+	"The island, its roads and the names on them are invented. The bikes, karts, cars, trolleys, houses, trees and everything else to see are the game's own, drawn in code.",
 	"The sounds are the game's own too, worked out from nothing: no recordings yet.",
 	"The Japanese writing on the signs of Tokyo's streets was drawn with Noto Sans JP, © Adobe, SIL Open Font License 1.1 (openfontlicense.org).",
 	"The random numbers in the terrain's ground textures and tree colours follow \"Hash Functions for GPU Rendering\" by Mark Jarzynski and Marc Olano, Journal of Computer Graphics Techniques 9(3), 2020 (jcgt.org/published/0009/03/02).",

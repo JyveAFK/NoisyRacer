@@ -29,7 +29,7 @@ func _init() -> void:
 func _run() -> void:
 	var strRoute: String = "4"
 	var strPlace: String = ""
-	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart, 6 roller skates, 7 the trolley.
+	var intClass: int = 0 # MotorbikeController.Class: 4 is the sidecar, 5 the go-kart, 6 roller skates, 7 the trolley, 8 the Grand Prix car, 9 the stock car.
 	var intSeed: int = 1
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--part="):
@@ -262,8 +262,8 @@ func _check_cut(nodMain: Main) -> void:
 func _check_touch(nodMain: Main) -> void:
 	var nodRace: RaceEvent = nodMain.nodRace
 	for arrTry: Array in [ # What, metres behind, metres to the right, m/s faster, crash?
-		["a nudge from behind", 1.7, 0.0, 3.0, false],
-		["hard into the back", 1.7, 0.1, 20.0, true],
+		["a nudge from behind", 1.7 + nodMain.nodBike.fltLonger, 0.0, 3.0, false],
+		["hard into the back", 1.7 + nodMain.nodBike.fltLonger, 0.1, 20.0 * nodMain.nodBike.fltSturdy, true],
 		["side by side", 0.2, 0.4, 0.0, false],
 		["just clear", 0.2, 1.4 + nodMain.nodBike.fltWider * 2.0, 0.0, false],
 	]:

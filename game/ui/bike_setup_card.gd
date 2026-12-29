@@ -174,7 +174,10 @@ func _show_bike() -> void:
 		_nodModel.arrPaint = BikeSetup.paint(_intShown)
 		_nodModel.show_class(_intShown)
 		_nodStage.add_child(_nodModel)
-		_nodStage.scale = Vector3.ONE * (0.82 if _nodModel is SkaterModel or _nodModel is TrolleyModel else 1.0) # Taller than the picture.
+		var fltFits: float = 0.82 if _nodModel is SkaterModel or _nodModel is TrolleyModel else 1.0 # Taller than the picture,
+		if _nodModel is GrandPrixModel or _nodModel is StockCarModel: # or longer.
+			fltFits = 0.5
+		_nodStage.scale = Vector3.ONE * fltFits
 		return
 	_nodModel.arrPaint = BikeSetup.paint(_intShown)
 	_nodModel.show_class(_intShown)

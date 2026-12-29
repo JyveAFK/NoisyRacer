@@ -10,6 +10,10 @@ const FLT_PACE: float = 0.92
 ## The bike answers the bars about this late (s), so it steers from where it will be by then. Without this a
 ## swerve at top speed turns into a weave that grows until it leaves the road.
 const FLT_ANSWER: float = 0.3
+## It aims this far down the road (m), and further the faster it goes. The further, the more it cuts the inside of tight bends,
+## and something as wide as a car has no room for that.
+const FLT_AIM: float = 7.0
+const FLT_AIM_CAR: float = 4.0
 ## Well off its line, it comes back with at most this much sideways pull on top of what the bend takes (m/s2),
 ## not with full lean one way and then the other.
 const FLT_BACK: float = 6.0
@@ -32,7 +36,7 @@ static func ride(nodBike: RoadBike, objRoute: RoadRoute, fltPace: float = FLT_PA
 ## firmly the lean there already is gets corrected. bolRound is for a line that moves to stay clear of somebody: it goes by where
 ## that will be, not by how far off it is now, which in a bend would let it drift back towards them.
 static func steer(nodBike: RoadBike, objRoute: RoadRoute, fltLine: float = 0.0, fltFirm: float = 0.8, bolRound: bool = false) -> float:
-	var fltAhead: float = 7.0 + nodBike.fltSpeed * 0.45
+	var fltAhead: float = (FLT_AIM if nodBike.fltLonger == 0.0 else FLT_AIM_CAR) + nodBike.fltSpeed * 0.45
 	var fltAim: float = nodBike.fltAlong + fltAhead
 	var fltOff: float = nodBike.fltAcross - objRoute.aside(nodBike.fltAlong, fltLine)
 	if bolRound and absf(nodBike.fltAcross - objRoute.aside(fltAim, fltLine)) < absf(fltOff):

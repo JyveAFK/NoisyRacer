@@ -21,7 +21,7 @@ var colGhost: Color = Color.WHITE
 
 ## The notes of the lap being raced.
 var _fltNotes: PackedFloat32Array = PackedFloat32Array()
-## A bike, a sidecar, a go-kart, a skater or a trolley, whichever the lap was ridden on, and which class that is.
+## A bike, a sidecar, a go-kart, a skater, a trolley or a car, whichever the lap was ridden on, and which class that is.
 var _nodModel: MotorbikeModel = null
 var _enmModel: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
 var _arrMeshes: Array[MeshInstance3D] = []
@@ -178,13 +178,17 @@ static func new_model(enmOf: MotorbikeController.Class) -> MotorbikeModel:
 			nodNew = SkaterModel.new()
 		MotorbikeController.Class.TROLLEY:
 			nodNew = TrolleyModel.new()
+		MotorbikeController.Class.GRAND_PRIX:
+			nodNew = GrandPrixModel.new()
+		MotorbikeController.Class.STOCK_CAR:
+			nodNew = StockCarModel.new()
 		_:
 			nodNew = MotorbikeModel.new()
 	nodNew.name = "Model"
 	return nodNew
 
 
-## A bike, sidecar, go-kart, skater or trolley of this class with whoever rides it, all in this colour and white, or in a player's own colours if given. Not in the
+## A bike, sidecar, go-kart, skater, trolley or car of this class with whoever rides it, all in this colour and white, or in a player's own colours if given. Not in the
 ## tree yet.
 static func make_bike(enmOf: MotorbikeController.Class, colOf: Color, arrPaint: Array[Color] = []) -> MotorbikeModel:
 	var nodNew: MotorbikeModel = new_model(enmOf)

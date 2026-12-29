@@ -44,6 +44,10 @@ ENGINES = {
     "kart": dict(fires=(0, 360), top=13800, pipe=(0.28, 0.62), body=((210, .6), (520, .9), (1250, 1.0), (2500, .8), (4300, .45)), uneven=.04, rasp=.95, low=.4),
     # One big cylinder from a lawnmower, with a bent tin for a silencer: every bang on its own.
     "trolley": dict(fires=(0,), top=6200, pipe=(0.3, 0.55), body=((105, 1.0), (260, 1.0), (590, .8), (1400, .5), (2900, .35)), uneven=.05, rasp=.9, low=.9),
+    # Ten small cylinders, evenly, through short pipes with nothing in the way: a howl that goes up to a shriek.
+    "grand_prix": dict(fires=tuple(72 * i for i in range(10)), top=17500, pipe=(0.24, 0.5), body=((240, .5), (560, .8), (1300, 1.0), (2700, .85), (4800, .45)), uneven=.06, rasp=.85, low=.45),
+    # A big V8 that fires unevenly from side to side, with open pipes out of its flank: a deep, throbbing roar.
+    "stock_car": dict(fires=(0, 82, 180, 278, 360, 442, 540, 638), top=9200, pipe=(0.55, 1.15), body=((80, 1.0), (170, 1.0), (380, .8), (900, .55), (2100, .35)), uneven=.17, rasp=.9, low=1.0),
 }
 # Where the loops are, as shares of the top revs. The game bends each to the revs in between.
 ON = (.12, .21, .32, .45, .6, .78, 1.0)

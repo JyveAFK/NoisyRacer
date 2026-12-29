@@ -74,10 +74,11 @@ func _check_bike(nodMain: Main) -> void:
 		nodMain.choose_bike(intClass as MotorbikeController.Class)
 		var fltTop: float = nodBike.fltTopSpeed
 		var dicPlain: Dictionary = {}
-		for strNumber: String in ["fltTopSpeed", "fltPower", "fltTiredPower", "fltLaunch", "fltTyreGrip", "fltRolling", "fltTipPull"]:
+		for strNumber: String in ["fltTopSpeed", "fltPower", "fltTiredPower", "fltLaunch", "fltTyreGrip", "fltRolling", "fltTipPull", "fltDownforce"]:
 			dicPlain[strNumber] = nodBike.get(strNumber)
 		var fltGrip: float = nodBike.fltTyreGrip
 		var fltTips: float = nodBike.fltTipPull
+		var fltWings: float = nodBike.fltDownforce
 		var objPlain: RoadRoute.Pace = nodBike.pace()
 		var arrPlain: Array[Color] = nodBike.nodModel.colours()
 		var arrOwn: Array[Color] = [Color.html("112233"), Color.html("ff8800"), Color.html("ffffff"), Color.html("445566")]
@@ -85,7 +86,7 @@ func _check_bike(nodMain: Main) -> void:
 		BikeSetup.set_dial(intClass, 0, 1.0)
 		BikeSetup.set_dial(intClass, 2, -1.0)
 		nodMain.choose_bike(intClass as MotorbikeController.Class)
-		var bolTuned: bool = nodBike.fltTyreGrip < fltGrip or nodBike.fltTipPull < fltTips
+		var bolTuned: bool = nodBike.fltTyreGrip < fltGrip or nodBike.fltTipPull < fltTips or nodBike.fltDownforce < fltWings
 		for strNumber: String in BikeSetup.times(intClass):
 			bolTuned = bolTuned and is_equal_approx(float(nodBike.get(strNumber)), float(dicPlain[strNumber]) * BikeSetup.times(intClass)[strNumber])
 		bolTuned = bolTuned and nodBike.nodModel.colours() == arrOwn

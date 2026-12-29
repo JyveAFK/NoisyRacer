@@ -300,6 +300,7 @@ func _add_rival(intRival: int) -> void:
 	var objPace: RoadRoute.Pace = RivalBike.pace_for(nodBike, nodRival.fltSkill, vc4Slow, vc4Fast, fltSkillCurve)
 	if objRoute.bolWalled:
 		objPace.fltCornering *= RivalBike.VC2_WALLED.x
+		objPace.fltDownforce *= RivalBike.VC2_WALLED.x
 		objPace.fltBraking *= RivalBike.VC2_WALLED.y
 	nodRival.objRoute = objRoute.ridden_by(objPace)
 	for fltHold: float in RoadRoute.ARR_HOLDS:
@@ -582,7 +583,8 @@ func _feel_touch(intOne: int, intTwo: int, fltDelta: float) -> void:
 	var nodOne: RoadBike = arrRiders[intOne].nodRides
 	var nodTwo: RoadBike = arrRiders[intTwo].nodRides
 	var vc3To: Vector3 = nodTwo.global_position - nodOne.global_position
-	if nodOne.bolCrashed or nodTwo.bolCrashed or absf(vc3To.y) > 1.2 or vc3To.length_squared() > 25.0:
+	var fltReach: float = FLT_BIKE_LONG + (nodOne.fltLonger + nodTwo.fltLonger) * 0.5
+	if nodOne.bolCrashed or nodTwo.bolCrashed or absf(vc3To.y) > 1.2 or vc3To.length_squared() > (fltReach + 3.0) * (fltReach + 3.0):
 		return
 	var vc3Way: Vector3 = nodOne.forward() + nodTwo.forward()
 	vc3Way = vc3Way.normalized() if vc3Way.length_squared() > 0.1 else nodOne.forward()
@@ -590,18 +592,18 @@ func _feel_touch(intOne: int, intTwo: int, fltDelta: float) -> void:
 	var fltLong: float = vc3To.dot(vc3Way)
 	var fltAcross: float = vc3To.dot(vc3Right)
 	var fltWide: float = FLT_BIKE_WIDE + nodOne.fltWider + nodTwo.fltWider
-	if absf(fltLong) > FLT_BIKE_LONG or absf(fltAcross) > fltWide:
+	if absf(fltLong) > fltReach or absf(fltAcross) > fltWide:
 		return
 	var nodBack: RoadBike = nodOne if fltLong > 0.0 else nodTwo
 	var nodFront: RoadBike = nodTwo if fltLong > 0.0 else nodOne
 	var vc3Closing: Vector3 = nodOne.forward() * nodOne.fltSpeed - nodTwo.forward() * nodTwo.fltSpeed
 	var fltInto: float = vc3Closing.dot(vc3Way) * signf(fltLong)
 	var fltSwerve: float = vc3Closing.dot(vc3Right) * signf(fltAcross)
-	var bolFromBehind: bool = absf(fltLong) > FLT_BIKE_LONG * 0.5
-	if enmState == State.RUNNING and bolFromBehind and fltInto > FLT_HARD:
+	var bolFromBehind: bool = absf(fltLong) > fltReach * (0.5 if nodOne.fltLonger + nodTwo.fltLonger == 0.0 else 0.8)
+	if enmState == State.RUNNING and bolFromBehind and fltInto > FLT_HARD * nodBack.fltSturdy:
 		nodBack.crash("ran into another rider")
 		return
-	if enmState == State.RUNNING and fltSwerve > FLT_HARD_ACROSS: # Whoever swerved the most.
+	if enmState == State.RUNNING and fltSwerve > FLT_HARD_ACROSS * minf(nodOne.fltSturdy, nodTwo.fltSturdy): # Whoever swerved the most.
 		(nodOne if absf(nodOne.forward().dot(vc3Right)) * nodOne.fltSpeed > absf(nodTwo.forward().dot(vc3Right)) * nodTwo.fltSpeed else nodTwo).crash("swerved into another rider")
 		return
 	if bolFromBehind and fltInto > 0.0:
