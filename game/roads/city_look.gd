@@ -9,19 +9,21 @@ extends RefCounted
 
 ## Is the land being shown such a city?
 static var bolOn: bool = false
+## Where the crossing is that people walk over from corner to corner too (x, z), if there is one.
+static var vc2Scramble: Vector2 = Vector2.INF
 
 const STR_LOOK: String = "tokyo"
 const STR_SIGNS: String = "res://game/roads/city_signs.png"
 
 ## How a sign is shown. The whole part of UV.x says it: see "SIGN" in road_side.gdshader.
-enum Sign { PANEL, NEON, PALE, ROAD }
+enum Sign { PANEL, NEON, PALE, ROAD, SCREEN }
 
-## Upright signs in the picture, the last of which is the writing on the roads, and lying ones, of which the last eight are
-## for the road signs.
+## Upright signs in the picture, the last of which is the writing on the roads, and lying ones, of which the last twelve
+## are for the road signs.
 const INT_UPRIGHT: int = 31
-const INT_LYING: int = 24
+const INT_LYING: int = 20
 const INT_STOP: int = 31
-const DIC_PLACES: Dictionary[String, int] = {"Daiba": 24, "Ariake": 25, "Toyosu": 26, "Harumi": 27, "Shinonome": 28, "Seaside Park": 29, "Market": 30}
+const DIC_PLACES: Dictionary[String, int] = {"Daiba": 24, "Ariake": 25, "Toyosu": 26, "Harumi": 27, "Shinonome": 28, "Seaside Park": 29, "Market": 30, "Omotesando": 20, "Harajuku": 21, "Ebisu": 22, "Daikanyama": 23, "Shibuya": 31}
 
 ## Wide pavements, with a rail near the kerb (m from the tarmac's edge).
 const FLT_PATH: float = 3.2
@@ -33,6 +35,10 @@ const FLT_TREES: float = 5.6
 const FLT_ZEBRA: float = 4.0
 const FLT_ZEBRA_BAR: float = 0.45
 const FLT_ZEBRA_STOP: float = 3.6
+## How wide the ways from corner to corner of the famous crossing are (m), and how near to it buildings have a great screen.
+const FLT_SCRAMBLE: float = 5.0
+const FLT_SCREENS: float = 110.0
+const VC2_SCREEN: Vector2 = Vector2(24.0, 14.0) # The biggest one.
 ## Speed limit signs are this far apart (m), and say this (km/h).
 const FLT_LIMITS: float = 600.0
 const STR_LIMIT: String = "50"
@@ -56,6 +62,7 @@ const COL_AIRCRAFT: Color = Color(1.0, 0.0, 0.0)
 
 static func use(resLand: IslandSettings) -> void:
 	bolOn = resLand is PlaceSettings and (resLand as PlaceSettings).objPlace.strLook == STR_LOOK
+	vc2Scramble = Vector2.INF
 
 
 ## Where a sign's writing is in the picture: from its lower left corner, as UV wants it, and how big (its height is less than 0).
@@ -67,6 +74,11 @@ static func upright(intCell: int) -> Rect2:
 static func lying(intCell: int) -> Rect2:
 	@warning_ignore("integer_division") # 4 in a row: rounding down is meant.
 	return Rect2(float(intCell % 4) * 0.25, 0.5 + float(intCell / 4 + 1) / 16.0, 0.25, -1.0 / 16.0)
+
+
+## Is this place at the famous crossing, where the great screens are?
+static func has_screens(vc3At: Vector3) -> bool:
+	return vc2Scramble.is_finite() and vc2Scramble.distance_to(Vector2(vc3At.x, vc3At.z)) < FLT_SCREENS
 
 
 ## The colours of a tower, block of flats or hall. Each has a shade of its own, which its windows go by too.

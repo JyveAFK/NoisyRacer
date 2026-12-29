@@ -295,16 +295,21 @@ func sand(fltX: float, fltZ: float) -> float:
 	return lerpf(lerpf(float(_bytSand[intAt]), float(_bytSand[intAt + 1]), fltU), lerpf(float(_bytSand[intAt + _intSandWide]), float(_bytSand[intAt + _intSandWide + 1]), fltU), fltV) / 255.0
 
 
-## Gives the ground's shader the same as a picture, with where that begins (x, z) and how big it is (m).
+## Gives the ground's shader the same as a picture, with where that begins (x, z) and how big it is (m), and where a big
+## city is paved.
 func show_sand(matGround: ShaderMaterial) -> void:
-	if objPlace.bytSand.is_empty():
-		return
-	var imgSand: Image = Image.create_from_data(objPlace.intSandWide, objPlace.intSandLong, false, Image.FORMAT_R8, objPlace.bytSand)
-	matGround.set_shader_parameter("sand_map", ImageTexture.create_from_image(imgSand))
+	if not objPlace.bytSand.is_empty():
+		_show(matGround, "sand", objPlace.bytSand, Vector2i(objPlace.intSandWide, objPlace.intSandLong), objPlace.fltSandStep)
+	if not objPlace.dicPaved.is_empty():
+		_show(matGround, "paved", objPlace.dicPaved.bytes, Vector2i(int(objPlace.dicPaved.wide), int(objPlace.dicPaved.long)), float(objPlace.dicPaved.step))
+
+
+func _show(matGround: ShaderMaterial, strWhat: String, bytShares: PackedByteArray, vc2iMany: Vector2i, fltEvery: float) -> void:
+	matGround.set_shader_parameter(strWhat + "_map", ImageTexture.create_from_image(Image.create_from_data(vc2iMany.x, vc2iMany.y, false, Image.FORMAT_R8, bytShares)))
 	# (The middle of its first pixel is on the corner of the map.)
-	var vc2Size: Vector2 = Vector2(float(objPlace.intSandWide), float(objPlace.intSandLong)) * objPlace.fltSandStep
-	var vc2From: Vector2 = -objPlace.half_size() - Vector2.ONE * objPlace.fltSandStep * 0.5
-	matGround.set_shader_parameter("sand_place", Vector4(vc2From.x, vc2From.y, vc2Size.x, vc2Size.y))
+	var vc2Size: Vector2 = Vector2(vc2iMany) * fltEvery
+	var vc2From: Vector2 = -objPlace.half_size() - Vector2.ONE * fltEvery * 0.5
+	matGround.set_shader_parameter(strWhat + "_place", Vector4(vc2From.x, vc2From.y, vc2Size.x, vc2Size.y))
 
 
 ## The invented woods stay out of the real town, and off the beach.

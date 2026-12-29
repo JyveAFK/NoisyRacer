@@ -116,9 +116,13 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 	if resIsland.real_houses() != null:
 		await resIsland.real_houses().clear_roads(objGround)
 	if CityLook.bolOn:
+		for dicNode: Dictionary in arrNodes:
+			if bool(dicNode.get("scramble", false)):
+				CityLook.vc2Scramble = Vector2((dicNode.at as Vector3).x, (dicNode.at as Vector3).z)
+				objPlaces.dicDistricts[CityLook.DIC_PLACES["Shibuya"]] = CityLook.vc2Scramble
 		for objRoute: RoadRoute in arrRoutes:
 			for strPlace: String in CityLook.DIC_PLACES:
-				if objRoute.strName.contains(strPlace):
+				if objRoute.strName.contains(strPlace) and not objPlaces.dicDistricts.has(CityLook.DIC_PLACES[strPlace]):
 					var vc3Middle: Vector3 = objRoute.at(objRoute.length() * (0.5 if objRoute.strName.begins_with(strPlace) else 0.75))
 					objPlaces.dicDistricts[CityLook.DIC_PLACES[strPlace]] = Vector2(vc3Middle.x, vc3Middle.z)
 	objPlaces.vc2Starts = PackedVector2Array(starts().map(func(dicStart: Dictionary) -> Vector2: return dicStart.at))

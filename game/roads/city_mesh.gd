@@ -165,6 +165,7 @@ func _street_front(objHouse: RoadPlaces.House) -> void:
 		board(trnSide, Vector3(fltAt, FLT_SHOP + 0.65, 0.62), Vector2(4.6, 1.15), CityLook.lying((intOwn >> 3) % CityLook.INT_LYING), CityLook.Sign.PANEL if (intOwn & 24) != 0 else CityLook.Sign.PALE, _panel(intOwn >> 6))
 	if objHouse.intKind == RealHouses.Kind.APARTMENTS:
 		return
+	var bolScreen: bool = _screen(objHouse, trnSide, fltLong)
 	# Upright signs out over the pavement, one over the other, as many as there are storeys for.
 	var intMost: int = mini(floori((fltHigh - 5.6) / 6.4), 3)
 	for fltEnd: float in [-1.0, 1.0]:
@@ -174,7 +175,7 @@ func _street_front(objHouse: RoadPlaces.House) -> void:
 		for intOver: int in mini(intMost, 1 + ((intOwn >> 2) & 3)):
 			upright_sign(trnSide.translated_local(Vector3((fltLong * 0.5 - 0.5) * fltEnd, 5.6 + 6.4 * float(intOver), 0.0)), hash(Vector2i(intOwn, intOver)) & 0xffff)
 	# A big one on the wall, higher up.
-	if fltHigh > 26.0 and fltLong > 13.0 and (intDice & 12) == 4:
+	if not bolScreen and fltHigh > 26.0 and fltLong > 13.0 and (intDice & 12) == 4:
 		board(trnSide, Vector3(0.0, minf(fltHigh - 4.0, 22.0), 0.25), Vector2(11.0, 2.75), CityLook.lying((intDice >> 6) % 16), CityLook.Sign.NEON, board_colour(objHouse))
 	var vc2Board: Vector2 = roof_board(objHouse)
 	if vc2Board != Vector2.ZERO:
@@ -183,6 +184,20 @@ func _street_front(objHouse: RoadPlaces.House) -> void:
 		board(trnSide, vc3Board + Vector3(0.0, 0.0, 0.17), vc2Board, CityLook.lying((intDice >> 6) % 16), CityLook.Sign.NEON, board_colour(objHouse))
 		for fltPost: float in [-0.4, 0.4]:
 			_block(trnSide, Vector3(vc2Board.x * fltPost, fltHigh + 1.0, -1.2), Vector3(0.25, 2.2, 0.25), Stuff.RENDER, COL_DARK_FRAME)
+
+
+## A great screen with moving pictures on the wall, by the famous crossing.
+func _screen(objHouse: RoadPlaces.House, trnSide: Transform3D, fltLong: float) -> bool:
+	if not CityLook.has_screens(side(objHouse, objHouse.intShown).origin):
+		return false
+	var fltWide: float = minf(fltLong - 4.0, CityLook.VC2_SCREEN.x)
+	var vc2Size: Vector2 = Vector2(fltWide, minf(fltWide * CityLook.VC2_SCREEN.y / CityLook.VC2_SCREEN.x, objHouse.vc3Size.y - 7.5))
+	if vc2Size.x < 5.0 or vc2Size.y < 3.0:
+		return false
+	var vc3At: Vector3 = Vector3(0.0, 6.5 + vc2Size.y * 0.5, 0.45)
+	_block(trnSide, vc3At - Vector3(0.0, 0.0, 0.25), Vector3(vc2Size.x + 0.6, vc2Size.y + 0.6, 0.45), Stuff.RENDER, COL_DARK_FRAME)
+	board(trnSide, vc3At, vc2Size, Rect2(0.0, 1.0, 1.0, -1.0), CityLook.Sign.SCREEN, Color8((objHouse.intDice >> 2) & 255, 0, 0))
+	return true
 
 
 static func _panel(intOwn: int) -> Color:

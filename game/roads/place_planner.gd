@@ -84,6 +84,8 @@ func plan(resFrom: IslandSettings) -> void:
 			dicNode["gap"] = dicFrom.gap
 		if dicFrom.get("lights") is bool:
 			dicNode["lights"] = dicFrom.lights
+		if dicFrom.get("scramble") is bool:
+			dicNode["scramble"] = dicFrom.scramble
 		if dicFrom.has("trunk"):
 			dicNode["trunk"] = int(dicFrom.trunk)
 			if not _dicCuts.has(int(dicFrom.trunk)):

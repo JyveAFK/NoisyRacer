@@ -51,6 +51,27 @@ varying float dark; // In a tunnel: how little of the daylight is left.
 varying flat int stuff;
 varying flat vec3 tint_raw; // The colour of its own that this face has (from RENDER on).
 
+// What a great screen shows (at from its upper left corner, 0 to 1): a made-up advert, another every few seconds.
+vec3 moving_picture(vec2 at, float own) {
+	float clock = TIME / 7.0 + own * 0.37;
+	float scene = floor(clock) + own * 17.0;
+	float gone = fract(clock);
+	vec4 dice = fract(sin(vec4(scene, scene + 3.7, scene + 9.1, scene + 21.3) * 12.9898) * 43758.5453);
+	vec3 one = 0.5 + 0.5 * cos(6.2832 * (dice.x + vec3(0.0, 0.33, 0.67)));
+	vec3 two = 0.5 + 0.5 * cos(6.2832 * (dice.x + 0.3 + 0.3 * dice.y + vec3(0.0, 0.33, 0.67)));
+	vec2 wide = (at - 0.5) * vec2(1.7, 1.0);
+	float wave = dice.z < 0.35 ? sin((wide.x + wide.y * 0.6) * 14.0 - TIME * 2.0) : (dice.z < 0.7 ? sin(length(wide) * 22.0 - TIME * 3.0) : sin(wide.x * 5.0 + TIME) + sin(wide.y * 7.0 - TIME * 1.3));
+	vec3 picture = mix(one, two, smoothstep(-0.4, 0.4, wave)) * 0.55;
+	// Its name comes in from the side: one of the first twenty lying signs.
+	float cell = floor(dice.w * 19.99);
+	vec2 word = (at - vec2(0.5 + 0.8 * pow(max(1.0 - gone * 5.0, 0.0), 2.0), 0.55)) / vec2(0.84, 0.36) + 0.5;
+	if (word.x > 0.0 && word.x < 1.0 && word.y > 0.0 && word.y < 1.0) {
+		vec2 there = vec2((mod(cell, 4.0) + word.x) * 0.25, 0.5 + (floor(cell / 4.0) + word.y) / 16.0);
+		picture = mix(picture, vec3(1.0), smoothstep(0.3, 0.6, textureLod(signs, there, 1.0).r));
+	}
+	return picture * smoothstep(0.0, 0.04, gone) * smoothstep(1.0, 0.96, gone);
+}
+
 void vertex() {
 	stuff = int(COLOR.r * 32.0 + 0.5);
 	tint_raw = COLOR.gba;
@@ -307,10 +328,14 @@ void fragment() {
 		colour = city_front(UV, tint, sky, rough, glow);
 	} else if (stuff == 23) { // Signs: CityLook.Sign is the whole part of UV.x.
 		int mode = int(floor(UV.x));
+		vec3 film = mode == 4 ? moving_picture(vec2(fract(UV.x), UV.y), tint_raw.r * 255.0) : vec3(0.0);
 		float ink = texture(signs, vec2(fract(UV.x), UV.y)).r;
 		if (mode == 1) { // Neon.
 			colour = mix(vec3(0.02, 0.02, 0.025), tint, ink);
 			glow = tint * ink * mix(0.5, 3.4, lamps_lit) + tint * 0.05 * lamps_lit;
+		} else if (mode == 4) { // A great screen: bright by day too.
+			colour = film * 0.15;
+			glow = film * mix(1.1, 2.6, lamps_lit);
 		} else if (mode == 2) {
 			colour = mix(vec3(0.85), tint * 0.7, ink);
 			glow = colour * 0.9 * lamps_lit;

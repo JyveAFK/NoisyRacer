@@ -101,7 +101,9 @@ func _check_shapes(objNet: RoadNet) -> void:
 		for objRoute: RoadRoute in objNet.arrRoutes:
 			for vc3Point: Vector3 in objRoute.vc3Points:
 				if Vector2(vc3Point.x - objJunction.vc3At.x, vc3Point.z - objJunction.vc3At.z).length() < objJunction.fltTurn - 1.0:
-					bolOnRoute = bolOnRoute and objJunction.surface(vc3Point.x, vc3Point.z) == RoadJunction.Surface.TARMAC
+					if objJunction.surface(vc3Point.x, vc3Point.z) != RoadJunction.Surface.TARMAC:
+						print("[junction_check]     %s leaves the tarmac at %s, at the junction at %s" % [objRoute.strName, vc3Point, objJunction.vc3At])
+						bolOnRoute = false
 	_expect(bolWhole, "%d junctions are whole, with a kerb at every corner" % objNet.arrJunctions.size())
 	_expect(bolOnRoute, "every route stays on their tarmac")
 	_expect(fltSlope < 0.02, "all level (%.3f m)" % fltSlope)
