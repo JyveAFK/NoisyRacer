@@ -188,11 +188,13 @@ func _check_notes(nodMain: Main) -> void:
 	_expect(nodRider.visible and nodRider.late() < 1.0 and nodRider._lblName.text == "Sam (paused)", "back from a menu it is there at once")
 	nodRider.hear([LiveRider.pack(100, vc3There, 0.0, 0.0, 0), LiveRider.pack(200, vc3There, 0.0, 0.0, 0)])
 	_expect(nodRider._fltTimes.size() == 2, "and after they started the game again")
+	var bolOwn: bool = true
 	for enmClass: MotorbikeController.Class in MotorbikeController.Class.values():
 		nodRider.enmClass = enmClass
 		for intHow: int in [0, LiveRider.INT_CRASHED]:
 			nodRider._put(vc3There, 0.0, 0.3, Vector3(0.0, 0.0, -30.0), intHow, FLT_FRAME)
-	_expect(nodRider._nodModel is SidecarModel, "every class can be shown, riding and crashed")
+		bolOwn = bolOwn and (nodRider._nodModel is SidecarModel) == (enmClass == MotorbikeController.Class.SIDECAR) and (nodRider._nodModel is KartModel) == (enmClass == MotorbikeController.Class.KART)
+	_expect(bolOwn, "every class can be shown, riding and crashed")
 	nodRider.free()
 	LiveRider.cbClock = Callable()
 

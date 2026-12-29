@@ -23,6 +23,7 @@
 [ext_resource type="Script" path="res://game/bike/road_bike.gd" id="15_bike"]
 [ext_resource type="Script" path="res://game/bike/motorbike_model.gd" id="16_model"]
 [ext_resource type="Script" path="res://game/bike/sidecar_model.gd" id="33_sidecar"]
+[ext_resource type="Script" path="res://game/bike/kart_model.gd" id="58_kartmodel"]
 [ext_resource type="Script" path="res://game/title/title_camera.gd" id="17_title"]
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_fields.gd" id="20_fields"]
 [ext_resource type="Shader" path="res://game/shaders/road_side.gdshader" id="18_side"]
@@ -54,6 +55,7 @@
 [ext_resource type="Resource" path="res://game/sound/engines/supersport.tres" id="54_supersport"]
 [ext_resource type="Resource" path="res://game/sound/engines/sportbike.tres" id="55_sportbike"]
 [ext_resource type="Resource" path="res://game/sound/engines/sidecar.tres" id="56_sidecar"]
+[ext_resource type="Resource" path="res://game/sound/engines/kart.tres" id="57_kart"]
 
 [sub_resource type="ShaderMaterial" id="mat_sides"]
 shader = ExtResource("18_side")
@@ -203,6 +205,9 @@ script = ExtResource("16_model")
 [node name="SidecarModel" type="Node3D" parent="Bike"]
 script = ExtResource("33_sidecar")
 
+[node name="KartModel" type="Node3D" parent="Bike"]
+script = ExtResource("58_kartmodel")
+
 [node name="BikeShadow" type="Decal" parent="." node_paths=PackedStringArray("nodBike")]
 script = ExtResource("25_bike_shadow")
 nodBike = NodePath("../Bike")
@@ -289,7 +294,7 @@ nodBike = NodePath("../Bike")
 [node name="Sounds" type="Node" parent="." node_paths=PackedStringArray("nodMain")]
 script = ExtResource("50_sound")
 nodMain = NodePath("..")
-arrEngines = Array[ExtResource("51_engine")]([ExtResource("52_superbike"), ExtResource("53_superstock"), ExtResource("54_supersport"), ExtResource("55_sportbike"), ExtResource("56_sidecar")])
+arrEngines = Array[ExtResource("51_engine")]([ExtResource("52_superbike"), ExtResource("53_superstock"), ExtResource("54_supersport"), ExtResource("55_sportbike"), ExtResource("56_sidecar"), ExtResource("57_kart")])
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

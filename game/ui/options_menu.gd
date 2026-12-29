@@ -140,7 +140,7 @@ func _show_help() -> void:
 	_bolShowing = true
 	_sldHelp.value = GameSettings.fltHelp
 	_bolShowing = false
-	_lblHelp.text = "This is for the %s: each bike has its own." % MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike].to_lower()
+	_lblHelp.text = "This is for the %s: each vehicle has its own." % MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike].to_lower()
 
 
 func _change() -> void:
