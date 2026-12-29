@@ -5,7 +5,9 @@ extends MotorbikeModel
 ## arms out over jumps and flailing in a wobble. Shapes built in code, or your own model.
 ##
 ## Drop it in: nothing to do. The controller makes one the first time it becomes a skater, or uses one you put under it to set these:
-##   scnRider   your skater: facing -Z, origin on the ground between the skates. It leans and moves as a whole.
+##   scnRider   your skater: a skinned character (see SkinnedRider), who pushes, tucks and brakes as the placeholder does, on its skates,
+##              or on their own with bolOwnSkates. Without a skeleton: facing -Z, origin on the ground between the skates, and it leans
+##              and moves as a whole.
 ##
 ## How it moves: each pose below says where the hips, skates and hands belong; they are mixed by what the skater is doing, and
 ## knees and elbows follow from the lengths of the limbs. A skate on the ground points the way it really moves over it, worked out from
@@ -34,6 +36,8 @@ const FLT_MOST_TOE: float = 1.0                 # radians a pushing skate points
 ## right side as (out, up, back); the body is how far it bends forward, twists to the left and tips to the right (radians).
 enum { HIPS, BODY, FOOT_LEFT, FOOT_RIGHT, HAND_LEFT, HAND_RIGHT, TOES }
 
+## Your skinned skater has skates on already: their wheels go on the road, and the skates made here are not shown.
+@export var bolOwnSkates: bool = false
 @export var colShirt: Color = Color(0.05, 0.55, 0.6)
 @export var colShorts: Color = Color(0.13, 0.14, 0.2)
 @export var colSkin: Color = Color(0.72, 0.5, 0.36)
@@ -67,6 +71,25 @@ func _init() -> void:
 	_intClass = MotorbikeController.Class.SKATER
 
 
+func _build() -> void:
+	super()
+	if _dicSkinned.has(""): # The skates still show, on their feet.
+		for nodSkate: Node3D in _nodSkates:
+			nodSkate.get_parent().remove_child(nodSkate)
+			nodRider.add_child(nodSkate)
+			nodSkate.visible = not bolOwnSkates
+
+
+func _finger_curl() -> float:
+	return 0.35
+
+
+func _follow(_strWho: String = "") -> void:
+	if _dicSkinned.has(""):
+		var objSkinned: SkinnedRider = _dicSkinned[""]
+		objSkinned.follow(_dicParts, "", _nodSkates, objSkinned.ankle() if bolOwnSkates else FLT_ANKLE)
+
+
 ## There is no bike: an empty node, which the lamp on the helmet hangs on.
 func _make_bike() -> Node3D:
 	return Node3D.new()
@@ -98,7 +121,7 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 	fltStride += fltDelta * lerpf(1.35, 0.82, clampf(absf(fltSpeed) / 7.0, 0.0, 1.0)) * lerpf(0.75, 1.08, fltAsked) * smoothstep(0.02, 0.2, _fltPushing)
 	var bscRoad: Basis = Basis(Vector3.RIGHT, float(dicNow.slope)) * Basis(Vector3.FORWARD, float(dicNow.get("camber", 0.0)))
 	nodBike.transform = Transform3D(bscRoad, Vector3.ZERO)
-	if scnRider != null:
+	if not _bends():
 		nodRider.transform = Transform3D(bscRoad * Basis(Vector3.FORWARD, fltLean), Vector3.DOWN * float(dicNow.dip))
 	else:
 		nodRider.transform = nodBike.transform
@@ -129,7 +152,7 @@ func pose_crash(fltClock: float, _fltSliding: float, vc3Rider: Vector3, vc3Rider
 	var bscRoll: Basis = Basis(Vector3.RIGHT, -fltRoll) * Basis(Vector3.FORWARD, fltSide * minf(fltClock * 3.0, 1.2))
 	nodRider.global_transform = Transform3D(global_basis * bscRoll, vc3Rider) * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.65, 0.0))
 	nodBike.global_transform = nodRider.global_transform
-	if scnRider == null:
+	if _bends():
 		var fltFlail: float = sin(fltClock * 9.0) * maxf(1.0 - fltClock * 0.5, 0.0)
 		var vc3Pose: PackedVector3Array = _tuck()
 		vc3Pose[HAND_LEFT] = Vector3(0.35, 0.05 + fltFlail * 0.2, -0.25)
@@ -293,13 +316,14 @@ func _bend(vc3Pose: PackedVector3Array, fltLean: float, fltSpeed: float, fltDelt
 		var vc3Shoulder: Vector3 = vc3Chest + bscBody * Vector3(fltOut * FLT_SHOULDER_WIDE, 0.02, 0.0)
 		var vc3Hand: Vector3 = vc3Shoulder + bscLevel * (vc3Pose[HAND_LEFT + intSide] * vc3Mirror)
 		vc3Hand = _within(vc3Shoulder, vc3Hand, FLT_UPPER_ARM + FLT_FOREARM)
-		var vc3Elbow: Vector3 = _joint(vc3Shoulder, vc3Hand, FLT_UPPER_ARM, FLT_FOREARM, bscLevel * _elbow_way(bscLevel.inverse() * (vc3Hand - vc3Shoulder), fltOut))
+		var vc3Elbow: Vector3 = SkinnedRider.joint(vc3Shoulder, vc3Hand, FLT_UPPER_ARM, FLT_FOREARM, bscLevel * _elbow_way(bscLevel.inverse() * (vc3Hand - vc3Shoulder), fltOut))
 		_place("Shoulder" + strSide, vc3Shoulder, bscBody)
 		_stretch("Arm" + strSide, vc3Shoulder, vc3Elbow)
 		_place("Elbow" + strSide, vc3Elbow, bscBody)
 		_stretch("Forearm" + strSide, vc3Elbow, vc3Hand)
 		_place("Hand" + strSide, vc3Hand, bscBody)
 		_place_leg(intSide, strSide, fltOut, vc3Pose, vc3Hips + bscBody.x * fltOut * FLT_HIP_WIDE, fltLean, fltSpeed, fltDelta)
+	_follow()
 
 
 func _place_leg(intSide: int, strSide: String, fltOut: float, vc3Pose: PackedVector3Array, vc3Hip: Vector3, fltLean: float, fltSpeed: float, fltDelta: float) -> void:
@@ -322,7 +346,7 @@ func _place_leg(intSide: int, strSide: String, fltOut: float, vc3Pose: PackedVec
 	if not vc3Reached.is_equal_approx(vc3Ankle):
 		vc3Hip += vc3Ankle - vc3Reached
 	var vc3Forward: Vector3 = bscSkate * Vector3(0.0, 0.0, -1.0)
-	var vc3Knee: Vector3 = _joint(vc3Hip, vc3Ankle, FLT_THIGH, FLT_SHIN, (Vector3(fltLean * 0.4 + fltOut * 0.12, 0.25, -1.0) + vc3Forward * 0.6).normalized())
+	var vc3Knee: Vector3 = SkinnedRider.joint(vc3Hip, vc3Ankle, FLT_THIGH, FLT_SHIN, (Vector3(fltLean * 0.4 + fltOut * 0.12, 0.25, -1.0) + vc3Forward * 0.6).normalized())
 	_stretch("Thigh" + strSide, vc3Hip, vc3Knee)
 	_place("Knee" + strSide, vc3Knee, Basis.IDENTITY)
 	_stretch("Shin" + strSide, vc3Knee, vc3Ankle)
@@ -348,16 +372,6 @@ func _toes(intSide: int, fltOut: float, vc3Foot: Vector3, bolDown: bool, fltSpee
 ## bends forwards.
 static func _elbow_way(vc3Arm: Vector3, fltOut: float) -> Vector3:
 	return vc3Arm.normalized().cross(Vector3.RIGHT) + Vector3(fltOut * 0.35, -0.1, 0.2)
-
-
-## Where a knee or elbow is between two ends, bent towards vc3Way.
-static func _joint(vc3From: Vector3, vc3To: Vector3, fltFirst: float, fltSecond: float, vc3Way: Vector3) -> Vector3:
-	var vc3Along: Vector3 = vc3To - vc3From
-	var fltLong: float = clampf(vc3Along.length(), absf(fltFirst - fltSecond) + 0.001, fltFirst + fltSecond)
-	vc3Along = vc3Along.normalized()
-	var fltTo: float = (fltFirst * fltFirst - fltSecond * fltSecond + fltLong * fltLong) / (2.0 * fltLong)
-	var vc3Out: Vector3 = (vc3Way - vc3Along * vc3Way.dot(vc3Along)).normalized()
-	return vc3From + vc3Along * fltTo + vc3Out * sqrt(maxf(fltFirst * fltFirst - fltTo * fltTo, 0.0))
 
 
 static func _within(vc3From: Vector3, vc3To: Vector3, fltMost: float) -> Vector3:

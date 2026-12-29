@@ -8,8 +8,9 @@ extends Node3D
 ##   scnBike    your bike: facing -Z, origin on the ground half way between the wheels. Nodes with
 ##              these names move if they are there: FrontWheel, BackWheel (their own X is the axle),
 ##              Bars (turns about its own Y; put FrontWheel under it).
-##   scnRider   your rider, sitting on the bike with the same origin. It moves and leans as a whole.
-##              Left empty, the placeholder rider bends at the hips, knees and elbows.
+##   scnRider   your rider. A skinned character (a Skeleton3D with humanoid bones, see SkinnedRider) bends, leans and
+##              holds on as the placeholder does, whatever way it faces. Without a skeleton: sitting on the bike with
+##              the same origin, and it moves and leans as a whole.
 ##   arrBikes   other bikes for the classes of MotorbikeController, in its order; an empty one gets scnBike, or the
 ##              placeholder in that class's colours (ARR_PAINT). The sidecar and the go-kart have model scripts of
 ##              their own, SidecarModel and KartModel.
@@ -31,6 +32,8 @@ const ARR_PAINT: Array[Array] = [
 @export var scnBike: PackedScene
 @export var scnRider: PackedScene
 @export var arrBikes: Array[PackedScene] = []
+## Scales a skinned rider so that their legs reach as far as the placeholder's. Off: as big as they were imported.
+@export var bolFitRider: bool = true
 @export var colBike: Color = Color(0.75, 0.08, 0.07)
 @export var colStripe: Color = Color(0.93, 0.93, 0.9)
 @export var colSuit: Color = Color(0.11, 0.12, 0.15)
@@ -74,6 +77,8 @@ var _fltUpright: float = 0.0                    # 1: stood right up on the pegs
 var _fltBarTurn: float = 0.0
 ## The placeholder rider's parts: name -> MeshInstance3D.
 var _dicParts: Dictionary = {}
+## Skinned characters that move as the placeholder does: "" the rider, "Mate" a passenger -> SkinnedRider.
+var _dicSkinned: Dictionary = {}
 var _vc3Eyes: Vector3 = Vector3(0.0, 1.35, -0.1)
 
 
@@ -98,6 +103,7 @@ func show_class(intClass: int, bolOwnPaint: bool = false) -> void:
 	_arrBeams.clear()
 	_arrBeamDown.clear()
 	_dicParts.clear()
+	_dicSkinned.clear()
 	_build()
 
 
@@ -116,7 +122,7 @@ func _build() -> void:
 	_scnShown = arrBikes[_intClass] if _intClass < arrBikes.size() and arrBikes[_intClass] != null else scnBike
 	nodBike = _scnShown.instantiate() as Node3D if _scnShown != null else _make_bike()
 	add_child(nodBike)
-	nodRider = scnRider.instantiate() as Node3D if scnRider != null else _make_rider()
+	nodRider = _cast(scnRider, "", _make_rider)
 	add_child(nodRider)
 	_arrWheels.clear()
 	for strWheel: String in ["FrontWheel", "BackWheel", "ChairWheel"]:
@@ -127,6 +133,40 @@ func _build() -> void:
 	if _nodBars != null:
 		_bscBars = _nodBars.basis
 	_switch_lamps()
+
+
+## The placeholder that calMake makes, or your own: a skinned one with the placeholder unseen beside it, to follow.
+func _cast(scnOwn: PackedScene, strWho: String, calMake: Callable) -> Node3D:
+	if scnOwn == null:
+		return calMake.call()
+	var nodOwn: Node3D = scnOwn.instantiate() as Node3D
+	var objSkinned: SkinnedRider = SkinnedRider.make(nodOwn, bolFitRider, _finger_curl())
+	if objSkinned == null:
+		return nodOwn
+	_dicSkinned[strWho] = objSkinned
+	var nodRoot: Node3D = Node3D.new()
+	var nodUnseen: Node3D = calMake.call()
+	nodRoot.name = nodUnseen.name
+	nodUnseen.name = "Placeholder"
+	nodUnseen.visible = false
+	nodRoot.add_child(nodUnseen)
+	nodRoot.add_child(nodOwn)
+	return nodRoot
+
+
+## How far each joint of a skinned rider's fingers is closed (radians): round a grip.
+func _finger_curl() -> float:
+	return 1.0
+
+
+## Whether the rider bends (the placeholder, or one that follows it), or is one stiff piece.
+func _bends(strWho: String = "") -> bool:
+	return _dicParts.has(strWho + "Hips")
+
+
+func _follow(strWho: String = "") -> void:
+	if _dicSkinned.has(strWho):
+		(_dicSkinned[strWho] as SkinnedRider).follow(_dicParts, strWho)
 
 
 ## Called every frame by the controller. dicNow: lean, slope, wheelie (radians), dip (m), dive, tuck
@@ -150,10 +190,11 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 		_nodBars.basis = _bscBars * Basis(Vector3.UP, _fltBarTurn)
 	if bolHeadlight:
 		_aim_beams(float(dicNow.lean), float(dicNow.slope) + fltTip)
-	if scnRider != null:
+	if not _bends():
 		nodRider.transform = nodRider.transform * Transform3D(Basis(Vector3.FORWARD, _fltHang * 0.2), Vector3(_fltHang * 0.16, _fltStand * 0.1 + _fltUpright * 0.25, 0.0))
 	else:
 		_bend_rider(float(dicNow.dive))
+		_follow()
 
 
 ## The crash: the bike on its side, the rider rolling along on their own.
@@ -166,9 +207,10 @@ func pose_crash(fltClock: float, fltSliding: float, vc3Rider: Vector3, vc3RiderS
 	var bscRoll: Basis = Basis(Vector3.RIGHT, -fltRoll) * Basis(Vector3.FORWARD, fltSide * 1.2)
 	# Rolls about the middle of the body, not the feet.
 	nodRider.global_transform = Transform3D(global_basis * bscRoll, vc3Rider) * Transform3D(Basis.IDENTITY, Vector3(0.0, -0.85, -0.1))
-	if scnRider == null:
+	if _bends():
 		_fltTuck = 0.6
 		_bend_rider(0.0)
+		_follow()
 
 
 ## Where the rider's view is seen from now, in the world.
@@ -181,7 +223,9 @@ func set_seen_from_seat(bolSeat: bool) -> void:
 	for strPart: String in ["Head", "Neck", "Visor", "Body", "Hump", "Hips", "ArmLeft", "ArmRight"]:
 		if _dicParts.has(strPart):
 			(_dicParts[strPart] as MeshInstance3D).visible = not bolSeat
-	if scnRider != null:
+	if _dicSkinned.has(""):
+		(_dicSkinned[""] as SkinnedRider).hide_head(bolSeat)
+	elif not _bends():
 		nodRider.visible = not bolSeat
 
 
