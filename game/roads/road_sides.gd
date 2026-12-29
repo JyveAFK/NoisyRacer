@@ -11,7 +11,7 @@ extends RefCounted
 ## A place is a road's number, metres along it, and metres across (right of the middle is positive).
 
 enum Kind { TOWN, VILLAGE, TUNNEL, HEDGES, FARMLAND, BANKS, MOOR, COAST, ESTATE, TRACK }
-enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL, PARAPET, PIT }
+enum Part { PATH, BANK, HEDGE, WALL, ROCKS, RAILING, FENCE, POSTS, LAMPS, GRAVEL, PARAPET, PIT, KERBS, BARRIER, PIT_WALL }
 
 const ARR_KIND_NAMES: Array[String] = ["Town", "Village", "Tree tunnel", "Hedged lane", "Open farmland", "Grass banks", "Open moor", "Coast", "Housing estate", "Racetrack"]
 
@@ -174,6 +174,8 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		_arrLists.append(arrLists)
 		for dicStretch: Dictionary in arrStretches[intRoad]:
 			_furnish(resIsland, objRoad, intRoad, dicStretch)
+		if objRoad.bolTrack:
+			_furnish_track(objRoad, intRoad)
 		for fltSide: float in [-1.0, 1.0]:
 			for vc2Bridge: Vector2 in objRoad.walled():
 				var objParapet: Run = _run(Part.PARAPET, FLT_PARAPET, FLT_PARAPET_WIDE, FLT_PARAPET_HIGH)
@@ -182,7 +184,11 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 			for vc2Part: Vector2 in RoadWidths.gravel_parts(objRoad, fltSide):
 				_keep(_whole(_run(Part.GRAVEL, 0.0, 1.0, 0.0, false), kind_at(intRoad, vc2Part.x), intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
 	for objBay: PitBay in arrBays:
-		_keep(_whole(_run(Part.PIT, 0.0, PitBay.FLT_WIDE, 0.0, false), kind_at(objBay.intRoad, objBay.fltFrom), objBay.intRoad, objBay.fltSide, objBay.fltFrom, objBay.fltTo, PackedVector2Array()))
+		_keep(_whole(_run(Part.PIT, 0.0, objBay.fltWide, 0.0, false), kind_at(objBay.intRoad, objBay.fltFrom), objBay.intRoad, objBay.fltSide, objBay.fltFrom, objBay.fltTo, PackedVector2Array()))
+		if objBay.vc2Wall.y > objBay.vc2Wall.x:
+			var fltWallA: float = objBay.along(objBay.vc2Wall.x)
+			var fltWallB: float = objBay.along(objBay.vc2Wall.y)
+			_keep(_whole(_run(Part.PIT_WALL, PitBay.FLT_WALL_OUT, PitBay.FLT_WALL_WIDE, PitBay.FLT_WALL_HIGH, false), Kind.TRACK, objBay.intRoad, objBay.fltSide, minf(fltWallA, fltWallB), maxf(fltWallA, fltWallB), PackedVector2Array()))
 
 
 static func is_built_up(intKind: Kind) -> bool:
@@ -413,6 +419,16 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 				_keep_round_rocks(objRoad, objRun)
 
 
+## A racetrack's kerbs and barriers, on both sides (TrackSides).
+func _furnish_track(objRoad: RoadLine, intRoad: int) -> void:
+	TrackSides.kerbs(objRoad)
+	for fltSide: float in [-1.0, 1.0]:
+		for vc2Part: Vector2 in TrackSides.kerb_parts(objRoad, fltSide):
+			_keep(_whole(_run(Part.KERBS, 0.0, TrackSides.FLT_KERB_WIDE, 0.0, false), Kind.TRACK, intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
+		for vc2Part: Vector2 in TrackSides.barrier_parts(_arrRoads, intRoad, self, fltSide):
+			_keep(_whole(_run(Part.BARRIER, TrackSides.FLT_BARRIER, TrackSides.FLT_BARRIER_WIDE, TrackSides.FLT_BARRIER_HIGH), Kind.TRACK, intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
+
+
 ## The long curves between two distances along a road: from and to.
 static func _curves(objRoad: RoadLine, fltFrom: float, fltTo: float) -> PackedVector2Array:
 	var vc2Out: PackedVector2Array = PackedVector2Array()
@@ -549,6 +565,11 @@ static func _square(fltX: float, fltZ: float) -> Vector2i:
 	return Vector2i(floori(fltX / FLT_SQUARE), floori(fltZ / FLT_SQUARE))
 
 
+## Every few points of the roads in this square: road, point, road, point...
+func points_in(vc2iSquare: Vector2i) -> PackedInt32Array:
+	return _dicSquares.get(vc2iSquare, PackedInt32Array())
+
+
 ## Puts objSpot at the nearest road to this place (world position). False when none is near.
 func find(vc3At: Vector3, objSpot: Spot) -> bool:
 	var intPoint: int = -1
@@ -621,6 +642,10 @@ func hit(objSpot: Spot, vc3From: Vector3, vc3To: Vector3, fltUp: float) -> Vecto
 		var fltFrom: float = objSpot.across(vc3From.x, vc3From.z)
 		if absf(fltFrom) > vc2Rails.x and (absf(fltTo) < vc2Rails.x + FLT_BIKE or fltFrom * fltTo < 0.0):
 			return objSpot.vc2Right * signf(fltFrom)
+	if objRoad.pit(fltSide, objSpot.fltAlong) > 0.0:
+		var vc2Pit: Vector2 = _hit_pit_wall(objSpot, objRoad, fltSide, objSpot.across(vc3From.x, vc3From.z) * fltSide, absf(fltTo), fltUp)
+		if vc2Pit != Vector2.ZERO:
+			return vc2Pit
 	var fltEdge: float = objRoad.edge(fltSide, objSpot.fltAlong)
 	var fltNow: float = absf(fltTo) - fltEdge
 	if fltNow < 0.0: # On the tarmac nothing else is in the way.
@@ -669,3 +694,14 @@ func climb(objSpot: Spot, vc3At: Vector3, fltUp: float) -> Vector3:
 ## The marker posts along one side near here: numbers that count along the road, FLT_POST_EVERY apart.
 static func post_place(intPost: int) -> float:
 	return (float(intPost) + 0.5) * FLT_POST_EVERY
+
+
+## The wall between a racetrack and its pit lane, from either side: both places are metres from the middle.
+func _hit_pit_wall(objSpot: Spot, objRoad: RoadLine, fltSide: float, fltFrom: float, fltTo: float, fltUp: float) -> Vector2:
+	var objWall: Run = part_at(objSpot, fltSide, Part.PIT_WALL)
+	if objWall == null or fltUp > objWall.fltHigh:
+		return Vector2.ZERO
+	var fltNear: float = objRoad.half(objSpot.fltAlong) + objWall.fltOut
+	if fltFrom <= fltNear + objWall.fltWide * 0.5:
+		return objSpot.vc2Right * -fltSide if fltTo > fltNear - FLT_BIKE else Vector2.ZERO
+	return objSpot.vc2Right * fltSide if fltTo < fltNear + objWall.fltWide + FLT_BIKE else Vector2.ZERO

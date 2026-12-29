@@ -142,7 +142,7 @@ func sketch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = 
 	if bolIsland:
 		IslandRoads.add(resIsland, arrRoads, arrNodes) # (After saving: it is no part of the saved file.)
 	if not bolStreets:
-		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts)
+		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts, objPlanner.dicPits)
 
 
 func _wait_for(intTask: int) -> void:
@@ -349,7 +349,7 @@ static func corner(vc3Node: Vector3, vc3A: Vector3, vc3B: Vector3, fltInside: fl
 
 # --- Routes ---
 
-func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2]) -> void:
+func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2], dicPits: Dictionary[String, Vector2]) -> void:
 	arrRoutes.clear()
 	for arrPlan: Array in arrPlans:
 		var objRoute: RoadRoute = RoadRoute.new()
@@ -365,6 +365,7 @@ func _make_routes(arrPlans: Array[Array], dicStarts: Dictionary[String, Vector2]
 		_join(objRoute)
 		if dicStarts.has(objRoute.strName):
 			_start_at(objRoute, dicStarts[objRoute.strName])
+		objRoute.vc2Pit = dicPits.get(objRoute.strName, Vector2.INF)
 		objRoute.use_pace(objPace)
 		arrRoutes.append(objRoute)
 

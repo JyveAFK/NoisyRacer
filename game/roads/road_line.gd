@@ -25,7 +25,7 @@ var intWhole: int = 0
 var fltBefore: float = 0.0
 ## A small lane among the streets of a real place: narrower, without lines, paths or lamps.
 var bolLane: bool = false
-## A racetrack: only lines along its edges, and nothing beside it but grass and trees; and how wide it is, from edge to
+## A racetrack: only lines along its edges, and beside it what TrackSides gives it; and how wide it is, from edge to
 ## edge (m). From the map file; 0 is as wide as any road.
 var bolTrack: bool = false
 var fltWide: float = 0.0
@@ -50,6 +50,9 @@ var fltGravelRight: PackedFloat32Array = PackedFloat32Array()
 ## And how wide the paving of a bay to stop in is there (m). PitBay fills them in; empty is none.
 var fltPitLeft: PackedFloat32Array = PackedFloat32Array()
 var fltPitRight: PackedFloat32Array = PackedFloat32Array()
+## A racetrack's painted kerbs, which are ridden: how wide they are there, outside the tarmac (m). TrackSides fills them in.
+var fltKerbLeft: PackedFloat32Array = PackedFloat32Array()
+var fltKerbRight: PackedFloat32Array = PackedFloat32Array()
 ## A dual carriageway: at every point half the width of the grass between its two sides (m), below
 ## RoadWidths.FLT_LEAST_RESERVE where they come together. From the map file, or from IslandRoads; empty is an ordinary road.
 var fltApart: PackedFloat32Array = PackedFloat32Array()
@@ -240,6 +243,11 @@ func gravel(fltSide: float, fltAlong: float) -> float:
 ## How wide the paving of a bay beside the tarmac is here, on the left (-1) or the right (1) (m).
 func pit(fltSide: float, fltAlong: float) -> float:
 	return _between(fltPitRight if fltSide > 0.0 else fltPitLeft, fltAlong)
+
+
+## How wide the kerb is that a racetrack has here, on the left (-1) or the right (1), beside or on its run-off (m).
+func kerb(fltSide: float, fltAlong: float) -> float:
+	return _between(fltKerbRight if fltSide > 0.0 else fltKerbLeft, fltAlong)
 
 
 ## From the middle to where what stands beside the road is measured from: past the tarmac, and the gravel or a bay (m).

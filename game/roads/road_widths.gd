@@ -253,6 +253,8 @@ static func lay_gravel(resIsland: IslandSettings, arrRoads: Array[RoadLine], arr
 		var objRoad: RoadLine = arrRoads[intRoad]
 		var intSeed: int = hash([resIsland.seed, objRoad.intWhole, roundi(objRoad.fltBefore), "gravel"])
 		_outside_bends(objRoad, intRoad, objSides, intSeed)
+		if objRoad.bolTrack:
+			TrackSides.run_off(arrRoads, intRoad, objSides)
 		for fltSide: float in [-1.0, 1.0]:
 			for intGate: int in ceili(objRoad.length() / RoadSideMesh.FLT_GATE_EVERY):
 				var fltGate: float = RoadSideMesh.gate_place(intGate, fltSide)
@@ -278,7 +280,8 @@ static func lay_gravel(resIsland: IslandSettings, arrRoads: Array[RoadLine], arr
 					var fltAt: float = float(intPoint) * objRoad.fltStep
 					var fltFar: float = maxf(vc2Bridge.x - fltAt, fltAt - vc2Bridge.y) - RoadSides.FLT_PARAPET_MORE - objRoad.fltStep
 					fltEach[intPoint] = minf(fltEach[intPoint], maxf(fltFar / 8.0, 0.0))
-		_only_in_the_country(objRoad, intRoad, objSides)
+		if not objRoad.bolTrack:
+			_only_in_the_country(objRoad, intRoad, objSides)
 		if objRoad.intWhole == INT_VIEW_ROAD:
 			_at_the_view(objRoad, resIsland)
 

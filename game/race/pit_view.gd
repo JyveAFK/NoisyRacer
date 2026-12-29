@@ -40,13 +40,13 @@ func show_for(objRoute: RoadRoute) -> void:
 	_nodCabin = null
 	if _objBay == null:
 		return
-	for intBox: int in PitBay.ARR_BOXES.size():
-		var nodBox: Node3D = _stand(scnBox, _objBay.place(PitBay.ARR_BOXES[intBox], PitBay.FLT_BOX_OUT))
+	for intBox: int in _objBay.arrBoxes.size():
+		var nodBox: Node3D = _stand(scnBox, _objBay.place(_objBay.arrBoxes[intBox], _objBay.fltBoxOut))
 		var lblNumber: Label3D = nodBox.get_node_or_null("Number") as Label3D
 		if lblNumber != null:
-			lblNumber.text = str(PitBay.ARR_BOXES.size() - intBox)
-	_nodCabin = _stand(scnCabin, _objBay.place(PitBay.VC2_CABIN.x, PitBay.VC2_CABIN.y))
-	var trnSign: Transform3D = _objBay.place(VC2_SIGN.x, PitBay.wide(VC2_SIGN.x) + VC2_SIGN.y)
+			lblNumber.text = str(_objBay.arrBoxes.size() - intBox)
+	_nodCabin = _stand(scnCabin, _objBay.place(_objBay.vc2Cabin.x, _objBay.vc2Cabin.y))
+	var trnSign: Transform3D = _objBay.place(VC2_SIGN.x, _objBay.wide(VC2_SIGN.x) + VC2_SIGN.y)
 	_stand(scnSign, Transform3D(_level(trnSign.basis), trnSign.origin))
 	for objOne: RaceEvent.Rider in nodRace.arrRiders:
 		var nodRunner: RunningRider = RunningRider.new()

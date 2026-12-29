@@ -5,6 +5,9 @@ extends RefCounted
 ## stretch past the line, without a turning, bridge, railway, roundabout or sharp bend. What stands beside the road steps
 ## back by itself, as for gravel.
 ##
+## On a racetrack whose map says where (RoadRoute.vc2Pit) it is a pit lane instead: longer, wider, and behind a wall. All
+## measures of a bay are therefore its own: the constants are those of the usual one.
+##
 ## Drop it in: you don't; RoadSides calls lay() at every start, and RoadRoute.objPit is the answer, or null where there is
 ## no room. The paving is always there. What stands on it is PitView's, and only for an event with stops.
 ##
@@ -28,6 +31,23 @@ const FLT_BEND: float = 120.0
 const FLT_JUNCTION: float = 40.0
 const FLT_BRIDGE: float = 16.0
 const FLT_RAILS: float = 6.0
+## A pit lane: the same measures, and the wall between it and the track, from and to (m into it).
+const FLT_TRACK_WIDE: float = 10.0
+const FLT_TRACK_EASE: float = 52.0
+const FLT_TRACK_LONG: float = 260.0
+const ARR_TRACK_BOXES: Array[float] = [100.0, 114.0, 128.0, 142.0]
+const FLT_TRACK_BOX_OUT: float = 7.2
+const FLT_TRACK_LANE_OUT: float = 3.8
+const VC2_TRACK_CABIN: Vector2 = Vector2(121.0, 9.35)
+const VC2_TRACK_WALL: Vector2 = Vector2(66.0, 194.0)
+const FLT_TRACK_BEND: float = 200.0
+## The wall is this far out of the tarmac's edge, so wide and high; and the line between the lane and its boxes.
+const FLT_WALL_OUT: float = 1.2
+const FLT_WALL_WIDE: float = 0.4
+const FLT_WALL_HIGH: float = 0.95
+const FLT_LINE_OUT: float = 5.7
+## It is looked for this far either way from where the map wants it (m).
+const FLT_NEAR: float = 240.0
 ## Gravel comes and goes this far from it (m).
 const FLT_GRAVEL: float = 8.0
 
@@ -40,6 +60,33 @@ var bolForward: bool = true
 ## Where along the road it begins and ends, the lower first (m).
 var fltFrom: float = 0.0
 var fltTo: float = 0.0
+## Its measures, as those above.
+var fltWide: float = FLT_WIDE
+var fltEase: float = FLT_EASE
+var fltLong: float = FLT_LONG
+var arrBoxes: Array[float] = ARR_BOXES
+var fltBoxOut: float = FLT_BOX_OUT
+var fltLaneOut: float = FLT_LANE_OUT
+var vc2Cabin: Vector2 = VC2_CABIN
+var vc2Wall: Vector2 = Vector2.ZERO
+var fltLeastBend: float = FLT_BEND
+
+
+## Is it a racetrack's pit lane?
+func is_lane() -> bool:
+	return vc2Wall.y > vc2Wall.x
+
+
+func _make_lane() -> void:
+	fltWide = FLT_TRACK_WIDE
+	fltEase = FLT_TRACK_EASE
+	fltLong = FLT_TRACK_LONG
+	arrBoxes = ARR_TRACK_BOXES
+	fltBoxOut = FLT_TRACK_BOX_OUT
+	fltLaneOut = FLT_TRACK_LANE_OUT
+	vc2Cabin = VC2_TRACK_CABIN
+	vc2Wall = VC2_TRACK_WALL
+	fltLeastBend = FLT_TRACK_BEND
 
 
 ## How far along the road this place is.
@@ -58,8 +105,8 @@ func edge(fltInto: float) -> float:
 
 
 ## How wide it is there: 0 before it and after it (m).
-static func wide(fltInto: float) -> float:
-	return FLT_WIDE * smoothstep(0.0, FLT_EASE, minf(fltInto, FLT_LONG - fltInto))
+func wide(fltInto: float) -> float:
+	return fltWide * smoothstep(0.0, fltEase, minf(fltInto, fltLong - fltInto))
 
 
 ## A place on it in the world, facing the way it is ridden and sloping with the road.
@@ -74,7 +121,8 @@ func place(fltInto: float, fltOut: float) -> Transform3D:
 func is_in(objSpot: RoadSides.Spot) -> bool:
 	var fltInto: float = into(objSpot.fltAlong)
 	var fltOut: float = objSpot.fltAcross * fltSide - objRoad.half(objSpot.fltAlong)
-	return objSpot.intRoad == intRoad and fltInto > FLT_EASE * 0.7 and fltInto < FLT_LONG - FLT_EASE * 0.7 and fltOut > 0.2 and fltOut < FLT_WIDE + 1.0
+	var fltEnds: float = vc2Wall.x if is_lane() else fltEase * 0.7
+	return objSpot.intRoad == intRoad and fltInto > fltEnds and fltInto < fltLong - fltEnds and fltOut > (FLT_WALL_OUT if is_lane() else 0.2) and fltOut < fltWide + 1.0
 
 
 ## Finds a bay for each route, and gives all of them. Two that ride the same stretch the same way share one.
@@ -85,11 +133,13 @@ static func lay(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], arrRoute
 		objEach.fltPitRight = PackedFloat32Array()
 	for objRoute: RoadRoute in arrRoutes:
 		objRoute.objPit = null
+		if objRoute.vc2Pit.is_finite() and _lay_lane(arrRoads, arrNodes, objRoute, objSides):
+			arrBays.append(objRoute.objPit)
 		var fltPast: float = VC2_SEARCH.x
 		while objRoute.objPit == null and fltPast < VC2_SEARCH.y:
-			var objNew: PitBay = _try(arrRoads, arrNodes, objRoute, fltPast, objSides)
+			var objNew: PitBay = _try(arrRoads, arrNodes, objRoute, fltPast, objSides, false)
 			for objBay: PitBay in arrBays:
-				if objNew == null or objBay.intRoad != objNew.intRoad or objBay.fltTo < objNew.fltFrom - FLT_LONG or objBay.fltFrom > objNew.fltTo + FLT_LONG:
+				if objNew == null or objBay.intRoad != objNew.intRoad or objBay.fltTo < objNew.fltFrom - FLT_LONG or objBay.fltFrom > objNew.fltTo + FLT_LONG: # (No route has both sorts.)
 					continue
 				# (Across the road from it there is no room for a second one: further on, then.)
 				var fltMoved: float = objNew.into(objBay.along(0.0))
@@ -111,20 +161,47 @@ static func lay(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], arrRoute
 	return arrBays
 
 
+## A pit lane as near as there is room to where the map wants it, or false.
+static func _lay_lane(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], objRoute: RoadRoute, objSides: RoadSides) -> bool:
+	var fltWanted: float = 0.0
+	var fltBest: float = INF
+	for intPoint: int in objRoute.vc3Points.size():
+		var fltFar: float = Vector2(objRoute.vc3Points[intPoint].x, objRoute.vc3Points[intPoint].z).distance_squared_to(objRoute.vc2Pit)
+		if fltFar < fltBest:
+			fltBest = fltFar
+			fltWanted = float(intPoint) * RoadRoute.FLT_STEP - FLT_TRACK_LONG * 0.5
+	for intTry: int in roundi(FLT_NEAR / FLT_LOOK) * 2:
+		var fltPast: float = fltWanted + float(ceili(float(intTry) * 0.5)) * FLT_LOOK * (1.0 if intTry % 2 == 0 else -1.0)
+		if fltPast < VC2_SEARCH.x or fltPast > objRoute.length() - FLT_TRACK_LONG:
+			continue
+		var objNew: PitBay = _try(arrRoads, arrNodes, objRoute, fltPast, objSides, true)
+		if objNew != null:
+			objRoute.objPit = objNew
+			objRoute.fltPit = fltPast
+			objNew._pave()
+			return true
+	push_warning("[PitBay] no room for the pit lane of %s where the map wants it" % objRoute.strName)
+	return false
+
+
 ## The bay that begins this far past the line, or null if something is in its way.
-static func _try(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], objRoute: RoadRoute, fltPast: float, objSides: RoadSides) -> PitBay:
+static func _try(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary], objRoute: RoadRoute, fltPast: float, objSides: RoadSides, bolLane: bool) -> PitBay:
 	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
 	if not objSides.find(objRoute.at(fltPast), objSpot) or not objRoute.uses(objSpot.intRoad):
 		return null
 	var objBay: PitBay = PitBay.new()
+	if bolLane:
+		objBay._make_lane()
 	objBay.intRoad = objSpot.intRoad
 	objBay.objRoad = arrRoads[objSpot.intRoad]
 	var vc3Way: Vector3 = objRoute.at(fltPast + 2.0) - objRoute.at(fltPast)
 	objBay.bolForward = Vector2(vc3Way.x, vc3Way.z).dot(objSpot.vc2Right.orthogonal()) > 0.0
 	objBay.fltSide = -1.0 if objBay.bolForward else 1.0
-	objBay.fltFrom = objSpot.fltAlong if objBay.bolForward else objSpot.fltAlong - FLT_LONG
-	objBay.fltTo = objBay.fltFrom + FLT_LONG
-	return objBay if objBay._has_room(arrNodes) else null
+	objBay.fltFrom = objSpot.fltAlong if objBay.bolForward else objSpot.fltAlong - objBay.fltLong
+	objBay.fltTo = objBay.fltFrom + objBay.fltLong
+	if not objBay._has_room(arrNodes) or (bolLane and not TrackSides._has_room(arrRoads, objBay.intRoad, objSides, objBay.fltSide, objBay.fltFrom, objBay.fltTo, objBay.fltWide)):
+		return null
+	return objBay
 
 
 func _has_room(arrNodes: Array[Dictionary]) -> bool:
@@ -136,7 +213,7 @@ func _has_room(arrNodes: Array[Dictionary]) -> bool:
 	while fltHere <= fltTo:
 		if objRoad.on_bridge(fltHere, FLT_BRIDGE) or objRoad.on_rails(fltSide, fltHere, FLT_RAILS):
 			return false
-		if absf(RoadSides._bend(objRoad, fltHere)) > 1.0 / FLT_BEND or objRoad.half(fltHere) > maxf(RoadNet.FLT_HALF_WIDTH, objRoad.fltWide * 0.5) + objRoad.own_side(fltHere) + 0.02:
+		if absf(RoadSides._bend(objRoad, fltHere)) > 1.0 / fltLeastBend or objRoad.half(fltHere) > maxf(RoadNet.FLT_HALF_WIDTH, objRoad.fltWide * 0.5) + objRoad.own_side(fltHere) + 0.02:
 			return false
 		fltHere += FLT_LOOK
 	return true

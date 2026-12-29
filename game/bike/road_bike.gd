@@ -71,6 +71,7 @@ const FLT_TOW_DROP: float = 0.98
 const INT_TOW_AHEAD: int = 3
 ## Riding help leaves the bay to the player below this speed (m/s), from so far before it (m).
 const FLT_BAY_SPEED: float = 30.0
+const FLT_LANE_SPEED: float = 45.0
 const FLT_BAY_FROM: float = 25.0
 ## This slow counts as standing in the bay: with the brake still held it rolls back a little (m/s).
 const FLT_BAY_STANDS: float = 2.5
@@ -443,12 +444,12 @@ func _help(fltDelta: float) -> void:
 
 ## The player is riding into the bay or in it, where the help would bring the bike back to the road.
 func _uses_bay(fltOwn: float) -> bool:
-	if objNeeds == null or objRoute.objPit == null or fltSpeed > FLT_BAY_SPEED:
+	if objNeeds == null or objRoute.objPit == null or fltSpeed > (FLT_LANE_SPEED if objRoute.objPit.is_lane() else FLT_BAY_SPEED):
 		return false
 	var fltInto: float = wrapf(fltAlong - objRoute.fltPit, -objRoute.length() * 0.5, objRoute.length() * 0.5)
-	if fltInto < -FLT_BAY_FROM or fltInto > PitBay.FLT_LONG:
+	if fltInto < -FLT_BAY_FROM or fltInto > objRoute.objPit.fltLong:
 		return false
-	return fltAcross < -objRoute.objPit.edge(fltInto) + 0.5 or (fltOwn < -0.03 and fltInto < PitBay.FLT_LONG - PitBay.FLT_EASE)
+	return fltAcross < -objRoute.objPit.edge(fltInto) + 0.5 or (fltOwn < -0.03 and fltInto < (objRoute.objPit.vc2Wall.x if objRoute.objPit.is_lane() else PitBay.FLT_LONG - PitBay.FLT_EASE))
 
 
 ## Rides by itself on this line, but round whoever is in the way, or behind them where there is no room.
@@ -712,9 +713,9 @@ func _off_tarmac(vc3At: Vector3, fltHere: float) -> float:
 	return absf(_across(vc3At, fltHere)) - RoadNet.FLT_HALF_WIDTH
 
 
-## How far beyond the tarmac of a road, or beyond the bay to stop in beside it, somebody this far across it is; below 0 is on it (m).
+## How far beyond the tarmac of a road, or beyond the bay to stop in or the kerb of a racetrack beside it, somebody this far across it is; below 0 is on it (m).
 static func _off_paved(objRoad: RoadLine, fltAcrossRoad: float, fltAlongRoad: float) -> float:
-	return absf(fltAcrossRoad) - objRoad.half(fltAlongRoad) - objRoad.pit(signf(fltAcrossRoad), fltAlongRoad)
+	return absf(fltAcrossRoad) - objRoad.half(fltAlongRoad) - maxf(objRoad.pit(signf(fltAcrossRoad), fltAlongRoad), objRoad.kerb(signf(fltAcrossRoad), fltAlongRoad))
 
 
 ## How far in from the edge of the kerbed grass in the middle of a dual carriageway a place near this one is, or 0 if it
@@ -743,7 +744,7 @@ func _feel_gravel(fltDelta: float) -> void:
 	var fltAcrossNow: float = _objSpot.across(vc3At.x, vc3At.z)
 	var objRoad: RoadLine = _objNet.arrRoads[_objSpot.intRoad]
 	var fltOff: float = absf(fltAcrossNow) - objRoad.half(_objSpot.fltAlong)
-	if fltOff > 0.0 and fltOff < objRoad.gravel(signf(fltAcrossNow), _objSpot.fltAlong):
+	if fltOff > objRoad.kerb(signf(fltAcrossNow), _objSpot.fltAlong) and fltOff < objRoad.gravel(signf(fltAcrossNow), _objSpot.fltAlong):
 		bolOnGravel = true
 		fltSpeed = move_toward(fltSpeed, minf(fltSpeed, 4.0), FLT_GRAVEL_DRAG * fltDelta)
 

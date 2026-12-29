@@ -194,17 +194,18 @@ static func advice(nodRace: RaceEvent) -> String:
 	var objRoute: RoadRoute = nodRace.objRoute
 	var fltTo: float = fposmod(objRoute.fltPit - nodBike.fltAlong, objRoute.length())
 	var intAfter: int = roundi((nodRace.objPlayer.progress() + fltTo - objRoute.fltPit) / objRoute.length()) # Laps done by then.
+	var strBay: String = "pit lane" if objRoute.objPit.is_lane() else "pit bay"
 	if intAfter < 1 or intAfter >= nodRace.intLaps:
 		return "Out of fuel: slowly on to the finish" if objNeeds.is_empty() else ""
 	if objNeeds.is_empty():
-		return "Out of fuel: slowly on to the pit bay, just past the line"
-	var bolMust: bool = objNeeds.laps_left() < minf(float(nodRace.intLaps - intAfter), 1.0) + fltTo / objRoute.length()
+		return "Out of fuel: slowly on to the pit bay, just past the line" if not objRoute.objPit.is_lane() else "Out of fuel: slowly on to the pit lane in %s" % _far(fltTo)
+	var bolMust: bool = objNeeds.laps_left() < minf(float(nodRace.intLaps - intAfter) - objNeeds.fltPart, 1.0) + fltTo / objRoute.length()
 	if fltTo > FLT_SOON and not (bolMust and fltTo < FLT_SOON * 3.0):
 		return ""
 	if bolMust:
-		return "Stop for fuel: pit bay on the left in %s" % _far(fltTo)
-	if objNeeds.laps_left() - fltTo / objRoute.length() < float(nodRace.intLaps - intAfter) or objNeeds.fltWear > FLT_WORN or objNeeds.fltToilet > RideNeeds.FLT_PRESSING:
-		return "Pit bay on the left in %s" % _far(fltTo)
+		return "Stop for fuel: %s on the left in %s" % [strBay, _far(fltTo)]
+	if objNeeds.laps_left() - fltTo / objRoute.length() < float(nodRace.intLaps - intAfter) - objNeeds.fltPart or objNeeds.fltWear > FLT_WORN or objNeeds.fltToilet > RideNeeds.FLT_PRESSING:
+		return "%s on the left in %s" % [strBay.capitalize(), _far(fltTo)]
 	return ""
 
 

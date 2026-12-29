@@ -80,6 +80,8 @@ var arrRoads: Array[RoadLine] = []
 var arrRoutes: Array[Array] = []
 ## Where some of them start, by name (x, z). The others start at their first road.
 var dicStarts: Dictionary[String, Vector2] = {}
+## And where a racetrack wants its pit lane (x, z).
+var dicPits: Dictionary[String, Vector2] = {}
 ## These are all the streets of a real place, for free riding (PlacePlanner), without routes; and where a ride may
 ## start on them: {"name", "at": Vector2, "way": Vector2}.
 var bolStreets: bool = false

@@ -417,9 +417,9 @@ func _check_needs(nodMain: Main) -> void:
 	_expect(nodRace.bolStops and objNeeds.fltFuel == 1.0 and objNeeds.enmTyre == RideNeeds.suits(nodBike.fltSurface), "three laps with stops: a full tank and %s" % RideNeeds.ARR_TYRE_NAMES[objNeeds.enmTyre].to_lower())
 	# In the last box, with each job held on to.
 	var objBay: PitBay = nodBike.objRoute.objPit
-	_stand_in(nodMain, PitBay.ARR_BOXES[3], PitBay.FLT_BOX_OUT)
+	_stand_in(nodMain, objBay.arrBoxes[3], objBay.fltBoxOut)
 	_frame(nodMain)
-	_expect(nodBike.is_in_bay() and nodBike.fltGrip > 0.99 and absf(nodBike.global_position.y - (objBay.place(PitBay.ARR_BOXES[3], PitBay.FLT_BOX_OUT).origin.y)) < 0.1, "the bay is level with the road and holds like it")
+	_expect(nodBike.is_in_bay() and nodBike.fltGrip > 0.99 and absf(nodBike.global_position.y - (objBay.place(objBay.arrBoxes[3], objBay.fltBoxOut).origin.y)) < 0.1, "the bay is level with the road and holds like it")
 	objNeeds.fltFuel = 0.0
 	objNeeds.fltWear = 1.0
 	objNeeds.fltToilet = 1.0
@@ -437,7 +437,7 @@ func _check_needs(nodMain: Main) -> void:
 		_expect(bolDone and absf(fltTook - float(arrJob[1])) < 0.1 and nodBike.global_position.distance_to(vc3At) < 0.3, "%s in %.1f s, held still against the throttle" % [arrJob[2], fltTook])
 		if int(arrJob[0]) in [RideNeeds.Job.ROAD_TYRES, RideNeeds.Job.WET_TYRES]:
 			_expect(nodBike.fltTyreHeat < 0.1, "     and they are cold")
-		_stand_in(nodMain, PitBay.ARR_BOXES[3], PitBay.FLT_BOX_OUT)
+		_stand_in(nodMain, objBay.arrBoxes[3], objBay.fltBoxOut)
 		_frame(nodMain)
 	_expect(objNeeds.intStops == 1, "all of that was one stop")
 	# Letting go: tyres keep what is done, the way to the toilet is walked back.
@@ -489,6 +489,7 @@ func _stand_in(nodMain: Main, fltInto: float, fltOut: float) -> void:
 	var trnAt: Transform3D = nodMain.nodBike.objRoute.objPit.place(fltInto, fltOut)
 	trnAt.origin = trnAt.origin - Vector3(nodMain.nodTerrain.get_origin().x, 0.0, nodMain.nodTerrain.get_origin().y)
 	nodMain.nodBike.fltAlong = nodMain.nodBike.objRoute.fltPit + fltInto
+	nodMain.nodBike._fltOffAlong = nodMain.nodBike.fltAlong # (Or it is put back for having left something out.)
 	nodMain.nodBike.place(Transform3D(Basis.looking_at(Vector3(-trnAt.basis.z.x, 0.0, -trnAt.basis.z.z)), trnAt.origin))
 
 
@@ -522,7 +523,7 @@ func _check_stops(nodMain: Main, fltSkill: float) -> void:
 			if nodOne._bolServed and not arrStood[intRider]:
 				arrAfter[intRider].append(nodOne.intLap - 1)
 				if OS.get_cmdline_user_args().has("--told"):
-					print("[race_check]      %s stops after %d laps in box %d (%.1f m aside, %.1f past it), fuel %.2f wear %.2f toilet %.2f, at %.0f s" % [nodRace.arrRiders[intRider].strName, nodOne.intLap - 1, nodOne.objStop.intBox, nodOne.fltAcross, nodOne.fltAlong - nodOne.objRoute.fltPit - PitBay.ARR_BOXES[nodOne.objStop.intBox], nodOne.objNeeds.fltFuel, nodOne.objNeeds.fltWear, nodOne.objNeeds.fltToilet, fltClock])
+					print("[race_check]      %s stops after %d laps in box %d (%.1f m aside, %.1f past it), fuel %.2f wear %.2f toilet %.2f, at %.0f s" % [nodRace.arrRiders[intRider].strName, nodOne.intLap - 1, nodOne.objStop.intBox, nodOne.fltAcross, nodOne.fltAlong - nodOne.objRoute.fltPit - nodOne.objRoute.objPit.arrBoxes[nodOne.objStop.intBox], nodOne.objNeeds.fltFuel, nodOne.objNeeds.fltWear, nodOne.objNeeds.fltToilet, fltClock])
 			arrStood[intRider] = nodOne.is_in_bay() and (arrStood[intRider] or nodOne._bolServed)
 	var dicLaps: Dictionary[int, bool] = {}
 	var arrTold: Array[String] = []

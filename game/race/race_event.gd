@@ -227,9 +227,14 @@ static func can_stop(intOfLaps: int) -> bool:
 	return intOfLaps >= INT_STOP_LAPS
 
 
+## How much of a lap past the line the stop is, if that is enough to matter: a racetrack's pit lane.
+func _pit_part() -> float:
+	return objRoute.fltPit / objRoute.length() if objRoute.objPit != null and objRoute.objPit.is_lane() else 0.0
+
+
 ## Everybody starts with a full tank and new tyres for the road as it is. The rivals share the laps to stop on among them.
 func _fill_up() -> void:
-	var intStopLaps: Array = Array(PitStop.laps_for(intLaps))
+	var intStopLaps: Array = Array(PitStop.laps_for(intLaps, _pit_part()))
 	intStopLaps.shuffle()
 	for intRider: int in arrRiders.size():
 		var nodRides: RoadBike = arrRiders[intRider].nodRides
@@ -238,7 +243,7 @@ func _fill_up() -> void:
 		objNeeds.fltWornGrip = fltWornGrip
 		objNeeds.fltTyresLast = fltTyresLast
 		objNeeds.fltPressingAt = fltPressingAt
-		objNeeds.setup(objRoute.length(), intLaps, nodBike.fltSurface)
+		objNeeds.setup(objRoute.length(), intLaps, nodBike.fltSurface, _pit_part())
 		arrRiders[intRider].objNeeds = objNeeds
 		nodRides.objNeeds = objNeeds
 		nodRides.objStop = PitStop.new()

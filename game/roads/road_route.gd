@@ -88,6 +88,8 @@ var objPace: Pace = Pace.new()
 ## The bay to stop in, a little way past the line, or null; and how far round the route it begins (m).
 var objPit: PitBay = null
 var fltPit: float = 0.0
+## Where a racetrack wants its pit lane (x, z), if its map says so.
+var vc2Pit: Vector2 = Vector2.INF
 ## The racing line, at every point: metres right of the middle. Empty without one.
 var fltShift: PackedFloat32Array = PackedFloat32Array()
 
