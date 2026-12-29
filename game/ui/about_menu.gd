@@ -20,6 +20,8 @@ const ARR_OWN: Array[String] = [
 	"The island, its roads and the names on them are invented. The bikes, houses, trees and everything else to see are the game's own, drawn in code.",
 	"The sounds are the game's own too, worked out from nothing: no recordings yet.",
 	"The Japanese writing on the signs of Tokyo's streets was drawn with Noto Sans JP, © Adobe, SIL Open Font License 1.1 (openfontlicense.org).",
+	"The random numbers in the terrain's ground textures and tree colours follow \"Hash Functions for GPU Rendering\" by Mark Jarzynski and Marc Olano, Journal of Computer Graphics Techniques 9(3), 2020 (jcgt.org/published/0009/03/02).",
+	"The fine pattern that trees fade with is interleaved gradient noise, from Jorge Jimenez's talk \"Next Generation Post Processing in Call of Duty: Advanced Warfare\", 2014 (iryoku.com).",
 ]
 
 var _boxText: VBoxContainer
