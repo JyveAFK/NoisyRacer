@@ -37,6 +37,8 @@ extends Node3D
 ## very tightly, and keeps rolling while it is steered hard, even on the brakes: straighten up to stop.
 ## Tyres hold less on a wet road (set fltSurface as it gets wet) and, with bolTyreWarmth on, while they are cold:
 ## riding hard warms them, gentle riding and water cool them. hold() is what is left of their grip.
+## In a banked bend (set fltCamber to how the road tilts under it) the road holds it as well, so it can lean further
+## and go round faster.
 ## Slowing down into such a turn the rider stands on the pegs; pulling away, the rider stays seated. A grass bank slows it and steers it back, unless hit hard.
 ## It leaves the ground wherever the road drops away faster than gravity pulls it down.
 ##
@@ -226,6 +228,7 @@ var fltAir: float = 0.0                         # metres off the ground
 var fltAirTime: float = 0.0                     # of this jump, or of the last one (s)
 var fltGrip: float = 1.0                        # what cbGrip gave last
 var fltSurface: float = 1.0                     # share of the grip the weather leaves: 1 on a dry road. Set it from outside
+var fltCamber: float = 0.0                      # radians the road falls to the bike's right: a banked bend helps it round. Set it from outside
 var fltTyreHeat: float = 0.0                    # 0 cold .. 1 ready (bolTyreWarmth)
 var fltBank: float = 0.0                        # how far up a bank, 0 .. 1 (cbBank)
 var fltWheelie: float = 0.0                     # radians the front is up
@@ -408,7 +411,27 @@ func hold() -> float:
 ## The furthest it can lean on tarmac now without letting go (radians). A sidecar differs from side to side: below 0
 ## asks for the left, above 0 for the right.
 func most_lean(fltSide: float = 0.0) -> float:
-	return minf(deg_to_rad(fltMaxLeanDeg), atan(fltTyreGrip * hold() * 0.95 * side_hold(fltSide) / FLT_GRAVITY))
+	return minf(_lean_limit(fltSide), atan(maxf(fltTyreGrip * hold() * 0.95 * side_hold(fltSide) / FLT_GRAVITY + _bank_help(fltSide), 0.05)))
+
+
+## The furthest it can lean to this side before it touches the road.
+func _lean_limit(fltSide: float) -> float:
+	return minf(deg_to_rad(fltMaxLeanDeg) + fltCamber * signf(fltSide), deg_to_rad(80.0))
+
+
+## What a tilted road adds to its grip to this side, as a share of gravity; below 0 it takes some away.
+func _bank_help(fltSide: float) -> float:
+	return tan(fltCamber) * signf(fltSide)
+
+
+## How hard its tyres have to hold it sideways now (m/s2): on a tilted road it does part of that itself.
+func side_pull() -> float:
+	return FLT_GRAVITY * absf(tan(fltLean) - tan(fltCamber))
+
+
+## How far over it is, of the furthest it goes, 0 to 1.
+func lean_share() -> float:
+	return clampf(absf(fltLean) / _lean_limit(fltLean), 0.0, 1.0)
 
 
 ## Sidecar: the share of its grip it can turn with to this side now, as the passenger has got across to it.
@@ -494,14 +517,14 @@ func _feel_grip() -> float:
 ## but coming onto grass already leaned over is another matter.
 func _lean(fltDelta: float) -> void:
 	var fltFast: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
-	var fltMost: float = minf(deg_to_rad(fltMaxLeanDeg), atan(fltSpeed * fltSpeed / (_tightest() * FLT_GRAVITY)))
-	fltMost = minf(fltMost, atan(fltTyreGrip * hold() * fltGrip * 0.95 * side_hold(fltSteer) / FLT_GRAVITY))
+	var fltMost: float = minf(_lean_limit(fltSteer), atan(fltSpeed * fltSpeed / (_tightest() * FLT_GRAVITY)))
+	fltMost = minf(fltMost, atan(maxf(fltTyreGrip * hold() * fltGrip * 0.95 * side_hold(fltSteer) / FLT_GRAVITY + _bank_help(fltSteer), 0.05)))
 	var fltRate: float = deg_to_rad(lerpf(fltLeanRateDeg, fltFastLeanRateDeg, fltFast)) * (1.0 if bolGrounded else 0.35)
 	var fltWanted: float = fltSteer * fltMost
 	if fltBank > 0.0 and fltWanted * _vc3Bank.dot(forward().cross(Vector3.UP)) < 0.0: # No room to lean into the bank.
 		fltWanted *= lerpf(1.0, 0.3, fltBank)
 	# (A bank holds the tyres up, where flat grass would let them go.)
-	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and FLT_GRAVITY * tan(absf(fltLean)) > fltTyreGrip * hold() * fltGrip * 1.12
+	var bolSliding: bool = bolGrounded and fltBank <= 0.0 and fltSpeed > 8.0 and side_pull() > fltTyreGrip * hold() * fltGrip * 1.12
 	if bolSliding and not bolSidecar: # A sliding bike is slow to pick up.
 		fltRate *= 0.35
 	# Eased as it gets there, so it settles instead of stopping dead.
@@ -522,7 +545,7 @@ func _lean(fltDelta: float) -> void:
 func _warm_tyres(fltDelta: float) -> void:
 	var fltUsed: float = 0.0
 	if bolGrounded and fltSpeed > 1.0:
-		fltUsed = clampf(Vector2(FLT_GRAVITY * tan(fltLean), _fltPull).length() / fltTyreGrip, 0.0, 1.0)
+		fltUsed = clampf(Vector2(side_pull(), _fltPull).length() / fltTyreGrip, 0.0, 1.0)
 	var fltCools: float = fltTyreHeat / fltCoolTime * (0.3 + absf(fltSpeed) / fltTopSpeed) * (1.0 + fltWaterCools * (1.0 - fltSurface))
 	fltTyreHeat = clampf(fltTyreHeat + (fltUsed / fltWarmTime - fltCools) * fltDelta, 0.0, 1.0)
 
@@ -563,7 +586,7 @@ func _drive(fltDelta: float) -> void:
 	if bolSidecar:
 		fltHold += fltSlideDrag * absf(fltSlide) / maxf(deg_to_rad(fltSlideDeg), 0.01)
 	# What turning leaves over for the brakes.
-	var fltTurning: float = clampf(FLT_GRAVITY * tan(absf(fltLean)) / maxf(fltTyreGrip * hold() * fltGrip, 0.1), 0.0, 0.97)
+	var fltTurning: float = clampf(side_pull() / maxf(fltTyreGrip * hold() * fltGrip, 0.1), 0.0, 0.97)
 	if fltBrake > 0.0 and fltThrottle < 0.05 and fltSpeed < 0.6:
 		fltSpeed = move_toward(fltSpeed, -1.8 * fltBrake, 3.0 * fltDelta) # Feet down, walking it back.
 		_fltPull = 0.0
@@ -784,7 +807,7 @@ func _pose(fltDelta: float) -> void:
 	nodModel.position.y = lerpf(nodModel.position.y, _vc3Bank.y if not bolCrashed else 0.0, _ease(14.0, fltDelta))
 	fltShownLean = fltLean * lerpf(fltSlowLean, 1.0, smoothstep(fltSlowSpeed, fltFullLeanSpeed, absf(fltSpeed)))
 	if bolSidecar: # It only rolls a little, outwards, and its tail slides out with the throttle.
-		fltShownLean = fltLean * -0.045
+		fltShownLean = fltLean * -0.045 + fltCamber
 		var fltOut: float = fltLean / deg_to_rad(fltMaxLeanDeg) * fltThrottle * smoothstep(8.0, 22.0, fltSpeed) if bolGrounded and not bolCrashed else 0.0
 		fltSlide = lerpf(fltSlide, deg_to_rad(fltSlideDeg) * fltOut, _ease(5.0, fltDelta))
 	var fltShare: float = clampf(absf(fltSpeed) / fltTopSpeed, 0.0, 1.0)
@@ -798,7 +821,7 @@ func _pose(fltDelta: float) -> void:
 	# The front lifts under hard acceleration and over a crest, and dives under the brakes.
 	var fltLift: float = 0.0
 	if bolGrounded and not bolSidecar:
-		fltLift = deg_to_rad(16.0) * smoothstep(6.0, 9.5, _fltPull) * (1.0 - absf(fltLean) / deg_to_rad(fltMaxLeanDeg))
+		fltLift = deg_to_rad(16.0) * smoothstep(6.0, 9.5, _fltPull) * (1.0 - lean_share())
 	elif not bolGrounded:
 		fltLift = clampf(deg_to_rad(4.0) + fltThrottle * deg_to_rad(7.0) - fltAirTime * 0.05, -0.1, 0.25)
 	if bolGrounded: # As in a jump already, before the wheels leave the road, or it looks late. Not at walking pace, off a kerb.
@@ -809,7 +832,7 @@ func _pose(fltDelta: float) -> void:
 	nodModel.pose({
 		"lean": model_lean(), "slope": fltSlope, "wheelie": fltWheelie, "dip": _fltDip,
 		"dive": clampf(-_fltPull / fltBraking, 0.0, 1.0), "steer": fltSteer,
-		"tuck": smoothstep(0.35, 0.75, fltShare) * (1.0 - absf(fltLean) / deg_to_rad(fltMaxLeanDeg)) * (1.0 - fltBrake),
+		"tuck": smoothstep(0.35, 0.75, fltShare) * (1.0 - lean_share()) * (1.0 - fltBrake),
 		"speed": fltSpeed, "air": not bolGrounded,
 		"standing": bolStanding, "passenger": fltPassenger, "slide": fltSlide,
 	}, fltDelta)
@@ -831,7 +854,7 @@ func _place_camera(fltDelta: float) -> void:
 		nodCamera.global_transform = Transform3D(bscLook, nodModel.eyes())
 		return
 	# In close for a corner, before it arrives if the game says so; back out along a straight.
-	var fltClose: float = absf(fltLean) / deg_to_rad(fltMaxLeanDeg)
+	var fltClose: float = lean_share()
 	if cbCorner.is_valid():
 		fltClose = maxf(fltClose, float(cbCorner.call()))
 	var fltRate: float = 2.2 if fltClose > _fltCloseness else 0.8

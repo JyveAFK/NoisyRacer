@@ -526,7 +526,8 @@ func _place(fltSide: float, fltAlong: float, fltOut: float, fltUp: float) -> Vec
 	var intPoint: int = mini(floori(fltPoint), _objRoad.vc3Points.size() - 2)
 	var vc3Right: Vector3 = _right_at(intPoint).lerp(_right_at(intPoint + 1), fltPoint - float(intPoint))
 	vc3Right = _objRoad.swing(vc3Right, fltAlong)
-	return _objRoad.at(fltAlong) + vc3Right * (fltSide * (_objRoad.edge(fltSide, fltAlong) + fltOut)) + Vector3(0.0, fltUp, 0.0) - vc3Middle
+	var fltAcross: float = fltSide * (_objRoad.edge(fltSide, fltAlong) + fltOut)
+	return _objRoad.at(fltAlong) + vc3Right * fltAcross + Vector3(0.0, fltUp + _objRoad.rise(fltAcross, fltAlong), 0.0) - vc3Middle
 
 
 ## The same sideways as RoadView gives the tarmac, so that the edges meet.

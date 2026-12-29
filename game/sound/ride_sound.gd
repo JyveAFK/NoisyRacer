@@ -384,7 +384,7 @@ static func sliding(nodBike: MotorbikeController) -> float:
 	if nodBike.bolSidecar:
 		return clampf(absf(nodBike.fltSlide) / maxf(deg_to_rad(nodBike.fltSlideDeg), 0.01), 0.0, 1.0) * 0.6
 	var fltHolds: float = maxf(nodBike.fltTyreGrip * nodBike.hold() * nodBike.fltGrip, 0.1)
-	var fltAside: float = MotorbikeController.FLT_GRAVITY * tan(absf(nodBike.fltLean)) / fltHolds
+	var fltAside: float = nodBike.side_pull() / fltHolds
 	var fltBraking: float = nodBike.fltBrake * minf(nodBike.fltBraking / fltHolds, 1.0) * 0.8
 	return smoothstep(VC2_SLIDE.x, VC2_SLIDE.y, Vector2(fltAside, fltBraking).length())
 

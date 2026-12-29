@@ -53,6 +53,11 @@ var fltPitRight: PackedFloat32Array = PackedFloat32Array()
 ## A racetrack's painted kerbs, which are ridden: how wide they are there, outside the tarmac (m). TrackSides fills them in.
 var fltKerbLeft: PackedFloat32Array = PackedFloat32Array()
 var fltKerbRight: PackedFloat32Array = PackedFloat32Array()
+## A banked bend: at every point how much it falls to its right for each metre across (below 0 to its left). Its middle line
+## already has the height it gives there; see rise(). And where those bends are, from and to (m). TrackSides.bank() fills
+## them in; empty is level across.
+var fltBank: PackedFloat32Array = PackedFloat32Array()
+var vc2Banks: PackedVector2Array = PackedVector2Array()
 ## A dual carriageway: at every point half the width of the grass between its two sides (m), below
 ## RoadWidths.FLT_LEAST_RESERVE where they come together. From the map file, or from IslandRoads; empty is an ordinary road.
 var fltApart: PackedFloat32Array = PackedFloat32Array()
@@ -248,6 +253,20 @@ func pit(fltSide: float, fltAlong: float) -> float:
 ## How wide the kerb is that a racetrack has here, on the left (-1) or the right (1), beside or on its run-off (m).
 func kerb(fltSide: float, fltAlong: float) -> float:
 	return _between(fltKerbRight if fltSide > 0.0 else fltKerbLeft, fltAlong)
+
+
+## How much it falls to its right for each metre across here (below 0 to its left).
+func bank(fltAlong: float) -> float:
+	return _between(fltBank, fltAlong)
+
+
+## How much higher than its middle it is this far to the right of that (m), if it is banked. Beside the tarmac it is
+## level again, as high as the edge.
+func rise(fltAcross: float, fltAlong: float) -> float:
+	if fltBank.is_empty():
+		return 0.0
+	var fltHalf: float = half(fltAlong)
+	return -bank(fltAlong) * clampf(fltAcross, -fltHalf, fltHalf)
 
 
 ## From the middle to where what stands beside the road is measured from: past the tarmac, and the gravel or a bay (m).

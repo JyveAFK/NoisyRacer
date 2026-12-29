@@ -138,7 +138,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 		var fltHalf: float = objRoad.half(fltAt)
 		var vc3Along: Vector3 = (objRoad.at(fltAt + objRoad.fltStep) - objRoad.at(fltAt - objRoad.fltStep)).normalized()
 		var vc3Right: Vector3 = objRoad.swing(Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized(), fltAt)
-		var vc3Up: Vector3 = vc3Right.cross(vc3Along)
+		var vc3Up: Vector3 = (vc3Right - Vector3(0.0, objRoad.bank(fltAt), 0.0)).cross(vc3Along).normalized()
 		# What is painted from here to the next cut. Where that changes the row is there twice, so that
 		# one never blends into the other.
 		var colNext: Color = colLast
@@ -154,7 +154,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 			for intSide: int in 4:
 				var fltAcross: float = [-fltHalf - 0.12, -fltHalf, fltHalf, fltHalf + 0.12][intSide]
 				var fltDown: float = FLT_SKIRT if intSide == 0 or intSide == 3 else 0.0
-				vc3Vertices.append(objRoad.at(fltAt) - vc3Middle + vc3Right * fltAcross - Vector3(0.0, fltDown, 0.0))
+				vc3Vertices.append(objRoad.at(fltAt) - vc3Middle + vc3Right * fltAcross + Vector3(0.0, objRoad.rise(fltAcross, fltAt) - fltDown, 0.0))
 				vc3Normals.append(vc3Up)
 				vc2Uvs.append(Vector2(fltAcross, fltAt))
 				colPaint.append(colHere if not objRoad.bolLane else Color(colHere.r, 0.0, 0.0, 0.0))

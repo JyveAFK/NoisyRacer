@@ -541,6 +541,7 @@ func step(fltDelta: float) -> void:
 		return
 	var vc3Before: Vector3 = nodTerrain.to_world(global_position)
 	_objSides.find(vc3Before, _objSpot)
+	fltCamber = _feel_bank_tilt()
 	super(fltDelta)
 	_feel_gravel(fltDelta)
 	_look_after(fltDelta)
@@ -587,7 +588,7 @@ func _look_after(fltDelta: float) -> void:
 		if not _bolInBay:
 			objNeeds.leave()
 		if not bolCrashed:
-			var fltCornering: float = FLT_GRAVITY * tan(absf(fltLean)) / maxf(fltTyreGrip * hold(), 0.1)
+			var fltCornering: float = side_pull() / maxf(fltTyreGrip * hold(), 0.1)
 			objNeeds.ride(absf(fltSpeed) * fltDelta, fltThrottle, maxf(fltCornering, fltBrake), fltSurface, fltDelta)
 		return
 	var bolTyres: bool = intPitJob == RideNeeds.Job.ROAD_TYRES or intPitJob == RideNeeds.Job.WET_TYRES
@@ -665,9 +666,9 @@ func _height(fltX: float, fltZ: float) -> float:
 			return objRoute.at(fltHere).y + RoadSides.FLT_PATH_HIGH * clampf(fltOn / 0.15, 0.0, 1.0)
 		var fltOff: float = _off_tarmac(vc3At, fltHere)
 		if fltOff > 0.0 and _is_on_bridge(fltOff): # The strip as far as its walls: the land is far below.
-			return objRoute.at(fltHere).y
+			return objRoute.at(fltHere).y + _rise(vc3At)
 		if fltOff < maxf(1.0, _path_beside(vc3At)):
-			var fltRoad: float = objRoute.at(fltHere).y
+			var fltRoad: float = objRoute.at(fltHere).y + _rise(vc3At)
 			var fltPath: float = _path_beside(vc3At)
 			if fltPath > 0.0 and fltOff > 0.0: # Up a kerb and along the path.
 				return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOff / 0.15, 0.0, 1.0)
@@ -691,13 +692,44 @@ func _height_by_road(vc3At: Vector3) -> float:
 		return objRoad.smooth(fltHere).y
 	if fltOff >= maxf(1.0, fltPath):
 		return fltLand
-	var fltRoad: float = objRoad.smooth(fltHere).y
+	var fltRoad: float = objRoad.smooth(fltHere).y + _rise(vc3At)
 	var fltOn: float = _on_reserve(vc3At)
 	if fltOn > 0.0:
 		return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOn / 0.15, 0.0, 1.0)
 	if fltPath > 0.0 and fltOff > 0.0:
 		return fltRoad + RoadSides.FLT_PATH_HIGH * clampf(fltOff / 0.15, 0.0, 1.0)
 	return fltRoad if fltOff <= 0.0 else lerpf(fltRoad, fltLand, fltOff)
+
+
+## So far beyond the edge of a banked bend it no longer helps the bike round (m).
+const FLT_BANK_ENDS: float = 1.5
+
+
+## In a banked bend: how much higher than its middle the road is at this place in the world, near the bike (m).
+func _rise(vc3At: Vector3) -> float:
+	if _objSpot.intRoad < 0 or _objNet.arrRoads[_objSpot.intRoad].fltBank.is_empty():
+		return 0.0
+	var fltAhead: float = (Vector2(vc3At.x, vc3At.z) - _objSpot.vc2Middle).dot(_objSpot.vc2Right.orthogonal())
+	return _objNet.arrRoads[_objSpot.intRoad].rise(_objSpot.across(vc3At.x, vc3At.z), _objSpot.fltAlong + fltAhead)
+
+
+## How high the road is beside this place near the bike, given as the bike's own places are.
+func _road_height(vc3Here: Vector3) -> float:
+	return _objSpot.fltRoadHeight + _rise(nodTerrain.to_world(vc3Here))
+
+
+## How the road under it tilts.
+func _feel_bank_tilt() -> float:
+	if not bolGrounded or bolCrashed or _objSpot.intRoad < 0:
+		return 0.0
+	var objRoad: RoadLine = _objNet.arrRoads[_objSpot.intRoad]
+	var vc3Here: Vector3 = nodTerrain.to_world(global_position)
+	if objRoad.fltBank.is_empty():
+		return 0.0
+	# (All of it on the kerbs too, or a bike that cuts in would lose its grip at once.)
+	var fltShare: float = 1.0 - clampf(_off_paved(objRoad, _objSpot.across(vc3Here.x, vc3Here.z), _objSpot.fltAlong) / FLT_BANK_ENDS, 0.0, 1.0)
+	var vc2Along: Vector2 = _objSpot.vc2Right.orthogonal()
+	return atan(objRoad.bank(_objSpot.fltAlong) * fltShare * (forward().x * vc2Along.x + forward().z * vc2Along.y))
 
 
 ## Is a place this far off the tarmac still on a bridge that the bike is on?
@@ -765,13 +797,13 @@ func _wall_at(vc3From: Vector3, vc3To: Vector3) -> Vector3:
 		var vc2Back: Vector2 = objJunction.hit(nodTerrain.to_world(vc3From), vc3World, vc3From.y - objJunction.vc3At.y)
 		if vc2Back != Vector2.ZERO:
 			return Vector3(vc2Back.x, 0.0, vc2Back.y)
-	var vc2Out: Vector2 = _objSides.hit(_objSpot, nodTerrain.to_world(vc3From), nodTerrain.to_world(vc3To), vc3From.y - _objSpot.fltRoadHeight)
+	var vc2Out: Vector2 = _objSides.hit(_objSpot, nodTerrain.to_world(vc3From), nodTerrain.to_world(vc3To), vc3From.y - _road_height(vc3From))
 	return Vector3(vc2Out.x, 0.0, vc2Out.y)
 
 
 ## Grass banks are ridden, not hit.
 func _bank_at(vc3From: Vector3, vc3To: Vector3) -> Vector3:
-	return _objSides.climb(_objSpot, nodTerrain.to_world(vc3To), vc3From.y - _objSpot.fltRoadHeight)
+	return _objSides.climb(_objSpot, nodTerrain.to_world(vc3To), vc3From.y - _road_height(vc3From))
 
 
 ## Marker posts: a slight clip of one costs a little speed; hitting it squarely, or a second one
