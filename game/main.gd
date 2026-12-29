@@ -28,6 +28,7 @@ signal route_changed(objRoute: RoadRoute, intClosed: int)
 @export var nodGhost: GhostRider
 @export var nodFriend: FriendGhost
 @export var nodShare: GhostShare
+@export var nodLive: LiveRide
 @export var nodStats: RideStats
 @export var nodRace: RaceEvent
 @export var nodRoads: RoadView
@@ -97,6 +98,8 @@ var _cbReady: Callable = Callable()
 var _intTrees: int = 0
 ## And the map file, or "" for the island.
 var _strPlace: String = ""
+## When that file was last changed: a newer one of the same name has to be loaded.
+var _intPlaceTime: int = 0
 var _fltShadows: float = 0.0
 var _fltCast: float = 0.0
 var _fltSunShade: float = 0.0
@@ -156,6 +159,7 @@ func _use_season() -> void:
 ## The land of a real place, if one is chosen. If its file is no good: the island as usual.
 func _use_place() -> void:
 	if not strPlacePath.is_empty():
+		_intPlaceTime = FileAccess.get_modified_time(strPlacePath)
 		var objPlace: PlaceMap = PlaceMap.open(strPlacePath, bolFree)
 		strPlaceFault = objPlace.strFault
 		if strPlaceFault.is_empty():
@@ -194,6 +198,7 @@ func _ready() -> void:
 	nodSky.environment = nodSky.environment.duplicate(true) as Environment
 	nodHud.visible = false
 	nodShare.setup()
+	nodLive.setup()
 	if AutoQuality.is_offered():
 		var nodAuto: AutoQuality = AutoQuality.new()
 		nodAuto.cbRiding = func() -> bool: return bolPlaying and _ctlMenu == null and not nodLoading.is_covering()
@@ -345,12 +350,28 @@ func ride_bike(bolOn: bool, bolHere: bool = false) -> void:
 			nodFree.start_near(get_net(), Vector2(vc3Seen.x, vc3Seen.z), Vector2(vc3Looks.x, vc3Looks.z))
 		else:
 			nodFree.start_at(get_net(), get_net().starts()[intRoute])
-		nodBike.start(nodFree.objRoute, nodFree.fltStart)
+		nodBike.start(nodFree.objRoute, nodFree.fltStart, 0.0, nodLive.start_line() if not bolHere else 0.0)
 	elif nodRide.objRoute != null:
 		nodBike.start(nodRide.objRoute, nodRide.fltAlong, nodRide.fltSpeed)
 		nodRide.stop()
 	else:
-		nodBike.start(get_net().arrRoutes[intRoute])
+		nodBike.start(get_net().arrRoutes[intRoute], 0.0, 0.0, nodLive.start_line())
+
+
+## To the land, route, season, weather and light of a friend who rides live (LiveRide.read_about()), loading it if need be, and back
+## to the title card. Gives back "" or why it can't be done.
+func join_friend(dicAbout: Dictionary) -> String:
+	var strWrong: String = LiveRide.take(dicAbout)
+	if not strWrong.is_empty():
+		return strWrong
+	if needs_loading():
+		get_tree().reload_current_scene()
+		return ""
+	set_free(GameSettings.bolFree)
+	use_options()
+	use_time()
+	_open_title()
+	return ""
 
 
 func _fly_from(nodSeen: Camera3D) -> void:
@@ -565,8 +586,10 @@ func _notification(intWhat: int) -> void:
 # ---------------------------------------------------------------- the player's settings
 
 ## True when the chosen map, seed, season or tree distance is not what this island was loaded with, or a real place
-## was loaded with only the roads of its routes and now all are wanted, or the other way round.
+## was loaded with only the roads of its routes and now all are wanted, or the other way round, or its file is a new one.
 func needs_loading() -> bool:
+	if not _strPlace.is_empty() and _strPlace == GameSettings.strPlace and FileAccess.file_exists(strPlacePath) and FileAccess.get_modified_time(strPlacePath) != _intPlaceTime:
+		return true
 	if get_place() != null and _strPlace == GameSettings.strPlace and GameSettings.bolFree != get_net().bolStreets and get_place().bolHasStreets:
 		return true
 	return _strPlace != GameSettings.strPlace or (_strPlace.is_empty() and nodTerrain.settings.seed != GameSettings.intSeed) or _intTrees != GameSettings.intTrees or enmSeason != GameSettings.season()

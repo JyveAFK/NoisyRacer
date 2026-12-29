@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_tree.gd" id="tree_kind"]
 [ext_resource type="Script" path="res://game/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://game/share/live_ride.gd" id="38_live"]
+[ext_resource type="Script" path="res://game/ui/live_hud.gd" id="39_live_hud"]
 [ext_resource type="Script" path="res://game/bike/ride_stats.gd" id="28_stats"]
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="2_terrain"]
 [ext_resource type="Resource" path="res://game/island/island.tres" id="3_island"]
@@ -103,7 +105,7 @@ fog_sun_scatter = 0.12
 fog_density = 1.4e-05
 fog_sky_affect = 0.0
 
-[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodFriend", "nodShare", "nodStats", "nodRace", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodPits", "nodBarriers", "nodFree", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
+[node name="Main" type="Node3D" node_paths=PackedStringArray("nodTerrain", "nodCamera", "nodRide", "nodBike", "nodGhost", "nodFriend", "nodShare", "nodLive", "nodStats", "nodRace", "nodRoads", "nodSides", "nodTowns", "nodStart", "nodPits", "nodBarriers", "nodFree", "nodSun", "nodSky", "nodClouds", "nodWeather", "nodTitle", "nodLoading", "nodHud", "nodMap", "nodDials", "nodMenus")]
 script = ExtResource("1_main")
 nodTerrain = NodePath("NoiseTerrain")
 nodCamera = NodePath("FlyCamera")
@@ -112,6 +114,7 @@ nodBike = NodePath("Bike")
 nodGhost = NodePath("Ghost")
 nodFriend = NodePath("FriendGhost")
 nodShare = NodePath("GhostShare")
+nodLive = NodePath("LiveRide")
 nodStats = NodePath("Stats")
 nodRace = NodePath("Race")
 nodRoads = NodePath("Roads")
@@ -220,6 +223,10 @@ nodTerrain = NodePath("../NoiseTerrain")
 nodGhost = NodePath("../Ghost")
 nodFriend = NodePath("../FriendGhost")
 
+[node name="LiveRide" type="Node3D" parent="." node_paths=PackedStringArray("nodMain")]
+script = ExtResource("38_live")
+nodMain = NodePath("..")
+
 [node name="Stats" type="Node" parent="." node_paths=PackedStringArray("nodTerrain", "nodBike")]
 script = ExtResource("28_stats")
 nodTerrain = NodePath("../NoiseTerrain")
@@ -308,6 +315,10 @@ nodMain = NodePath("../..")
 
 [node name="PitHud" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]
 script = ExtResource("37_pit_hud")
+nodMain = NodePath("../..")
+
+[node name="LiveHud" type="VBoxContainer" parent="HUD" node_paths=PackedStringArray("nodMain")]
+script = ExtResource("39_live_hud")
 nodMain = NodePath("../..")
 
 [node name="TouchControls" type="Control" parent="HUD" node_paths=PackedStringArray("nodMain")]

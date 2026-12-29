@@ -1,0 +1,313 @@
+class_name LiveRide
+extends Node3D
+## Riding with friends at the same moment: sends where the player's bike is through a NoisyServer (LiveRoom), and has a
+## LiveRider for every friend on the same land, who shows a moment late. Friends only see each other: they don't touch, give
+## no slipstream and don't count for a race. One opens a ride with open(), the others join() with that player's share code.
+##
+## Each says which land, route and light they ride in (about_me()), so that a friend can go there with one press (go_to()).
+## Which ride one is in lives on when the island is loaded again, but not when the game is closed.
+##
+## Drop it in: a Node3D with nodMain set, after the bike in the tree. Call setup() once GhostShare has its settings. LiveHud and
+## ShareMenu show how it goes.
+
+## The bike is noted this often (s).
+const FLT_EVERY: float = 0.1
+## Notes the server doesn't have yet are sent again, but no more than so many (LiveRider.INT_NOTE bytes each).
+const INT_MOST_NOTES: int = 60
+## Seconds between messages while riding, and in the menus.
+const FLT_RIDING: float = 0.33
+const FLT_RESTING: float = 1.5
+## Raise it when what is in a note or in about_me() changes: other versions can't be seen.
+const INT_VERSION: int = 1
+## The colour of each rider by their number in the ride, round again after the last. (The player's own bike is red, and so comes last.)
+const ARR_COLOURS: Array[Color] = [
+	Color(0.25, 0.55, 1.0), Color(0.3, 0.82, 0.38), Color(0.75, 0.42, 0.95), Color(0.2, 0.85, 0.85),
+	Color(0.95, 0.45, 0.7), Color(0.9, 0.92, 0.95), Color(0.65, 0.9, 0.15), Color(0.95, 0.33, 0.28),
+]
+## Beside each other at the start: metres right of the line, by the number in the ride.
+const ARR_START_LINES: Array[float] = [0.0, 1.7, -1.7]
+
+## Who is there, or how it goes, has changed.
+signal changed
+## Something for the player to know, such as who has come or gone.
+signal told(strWhat: String)
+
+## The share code of the ride one is in, or "", for when the island is loaded again. And whether it is the player's own.
+static var strRide: String = ""
+static var bolOwn: bool = false
+
+@export var nodMain: Main
+
+var nodRoom: LiveRoom
+## The friends who can be seen or could be, by number in the ride.
+var dicRiders: Dictionary[int, LiveRider] = {}
+
+var _bytNotes: PackedByteArray = PackedByteArray()  # not at the server yet
+var _intSent: int = 0                               # bytes of them that are on their way
+var _fltSinceNote: float = 0.0
+var _dicNames: Dictionary[int, String] = {}         # who was there, to say who has gone
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS # The others ride on while the player has the game paused.
+	process_priority = 10 # After the bike has moved.
+
+
+func setup() -> void:
+	nodRoom = LiveRoom.new()
+	nodRoom.nodServer = nodMain.nodShare.nodServer
+	nodRoom.cbSay = _say
+	add_child(nodRoom)
+	nodRoom.said.connect(func() -> void:
+		_bytNotes = _bytNotes.slice(_intSent)
+		_intSent = 0)
+	nodRoom.heard.connect(_on_heard)
+	nodRoom.changed.connect(_on_changed)
+	if not strRide.is_empty():
+		nodRoom.enter(strRide)
+
+
+func is_on() -> bool:
+	return nodRoom != null and nodRoom.enmState != LiveRoom.State.OUT
+
+
+## Opens a ride of the player's own, for friends to join. Gives back "" or what went wrong.
+func open() -> String:
+	return await _go_in("")
+
+
+## Joins the ride of whoever has this share code.
+func join(strCode: String) -> String:
+	return await _go_in(strCode)
+
+
+func _go_in(strCode: String) -> String:
+	leave()
+	nodMain.nodShare.make_player()
+	# (Only now is the player's own code certain.)
+	var dicAnswer: Dictionary = await nodRoom.nodServer.register()
+	if not dicAnswer.ok:
+		return dicAnswer.error
+	bolOwn = strCode.is_empty() or strCode == nodRoom.nodServer.strCode
+	strRide = nodRoom.nodServer.strCode if bolOwn else strCode
+	nodRoom.enter(strRide)
+	return ""
+
+
+func leave() -> void:
+	strRide = ""
+	bolOwn = false
+	_dicNames.clear()
+	if nodRoom != null:
+		nodRoom.leave()
+
+
+## Metres right of the usual place to start from, so that friends don't stand in one another.
+func start_line() -> float:
+	return ARR_START_LINES[posmod(nodRoom.intNumber - 1, ARR_START_LINES.size())] if is_on() and nodRoom.intNumber > 0 else 0.0
+
+
+# ---------------------------------------------------------------- the player
+
+func _process(fltDelta: float) -> void:
+	if not is_on():
+		return
+	var bolRiding: bool = _is_riding()
+	nodRoom.fltEvery = FLT_RIDING if bolRiding else FLT_RESTING
+	_fltSinceNote += fltDelta
+	if bolRiding and _fltSinceNote >= FLT_EVERY:
+		_fltSinceNote = fmod(_fltSinceNote, FLT_EVERY)
+		_note()
+
+
+func _is_riding() -> bool:
+	return nodMain.bolPlaying and nodMain.nodBike.objRoute != null and not nodMain.nodLoading.is_covering()
+
+
+func _note() -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var intHow: int = 0
+	if nodBike.bolCrashed:
+		intHow = LiveRider.INT_CRASHED
+	elif get_tree().paused:
+		intHow = LiveRider.INT_PAUSED
+	_bytNotes.append_array(LiveRider.pack(Time.get_ticks_msec(), nodMain.nodTerrain.to_world(nodBike.global_position), nodBike.fltHeading, nodBike.model_lean(), intHow))
+	var intMost: int = INT_MOST_NOTES * LiveRider.INT_NOTE
+	if _bytNotes.size() > intMost: # The oldest go, some of them on their way already.
+		_intSent = maxi(_intSent - (_bytNotes.size() - intMost), 0)
+		_bytNotes = _bytNotes.slice(-intMost)
+
+
+## What LiveRoom sends.
+func _say() -> PackedByteArray:
+	nodRoom.strInfo = about_me()
+	_intSent = _bytNotes.size()
+	return _bytNotes
+
+
+## Which land that is, as every player's game calls it. The roads of an island come from the game, so its version counts.
+static func land_key(resLand: IslandSettings) -> String:
+	return resLand.file_key() if resLand is PlaceSettings else "%s roads %d" % [resLand.file_key(), RoadNet.INT_VERSION]
+
+
+func about_me() -> String:
+	var resLand: IslandSettings = nodMain.nodTerrain.settings as IslandSettings
+	var arrNames: Array[String] = nodMain.route_names()
+	return JSON.stringify({
+		"v": INT_VERSION, "land": land_key(resLand), "title": resLand.title(), "place": nodMain.strPlacePath.get_file() if resLand is PlaceSettings else "",
+		"seed": resLand.seed, "free": nodMain.bolFree, "route": arrNames[nodMain.intRoute] if nodMain.intRoute < arrNames.size() else "",
+		"event": GameSettings.intEvent, "laps": GameSettings.intLaps, "season": int(nodMain.enmSeason), "weather": GameSettings.intWeather, "time": GameSettings.intTime,
+		"bike": int(nodMain.nodBike.enmClass), "riding": _is_riding(),
+	})
+
+
+# ---------------------------------------------------------------- the others
+
+## What a friend says about themselves, checked: it comes from somebody else's computer. Empty if it makes no sense.
+static func read_about(strInfo: String) -> Dictionary:
+	var objJson: JSON = JSON.new()
+	if objJson.parse(strInfo) != OK or not objJson.data is Dictionary:
+		return {}
+	var dicSaid: Dictionary = objJson.data
+	var dicOut: Dictionary = {}
+	for strText: String in ["land", "title", "place", "route"]:
+		if not dicSaid.get(strText) is String:
+			return {}
+		dicOut[strText] = NoisyServer.clean_name(str(dicSaid[strText])) if strText == "title" else str(dicSaid[strText]).left(200)
+	for strYes: String in ["free", "riding"]:
+		dicOut[strYes] = dicSaid.get(strYes) == true
+	# Each with how many choices there are.
+	var dicMost: Dictionary[String, int] = {"v": 1 << 30, "seed": GameSettings.INT_MOST_SEED + 1, "event": RaceEvent.Kind.size(), "laps": RaceEvent.INT_MOST_LAPS + 1, "season": Seasons.ARR_NAMES.size(),
+		"weather": GameSettings.ARR_WEATHER_NAMES.size(), "time": GameSettings.ARR_TIME_HOURS.size(), "bike": MotorbikeController.ARR_CLASS_NAMES.size()}
+	for strNumber: String in dicMost:
+		var varNumber: Variant = dicSaid.get(strNumber)
+		if not varNumber is float or not is_finite(varNumber) or float(varNumber) < 0.0 or float(varNumber) >= float(dicMost[strNumber]):
+			return {}
+		dicOut[strNumber] = int(varNumber)
+	return dicOut
+
+
+## The name of this one, or a number for somebody without one.
+func who(intNumber: int) -> String:
+	var strName: String = str(nodRoom.dicOthers[intNumber].name) if nodRoom.dicOthers.has(intNumber) else ""
+	return strName if not strName.is_empty() else "Rider %d" % intNumber
+
+
+static func colour(intNumber: int) -> Color:
+	return ARR_COLOURS[posmod(intNumber - 1, ARR_COLOURS.size())]
+
+
+## On the same land, with a version of the game that says the same things.
+func is_here(dicAbout: Dictionary) -> bool:
+	return not dicAbout.is_empty() and int(dicAbout.v) == INT_VERSION and str(dicAbout.land) == land_key(nodMain.nodTerrain.settings as IslandSettings)
+
+
+func _on_changed() -> void:
+	if not is_on():
+		strRide = "" # The server put an end to it, or the player.
+		bolOwn = false
+	elif nodRoom.enmState == LiveRoom.State.IN:
+		_tell_who()
+	for intNumber: int in dicRiders.keys():
+		if not nodRoom.dicOthers.has(intNumber):
+			dicRiders[intNumber].queue_free()
+			dicRiders.erase(intNumber)
+	for intNumber: int in nodRoom.dicOthers:
+		var dicAbout: Dictionary = read_about(str(nodRoom.dicOthers[intNumber].info))
+		if not dicRiders.has(intNumber):
+			var nodNew: LiveRider = LiveRider.new()
+			nodNew.nodTerrain = nodMain.nodTerrain
+			nodNew.nodBike = nodMain.nodBike
+			nodNew.colRider = colour(intNumber)
+			dicRiders[intNumber] = nodNew
+			add_child(nodNew)
+		var nodRider: LiveRider = dicRiders[intNumber]
+		nodRider.strWho = who(intNumber)
+		nodRider.dicAbout = dicAbout
+		nodRider.bolHere = is_here(dicAbout)
+		if not dicAbout.is_empty():
+			nodRider.enmClass = int(dicAbout.bike) as MotorbikeController.Class
+	changed.emit()
+
+
+## Who has come and who has gone.
+func _tell_who() -> void:
+	for intNumber: int in nodRoom.dicOthers:
+		if not _dicNames.has(intNumber):
+			told.emit("%s is here" % who(intNumber))
+		_dicNames[intNumber] = who(intNumber)
+	for intNumber: int in _dicNames.keys():
+		if not nodRoom.dicOthers.has(intNumber):
+			told.emit("%s has left" % _dicNames[intNumber])
+			_dicNames.erase(intNumber)
+
+
+func _on_heard(intNumber: int, arrData: Array[PackedByteArray]) -> void:
+	if dicRiders.has(intNumber):
+		dicRiders[intNumber].hear(arrData)
+
+
+# ---------------------------------------------------------------- going where a friend is
+
+## Whose settings to take: the one whose ride it is, or else the first of the others. 0 for nobody.
+func leader() -> int:
+	var intFirst: int = 0
+	for intNumber: int in nodRoom.dicOthers:
+		if read_about(str(nodRoom.dicOthers[intNumber].info)).is_empty():
+			continue
+		if bool(nodRoom.dicOthers[intNumber].host):
+			return intNumber
+		if intFirst == 0:
+			intFirst = intNumber
+	return intFirst if bolOwn else 0
+
+
+## Already on the same roads, and riding the same way.
+func is_with(dicAbout: Dictionary) -> bool:
+	if not is_here(dicAbout) or bool(dicAbout.free) != nodMain.bolFree:
+		return false
+	return nodMain.route_names().find(str(dicAbout.route)) in [nodMain.intRoute, -1]
+
+
+## Picks the land, route, season, weather and light that this friend has, as if on the title card. Gives back "" or why it can't be done.
+## Main.join_friend() then loads what has to be loaded.
+static func take(dicAbout: Dictionary) -> String:
+	var strFile: String = ""
+	if not str(dicAbout.place).is_empty():
+		strFile = _find_place(str(dicAbout.place), str(dicAbout.land))
+		if strFile.is_empty():
+			return "You need the map file of %s for that." % dicAbout.title
+	elif not str(dicAbout.land).ends_with(" roads %d" % RoadNet.INT_VERSION):
+		return "You both need the same version of the game for that."
+	GameSettings.strPlace = strFile
+	if strFile.is_empty():
+		GameSettings.intSeed = dicAbout.seed
+		for intRoute: int in RoadNet.ARR_ROUTES.size():
+			if str(RoadNet.ARR_ROUTES[intRoute][0]) == str(dicAbout.route):
+				GameSettings.intRoute = intRoute
+	else:
+		GameSettings.strPlaceRoute = dicAbout.route
+	GameSettings.bolFree = dicAbout.free
+	if int(dicAbout.event) != RaceEvent.Kind.RACE: # (Everyone would have rivals of their own.)
+		GameSettings.intEvent = dicAbout.event
+		GameSettings.intLaps = maxi(int(dicAbout.laps), 1)
+	else:
+		GameSettings.intEvent = RaceEvent.Kind.PRACTICE
+	if GameSettings.season() != int(dicAbout.season):
+		GameSettings.intSeason = int(dicAbout.season) + 1
+	GameSettings.intWeather = dicAbout.weather
+	GameSettings.intTime = dicAbout.time
+	GameSettings.save_settings()
+	return ""
+
+
+## The player's own map file of that place, whatever its name is. "" if there is none.
+static func _find_place(strFile: String, strLand: String) -> String:
+	var arrFiles: Array[String] = PlaceMap.files()
+	if arrFiles.has(strFile): # The likeliest first.
+		arrFiles.erase(strFile)
+		arrFiles.push_front(strFile)
+	for strOne: String in arrFiles:
+		if PlaceSettings.key_of(str(PlaceMap.about(PlaceMap.STR_FOLDER.path_join(strOne)).get("name", PlaceMap.title_of(strOne)))) == strLand:
+			return strOne
+	return ""

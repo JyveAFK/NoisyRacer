@@ -46,6 +46,9 @@ var _btnLook: Button
 var _optRoute: OptionButton
 var _lblRoute: Label
 var _arrFiles: Array[String] = [] # The map files, in the order of the choice, after the island.
+var _optMap: OptionButton
+var _btnRemove: Button # In a browser only.
+var _objPicker: MapPicker = null
 var _arrRideRows: Array[Control] = [] # What only an island has.
 var _lblPick: Label
 var _rowPick: Control # These, and _btnLook, a real place with a route has too.
@@ -69,11 +72,7 @@ func _ready() -> void:
 	_lblMotto = Ui.title("Closed public roads, against the clock", 20)
 	boxCard.add_child(_lblMotto)
 
-	_arrFiles = PlaceMap.files()
-	var arrMaps: Array[String] = ["Island from a seed"]
-	for strFile: String in _arrFiles:
-		arrMaps.append(PlaceMap.title_of(strFile))
-	var optMap: OptionButton = Ui.choice(arrMaps, _arrFiles.find(GameSettings.strPlace) + 1, func(intPick: int) -> void:
+	_optMap = Ui.choice([], -1, func(intPick: int) -> void:
 		GameSettings.strPlace = "" if intPick == 0 else _arrFiles[intPick - 1]
 		GameSettings.save_settings()
 		_show_choices())
@@ -81,8 +80,14 @@ func _ready() -> void:
 	btnFolder.tooltip_text = "Where to put map files of real places"
 	btnFolder.size_flags_horizontal = Control.SIZE_FILL
 	btnFolder.visible = not (GameSettings.is_handheld() or GameSettings.in_browser())
-	optMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	boxCard.add_child(Ui.row("Map", Ui.side_by_side([optMap, btnFolder])))
+	_optMap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_optMap.fit_to_longest_item = false
+	_optMap.clip_text = true
+	var arrMapRow: Array[Control] = [_optMap, btnFolder]
+	if GameSettings.in_browser():
+		arrMapRow.append_array(_browser_buttons())
+	boxCard.add_child(Ui.row("Map", Ui.side_by_side(arrMapRow)))
+	_list_maps()
 
 	_spnSeed = SpinBox.new()
 	_spnSeed.max_value = GameSettings.INT_MOST_SEED
@@ -179,7 +184,7 @@ func _ready() -> void:
 	boxCard.add_child(_btnLook)
 	_btnAbout = Ui.button("About", _show_about)
 	_btnShare = Ui.button("Friends", _show_share)
-	_btnShare.tooltip_text = "Share your best laps, and race the ghosts of friends"
+	_btnShare.tooltip_text = "Ride with friends live, share your best laps, and race their ghosts"
 	var arrButtons: Array[Control] = [Ui.button("Options", _show_options), _btnShare, _btnAbout]
 	if not GameSettings.in_browser():
 		arrButtons.append(Ui.button("Quit", func() -> void: get_tree().quit()))
@@ -214,7 +219,61 @@ func _open_folder() -> void:
 	OS.shell_open(ProjectSettings.globalize_path(PlaceMap.STR_FOLDER))
 
 
+func _list_maps() -> void:
+	_arrFiles = PlaceMap.files()
+	_optMap.clear()
+	_optMap.add_item("Island from a seed")
+	for strFile: String in _arrFiles:
+		_optMap.add_item(PlaceMap.title_of(strFile))
+	_optMap.selected = _arrFiles.find(GameSettings.strPlace) + 1
+
+
+## In place of the folder, which a browser can't show: adding a map file from the player's own computer or phone, and
+## taking the picked one out again.
+func _browser_buttons() -> Array[Control]:
+	_objPicker = MapPicker.new()
+	_objPicker.picked.connect(_on_map_file)
+	_objPicker.failed.connect(func(strWhy: String) -> void: _lblKeys.text = strWhy + ".")
+	tree_exiting.connect(_objPicker.close)
+	var btnAdd: Button = Ui.button("Add", _objPicker.choose)
+	btnAdd.tooltip_text = "Choose the map file of a real place (.nrmap). It stays in this browser and is not sent anywhere"
+	btnAdd.size_flags_horizontal = Control.SIZE_FILL
+	_btnRemove = Ui.button("×", _on_remove_map) # (Short, so that long names fit beside it.)
+	_btnRemove.tooltip_text = "Take this map out of the browser. Your own file stays where it is"
+	_btnRemove.size_flags_horizontal = Control.SIZE_FILL
+	return [btnAdd, _btnRemove]
+
+
+## A map file from the browser: keeps it and picks it.
+func _on_map_file(strFrom: String, bytFile: PackedByteArray) -> void:
+	var strFile: String = PlaceMap.add(strFrom, bytFile)
+	if strFile.is_empty():
+		_lblKeys.text = "%s is not a map file, or there is no room for it in the browser." % strFrom
+		return
+	if GameSettings.in_browser():
+		# So that the browser doesn't clear it by itself when it runs short of room.
+		var objStorage: JavaScriptObject = JavaScriptBridge.get_interface("navigator").storage
+		if objStorage != null:
+			objStorage.persist()
+	_pick_map(strFile)
+
+
+func _on_remove_map() -> void:
+	PlaceMap.remove(GameSettings.strPlace)
+	_pick_map("")
+	_optMap.grab_focus() # (The button that had it is gone.)
+
+
+func _pick_map(strFile: String) -> void:
+	GameSettings.strPlace = strFile
+	GameSettings.save_settings()
+	_list_maps()
+	_show_choices()
+
+
 func _show_choices() -> void:
+	if _btnRemove != null:
+		_btnRemove.visible = not GameSettings.strPlace.is_empty()
 	var bolLoad: bool = nodMain.needs_loading()
 	for ctlRow: Control in _arrRideRows:
 		ctlRow.visible = GameSettings.strPlace.is_empty()
@@ -326,7 +385,7 @@ func _show_place(bolLoad: bool) -> void:
 		if objPlace != null and nodMain.strPlacePath.get_file() == GameSettings.strPlace and objPlace.bolHasStreets and GameSettings.bolFree != nodMain.bolFree:
 			_btnRide.text = "Load every street" if GameSettings.bolFree else "Load the routes"
 		_btnRide.disabled = not bolLoad
-		_lblKeys.text = "" if nodMain.strPlaceFault.is_empty() else "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault]
+		_lblKeys.text = "" if bolLoad or nodMain.strPlaceFault.is_empty() else "%s could not be loaded: %s." % [strTitle, nodMain.strPlaceFault]
 		return
 	_btnRide.text = "Fly over %s" % objPlace.strName
 	var strKeys: String = "This map has no route to ride. W A S D and Q E fly, right mouse or Tab looks round, 1 to 9 are viewpoints."

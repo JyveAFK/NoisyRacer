@@ -4,8 +4,8 @@ extends RefCounted
 ## what is in one (its FORMAT.md). Only read here, never changed. These maps are for personal use:
 ## none comes with the game.
 ##
-## Drop it in: put map files in user://places. PlaceMap.files() lists them; open() reads one, and says
-## in strFault what is wrong with it, if anything. PlaceSettings turns it into land.
+## Drop it in: put map files in user://places, or hand their bytes to add(). PlaceMap.files() lists them; open() reads
+## one, and says in strFault what is wrong with it, if anything. PlaceSettings turns it into land.
 
 const STR_FOLDER: String = "user://places"
 const STR_ENDING: String = "nrmap"
@@ -83,6 +83,37 @@ static func about(strPath: String) -> Dictionary:
 		return {}
 	var varAbout: Variant = JSON.parse_string(zipFile.read_file("map.json").get_string_from_utf8())
 	return varAbout if varAbout is Dictionary else {}
+
+
+## Keeps a file the player chose in a browser with the others, in place of one with the same name. Returns what it is
+## called there, or "" if it is no map file or can't be kept; then nothing has changed.
+static func add(strFrom: String, bytFile: PackedByteArray) -> String:
+	DirAccess.make_dir_recursive_absolute(STR_FOLDER)
+	# (Phones may give a file another ending.)
+	var strBase: String = strFrom.get_file().get_basename().validate_filename()
+	var strFile: String = "%s.%s" % [strBase if not strBase.is_empty() else "map", STR_ENDING]
+	var strPart: String = STR_FOLDER.path_join(strFile + ".part")
+	var objFile: FileAccess = FileAccess.open(strPart, FileAccess.WRITE)
+	if objFile == null:
+		return ""
+	var bolGood: bool = objFile.store_buffer(bytFile)
+	objFile.close()
+	bolGood = bolGood and about(strPart).has("format") and DirAccess.rename_absolute(strPart, STR_FOLDER.path_join(strFile)) == OK
+	if not bolGood:
+		DirAccess.remove_absolute(strPart)
+	_keep()
+	return strFile if bolGood else ""
+
+
+static func remove(strFile: String) -> void:
+	DirAccess.remove_absolute(STR_FOLDER.path_join(strFile))
+	_keep()
+
+
+## A browser has user:// in memory: this has it written to the browser's own storage now.
+static func _keep() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.force_fs_sync()
 
 
 ## bolStreets: with all its streets for free riding, if it has them. Files made before that was possible do not.

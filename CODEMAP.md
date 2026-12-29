@@ -21,6 +21,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - The slipstream is in `RoadBike` (`_tow_here()`, `_drive()`), for every bike with `arrOthers`; `RaceEvent.fltSlipstream` says how strong, and only in a race.
 - Pit stops: every `RoadRoute` has a `PitBay` (`objPit`), paving on the left just past the line, laid at every start whether stops are on or not. In an event with stops (`RaceEvent.bolStops`) each rider has `RideNeeds` (`RoadBike.objNeeds`), which `RoadBike` asks for grip, sway and power and tells how far it rode; `PitStop` (`RoadBike.objStop`) stops whatever rides by itself, and `RoadBike.intPitJob` is the job wanted now. `PitView` and `PitHud` only show things. Without stops `objNeeds` is null and nothing changes.
 
+- Riding live with friends is `LiveRide` (`Main.nodLive`), over a `LiveRoom` on the server that shared laps use. Everyone's game sends notes of where their bike is and what they ride (`about_me()`: land, route, light, bike), and has a `LiveRider` for each of the others, shown about half a second to a second late. They are only pictures: nobody touches, and `RoadBike.arrOthers` has none of them. Which ride one is in is static (`LiveRide.strRide`), so it lives on when the scene is loaded again. Only friends on the same land are shown (`land_key()`); `Main.join_friend()` goes to where one is.
+
 - `RoadBike` tells the shared `MotorbikeController` about the island: the tarmac's height comes from the route's smooth line, the rest from `height()`. There is no ground collision, and only the barriers are in the physics world (layer 3). Hedges, walls, railings and posts are solid because `RoadSides` says where they are (`cbWall`); grass banks are ridden up and along (`cbBank`, `RoadSides.climb()`).
 - What stands beside a road comes from `RoadSides`: every road is split into stretches of one `Kind`, picked from the land or set in `ARR_BY_HAND`, and `_furnish()` gives each kind its parts. It is worked out at every start, not saved.
 
@@ -71,6 +73,9 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/friend_ghost.gd` (`FriendGhost`) | A friend's ghost, in another colour, with a name and time above it. |
 | `game/share/ghost_share.gd` (`GhostShare`) | Sends the best laps to a server and fetches friends' laps; which map, route and roads a lap belongs to, and whether what comes in is a lap at all. Keeps `user://share`. |
 | `game/share/noisy_server.gd` (`NoisyServer`) | Talks to the server. A copy from JyveAFK/NoisyServer (`godot/`): fix it there and copy it back. |
+| `game/share/live_room.gd` (`LiveRoom`) | Being in a live room on the server: sends and fetches a few times a second over one connection, waits for a friend who isn't there, comes back after trouble. A copy from JyveAFK/NoisyServer (`godot/`) as well. |
+| `game/share/live_ride.gd` (`LiveRide`) | Riding with friends at the same moment: opening and joining a ride, noting the player's bike, who is there, and the settings of the friend whose ride it is. |
+| `game/share/live_rider.gd` (`LiveRider`) | A friend riding along: their bike and name, moved smoothly from the notes that come in, just late enough for the network. |
 | `game/bike/ride_stats.gd` (`RideStats`) | The player's numbers for this island: laps, times and scores of each route for each bike class, distance, crashes; saved in `user://stats`. The score is `score()`. |
 | `game/race/race_event.gd` (`RaceEvent`) | A time trial or a race: grid, countdown, laps, split times, who is where (`order()`, `gap()`), riders touching, finish and score. Makes the rivals; their names, colours and skill numbers are on its node, `Race` in `main.tscn`. |
 | `game/race/rival_bike.gd` (`RivalBike`) | A computer rider: racing speeds by its skill (`pace_for()`), its own line in bends, covering the inside (`_choose_line()`), and bends it gets wrong. |
@@ -128,9 +133,11 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/shaders/sea_light.gdshader` | A plain sea for phones, instead of the addon's, which has to read depth. Used with the tree setting for phones. |
 | `game/camera/fly_camera.gd` (`FlyCamera`) | Free flight and the viewpoint keys. |
 | `game/camera/ride_camera.gd` (`RideCamera`) | Rides a route at racing speed by itself. |
+| `game/ui/map_picker.gd` (`MapPicker`) | Web only: the browser's file window behind **Add** on the title card. `PlaceMap.add()` checks the file and keeps it. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
 | `game/ui/about_menu.gd` (`AboutMenu`) | The About card: version, credits of the map data (from each map file), Godot's licence and those of what it is made with. |
-| `game/ui/share_menu.gd` (`ShareMenu`) | The Friends card on the title screen: the server, sharing, the share code, and picking a friend's lap. |
+| `game/ui/share_menu.gd` (`ShareMenu`) | The Friends card on the title screen: the server, sharing, the share code, and on the right picking a friend's lap or riding live. |
+| `game/ui/live_hud.gd` (`LiveHud`) | The upper left corner while riding live: each friend and how far away they are, who comes and goes, trouble with the connection. |
 | `game/ui/stats_panel.gd` (`StatsPanel`) | The right half of the pause card: the player's numbers from `RideStats`, for one bike class and a dry or a wet road. |
 | `game/ui/loading_screen.gd`, `view_hud.gd` | Covers the start and every jump to another place until the ground is ready, and says when saved files were loaded; the debug read-out (F3), with the name of the corner ahead. |
 | `game/ui/shader_warmup.gd` (`ShaderWarmup`) | Web and phones: draws every material once behind the loading screen, with each mix of headlight and bike shadow, so that no shader is made during the ride. |
@@ -145,7 +152,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `check_scripts.gd`: every script, shader and scene loads.
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
-- `place_map_check.gd`: map files of real places, good and bad, and picking one on the title card, to fly over or to ride. `junction_check.gd`, `bike_check.gd`, `help_check.gd` and `screenshot.gd` take `--place=FILE` to look at a real one, and `junction_check.gd` also `--streets` for the traffic lights of all its streets.
+- `place_map_check.gd`: map files of real places, good and bad, adding and removing one as the web version does, and picking one on the title card, to fly over or to ride. `junction_check.gd`, `bike_check.gd`, `help_check.gd` and `screenshot.gd` take `--place=FILE` to look at a real one, and `junction_check.gd` also `--streets` for the traffic lights of all its streets.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
 - `side_check.gd`: the roadsides, and what happens when the bike meets them. `--list` prints the stretches along every route.
@@ -159,6 +166,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
 - `sound_check.gd`: every engine's files, and a ride with what should be heard and what not; `--out=FOLDER` saves a ride as a sound file, `--class=-1` one for each bike.
 - `sounds/make_sounds.py`, `sounds/cut_loop.py` (Python): make all the game's sounds; cut an engine loop out of a recording.
+- `live_check.gd`: riding live: notes, nonsense, how smooth and how late friends are on made-up networks (`--part=net` for only that), going where a friend is. With `--server=` also a ride with a friend on a running NoisyServer, and the card.
 - `menu_check.gd`: goes through every screen as a player would, a time trial and a race among them (`--part=events` for only those), and loads another seed.
 - `web_check.gd`: the web build's settings, and its automatic quality on made-up slow and fast machines.
 - `serve_web.py` (Python): shows a web export in the browser on this computer, with the headers its threads need.
@@ -210,6 +218,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **How a lap scores:** `FLT_POINTS` and `score()` in `ride_stats.gd`, from the most help used in it (`RoadBike.fltLapHelp`). Files keep times and help, not scores, so old laps follow a change. Check with `help_check.gd -- --part=laps`.
 - **Another number on the pause card:** count it in `ride_stats.gd` (a var, and a line in `save()` and `prepare()`), show it in `totals()` in `stats_panel.gd`. Check with `help_check.gd -- --part=laps`.
 - **Sharing laps:** changed what a lap's notes hold? Raise `GhostRider.INT_VERSION`: laps of other versions then have a board of their own on the server (`GhostShare.board()`), as they do for another `RoadNet.INT_VERSION`. Check with `share_check.gd`.
+- **Riding live:** how often places are noted and sent, the colours and where each starts are at the top of `live_ride.gd`; how late friends are shown and what happens when notes stay away, at the top of `live_rider.gd`. Changed what is sent? Raise `LiveRide.INT_VERSION`. Check with `live_check.gd`.
 - **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.
 - **Tyres warming up:** `Tyre Warmth` on the `Bike` node: the grip of cold tyres, how long they take, how fast they cool.
 - **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.

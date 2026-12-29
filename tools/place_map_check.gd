@@ -224,6 +224,24 @@ func _check_barge(objWater: PlaceWater) -> void:
 		_expect(not objMesh.shells([objBarge] as Array[RoadPlaces.House], objBarge.trnAt.origin).is_empty() and not objMesh.trimmings([objBarge] as Array[RoadPlaces.House], objBarge.trnAt.origin).is_empty() and objMesh.arrWords.size() == 1 and str(objMesh.arrWords[0].text) == "THE TEST", "it has a hull and its name")
 
 
+## What Add and × beside the map on the title card of the web version do with a file (the browser's own part needs a browser).
+func _check_added(nodMain: Main, strPath: String) -> void:
+	var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+	var bytMap: PackedByteArray = FileAccess.get_file_as_bytes(strPath)
+	var arrBefore: Array[String] = PlaceMap.files()
+	_expect(ctlTitle._btnRemove == null, "adding a map is only offered in a browser, as elsewhere there is the folder")
+	ctlTitle._on_map_file("holiday.jpg", "nonsense".to_utf8_buffer())
+	_expect(PlaceMap.files() == arrBefore and GameSettings.strPlace == STR_FILE and ctlTitle._lblKeys.text.begins_with("holiday.jpg is not") and not FileAccess.file_exists("user://places/holiday.nrmap.part"), "a file that is no map is not kept, and the card says so")
+	ctlTitle._on_map_file("place-map-check-2.zip", bytMap)
+	_expect(GameSettings.strPlace == "place-map-check-2.nrmap" and PlaceMap.files().size() == arrBefore.size() + 1, "a map is kept, with the usual ending")
+	_expect(ctlTitle._optMap.text == PlaceMap.title_of(GameSettings.strPlace) and nodMain.needs_loading() and ctlTitle._btnRide.text == "Load %s" % ctlTitle._optMap.text and not ctlTitle._btnRide.disabled, "and picked, ready to load")
+	ctlTitle._on_remove_map()
+	_expect(PlaceMap.files() == arrBefore and GameSettings.strPlace.is_empty() and ctlTitle._optMap.selected == 0, "removed, the island is picked")
+	OS.delay_msec(1100) # (A file's time is in whole seconds.)
+	ctlTitle._on_map_file(STR_FILE, bytMap)
+	_expect(PlaceMap.files() == arrBefore and FileAccess.get_file_as_bytes(strPath) == bytMap and nodMain.needs_loading() and not ctlTitle._btnRide.disabled, "a new file of the same name as the loaded one can be loaded")
+
+
 func _check_bad(strPath: String) -> void:
 	_expect(not PlaceMap.open("user://places/not-there.nrmap").strFault.is_empty(), "a file that is not there is refused")
 	var intFew: PackedInt32Array = PackedInt32Array([1, 2, 3])
@@ -549,6 +567,7 @@ func _check_game(strPath: String, bolOwn: bool) -> void:
 	(nodMain._ctlMenu as PauseMenu).title_pressed.emit()
 	await _ready_again(nodMain)
 	_expect(nodMain._ctlMenu is TitleMenu and not nodMain.needs_loading(), "and back to the title")
+	_check_added(nodMain, strPath)
 	# A damaged file: the island comes instead, and the card says why.
 	DirAccess.remove_absolute(strPath)
 	FileAccess.open(strPath, FileAccess.WRITE).store_string("nonsense")
