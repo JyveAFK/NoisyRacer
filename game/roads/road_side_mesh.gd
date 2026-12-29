@@ -62,6 +62,12 @@ func build(objRoad: RoadLine, arrRuns: Array[RoadSides.Run], fltFrom: float, flt
 				_gravel(objRun, fltA, fltB)
 			RoadSides.Part.PIT:
 				_pit(objRun, fltA, fltB)
+			RoadSides.Part.KERBS:
+				_track_kerb(objRun, fltA, fltB)
+			RoadSides.Part.BARRIER:
+				_barrier(objRun, fltA, fltB)
+			RoadSides.Part.PIT_WALL:
+				_pit_wall(objRun, fltA, fltB)
 	for intPart: int in objRoad.vc2Reserves.size():
 		_reserve(maxf(fltFrom, objRoad.vc2Reserves[intPart].x), minf(fltTo, objRoad.vc2Reserves[intPart].y), objRoad.vc2Reserves[intPart], objRoad.intNoses[intPart])
 	if objRoad.fltEndPath > 0.0 and fltTo > objRoad.length() - 0.01:
@@ -420,6 +426,67 @@ func _pit(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
 			arrRows.append(PackedVector3Array([_place(objRun.fltSide, fltAt, -fltWide - 0.03, 0.012), _place(objRun.fltSide, fltAt, 0.0, 0.012), _place(objRun.fltSide, fltAt, 0.3, -0.35)]))
 		_quad(arrRows[0][0], arrRows[1][0], arrRows[1][1], arrRows[0][1], Vector2(fltCuts[intCut], 0.0), Vector2(fltCuts[intCut + 1], maxf(fltWides[0], fltWides[1])), Stuff.PATH, false, Vector3.UP, Vector3.UP)
 		_quad(arrRows[0][1], arrRows[1][1], arrRows[1][2], arrRows[0][2], Vector2(fltCuts[intCut], 0.0), Vector2(fltCuts[intCut + 1], 0.5), Stuff.PATH, false, Vector3.UP, Vector3.UP)
+
+
+## A racetrack's kerb: low enough to ride on, painted black and white, rising from the tarmac's edge.
+func _track_kerb(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
+	_colTint = Color.WHITE
+	var arrOutline: Array[Vector2] = [Vector2(-0.03, 0.012), Vector2(0.12, TrackSides.FLT_KERB_HIGH), Vector2(0.96, TrackSides.FLT_KERB_HIGH + 0.012), Vector2(1.0, -0.12)]
+	var arrRows: Array[PackedVector3Array] = []
+	var fltCuts: PackedFloat32Array = _cuts(fltA, fltB, _objRoad.fltStep)
+	for fltAt: float in fltCuts:
+		var fltWide: float = _objRoad.kerb(objRun.fltSide, fltAt)
+		var fltEdge: float = -_objRoad.gravel(objRun.fltSide, fltAt) - _objRoad.pit(objRun.fltSide, fltAt)
+		var vc3Row: PackedVector3Array = PackedVector3Array()
+		for vc2Corner: Vector2 in arrOutline:
+			vc3Row.append(_place(objRun.fltSide, fltAt, fltEdge + vc2Corner.x * maxf(fltWide, 0.05), vc2Corner.y))
+		arrRows.append(vc3Row)
+	for intCut: int in fltCuts.size() - 1:
+		for intStrip: int in 3:
+			_quad(arrRows[intCut][intStrip], arrRows[intCut + 1][intStrip], arrRows[intCut + 1][intStrip + 1], arrRows[intCut][intStrip + 1], Vector2(fltCuts[intCut], arrOutline[intStrip].x), Vector2(fltCuts[intCut + 1], arrOutline[intStrip + 1].x), Stuff.KERB, false, Vector3.UP, Vector3.UP)
+	_colTint = Color.BLACK
+
+
+## A steel barrier of two rails on posts, one over the other, facing the track.
+func _barrier(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
+	_colTint = COL_RAIL
+	for fltDown: float in [0.0, 0.36]:
+		var arrOutline: Array = []
+		for vc2Corner: Vector2 in ARR_RAIL:
+			arrOutline.append([objRun.fltOut + 0.06 - vc2Corner.x, vc2Corner.y - fltDown])
+		_strip(objRun, fltA, fltB, arrOutline, Stuff.RENDER, 5.0, 0.0)
+	for fltAt: float in _every(objRun, fltA, fltB, 4.0):
+		if _shown(objRun, fltAt, 5.0) > 0.9:
+			_box(objRun, fltAt, objRun.fltOut + 0.14, -0.4, Vector3(0.1, 1.16, 0.12), Stuff.RENDER)
+	_colTint = Color.BLACK
+
+
+## The low concrete wall between a racetrack and its pit lane, and a white line along the lane's boxes.
+func _pit_wall(objRun: RoadSides.Run, fltA: float, fltB: float) -> void:
+	var fltHigh: float = objRun.fltHigh
+	var arrWall: Array[Vector2] = [Vector2(-0.12, 0.0), Vector2(0.03, fltHigh * 0.35), Vector2(0.06, fltHigh), Vector2(objRun.fltWide - 0.06, fltHigh), Vector2(objRun.fltWide - 0.03, fltHigh * 0.35), Vector2(objRun.fltWide + 0.12, 0.0)]
+	var arrLine: Array[Vector2] = [Vector2(PitBay.FLT_LINE_OUT - objRun.fltOut, 0.02), Vector2(PitBay.FLT_LINE_OUT - objRun.fltOut + 0.12, 0.02)]
+	var fltCuts: PackedFloat32Array = _cuts(fltA, fltB, _objRoad.fltStep)
+	for arrOutline: Array[Vector2] in [arrWall, arrLine]:
+		_colTint = Color(0.62, 0.62, 0.6) if arrOutline.size() > 2 else Color(0.85, 0.85, 0.82)
+		var arrRows: Array[PackedVector3Array] = []
+		for fltAt: float in fltCuts:
+			var fltEdge: float = objRun.fltOut - _objRoad.gravel(objRun.fltSide, fltAt) - _objRoad.pit(objRun.fltSide, fltAt)
+			var vc3Row: PackedVector3Array = PackedVector3Array()
+			for vc2Corner: Vector2 in arrOutline:
+				vc3Row.append(_place(objRun.fltSide, fltAt, fltEdge + vc2Corner.x, vc2Corner.y))
+			arrRows.append(vc3Row)
+		for intCut: int in fltCuts.size() - 1:
+			for intStrip: int in arrOutline.size() - 1:
+				_quad(arrRows[intCut][intStrip], arrRows[intCut + 1][intStrip], arrRows[intCut + 1][intStrip + 1], arrRows[intCut][intStrip + 1], Vector2(fltCuts[intCut], float(intStrip)), Vector2(fltCuts[intCut + 1], float(intStrip) + 1.0), Stuff.RENDER, objRun.fltSide < 0.0)
+		if arrOutline.size() > 2: # Its two ends.
+			for intEnd: int in [0, arrRows.size() - 1]:
+				if absf(fltCuts[intEnd] - (objRun.fltFrom if intEnd == 0 else objRun.fltTo)) > 0.05:
+					continue
+				var vc3Away: Vector3 = arrRows[0][0] - arrRows[1][0] if intEnd == 0 else arrRows[-1][0] - arrRows[-2][0]
+				for vc2iPair: Vector2i in [Vector2i(0, 1), Vector2i(1, 2)]:
+					_quad(arrRows[intEnd][vc2iPair.x], arrRows[intEnd][5 - vc2iPair.x], arrRows[intEnd][5 - vc2iPair.y], arrRows[intEnd][vc2iPair.y], Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, vc3Away)
+	_colTint = Color.BLACK
 
 
 # ---------------------------------------------------------------- gates

@@ -40,6 +40,8 @@ static func make(dicFrom: Dictionary) -> PlacePlanner:
 		objPlanner.arrRoutes.append(arrWay)
 		if dicRoute.get("start") is Array:
 			objPlanner.dicStarts[strRoute] = Vector2(float(dicRoute.start[0]), float(dicRoute.start[1]))
+		if dicRoute.get("pit") is Array:
+			objPlanner.dicPits[strRoute] = Vector2(float(dicRoute.pit[0]), float(dicRoute.pit[1]))
 	return objPlanner
 
 
@@ -241,7 +243,7 @@ static func streets_fault(varStreets: Variant, intNumbers: int) -> String:
 		if not dicFrom.get(strList) is Array or (dicFrom[strList] as Array).size() > INT_MOST * 5:
 			return "its streets are damaged"
 	for varStart: Variant in dicFrom.starts as Array:
-		if not varStart is Dictionary or not varStart.has("name") or not _is_number(varStart.get("x")) or not _is_number(varStart.get("z")) or varStart.get("way") == null or not _start_is_good(varStart.get("way")):
+		if not varStart is Dictionary or not varStart.has("name") or not _is_number(varStart.get("x")) or not _is_number(varStart.get("z")) or varStart.get("way") == null or not _place_is_good(varStart.get("way")):
 			return "one of its starts is damaged"
 	var intMet: PackedInt32Array = PackedInt32Array()
 	intMet.resize((dicFrom.nodes as Array).size())
@@ -288,7 +290,7 @@ static func fault(varCourse: Variant) -> String:
 		if not varNode is Dictionary or not _node_is_good(varNode as Dictionary, arrPoints):
 			return "one of its junctions is damaged"
 	for varRoute: Variant in dicFrom.routes as Array:
-		if not varRoute is Dictionary or not varRoute.get("roads") is Array or not varRoute.has("name") or not _route_is_good(varRoute.roads as Array, dicFrom.roads as Array) or not _start_is_good(varRoute.get("start")):
+		if not varRoute is Dictionary or not varRoute.get("roads") is Array or not varRoute.has("name") or not _route_is_good(varRoute.roads as Array, dicFrom.roads as Array) or not _place_is_good(varRoute.get("start")) or not _place_is_good(varRoute.get("pit")):
 			return "one of its routes is damaged"
 	return ""
 
@@ -323,9 +325,9 @@ static func _node_is_good(dicNode: Dictionary, arrPoints: Array[int]) -> bool:
 	return _is_index(dicNode.trunk, arrPoints.size()) and _is_number(dicNode.get("side")) and _is_index(dicNode.get("point"), arrPoints[int(dicNode.trunk)] - 1) and int(dicNode.point) > 0
 
 
-## Where the start and finish stand (x, z), if the file says so.
-static func _start_is_good(varStart: Variant) -> bool:
-	return varStart == null or (varStart is Array and (varStart as Array).size() == 2 and (varStart as Array).all(_is_number))
+## Where the start and finish stand, or a racetrack's pit lane (x, z), if the file says so.
+static func _place_is_good(varPlace: Variant) -> bool:
+	return varPlace == null or (varPlace is Array and (varPlace as Array).size() == 2 and (varPlace as Array).all(_is_number))
 
 
 ## Each road begins where the last one ended, all the way round.

@@ -17,6 +17,10 @@ const FLT_SPEED: float = 14.0
 const FLT_OVER: float = 34.0
 ## Into its box over so many metres, and out again.
 const FLT_IN: float = 9.0
+## The same on a racetrack's pit lane, which is longer (PitBay.is_lane()).
+const FLT_LANE_SPEED: float = 17.0
+const FLT_LANE_OVER: float = 56.0
+const FLT_LANE_IN: float = 15.0
 ## This near is there (m), and slower than this is standing (m/s).
 const FLT_THERE: float = 1.2
 const FLT_STANDING: float = 0.5
@@ -36,7 +40,7 @@ const FLT_POLITE: float = 3.0
 ## After how many laps it stops.
 var intLap: int = 1
 var enmState: State = State.OUT
-## Of ARR_BOXES, while it is on its way there or in it; else -1.
+## Of PitBay.arrBoxes, while it is on its way there or in it; else -1.
 var intBox: int = -1
 
 var _intLaps: int = 3
@@ -62,12 +66,31 @@ class Line:
 
 	## How far over it is, 0 on the road to 1 in the bay.
 	func over(fltInto: float) -> float:
-		return smoothstep(PitBay.FLT_EASE - 4.0 - FLT_OVER, PitBay.FLT_EASE - 4.0, fltInto) * (1.0 - smoothstep(PitBay.FLT_LONG - PitBay.FLT_EASE + 4.0, PitBay.FLT_LONG - PitBay.FLT_EASE + 4.0 + FLT_OVER, fltInto))
+		return smoothstep(over_by() - long_over(), over_by(), fltInto) * (1.0 - smoothstep(objPit.fltLong - over_by(), objPit.fltLong - over_by() + long_over(), fltInto))
+
+	## By where it is over (into the bay, m), and over how many metres before that. A pit lane is longer than its paving is
+	## narrow, and there is a wall between the two.
+	func over_by() -> float:
+		return objPit.vc2Wall.x - 6.0 if objPit.is_lane() else objPit.fltEase - 4.0
+
+	func long_over() -> float:
+		return FLT_LANE_OVER if objPit.is_lane() else FLT_OVER
+
+	## Where it has slowed down (into the bay, m), and how fast it rides in there.
+	func slow_by() -> float:
+		return objPit.vc2Wall.x - 12.0 if objPit.is_lane() else -6.0
+
+	func pace_there() -> float:
+		return FLT_LANE_SPEED if objPit.is_lane() else FLT_SPEED
+
+	## Over how many metres it turns into its box.
+	func turn_in() -> float:
+		return FLT_LANE_IN if objPit.is_lane() else FLT_IN
 
 	## In the bay: how far right of the route's middle, so below 0.
 	func lane(fltInto: float) -> float:
-		var fltShare: float = smoothstep(FLT_IN + FLT_THERE, FLT_THERE, absf(fltInto - fltBox))
-		return -objPit.edge(fltInto) - lerpf(PitBay.FLT_LANE_OUT - fltBike * 0.5, PitBay.FLT_BOX_OUT + fltBike * 0.8, fltShare)
+		var fltShare: float = smoothstep(turn_in() + FLT_THERE, FLT_THERE, absf(fltInto - fltBox))
+		return -objPit.edge(fltInto) - lerpf(objPit.fltLaneOut - fltBike * 0.5, objPit.fltBoxOut + fltBike * 0.8, fltShare)
 
 
 func setup(nodBike: RoadBike, intLaps: int, intAfter: int) -> void:
@@ -81,12 +104,12 @@ func setup(nodBike: RoadBike, intLaps: int, intAfter: int) -> void:
 	_objLine.fltBike = nodBike.fltWider
 
 
-## After how many laps one stop is enough for an event of this many.
-static func laps_for(intLaps: int) -> PackedInt32Array:
+## After how many laps one stop is enough for an event of this many, with the bay this share of a lap past the line.
+static func laps_for(intLaps: int, fltPart: float = 0.0) -> PackedInt32Array:
 	var intOut: PackedInt32Array = PackedInt32Array()
-	var fltLasts: float = RideNeeds.tank_laps(intLaps) / FLT_BURN
+	var fltLasts: float = RideNeeds.tank_laps(intLaps, fltPart) / FLT_BURN
 	for intAfter: int in range(1, intLaps):
-		if float(intAfter) <= fltLasts and float(intLaps - intAfter) <= fltLasts:
+		if float(intAfter) + fltPart <= fltLasts and float(intLaps - intAfter) - fltPart <= fltLasts:
 			intOut.append(intAfter)
 	return intOut
 
@@ -103,10 +126,14 @@ func ride(nodBike: RoadBike, fltPace: float, fltLine: float, fltDelta: float) ->
 	if enmState == State.OUT:
 		_choose_box(nodBike)
 	var fltLeft: float = _objLine.fltBox - fltInto # To its box.
-	if enmState == State.COMING and fltLeft < -FLT_IN: # Pushed past it.
+	if enmState == State.COMING and fltLeft < -_objLine.turn_in(): # Pushed past it.
 		_intSkip = _laps_at(nodBike, fltInto)
 		_go(nodBike)
-	if enmState == State.LEAVING and (fltInto > PitBay.FLT_LONG + FLT_OVER or fltInto < -FLT_OVER):
+	if enmState == State.COMING and _is_past_wall(nodBike, fltInto): # Pushed to the track's side of the wall: on, then.
+		_intSkip = _laps_at(nodBike, fltInto)
+		_let_go(nodBike)
+		return false
+	if enmState == State.LEAVING and (fltInto > _objLine.objPit.fltLong + (0.0 if _objLine.objPit.is_lane() else FLT_OVER) or fltInto < -FLT_OVER):
 		_let_go(nodBike)
 		return false
 	if enmState == State.WORKING and not nodBike.is_in_bay():
@@ -117,12 +144,12 @@ func ride(nodBike: RoadBike, fltPace: float, fltLine: float, fltDelta: float) ->
 		return true
 	var vc2Plan: Vector2 = _round_others(nodBike, fltLine, fltInto)
 	var fltMost: float = vc2Plan.y
-	if fltInto > -FLT_OVER * 0.5 and fltInto < PitBay.FLT_LONG - PitBay.FLT_EASE:
-		fltMost = minf(fltMost, FLT_SPEED)
+	if fltInto > _objLine.slow_by() - 11.0 and fltInto < _objLine.objPit.fltLong - (_objLine.objPit.vc2Wall.x if _objLine.objPit.is_lane() else _objLine.objPit.fltEase):
+		fltMost = minf(fltMost, _objLine.pace_there())
 	if enmState == State.COMING:
-		fltMost = minf(fltMost, maxf(sqrt(2.0 * FLT_BRAKES * nodBike.hold() * maxf(fltLeft - FLT_SPEED * 0.1, 0.0)), 1.2))
-		if fltInto < 0.0: # Down to the speed of the bay by its beginning.
-			fltMost = minf(fltMost, sqrt(FLT_SPEED * FLT_SPEED + 2.0 * FLT_BRAKES * nodBike.hold() * maxf(-fltInto - 6.0, 0.0)))
+		fltMost = minf(fltMost, maxf(sqrt(2.0 * FLT_BRAKES * nodBike.hold() * maxf(fltLeft - _objLine.pace_there() * 0.1, 0.0)), 1.2))
+		if fltInto < _objLine.slow_by() + 6.0: # Down to the speed of the bay by its beginning.
+			fltMost = minf(fltMost, sqrt(_objLine.pace_there() * _objLine.pace_there() + 2.0 * FLT_BRAKES * nodBike.hold() * maxf(_objLine.slow_by() - fltInto, 0.0)))
 	var fltWanted: float = minf(RoadRider.speed(nodBike, nodBike.objRoute, fltLine) * fltPace, fltMost)
 	nodBike.fltSteerOverride = RoadRider.steer(nodBike, _objLine, fltLine + vc2Plan.x)
 	nodBike.fltThrottleOverride = RoadRider.throttle(nodBike, fltWanted)
@@ -131,6 +158,12 @@ func ride(nodBike: RoadBike, fltPace: float, fltLine: float, fltDelta: float) ->
 	if enmState == State.COMING:
 		_arrive(nodBike, fltLeft, fltDelta)
 	return true
+
+
+## Is it on the track, where the wall of the pit lane is already beside it?
+func _is_past_wall(nodBike: RoadBike, fltInto: float) -> bool:
+	var objPit: PitBay = _objLine.objPit
+	return objPit.is_lane() and fltInto > objPit.vc2Wall.x and fltInto < objPit.vc2Wall.y and nodBike.fltAcross > -objPit.edge(fltInto) - PitBay.FLT_WALL_OUT
 
 
 ## Somebody else has the bars: it starts afresh when it gets them back.
@@ -147,35 +180,35 @@ func _laps_at(nodBike: RoadBike, fltInto: float) -> int:
 
 ## Near enough, and either its lap to stop or no fuel for another one.
 func _is_time(nodBike: RoadBike, fltInto: float) -> bool:
-	var fltTo: float = PitBay.ARR_BOXES[0] - fltInto
+	var fltTo: float = _objLine.objPit.arrBoxes[0] - fltInto
 	if fltTo < 10.0 or fltTo > FLT_DECIDE:
 		return false
 	var intAfter: int = _laps_at(nodBike, fltInto)
 	if intAfter < 1 or intAfter >= _intLaps or intAfter == _intSkip:
 		return false
 	var fltLasts: float = nodBike.objNeeds.laps_left() / FLT_BURN
-	return fltLasts < float(_intLaps - intAfter) and (intAfter >= intLap or fltLasts < 1.0 + FLT_SPARE * 0.2)
+	return fltLasts < float(_intLaps - intAfter) - nodBike.objNeeds.fltPart and (intAfter >= intLap or fltLasts < 1.0 + FLT_SPARE * 0.2)
 
 
 ## The box nearest to the way out that nobody is in or on the way to.
 func _choose_box(nodBike: RoadBike) -> void:
 	intBox = 0
-	for intTry: int in range(PitBay.ARR_BOXES.size() - 1, -1, -1):
+	for intTry: int in range(_objLine.objPit.arrBoxes.size() - 1, -1, -1):
 		var bolFree: bool = true
 		for nodOther: RoadBike in nodBike.arrOthers:
-			var bolThere: bool = nodOther.is_in_bay() and absf(_objLine.into(nodOther.fltAlong) - PitBay.ARR_BOXES[intTry]) < 4.0
+			var bolThere: bool = nodOther.is_in_bay() and absf(_objLine.into(nodOther.fltAlong) - _objLine.objPit.arrBoxes[intTry]) < 4.0
 			bolFree = bolFree and not bolThere and (nodOther.objStop == null or nodOther.objStop.intBox != intTry)
 		if bolFree:
 			intBox = intTry
 			break
-	_objLine.fltBox = PitBay.ARR_BOXES[intBox]
+	_objLine.fltBox = _objLine.objPit.arrBoxes[intBox]
 	enmState = State.COMING
 	_fltWaited = 0.0
 
 
 ## On the road it goes round the others as usual; in the bay it only keeps behind them.
 func _round_others(nodBike: RoadBike, fltLine: float, fltInto: float) -> Vector2:
-	if _objLine.over(fltInto) < 0.25:
+	if _objLine.over(fltInto) < (0.02 if _objLine.objPit.is_lane() else 0.25): # (Swerving there ends on the wrong side of the wall.)
 		return RaceTraffic.plan(nodBike, fltLine)
 	var fltMost: float = INF
 	for nodOther: RoadBike in nodBike.arrOthers:
@@ -208,7 +241,7 @@ func _arrive(nodBike: RoadBike, fltLeft: float, fltDelta: float) -> void:
 func _list_jobs(nodBike: RoadBike) -> void:
 	var objNeeds: RideNeeds = nodBike.objNeeds
 	var fltToGo: float = float(_intLaps - nodBike.intLap + 1) - _objLine.fltPit / _objLine.length()
-	_fltFuelTo = minf((fltToGo * FLT_BURN + FLT_SPARE) / RideNeeds.tank_laps(_intLaps), 1.0)
+	_fltFuelTo = minf((fltToGo * FLT_BURN + FLT_SPARE) / nodBike.objNeeds.tank(), 1.0)
 	_intJobs = PackedInt32Array()
 	if objNeeds.fltFuel < _fltFuelTo:
 		_intJobs.append(RideNeeds.Job.FUEL)
@@ -243,9 +276,11 @@ static func _is_new(nodBike: RoadBike, intJob: int) -> bool:
 
 
 func _is_someone_coming(nodBike: RoadBike) -> bool:
+	# (The track itself is behind the wall of a pit lane.)
+	var fltNear: float = -_objLine.objPit.edge(_objLine.objPit.fltLong) * 0.6 if not _objLine.objPit.is_lane() else -_objLine.objPit.edge(_objLine.into(nodBike.fltAlong)) - PitBay.FLT_WALL_OUT
 	for nodOther: RoadBike in nodBike.arrOthers:
 		var fltAhead: float = nodBike.ahead(nodOther)
-		if fltAhead < 0.0 and fltAhead > -FLT_COMING and nodOther.fltSpeed > 2.0 and nodOther.fltAcross < -nodBike.objRoute.objPit.edge(PitBay.FLT_LONG) * 0.6:
+		if fltAhead < 0.0 and fltAhead > -FLT_COMING and nodOther.fltSpeed > 2.0 and nodOther.fltAcross < fltNear:
 			return true
 	return false
 

@@ -51,27 +51,36 @@ var intStops: int = 0
 var fltStood: float = 0.0
 
 var _fltLap: float = 1000.0
+## How much of a lap past the line the stop is, where that is enough to matter (a racetrack's pit lane).
+var fltPart: float = 0.0
+
 var _intLaps: int = 3
 var _bolStopped: bool = false                  # this visit has been counted
 var _fltClock: float = 0.0
 
 
 ## For an event of so many laps this long (m), on a road that leaves tyres this share of their grip.
-func setup(fltLap: float, intLaps: int, fltSurface: float) -> void:
+func setup(fltLap: float, intLaps: int, fltSurface: float, fltPitPart: float = 0.0) -> void:
 	_fltLap = maxf(fltLap, 1.0)
 	_intLaps = intLaps
+	fltPart = fltPitPart
 	enmTyre = suits(fltSurface)
 
 
 ## The laps a full tank lasts: half of them and a little over, but always enough to choose between two laps at least for the
-## only stop, as the bay is only passed once a lap.
-static func tank_laps(intLaps: int) -> float:
-	return float(floori(float(intLaps) * 0.5)) + 1.0 + FLT_SPARE
+## only stop, as the bay is only passed once a lap. Where a racetrack has its pit lane part
+## of a lap past the line, a tank lasts that much longer.
+static func tank_laps(intLaps: int, fltPitPart: float = 0.0) -> float:
+	return float(floori(float(intLaps) * 0.5)) + 1.0 + FLT_SPARE + fltPitPart
+
+
+func tank() -> float:
+	return tank_laps(_intLaps, fltPart)
 
 
 ## How many more laps the fuel lasts at the usual pace.
 func laps_left() -> float:
-	return fltFuel * tank_laps(_intLaps)
+	return fltFuel * tank()
 
 
 ## The tyres to be on when the road leaves this share of the grip.
@@ -102,7 +111,7 @@ func sway() -> float:
 func ride(fltMetres: float, fltThrottle: float, fltGripUsed: float, fltSurface: float, fltDelta: float) -> void:
 	_fltClock += fltDelta
 	var fltAll: float = fltMetres / (_fltLap * float(_intLaps))
-	fltFuel = maxf(fltFuel - fltMetres / (_fltLap * tank_laps(_intLaps)) * lerpf(VC2_BURN.x, VC2_BURN.y, fltThrottle), 0.0)
+	fltFuel = maxf(fltFuel - fltMetres / (_fltLap * tank()) * lerpf(VC2_BURN.x, VC2_BURN.y, fltThrottle), 0.0)
 	var fltWears: float = lerpf(VC2_WEAR.x, VC2_WEAR.y, clampf(fltGripUsed, 0.0, 1.0))
 	if enmTyre == Tyre.WET:
 		fltWears *= lerpf(FLT_WET_WEAR, 1.0, clampf(remap(fltSurface, 1.0, FLT_SOAKED, 0.0, 1.0), 0.0, 1.0))

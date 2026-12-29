@@ -18,6 +18,8 @@ const FLT_UNIT: float = 1.0 / 256.0
 const FLT_FLAT: float = 7.5
 ## The same for a small lane, where hedges and caravans stand close.
 const FLT_LANE_FLAT: float = 5.5
+## And by a racetrack, for the barrier to stand on level ground.
+const FLT_TRACK_FLAT: float = 10.0
 ## Level round the middle of a junction (m).
 const FLT_JUNCTION: float = 24.0
 ## And round a turning off a road that goes straight on: this share of how far out its corners begin.
@@ -61,7 +63,7 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 				_add(objRoad.at(vc2Along.x), objRoad.at(vc2Along.y), FLT_FLAT + maxf(objRoad.half(vc2Along.x) - RoadNet.FLT_HALF_WIDTH, 0.0), dicSquares, vc2Deep)
 	for objRoad: RoadLine in arrRoads:
 		var intLast: int = objRoad.vc3Points.size() - 1
-		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else FLT_FLAT
+		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else (FLT_TRACK_FLAT if objRoad.bolTrack else FLT_FLAT)
 		for intPoint: int in range(0, intLast, 2):
 			var fltMiddle: float = float(intPoint + 1) * objRoad.fltStep
 			if RoadLine.is_in(objRoad.vc2Bridges, float(intPoint) * objRoad.fltStep + 0.1, 0.0) and RoadLine.is_in(objRoad.vc2Bridges, float(mini(intPoint + 2, intLast)) * objRoad.fltStep - 0.1, 0.0):

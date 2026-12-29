@@ -451,7 +451,14 @@ func _check_track(strPath: String) -> void:
 	_expect(bolWide, "it is that wide all the way round")
 	_expect(bolKind, "and nothing of a public road stands beside it")
 	_expect(is_equal_approx(objRoute.fltMost, 6.0 - RoadRoute.FLT_FROM_EDGE) and Array(objRoute.fltRight).max() > RoadRoute.FLT_MOST, "riders use all of it")
-	_expect(objRoute.objPit != null, "it has a pit bay")
+	_expect(objRoute.objPit != null and not objRoute.objPit.is_lane(), "it has a pit bay")
+	_check_beside_track(objNet)
+	_write(strPath, _about().merged({"course": _loop(12.0, "here")}), _heights())
+	_expect(not PlaceMap.open(strPath).strFault.is_empty(), "a pit lane that is nowhere is refused")
+	_write(strPath, _about().merged({"course": _loop(12.0, [300.0, -120.0])}), _heights())
+	var resPits: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, PlaceMap.open(strPath))
+	await resPits.prepare()
+	_check_pit_lane(resPits.objRoads)
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		var bolWas: bool = objJunction.bolTrack
 		var intPlain: int = _painted(objJunction, objNet)
@@ -460,23 +467,62 @@ func _check_track(strPath: String) -> void:
 		objJunction.bolTrack = bolWas
 
 
+## Kerbs, run-off and barriers, on the loop of _loop(), which turns right all the way.
+func _check_beside_track(objNet: RoadNet) -> void:
+	var objRoad: RoadLine = objNet.arrRoads[0]
+	var fltBend: float = objRoad.length() * 0.5
+	_expect(objRoad.gravel(-1.0, fltBend) > 4.0 and objRoad.gravel(1.0, fltBend) == 0.0 and objRoad.gravel(-1.0, 150.0) == 0.0, "run-off outside the bend, %.1f m wide, and nowhere else" % objRoad.gravel(-1.0, fltBend))
+	_expect(objRoad.kerb(1.0, fltBend) == TrackSides.FLT_KERB_WIDE and objRoad.kerb(-1.0, fltBend) == 0.0 and objRoad.kerb(-1.0, objRoad.length() - 500.0 + 8.0) > 0.0 and objRoad.kerb(1.0, 150.0) == 0.0, "a kerb inside the bend, and outside on the way out")
+	_expect(RoadBike._off_paved(objRoad, 6.5, fltBend) < 0.0 and RoadBike._off_paved(objRoad, -6.5, fltBend) > 0.0, "which is ridden like the road")
+	var bolHeld: bool = true
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	for objEach: RoadLine in objNet.arrRoads:
+		for intAt: int in floori(objEach.length() / 10.0) + 1:
+			var fltAt: float = float(intAt) * 10.0
+			var vc2Right: Vector2 = RoadSides._right(objEach, fltAt)
+			for fltSide: float in [-1.0, 1.0]:
+				var cbOut: Callable = func(fltOut: float) -> Vector3: return objEach.at(fltAt) + Vector3(vc2Right.x, 0.0, vc2Right.y) * fltSide * (objEach.edge(fltSide, fltAt) + fltOut)
+				objSpot.intRoad = -1
+				objNet.objSides.find(cbOut.call(1.0), objSpot)
+				bolHeld = bolHeld and objNet.objSides.hit(objSpot, cbOut.call(1.9), cbOut.call(2.5), 0.0).dot(vc2Right * fltSide) < -0.9
+	_expect(bolHeld, "a barrier holds riders in all the way round, over the joins too")
+
+
+func _check_pit_lane(objNet: RoadNet) -> void:
+	var objRoute: RoadRoute = objNet.arrRoutes[0]
+	var objPit: PitBay = objRoute.objPit
+	_expect(objPit != null and objPit.is_lane() and objPit.place(objPit.fltLong * 0.5, 0.0).origin.distance_to(Vector3(300.0, 30.0, -126.0)) < 30.0, "the map says where the pit lane is")
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	var vc2Out: Vector2 = Vector2(0.0, -1.0)
+	var arrHits: Array[Vector2] = []
+	for vc2Go: Vector2 in [Vector2(0.4, 1.0), Vector2(2.4, 1.8), Vector2(3.0, 4.0)]: # From the track, from the lane, along it.
+		var vc3From: Vector3 = objPit.place(objPit.fltLong * 0.5, vc2Go.x).origin
+		objNet.objSides.find(vc3From, objSpot)
+		arrHits.append(objNet.objSides.hit(objSpot, vc3From, objPit.place(objPit.fltLong * 0.5, vc2Go.y).origin, 0.0))
+	_expect(arrHits[0].dot(vc2Out) < -0.9 and arrHits[1].dot(vc2Out) > 0.9 and arrHits[2] == Vector2.ZERO, "a wall is between it and the track, from both sides")
+	objNet.objSides.find(objPit.place(objPit.arrBoxes[0], objPit.fltBoxOut).origin, objSpot)
+	var bolIn: bool = objPit.is_in(objSpot)
+	objNet.objSides.find(objPit.place(objPit.arrBoxes[0], -1.0).origin, objSpot)
+	_expect(bolIn and not objPit.is_in(objSpot), "the boxes are in it, and the track is not")
+
+
 static func _painted(objJunction: RoadJunction, objNet: RoadNet) -> int:
 	var arrMesh: Array = RoadPaint.new().build(objJunction, objNet)
 	return (arrMesh[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if not arrMesh.is_empty() else 0
 
 
-## A racetrack of two straights and two half circles, ridden one way round.
-static func _loop(varWide: Variant) -> Dictionary:
+## A racetrack of two straights and two half circles, ridden one way round, with a pit lane there if it is told where.
+static func _loop(varWide: Variant, varPit: Variant = null) -> Dictionary:
 	var arrRoads: Array[Dictionary] = []
 	for fltSide: float in [1.0, -1.0]:
 		var vc2Corners: PackedVector2Array = PackedVector2Array([Vector2(0.0, -120.0 * fltSide)])
-		for intTurn: int in range(-90, 91, 10):
-			vc2Corners.append((Vector2(300.0, 0.0) + Vector2.from_angle(deg_to_rad(float(intTurn))) * 120.0) * fltSide)
+		for intTurn: int in range(-90, 91, 2):
+			vc2Corners.append((Vector2(500.0, 0.0) + Vector2.from_angle(deg_to_rad(float(intTurn))) * 120.0) * fltSide)
 		vc2Corners.append(Vector2(0.0, 120.0 * fltSide))
 		arrRoads.append(_road("Loop", 0 if fltSide > 0.0 else 1, 1 if fltSide > 0.0 else 0, vc2Corners).merged({"track": true, "width": varWide}))
 	return {
 		"nodes": [{"name": "North", "x": 0.0, "y": 30.0, "z": -120.0, "turn": 26.0}, {"name": "South", "x": 0.0, "y": 30.0, "z": 120.0, "turn": 26.0}],
-		"roads": arrRoads, "routes": [{"name": "Loop", "roads": [0, 1], "start": [100.0, -120.0]}],
+		"roads": arrRoads, "routes": [{"name": "Loop", "roads": [0, 1], "start": [100.0, -120.0]}.merged({"pit": varPit} if varPit != null else {})],
 	}
 
 
