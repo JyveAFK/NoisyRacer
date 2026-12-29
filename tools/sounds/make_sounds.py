@@ -40,6 +40,8 @@ ENGINES = {
     "sportbike": dict(fires=(0, 270), top=10800, pipe=(0.5, 1.05), body=((95, 1.0), (205, 1.0), (460, .7), (1050, .45), (2300, .25)), uneven=.10, rasp=.7, low=1.0),
     # Three cylinders and hardly any silencer.
     "sidecar": dict(fires=(0, 240, 480), top=13500, pipe=(0.4, 0.75), body=((130, .8), (290, 1.0), (640, .8), (1300, .7), (2900, .45)), uneven=.12, rasp=.95, low=.8),
+    # A single small two-stroke, which fires every time round: a thin, ringing buzz.
+    "kart": dict(fires=(0, 360), top=13800, pipe=(0.28, 0.62), body=((210, .6), (520, .9), (1250, 1.0), (2500, .8), (4300, .45)), uneven=.04, rasp=.95, low=.4),
 }
 # Where the loops are, as shares of the top revs. The game bends each to the revs in between.
 ON = (.12, .21, .32, .45, .6, .78, 1.0)

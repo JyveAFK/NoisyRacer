@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EngineSound" format=3]
+
+[ext_resource type="Script" path="res://game/sound/engine_sound.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+strFolder = "res://game/sound/engines/kart"
+fltTopRpm = 13800.0
+fltPops = 0.15
