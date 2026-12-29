@@ -1,7 +1,8 @@
 class_name TunnelMesh
 extends LandmarkMesh
 ## Builds a road tunnel (RoadLine.vc2Tunnels): walls and a ceiling with lamps, the walls round its two mouths, and over
-## it all a low hill of grass, as the land is cut away down to the road there (RoadGround). Nobody rides up there.
+## it all a low hill of grass, as the land is cut away down to the road there (RoadGround). Under the houses of a town (a
+## racetrack through streets) it is a flat roof with walls down to the ground instead. Nobody rides up there.
 ##
 ## Drop it in: you don't; LandmarkView uses it. The walls hold a bike as a bridge's do (RoadSides.Part.PARAPET). What is
 ## painted on the walls, and how bright it is inside, is in tunnel.gdshaderinc: keep FLT_LAMPS there in step.
@@ -27,6 +28,13 @@ const COL_FAN: Color = Color(0.12, 0.11, 0.09)
 ## What stands at each side of the middle on the hill: metres out from the middle.
 const ARR_OUTS: Array[float] = [0.0, FLT_LEVEL, 14.0, FLT_FOOT]
 
+## The same in a town: level out to its wall, which has a parapet on it.
+const ARR_TOWN_OUTS: Array[float] = [0.0, FLT_LEVEL, 11.0]
+const FLT_ROOF_WALL: float = 0.6
+const COL_ROOF_WALL: Color = Color(0.78, 0.7, 0.58)
+
+## Which of the two it is.
+var _arrOuts: Array[float] = ARR_OUTS
 ## The land as it would be without roads, and as it is: called with x and z in the world, they give metres.
 var _calNatural: Callable
 var _calLand: Callable
@@ -37,6 +45,7 @@ func inside(objRoad: RoadLine, vc2Tunnel: Vector2) -> Array:
 	_objRoad = objRoad
 	vc3Middle = objRoad.at((vc2Tunnel.x + vc2Tunnel.y) * 0.5).round()
 	var fltIn: float = RoadSides.FLT_PARAPET
+	var fltHalf: float = objRoad.half((vc2Tunnel.x + vc2Tunnel.y) * 0.5)
 	for fltSide: float in [-1.0, 1.0]:
 		var objRun: RoadSides.Run = RoadSides.Run.new()
 		objRun.fltSide = fltSide
@@ -44,7 +53,7 @@ func inside(objRoad: RoadLine, vc2Tunnel: Vector2) -> Array:
 		objRun.fltTo = vc2Tunnel.y
 		_colTint = Color.WHITE
 		# From the tarmac out, up the wall, and in under the ceiling to the middle.
-		_lining(objRun, [Vector2(-0.05, -0.12), Vector2(0.0, 0.05), Vector2(fltIn, 0.05), Vector2(fltIn, FLT_WALL_HIGH), Vector2(fltIn - FLT_LEAN, FLT_HIGH), Vector2(-RoadNet.FLT_HALF_WIDTH, FLT_HIGH)])
+		_lining(objRun, [Vector2(-0.05, -0.12), Vector2(0.0, 0.05), Vector2(fltIn, 0.05), Vector2(fltIn, FLT_WALL_HIGH), Vector2(fltIn - FLT_LEAN, FLT_HIGH), Vector2(-fltHalf, FLT_HIGH)])
 		_colTint = COL_LAMP
 		for fltAt: float in _spots(vc2Tunnel, FLT_LAMPS):
 			_box(objRun, fltAt, fltIn - FLT_LEAN - 0.35, FLT_HIGH - 0.14, Vector3(0.35, 0.12, 2.2), Stuff.LIT)
@@ -53,7 +62,7 @@ func inside(objRoad: RoadLine, vc2Tunnel: Vector2) -> Array:
 			_box(objRun, fltAt, fltIn - 0.06, 2.6, Vector3(0.12, 0.45, 1.1), Stuff.LIT)
 		_colTint = COL_FAN
 		for fltAt: float in _spots(vc2Tunnel, FLT_FANS):
-			_box(objRun, fltAt, -RoadNet.FLT_HALF_WIDTH + 1.0, FLT_HIGH - 0.75, Vector3(0.7, 0.7, 3.2), Stuff.LIT)
+			_box(objRun, fltAt, -fltHalf + 1.0, FLT_HIGH - 0.75, Vector3(0.7, 0.7, 3.2), Stuff.LIT)
 	# Along it the shader wants to know how far in from its nearest mouth it is.
 	for intVertex: int in _vc2Uvs.size():
 		if roundi(_colStuff[intVertex].r * 32.0) == Stuff.TUNNEL:
@@ -85,8 +94,12 @@ func outside(objRoad: RoadLine, vc2Tunnel: Vector2, calNatural: Callable, calLan
 	_calNatural = calNatural
 	_calLand = calLand
 	vc3Middle = objRoad.at((vc2Tunnel.x + vc2Tunnel.y) * 0.5).round()
+	_arrOuts = ARR_TOWN_OUTS if objRoad.bolStreet else ARR_OUTS
 	var fltCuts: PackedFloat32Array = _cuts(vc2Tunnel.x, vc2Tunnel.y, objRoad.fltStep * 2.0)
 	for fltSide: float in [-1.0, 1.0]:
+		if objRoad.bolStreet:
+			_town_roof(fltSide, fltCuts)
+			continue
 		_colTint = Color.BLACK
 		var vc3Rows: Array[PackedVector3Array] = []
 		for fltAt: float in fltCuts:
@@ -106,6 +119,25 @@ func outside(objRoad: RoadLine, vc2Tunnel: Vector2, calNatural: Callable, calLan
 	return _arrays()
 
 
+## The flat roof of one side, with the wall at its edge: down to the ground outside, and up a little as a parapet.
+func _town_roof(fltSide: float, fltCuts: PackedFloat32Array) -> void:
+	var fltFar: float = ARR_TOWN_OUTS[-1]
+	var arrRows: Array[PackedVector3Array] = []
+	for fltAt: float in fltCuts:
+		var vc3Edge: Vector3 = _from_middle(fltSide, fltAt, fltFar, 0.0) + vc3Middle
+		var fltFoot: float = minf(minf(float(_calNatural.call(vc3Edge.x, vc3Edge.z)), float(_calLand.call(vc3Edge.x, vc3Edge.z))) - vc3Edge.y, FLT_TOP) - FLT_UNDER * 2.0
+		arrRows.append(PackedVector3Array([_from_middle(fltSide, fltAt, 0.0, FLT_TOP), _from_middle(fltSide, fltAt, fltFar - 0.3, FLT_TOP), _from_middle(fltSide, fltAt, fltFar - 0.3, FLT_TOP + FLT_ROOF_WALL),
+				_from_middle(fltSide, fltAt, fltFar, FLT_TOP + FLT_ROOF_WALL), _from_middle(fltSide, fltAt, fltFar, fltFoot)]))
+	for intRow: int in arrRows.size() - 1:
+		var vc3Out: Vector3 = (arrRows[intRow][1] - arrRows[intRow][0]).normalized()
+		var arrWays: Array[Vector3] = [Vector3.UP, -vc3Out, Vector3.UP, vc3Out]
+		for intPart: int in 4:
+			_colTint = CityLook.COL_TERRACE if intPart == 0 else COL_ROOF_WALL
+			var vc3Low: Vector3 = arrRows[intRow][intPart]
+			_quad(vc3Low, arrRows[intRow + 1][intPart], arrRows[intRow + 1][intPart + 1], arrRows[intRow][intPart + 1],
+					Vector2(fltCuts[intRow], 0.0), Vector2(fltCuts[intRow + 1], vc3Low.distance_to(arrRows[intRow][intPart + 1])), Stuff.RENDER, false, Vector3.ZERO, arrWays[intPart])
+
+
 ## Distances along a tunnel so far apart, the same from both ends.
 static func _spots(vc2Tunnel: Vector2, fltEach: float) -> PackedFloat32Array:
 	var fltOut: PackedFloat32Array = PackedFloat32Array()
@@ -120,6 +152,10 @@ static func _spots(vc2Tunnel: Vector2, fltEach: float) -> PackedFloat32Array:
 ## A row of points over the hill, from its middle out to where it is in the ground.
 func _row(fltSide: float, fltAlong: float) -> PackedVector3Array:
 	var vc3Out: PackedVector3Array = PackedVector3Array()
+	if _objRoad.bolStreet:
+		for fltOut: float in _arrOuts:
+			vc3Out.append(_from_middle(fltSide, fltAlong, fltOut, FLT_TOP))
+		return vc3Out
 	var fltTop: float = _objRoad.at(fltAlong).y + FLT_TOP
 	var vc3Foot: Vector3 = _from_middle(fltSide, fltAlong, FLT_FOOT, 0.0) + vc3Middle
 	var fltFoot: float = minf(float(_calNatural.call(vc3Foot.x, vc3Foot.z)), float(_calLand.call(vc3Foot.x, vc3Foot.z))) - FLT_UNDER
@@ -142,11 +178,12 @@ func _mouth(fltAlong: float, fltWay: float) -> void:
 	var vc3Way: Vector3 = (_objRoad.at(fltAlong + 1.0) - _objRoad.at(fltAlong - 1.0)).normalized() * fltWay
 	vc3Way.y = 0.0
 	var vc3Front: Vector3 = vc3Way * 0.6
-	var fltWall: float = RoadNet.FLT_HALF_WIDTH + RoadSides.FLT_PARAPET
+	var fltWall: float = maxf(_objRoad.half(fltAlong), RoadNet.FLT_HALF_WIDTH) + RoadSides.FLT_PARAPET
 	for fltSide: float in [-1.0, 1.0]:
 		var vc3Tops: PackedVector3Array = _row(fltSide, fltAlong)
 		var vc3Out: Vector3 = (_from_middle(fltSide, fltAlong, 1.0, 0.0) - _from_middle(fltSide, fltAlong, 0.0, 0.0)).normalized()
-		var fltOuts: PackedFloat32Array = PackedFloat32Array([0.0, fltWall - FLT_LEAN, fltWall, FLT_LEVEL, 14.0, FLT_FOOT])
+		var fltOuts: PackedFloat32Array = PackedFloat32Array([0.0, fltWall - FLT_LEAN, fltWall])
+		fltOuts.append_array(_arrOuts.slice(1))
 		var fltLows: PackedFloat32Array = PackedFloat32Array([FLT_HIGH, FLT_HIGH, FLT_WALL_HIGH, -1.0, -1.0, -1.0])
 		_colTint = COL_CONCRETE
 		for intPart: int in fltOuts.size() - 1:
@@ -178,8 +215,8 @@ func _mouth(fltAlong: float, fltWay: float) -> void:
 
 ## The top of a mouth's wall over this place in it: a little over the grass.
 func _over(vc3Tops: PackedVector3Array, vc3At: Vector3, fltOut: float) -> Vector3:
-	for intOut: int in ARR_OUTS.size() - 1:
-		if fltOut <= ARR_OUTS[intOut + 1]:
-			var fltShare: float = (fltOut - ARR_OUTS[intOut]) / (ARR_OUTS[intOut + 1] - ARR_OUTS[intOut])
+	for intOut: int in _arrOuts.size() - 1:
+		if fltOut <= _arrOuts[intOut + 1]:
+			var fltShare: float = (fltOut - _arrOuts[intOut]) / (_arrOuts[intOut + 1] - _arrOuts[intOut])
 			return Vector3(vc3At.x, maxf(lerpf(vc3Tops[intOut].y, vc3Tops[intOut + 1].y, fltShare) + 0.6, vc3At.y), vc3At.z)
 	return vc3At

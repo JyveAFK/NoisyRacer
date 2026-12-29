@@ -81,6 +81,8 @@ var fltLeft: PackedFloat32Array = PackedFloat32Array()
 var fltRight: PackedFloat32Array = PackedFloat32Array()
 ## The most there is anywhere on it: FLT_MOST, and more on a racetrack, which is wider. RoadNet fills in all three.
 var fltMost: float = FLT_MOST
+## Walls stand right beside it all the way, as through the streets of a town: no room to run wide.
+var bolWalled: bool = false
 ## Seconds for a flying lap at those speeds.
 var fltLapTime: float = 0.0
 ## Whose speeds those are. Change it with use_pace().
@@ -146,7 +148,7 @@ func use_pace(objFor: Pace) -> void:
 ## The same route for another rider, with racing speeds of their own. The points and so on are shared, not copied.
 func ridden_by(objFor: Pace) -> RoadRoute:
 	var objOwn: RoadRoute = RoadRoute.new()
-	for strWhat: String in ["strName", "bolOpen", "bolDeadEnd", "fltEnds", "intRoads", "bolForward", "bolDual", "vc3Points", "fltLeft", "fltRight", "fltMost", "fltBank", "objPit", "fltPit"]:
+	for strWhat: String in ["strName", "bolOpen", "bolDeadEnd", "fltEnds", "intRoads", "bolForward", "bolDual", "vc3Points", "fltLeft", "fltRight", "fltMost", "bolWalled", "fltBank", "objPit", "fltPit"]:
 		objOwn.set(strWhat, get(strWhat))
 	objOwn.use_pace(objFor)
 	return objOwn

@@ -426,7 +426,9 @@ func _furnish_track(objRoad: RoadLine, intRoad: int) -> void:
 		for vc2Part: Vector2 in TrackSides.kerb_parts(objRoad, fltSide):
 			_keep(_whole(_run(Part.KERBS, 0.0, TrackSides.FLT_KERB_WIDE, 0.0, false), Kind.TRACK, intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
 		for vc2Part: Vector2 in TrackSides.barrier_parts(_arrRoads, intRoad, self, fltSide):
-			_keep(_whole(_run(Part.BARRIER, TrackSides.FLT_BARRIER, TrackSides.FLT_BARRIER_WIDE, TrackSides.FLT_BARRIER_HIGH), Kind.TRACK, intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
+			_keep(_whole(_run(Part.BARRIER, TrackSides.barrier_out(objRoad), TrackSides.FLT_BARRIER_WIDE, TrackSides.FLT_BARRIER_HIGH), Kind.TRACK, intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
+			if objRoad.bolStreet and fltSide > 0.0: # Street lamps behind it.
+				_keep(_whole(_run(Part.LAMPS, TrackSides.FLT_STREET_BARRIER + 0.7, 0.2, 6.5, false), Kind.TRACK, intRoad, fltSide, vc2Part.x, vc2Part.y, PackedVector2Array()))
 
 
 ## The long curves between two distances along a road: from and to.

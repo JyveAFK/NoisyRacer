@@ -55,6 +55,7 @@ func show_towns(objNet: RoadNet) -> void:
 		add_child(_nodLandmarks)
 		_nodLandmarks.show_all(objNet, (nodTerrain.settings as PlaceSettings).objPlace.arrLandmarks)
 		_nodLandmarks.show_viaducts((nodTerrain.settings as PlaceSettings).objPlace.arrViaducts)
+		_nodLandmarks.show_boats((nodTerrain.settings as PlaceSettings).objPlace.arrBoats)
 		var objWater: PlaceWater = (nodTerrain.settings as PlaceSettings).real_water()
 		if objWater != null:
 			_nodWater = WaterView.new()

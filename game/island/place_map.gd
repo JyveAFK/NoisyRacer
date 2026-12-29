@@ -16,6 +16,10 @@ const INT_MOST_POINTS: int = 40000000
 ## And more numbers than this each way for the sand don't fit in a picture.
 const INT_MOST_SAND: int = 8192
 
+## No more boats than this, and none shorter or longer (m).
+const INT_MOST_BOATS: int = 5000
+const VC2_BOATS: Vector2 = Vector2(3.0, 150.0)
+
 var strFault: String = ""
 var strName: String = ""
 ## Such as "Cleethorpes, England": shown with the credits.
@@ -37,6 +41,9 @@ var arrViaducts: Array = []
 var intTrees: PackedInt32Array = PackedInt32Array()
 ## Bus stops: {"name": String, "at": Vector2, "way": which way its buses go (radians from south to east), "shelter": bool}.
 var arrStops: Array[Dictionary] = []
+## Boats that lie in a harbour (BoatMesh): x, z, which way the bow looks (radians from south to east) and how long it is (m).
+## Empty in older files, and where there are none.
+var arrBoats: Array[Vector4] = []
 ## The railway, for RailNet to read. Empty in older files, and where there is none.
 var dicRails: Dictionary = {}
 ## Docks and rivers inside the land, for PlaceWater to read. Empty in older files, and where there are none.
@@ -206,6 +213,10 @@ func _read(strPath: String, bolStreets: bool) -> String:
 		for varOne: Variant in dicAbout.stops:
 			if varOne is Dictionary:
 				arrStops.append({"name": str(varOne.get("name", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "way": deg_to_rad(_number(varOne, "way")), "shelter": varOne.get("shelter") is bool and bool(varOne.shelter)})
+	if dicAbout.get("boats") is Array:
+		for varOne: Variant in (dicAbout.boats as Array).slice(0, INT_MOST_BOATS):
+			if varOne is Dictionary and _number(varOne, "long") >= VC2_BOATS.x and _number(varOne, "long") <= VC2_BOATS.y:
+				arrBoats.append(Vector4(_number(varOne, "x"), _number(varOne, "z"), _number(varOne, "turn"), _number(varOne, "long")))
 	if dicAbout.get("rails") is Dictionary:
 		dicRails = dicAbout.rails
 	if dicAbout.get("waters") is Array:

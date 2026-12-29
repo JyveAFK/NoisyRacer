@@ -460,6 +460,7 @@ func _check_track(strPath: String) -> void:
 	await resPits.prepare()
 	_check_pit_lane(resPits.objRoads)
 	await _check_banked(strPath, objNet)
+	await _check_street(strPath)
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		var bolWas: bool = objJunction.bolTrack
 		var intPlain: int = _painted(objJunction, objNet)
@@ -540,6 +541,56 @@ func _check_banked(strPath: String, objFlat: RoadNet) -> void:
 	nodBike.fltCamber = 0.2
 	_expect(nodBike.most_lean(1.0) > fltFlat and nodBike.most_lean(-1.0) < fltFlat and nodBike.side_pull() > 1.9, "a bike can lean further into a banked bend, and less the other way")
 	nodBike.free()
+
+
+## The loop through a town by the Mediterranean: barriers close by, no run-off, a tunnel with a house on it, and boats.
+func _check_street(strPath: String) -> void:
+	var dicCourse: Dictionary = _loop(10.0)
+	for dicRoad: Dictionary in dicCourse.roads:
+		dicRoad["street"] = true
+	dicCourse.roads[0]["tunnels"] = [[200.0, 350.0]]
+	var arrBoats: Array = [{"x": 10.0, "z": 700.0, "turn": 1.5, "long": 12.0}, {"x": 20.0, "z": 700.0, "turn": 1.5, "long": 30.0}, {"x": 0.0, "z": 0.0, "long": 1.0e9}, {"x": 1.0}, "none"]
+	var arrOnTop: Array[int] = _box(275.0, -120.0, 18.0, 19.0)
+	arrOnTop[4] = 0x400 + RealHouses.Kind.APARTMENTS
+	_write(strPath, _about().merged({"course": dicCourse, "look": CityLook.STR_RIVIERA, "boats": arrBoats}), _heights(), PackedInt32Array(arrOnTop + _box(-200.0, -138.0, 10.0, 10.0)))
+	var objPlace: PlaceMap = PlaceMap.open(strPath)
+	_expect(objPlace.arrBoats.size() == 2 and BoatMesh.places(objPlace.arrBoats, true, Vector3.ZERO, 0.0).size() + BoatMesh.places(objPlace.arrBoats, false, Vector3.ZERO, 0.0).size() == 2, "the boats that make sense are there")
+	var resPlace: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, objPlace)
+	await resPlace.prepare()
+	_expect(CityLook.bolRiviera and CityLook.bolCity and not CityLook.bolOn, "the town has the look it asks for")
+	var objNet: RoadNet = resPlace.objRoads
+	var objRoad: RoadLine = objNet.arrRoads[0]
+	var bolHeld: bool = true
+	var bolPlain: bool = true
+	var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+	for objEach: RoadLine in objNet.arrRoads:
+		for intAt: int in floori(objEach.length() / 10.0):
+			var fltAt: float = float(intAt) * 10.0 + 5.0 # (Not where one barrier ends and the next begins.)
+			var vc2Right: Vector2 = RoadSides._right(objEach, fltAt)
+			for fltSide: float in [-1.0, 1.0]:
+				bolPlain = bolPlain and objEach.gravel(fltSide, fltAt) == 0.0
+				if objEach.in_tunnel(fltAt):
+					continue
+				var vc3Out: Vector3 = Vector3(vc2Right.x, 0.0, vc2Right.y) * fltSide
+				var vc3Edge: Vector3 = objEach.at(fltAt) + vc3Out * objEach.edge(fltSide, fltAt)
+				objNet.objSides.find(vc3Edge, objSpot)
+				bolHeld = bolHeld and objNet.objSides.hit(objSpot, vc3Edge, vc3Edge + vc3Out * 1.2, 0.0).dot(vc2Right * fltSide) < -0.9
+	_expect(bolHeld, "in a town the barriers are close beside the track, all the way round")
+	_expect(bolPlain and objNet.arrRoutes[0].bolWalled, "without run-off, and computer riders know it")
+	var vc3In: Vector3 = objRoad.at(275.0)
+	var vc3Side: Vector3 = Vector3(0.0, 2.0, objRoad.half(275.0) - 0.2)
+	_expect(objNet.is_covered(vc3In + vc3Side) and objNet.is_covered(vc3In - vc3Side * Vector3(1.0, -1.0, 1.0)), "its tunnel is as wide as the track")
+	var objMesh: TunnelMesh = TunnelMesh.new()
+	var fltTop: float = -INF
+	for vc3Corner: Vector3 in objMesh.outside(objRoad, objRoad.vc2Tunnels[0], resPlace.natural_height, resPlace.height)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		fltTop = maxf(fltTop, vc3Corner.y + objMesh.vc3Middle.y - 30.0)
+	_expect(fltTop < TunnelMesh.FLT_TOP + 1.0, "with a flat roof (%.1f m over the road)" % fltTop)
+	var objReal: RealHouses = objNet.objPlaces.objReal
+	var fltFoot: float = objReal.house(0, resPlace.height).trnAt.origin.y - RoadPlaces.FLT_FOOT - 30.0
+	_expect(objReal.is_on_tunnel(0) and not objReal.is_on_tunnel(1) and objReal.middle(0).is_equal_approx(Vector2(275.0, -120.0)) and absf(fltFoot - TunnelMesh.FLT_TOP) < 0.6, "a house stands on it (%.1f m over the road)" % fltFoot)
+	_expect(objReal.hit(vc3In + Vector3(-12.0, 0.0, 0.0), vc3In, 0.0, 0.35) == Vector2.ZERO, "and is not in the way below")
+	CityLook.use(IslandSettings.new())
+	_expect(not CityLook.bolCity and not CityLook.bolRiviera, "and other land has not got that look")
 
 
 static func _painted(objJunction: RoadJunction, objNet: RoadNet) -> int:

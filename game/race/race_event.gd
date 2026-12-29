@@ -287,7 +287,11 @@ func _add_rival(intRival: int) -> void:
 	nodRival.fltCovers = fltCovers * clampf(inverse_lerp(0.5, 1.0, nodRival.fltSkill), 0.0, 1.0)
 	nodRival.rngLuck.randomize()
 	nodRival.get_ready(lerpf(vc2Reacts.x, vc2Reacts.y, nodRival.fltSkill) * randf_range(0.67, 1.33))
-	nodRival.objRoute = objRoute.ridden_by(RivalBike.pace_for(nodBike, nodRival.fltSkill, vc4Slow, vc4Fast, fltSkillCurve))
+	var objPace: RoadRoute.Pace = RivalBike.pace_for(nodBike, nodRival.fltSkill, vc4Slow, vc4Fast, fltSkillCurve)
+	if objRoute.bolWalled:
+		objPace.fltCornering *= RivalBike.VC2_WALLED.x
+		objPace.fltBraking *= RivalBike.VC2_WALLED.y
+	nodRival.objRoute = objRoute.ridden_by(objPace)
 	for fltHold: float in RoadRoute.ARR_HOLDS:
 		_arrToDo.append(nodRival.objRoute._speeds_for.bind(fltHold))
 	_enter(nodRival.strRider, colPaint.lightened(0.35), nodRival)

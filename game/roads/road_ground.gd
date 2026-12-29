@@ -20,6 +20,8 @@ const FLT_FLAT: float = 7.5
 const FLT_LANE_FLAT: float = 5.5
 ## And by a racetrack, for the barrier to stand on level ground.
 const FLT_TRACK_FLAT: float = 10.0
+## By one through the streets of a town there is less room.
+const FLT_STREET_FLAT: float = 7.25
 ## Level round the middle of a junction (m).
 const FLT_JUNCTION: float = 24.0
 ## And round a turning off a road that goes straight on: this share of how far out its corners begin.
@@ -52,11 +54,15 @@ var _intLong: int = ceili(IslandMap.FLT_HALF_Z * 2.0 / FLT_BUCKET)
 var _intSquares: PackedInt32Array = PackedInt32Array()
 var _intLists: PackedInt32Array = PackedInt32Array()
 var _intPieces: PackedInt32Array = PackedInt32Array()
+## In the streets of a hilly town two parts of a circuit may run close together at quite different heights: the land then
+## slopes from the one to the other. (Elsewhere it is halfway between, with a step at each.)
+var _bolSlopes: bool = false
 
 
 func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 	_intSquares.resize(_intWide * _intLong)
 	_intLists.append(0)
+	_bolSlopes = arrRoads.any(func(objRoad: RoadLine) -> bool: return objRoad.bolStreet)
 	var dicSquares: Dictionary = {}
 	for objRoad: RoadLine in arrRoads: # (First: see INT_EACH.)
 		for vc2Bridge: Vector2 in objRoad.vc2Bridges:
@@ -67,7 +73,7 @@ func setup(arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
 				_add(objRoad.at(vc2Along.x), objRoad.at(vc2Along.y), FLT_FLAT + maxf(objRoad.half(vc2Along.x) - RoadNet.FLT_HALF_WIDTH, 0.0), dicSquares, vc2Deep)
 	for objRoad: RoadLine in arrRoads:
 		var intLast: int = objRoad.vc3Points.size() - 1
-		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else (FLT_TRACK_FLAT if objRoad.bolTrack else FLT_FLAT)
+		var fltPlain: float = FLT_LANE_FLAT if objRoad.bolLane else (FLT_FLAT if not objRoad.bolTrack else FLT_STREET_FLAT if objRoad.bolStreet else FLT_TRACK_FLAT)
 		var intNext: int = 0
 		while intNext < intLast:
 			var intPoint: int = intNext
@@ -138,6 +144,7 @@ func thread_view() -> RoadGround:
 	objView._intSquares = _intSquares
 	objView._intLists = _intLists
 	objView._intPieces = _intPieces
+	objView._bolSlopes = _bolSlopes
 	return objView
 
 
@@ -158,6 +165,8 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 		return fltLand
 	var fltLeast: float = -INF
 	var fltMost: float = INF
+	var fltOutLeast: float = 0.0 # How far off the roads are that say so.
+	var fltOutMost: float = 0.0
 	var fltNear: float = INF
 	var fltNearBed: float = 0.0
 	var fltDeep: float = 0.0 # How far in from its ends this is, below or beside a bridge.
@@ -201,10 +210,16 @@ func shape(fltX: float, fltZ: float, fltLand: float) -> float:
 		if _intPieces[intAt + 7] < INT_TUNNEL:
 			fltOut *= FLT_STEEP
 		var fltFree: float = 0.6 * fltOut * fltOut / (fltOut + 4.0) + fltOut * fltOut * fltOut * 0.0008
-		fltLeast = maxf(fltLeast, fltBed - fltFree)
-		fltMost = minf(fltMost, fltBed + fltFree)
+		if fltBed - fltFree > fltLeast:
+			fltLeast = fltBed - fltFree
+			fltOutLeast = fltOut
+		if fltBed + fltFree < fltMost:
+			fltMost = fltBed + fltFree
+			fltOutMost = fltOut
 	if fltNear < INF:
 		return fltNearBed
+	if fltLeast > fltMost and _bolSlopes:
+		return lerpf(fltMost, fltLeast, fltOutMost / maxf(fltOutMost + fltOutLeast, 0.01))
 	if fltLeast > fltMost: # Two roads disagree: share the difference.
 		return (fltLeast + fltMost) * 0.5
 	return clampf(fltLand, fltLeast, fltMost)

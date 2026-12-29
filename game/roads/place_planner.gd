@@ -113,6 +113,7 @@ func plan(resFrom: IslandSettings) -> void:
 		if dicFrom.get("track") == true:
 			objRoad.bolTrack = true
 			objRoad.fltWide = float(dicFrom.get("width", 0.0))
+			objRoad.bolStreet = dicFrom.get("street") == true
 			objRoad.intLooks.fill(RoadSides.Kind.TRACK)
 		objRoad.fltApart = _apart(dicFrom)
 		_read_lanes(objRoad, dicFrom)
