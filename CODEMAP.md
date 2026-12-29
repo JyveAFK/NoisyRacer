@@ -213,6 +213,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **How loud each sound is:** `How loud` on the `Sounds` node; for rivals and friends `Other riders` there: how loud beside the player, how soon they fade, how muffled, and how far to one side. The sliders are `DIC_BUS_NAMES` in `game_settings.gd`.
 - **What a bike class changes:** `DIC_CLASSES` in `motorbike_controller.gd` (in VehicleControllers, then copied back); the superbike is what the `Bike` node says. Check with `class_check.gd`, and ride laps with `bike_check.gd -- --class=N --only=lap`.
 - **How far the headlight swings into bends:** `Lamp Swing` on the bike's `Model` node.
+- **How much riding help each bike starts with:** `DIC_FIRST_HELP` in `game_settings.gd`. What the player set is `dicHelp`, `fltHelp` being that of the bike chosen now. Check with `menu_check.gd`.
 - **How much the riding help does:** `Riding help` on the `Bike` node; how it adds up is `_help()` in `road_bike.gd`. Check with `help_check.gd`.
 - **How far the zoomed map shows:** `Flt Zoom Miles` on `HUD/RouteMap`; the options multiply it (`ARR_ZOOM_TIMES`).
 - **How good the rivals are:** the `Race` node: what riders of skill 0 and 1 do with speed, corners, brakes and throttle, how far the three are apart, how often they get a bend wrong. Where each likes to ride in bends is `arrHabits`, how often good ones cover the inside `fltCovers`. How they pass is the numbers at the top of `race_traffic.gd`. Check with `race_check.gd -- --part=race --route=all`.

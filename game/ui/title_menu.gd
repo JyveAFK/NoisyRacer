@@ -150,6 +150,7 @@ func _ready() -> void:
 		GameSettings.intBike = intClass
 		GameSettings.save_settings()
 		bike_changed.emit()
+		_sldHelp.value = GameSettings.fltHelp # Each bike has its own.
 		_show_choices())
 	_rowBike = Ui.row("Bike", _optBike)
 	boxCard.add_child(_rowBike)
@@ -176,6 +177,7 @@ func _ready() -> void:
 		options_changed.emit())
 	_sldHelp = boxHelp.get_child(0) as HSlider
 	_rowHelp = Ui.row("Riding help", boxHelp)
+	_rowHelp.tooltip_text = "Each bike has its own"
 	boxCard.add_child(_rowHelp)
 
 	_btnRide = Ui.button("", _on_ride, 62.0)
