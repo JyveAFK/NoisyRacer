@@ -11,7 +11,8 @@ extends Node3D
 ##   scnRider   your rider, sitting on the bike with the same origin. It moves and leans as a whole.
 ##              Left empty, the placeholder rider bends at the hips, knees and elbows.
 ##   arrBikes   other bikes for the classes of MotorbikeController, in its order; an empty one gets scnBike, or the
-##              placeholder in that class's colours (ARR_PAINT) or in your player's own (arrPaint). The sidecar has a model script of its own, SidecarModel.
+##              placeholder in that class's colours (ARR_PAINT) or in your player's own (arrPaint). The sidecar and the go-kart
+##              have model scripts of their own, SidecarModel and KartModel.
 
 const FLT_AXLE: float = 0.71                    # each wheel's distance from the middle (m)
 const FLT_WHEEL: float = 0.31                   # wheel radius
@@ -24,6 +25,7 @@ const ARR_PAINT: Array[Array] = [
 	[Color(0.05, 0.42, 0.2), Color(0.95, 0.85, 0.2), Color(0.1, 0.55, 0.3)],
 	[Color(0.95, 0.5, 0.05), Color(0.12, 0.12, 0.14), Color(0.12, 0.12, 0.14)],
 	[Color(0.93, 0.76, 0.08), Color(0.1, 0.12, 0.3), Color(0.8, 0.12, 0.1)],
+	[Color(0.85, 0.1, 0.32), Color(0.95, 0.95, 0.93), Color(0.15, 0.75, 0.8)],
 ]
 
 @export var scnBike: PackedScene
@@ -49,7 +51,8 @@ const ARR_PAINT: Array[Array] = [
 ## The placeholder's colours in place of all the others: bike, stripe, helmet and suit. Empty: those of the class, or the ones
 ## above. The controller fills it in; by hand, call show_class() after a change.
 var arrPaint: Array[Color] = []
-
+## False for those that steer instead: the lean they are given is only how hard they turn.
+var bolLeans: bool = true
 var nodBike: Node3D
 var nodRider: Node3D
 
@@ -245,6 +248,35 @@ func _stretch(strPart: String, vc3A: Vector3, vc3B: Vector3) -> void:
 	var vc3Up: Vector3 = vc3Along / fltLong
 	var vc3Side: Vector3 = vc3Up.cross(Vector3.BACK if absf(vc3Up.z) < 0.9 else Vector3.RIGHT).normalized()
 	(_dicParts[strPart] as Node3D).transform = Transform3D(Basis(vc3Side, vc3Up * fltLong, vc3Side.cross(vc3Up)), (vc3A + vc3B) * 0.5)
+
+
+## Lays out a person's parts (strWho in front of their names): hips, chest, head, hands and feet, left ones first, and
+## their knees.
+func _lay(strWho: String, arrAt: Array[Vector3], arrKnees: Array[Vector3]) -> void:
+	var vc3Along: Vector3 = (arrAt[1] - arrAt[0]).normalized()
+	var vc3Side: Vector3 = vc3Along.cross(Vector3.UP).normalized() # To their right.
+	(_dicParts[strWho + "Hips"] as Node3D).position = arrAt[0]
+	_stretch(strWho + "Body", arrAt[0], arrAt[1])
+	(_dicParts[strWho + "Hump"] as Node3D).position = arrAt[1].lerp(arrAt[0], 0.12) + Vector3(0.0, 0.1, 0.0)
+	_stretch(strWho + "Neck", arrAt[1], arrAt[2])
+	(_dicParts[strWho + "Head"] as Node3D).position = arrAt[2]
+	(_dicParts[strWho + "Visor"] as Node3D).position = arrAt[2] + Vector3(0.0, 0.01, -0.075)
+	for intSide: int in 2:
+		var fltOut: float = -1.0 if intSide == 0 else 1.0
+		var strSide: String = "Left" if intSide == 0 else "Right"
+		var vc3Shoulder: Vector3 = arrAt[1] + vc3Side * fltOut * 0.18
+		var vc3Hand: Vector3 = arrAt[3 + intSide]
+		var vc3Elbow: Vector3 = (vc3Shoulder + vc3Hand) * 0.5 + vc3Side * fltOut * 0.09 + Vector3(0.0, -0.04, 0.0)
+		_stretch(strWho + "Arm" + strSide, vc3Shoulder, vc3Elbow)
+		_stretch(strWho + "Forearm" + strSide, vc3Elbow, vc3Hand)
+		_stretch(strWho + "Thigh" + strSide, arrAt[0] + vc3Side * fltOut * 0.09, arrKnees[intSide])
+		var vc3Foot: Vector3 = arrAt[5 + intSide]
+		_stretch(strWho + "Shin" + strSide, arrKnees[intSide], vc3Foot)
+		_stretch(strWho + "Boot" + strSide, vc3Foot, vc3Foot + Vector3(0.0, -0.05, 0.17))
+
+
+static func _about(vc3Point: Vector3, bscTurn: Basis) -> Transform3D:
+	return Transform3D(bscTurn, vc3Point - bscTurn * vc3Point)
 
 
 func _make_rider() -> Node3D:

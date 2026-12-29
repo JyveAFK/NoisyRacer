@@ -1,11 +1,12 @@
 extends SceneTree
-## Checks the classes of bike: what each can do, the sidecar with its passenger, width and racing line, and that laps, ghosts
+## Checks the classes of bike: what each can do, the sidecar with its passenger, width and racing line, the go-kart, and that laps, ghosts
 ## and numbers are kept apart, with those from before there were classes as the superbike's.
 ## godot --headless --path . -s tools/class_check.gd
 ## A lap by the automatic rider in a class: bike_check.gd with --class. The player's own numbers and ghosts are left alone.
 
 const STR_STATS: String = "user://class_check_stats"
 const SIDECAR: MotorbikeController.Class = MotorbikeController.Class.SIDECAR
+const KART: MotorbikeController.Class = MotorbikeController.Class.KART
 const SUPERBIKE: MotorbikeController.Class = MotorbikeController.Class.SUPERBIKE
 
 var _intBad: int = 0
@@ -30,6 +31,7 @@ func _run() -> void:
 		await physics_frame
 	_check_classes(nodMain)
 	_check_sidecar(nodMain)
+	_check_kart(nodMain)
 	_check_walls(nodMain)
 	_check_line(nodMain)
 	_check_kept(nodMain)
@@ -106,7 +108,7 @@ func _check_classes(nodMain: Main) -> void:
 	_expect(fltTops[0] > fltTops[1] and fltTops[1] > fltTops[2] and fltTops[2] > fltTops[3] and fltTops[4] < fltTops[2], "top speeds in order")
 	_expect(fltTimes[0] < fltTimes[1] and fltTimes[1] < fltTimes[2] and fltTimes[2] < fltTimes[3], "and to 100 mph")
 	_expect(fltTips[3] < fltTips[2] and fltTips[2] < fltTips[0], "the lighter ones tip in quicker")
-	_expect(fltLaps[0] < fltLaps[1] and fltLaps[1] < fltLaps[2] and fltLaps[2] < fltLaps[3] and fltLaps[3] < fltLaps[4], "and lap times in order")
+	_expect(fltLaps[0] < fltLaps[1] and fltLaps[1] < fltLaps[2] and fltLaps[2] < fltLaps[3] and fltLaps[3] < fltLaps[4] and fltTops[5] < fltTops[4] and fltTimes[5] > fltTimes[4], "and lap times in order")
 	nodMain.choose_bike(SUPERBIKE)
 	_expect(nodBike.pace().same_as(RoadRoute.Pace.new()) and not nodBike.bolSidecar and nodBike.fltWider == 0.0 and not nodBike.nodModel is SidecarModel and nodBike.nodModel.visible and objRoute.fltShift.is_empty() and absf(objRoute.fltLapTime - fltLaps[0]) < 0.001, "back to a superbike, just as it was")
 	nodBike.bolUseOverride = false
@@ -198,6 +200,57 @@ func _check_sidecar(nodMain: Main) -> void:
 	nodBike.bolUseOverride = false
 
 
+## The go-kart turns harder than anything with two wheels, lies as the road does, and spins with its driver in the seat.
+func _check_kart(nodMain: Main) -> void:
+	var nodBike: RoadBike = nodMain.nodBike
+	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[0]
+	var fltFrom: float = _straight(objRoute)
+	var fltPulls: Array[float] = []
+	nodBike.cbWall = Callable()
+	nodBike.cbBank = Callable()
+	nodBike.bolUseOverride = true
+	# (Measured in the first half second: after that it is off the road.)
+	for intTry: int in 4:
+		nodMain.choose_bike([SUPERBIKE, SIDECAR, KART, KART][intTry])
+		nodBike.start(objRoute, fltFrom, 25.0)
+		nodBike.set_process(false)
+		nodBike.fltThrottleOverride = 0.6
+		nodBike.fltBrakeOverride = 0.0
+		nodBike.fltSteerOverride = 0.5 if intTry == 3 else 1.0
+		var fltMost: float = 0.0
+		for intFrame: int in 30:
+			nodBike._process(1.0 / 60.0)
+			fltMost = maxf(fltMost, nodBike.side_pull())
+		fltPulls.append(fltMost)
+	_expect(nodBike.nodModel is KartModel and nodBike.nodModel.visible, "the go-kart has its own model")
+	_expect(fltPulls[2] > 1.5 * maxf(fltPulls[0], fltPulls[1]), "it turns in hardest: %.1f m/s2 within half a second, a superbike %.1f, the sidecar %.1f" % [fltPulls[2], fltPulls[0], fltPulls[1]])
+	_expect(absf(fltPulls[3] / fltPulls[2] - 0.5) < 0.05, "half the steering is half the pull: %.1f m/s2" % fltPulls[3])
+	var nodKart: KartModel = nodBike.nodModel as KartModel
+	for nodModel: MotorbikeModel in [nodKart, nodBike._nodSidecarModel]:
+		nodModel.pose({"lean": 0.0, "slope": 0.0, "wheelie": 0.0, "dip": 0.0, "dive": 0.0, "tuck": 0.0, "air": false, "standing": false, "speed": 30.0, "steer": 0.0, "slide": 0.0, "camber": 0.2}, 5.0)
+		var vc3Right: Vector3 = nodModel.nodBike.transform.basis.x
+		_expect(absf(atan2(-vc3Right.y, vc3Right.x) - 0.2) < 0.02, "the %s lies as a banked road does" % ("go-kart" if nodModel is KartModel else "sidecar"))
+	nodBike.start(objRoute, fltFrom, 30.0)
+	nodBike.set_process(false)
+	nodBike.fltSteerOverride = 0.0
+	nodBike.crash("on purpose")
+	var fltFar: float = 0.0
+	var fltTurned: float = 0.0
+	for intFrame: int in 120:
+		var bscWas: Basis = nodKart.nodBike.transform.basis
+		nodBike._process(1.0 / 60.0)
+		fltTurned += bscWas.z.angle_to(nodKart.nodBike.transform.basis.z)
+		fltFar = maxf(fltFar, nodKart.nodRider.position.distance_to(nodKart.nodBike.position))
+	_expect(fltTurned > PI and fltFar < 0.1, "a crash is a spin (%.0f°) with the driver in the seat" % rad_to_deg(fltTurned))
+	_pass(nodBike, 1.5)
+	_expect(not nodBike.bolCrashed and nodKart.nodBike.transform.basis.z.angle_to(Vector3.BACK) < 0.3, "and it is off again after 3 seconds, the right way round")
+	nodBike.cbWall = nodBike._wall_at
+	nodBike.cbBank = nodBike._bank_at
+	nodBike.fltSteerOverride = 0.0
+	nodBike.fltThrottleOverride = 0.0
+	nodBike.bolUseOverride = false
+
+
 func _passenger_at(nodModel: SidecarModel) -> float:
 	return (nodModel._dicParts["MateHead"] as Node3D).position.x
 
@@ -277,7 +330,7 @@ func _check_kept(nodMain: Main) -> void:
 	var nodBike: RoadBike = nodMain.nodBike
 	var objRoute: RoadRoute = nodMain.get_net().arrRoutes[0]
 	var arrNames: Array[String] = GhostRider.lap_names()
-	var bolRight: bool = arrNames.size() == 40
+	var bolRight: bool = arrNames.size() == 8 * MotorbikeController.ARR_CLASS_NAMES.size()
 	for intName: int in arrNames.size():
 		bolRight = bolRight and arrNames.count(arrNames[intName]) == 1 and int(RoadBike.class_of(arrNames[intName])) == floori(float(intName) / 8.0) and arrNames[intName].length() <= 64
 	_expect(bolRight and arrNames[0] == "own_standing", "every lap's name says its class: %s, %s" % [arrNames[0], arrNames[-1]])

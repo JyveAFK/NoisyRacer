@@ -7,7 +7,7 @@ extends RefCounted
 ## Drop it in: nothing to add. GameSettings saves and loads it, BikeSetupCard changes it, and Main puts it on the bike (put_on()).
 
 ## The parts to colour, in the order of MotorbikeModel.arrPaint.
-const ARR_PARTS: Array[String] = ["Bike", "Stripe", "Helmet", "Suit"]
+const ARR_PARTS: Array[String] = ["Body", "Stripe", "Helmet", "Suit"]
 ## The colours to pick from at once; any other goes too.
 const ARR_COLOURS: Array[Color] = [
 	Color(0.75, 0.08, 0.07), Color(0.95, 0.5, 0.05), Color(0.95, 0.75, 0.1), Color(0.05, 0.42, 0.2), Color(0.1, 0.62, 0.62),
@@ -24,8 +24,8 @@ const ARR_DIALS: Array[Dictionary] = [
 	},
 	{
 		"name": "Steering", "low": "Steady", "high": "Quick",
-		"about": "Quick tips into bends sooner, steady brakes harder",
-		"shares": {"fltLeanRateDeg": 0.2, "fltFastLeanRateDeg": 0.2, "fltSteerResponse": 0.15, "fltBraking": -0.04},
+		"about": "Quick turns into bends sooner, steady brakes harder",
+		"shares": {"fltLeanRateDeg": 0.2, "fltFastLeanRateDeg": 0.2, "fltPullRate": 0.2, "fltSteerResponse": 0.15, "fltBraking": -0.04},
 	},
 	{
 		"name": "Tyres", "low": "Hard", "high": "Soft",
@@ -33,6 +33,22 @@ const ARR_DIALS: Array[Dictionary] = [
 		"shares": {"fltTyreGrip": 0.02, "fltTopSpeed": -0.04},
 	},
 ]
+## Classes that this would be out of balance for, with shares of their own for some dials (by their number in ARR_DIALS). The slower one
+## is, the more of a lap it rides flat out, and the more its top speed is worth.
+const DIC_OWN_SHARES: Dictionary[int, Dictionary] = {
+	MotorbikeController.Class.SPORTBIKE: {
+		0: {"fltTopSpeed": 0.03, "fltPower": -0.06, "fltLaunch": -0.06},
+		2: {"fltTyreGrip": 0.026, "fltTopSpeed": -0.03},
+	},
+	MotorbikeController.Class.SIDECAR: {
+		0: {"fltTopSpeed": 0.03, "fltPower": -0.06, "fltLaunch": -0.06},
+		2: {"fltTyreGrip": 0.026, "fltTopSpeed": -0.03},
+	},
+	MotorbikeController.Class.KART: {
+		0: {"fltTopSpeed": 0.015, "fltPower": -0.12, "fltLaunch": -0.12},
+		2: {"fltTyreGrip": 0.05, "fltTopSpeed": -0.009},
+	},
+}
 ## The one that a worked out lap says nothing of: it is for the rider.
 const INT_STEERING: int = 1
 ## Steps of a dial to each side of the middle.
@@ -83,7 +99,7 @@ static func times(intClass: int) -> Dictionary[String, float]:
 		var fltAt: float = dial(intClass, intDial)
 		if fltAt == 0.0:
 			continue
-		var dicShares: Dictionary = ARR_DIALS[intDial].shares
+		var dicShares: Dictionary = (DIC_OWN_SHARES.get(intClass, {}) as Dictionary).get(intDial, ARR_DIALS[intDial].shares)
 		for strNumber: String in dicShares:
 			dicOut[strNumber] = float(dicOut.get(strNumber, 1.0)) * (1.0 + float(dicShares[strNumber]) * fltAt)
 	return dicOut

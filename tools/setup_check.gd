@@ -81,7 +81,7 @@ func _check_bike(nodMain: Main) -> void:
 		BikeSetup.set_dial(intClass, 0, 1.0)
 		BikeSetup.set_dial(intClass, 2, -1.0)
 		nodMain.choose_bike(intClass as MotorbikeController.Class)
-		var bolTuned: bool = is_equal_approx(nodBike.fltTopSpeed, fltTop * 1.04 * 1.04) and is_equal_approx(nodBike.fltTyreGrip, fltGrip * 0.98) and nodBike.nodModel.colours() == arrOwn
+		var bolTuned: bool = is_equal_approx(nodBike.fltTopSpeed, fltTop * BikeSetup.times(intClass)["fltTopSpeed"]) and nodBike.fltTopSpeed > fltTop and nodBike.fltTyreGrip < fltGrip and nodBike.nodModel.colours() == arrOwn
 		var nodRival: RivalBike = RivalBike.new()
 		nodRival.nodTerrain = nodMain.nodTerrain
 		nodRival.nodSides = nodMain.nodSides

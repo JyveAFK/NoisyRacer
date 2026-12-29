@@ -239,7 +239,7 @@ func _put(vc3At: Vector3, fltHeading: float, fltLean: float, vc3Speed: Vector3, 
 			"lean": fltLean, "slope": atan2(vc3Speed.y, fltFlat) if fltFlat > 5.0 else 0.0, "wheelie": 0.0, "dip": 0.0, "dive": 0.0, "steer": 0.0,
 			"tuck": smoothstep(0.35, 0.75, absf(fltSpeed) / nodBike.fltTopSpeed), "speed": fltSpeed, "air": false, "standing": false,
 		}, fltDelta)
-	_nodPatch.global_transform = Transform3D(Basis(Vector3.UP, fltHeading), _nodModel.global_position + _nodModel.global_basis.x * sin(fltLean) * 0.55)
+	_nodPatch.global_transform = Transform3D(Basis(Vector3.UP, fltHeading), _nodModel.global_position + _nodModel.global_basis.x * (sin(fltLean) * 0.55 if _nodModel.bolLeans else 0.0))
 	_label_it(intHow)
 	_fade(intHow)
 

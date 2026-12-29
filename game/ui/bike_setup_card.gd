@@ -67,7 +67,7 @@ func _ready() -> void:
 		help_changed.emit())
 	_sldHelp = boxHelp.get_child(0) as HSlider
 	boxCard.add_child(_row("Riding help", boxHelp))
-	boxCard.add_child(Ui.words("0 leaves it all to you, 1 rides by itself. Each bike keeps its own colours, tuning and help.", 15, Ui.COL_FAINT))
+	boxCard.add_child(Ui.words("0 leaves it all to you, 1 rides by itself. Each vehicle keeps its own colours, tuning and help.", 15, Ui.COL_FAINT))
 	_tmrTuned = Timer.new()
 	_tmrTuned.one_shot = true
 	_tmrTuned.wait_time = FLT_WAIT
@@ -127,7 +127,6 @@ func _show_lap() -> void:
 func _make_picture() -> Control:
 	var nodView: SubViewport = SubViewport.new()
 	nodView.own_world_3d = true
-	nodView.transparent_bg = true
 	nodView.msaa_3d = Viewport.MSAA_4X
 	nodView.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
 	_nodStage = Node3D.new()
@@ -135,11 +134,11 @@ func _make_picture() -> Control:
 	nodView.add_child(_nodStage)
 	var camView: Camera3D = Camera3D.new()
 	camView.fov = 24.0
-	camView.position = Vector3(0.0, 1.15, 3.9)
-	camView.rotation.x = -0.12
+	camView.position = Vector3(0.0, 1.32, 4.9)
+	camView.rotation.x = -0.135
 	var envView: Environment = Environment.new()
 	envView.background_mode = Environment.BG_COLOR
-	envView.background_color = Color(0.0, 0.0, 0.0, 0.0)
+	envView.background_color = Color(0.3, 0.39, 0.36)
 	envView.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	envView.ambient_light_color = Color(0.85, 0.92, 1.0)
 	envView.ambient_light_energy = 0.55
@@ -202,11 +201,11 @@ func _small_button(strText: String, cbPressed: Callable) -> Button:
 	return btnNew
 
 
-static func _flat(colBack: Color, colEdge: Color, fltBeside: float = 0.0) -> StyleBoxFlat:
+static func _flat(colBack: Color, colEdge: Color, fltBeside: float = 0.0, intEdge: int = 3) -> StyleBoxFlat:
 	var sbxNew: StyleBoxFlat = StyleBoxFlat.new()
 	sbxNew.bg_color = colBack
 	sbxNew.border_color = colEdge
-	sbxNew.set_border_width_all(3 if colEdge.a > 0.0 else 0)
+	sbxNew.set_border_width_all(intEdge if colEdge.a > 0.0 else 0)
 	sbxNew.set_corner_radius_all(8)
 	sbxNew.content_margin_left = fltBeside
 	sbxNew.content_margin_right = fltBeside
@@ -221,7 +220,7 @@ func _colour_row(intPart: int) -> Control:
 		var btnColour: Button = Button.new()
 		btnColour.toggle_mode = true
 		btnColour.custom_minimum_size = Vector2(FLT_SWATCH + 10.0, FLT_SWATCH)
-		btnColour.add_theme_stylebox_override("normal", _flat(colOne, Color.TRANSPARENT))
+		btnColour.add_theme_stylebox_override("normal", _flat(colOne, Color(1.0, 1.0, 1.0, 0.14), 0.0, 1))
 		btnColour.add_theme_stylebox_override("hover", _flat(colOne.lightened(0.15), Color.TRANSPARENT))
 		for strState: String in ["pressed", "hover_pressed"]:
 			btnColour.add_theme_stylebox_override(strState, _flat(colOne, Color.WHITE))
