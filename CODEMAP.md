@@ -166,6 +166,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 
 - `check_scripts.gd`: every script, shader and scene loads.
 - `island_check.gd`: the island's shape for any seeds, the view from the mountain, the saved map. Can draw a map.
+- `colour_check.gd`: that `ground_colour()` says the same as the functions it stands in for, on the island or with `--place=FILE`, and how much quicker it is.
 - `place_map_check.gd`: map files of real places, good and bad, adding and removing one as the web version does, and picking one on the title card, to fly over or to ride. `junction_check.gd`, `bike_check.gd`, `help_check.gd` and `screenshot.gd` take `--place=FILE` to look at a real one, and `junction_check.gd` also `--streets` for the traffic lights of all its streets.
 - `road_check.gd`: the roads and routes for any seeds, a ride round each, the saved file. Can draw a map.
 - `bike_check.gd`: an automatic rider takes the bike round a route at any frame rate, then crashes on purpose.
@@ -250,5 +251,5 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.
 - **The dials:** size, scales and the red zone on `HUD/BikeDials`; the options multiply the size (`ARR_DIAL_TIMES`).
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.
-- **Field borders, hedgerows, stone walls:** `fields` on the NoiseTerrain node in `main.tscn` (widths, colours, how many). Where they may stand: `field_cover()` in `island_settings.gd`.
+- **Field borders, hedgerows, stone walls:** `fields` on the NoiseTerrain node in `main.tscn` (widths, colours, how many). Where they may stand: `field_cover()` in `island_settings.gd` and `place_settings.gd`. Changed that, `moisture()` or `ground_extra()`? Change `ground_colour()` with it, which the terrain asks for all three, and run `colour_check.gd`.
 - **Woods:** `fltWoodCover` and `tree_line` in `island.tres`; the tree itself is on the NoiseTerrain node.
