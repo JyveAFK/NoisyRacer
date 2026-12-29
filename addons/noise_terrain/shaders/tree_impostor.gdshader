@@ -28,7 +28,7 @@ void vertex() {
 	float share = tree_model_share(m);
 	fade = vec2(thin, share);
 	sun_here = vec4(0.0);
-	tint = tree_tint(INSTANCE_CUSTOM.y);
+	tint = tree_tint(INSTANCE_CUSTOM.y) * tree_patch(base);
 	axis_x = MODEL_MATRIX[0].xyz;
 	axis_y = MODEL_MATRIX[1].xyz;
 	if (thin <= 0.0 || share >= 1.0) {
@@ -66,7 +66,7 @@ void fragment() {
 	if (a < 0.5) {
 		discard;
 	}
-	ALBEDO = scene_colour(tree_fade_colour(source_light(t.rgb) / max(t.a, 0.001) * tint, thin));
+	ALBEDO = scene_colour(tree_fade_colour(t.rgb / max(t.a, 0.001) * tint, thin));
 	if (impostor_normals) {
 		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), axis_x, axis_y, VIEW_MATRIX);
 	}
