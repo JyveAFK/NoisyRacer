@@ -227,6 +227,7 @@ func _find_town() -> void:
 		_objHouses.setup(objPlace.intBuildings)
 		_objHouses.arrLandmarks = objPlace.arrLandmarks
 		_objHouses.set_places(objPlace.arrPlaces)
+		_objHouses.set_posts(CityWorks.posts(objPlace.arrViaducts))
 		_intTown = _objHouses.town_grid(Vector2(-_fltHalfX, -_fltHalfZ), _intTownWide, _intTownLong)
 	_clear_rails()
 

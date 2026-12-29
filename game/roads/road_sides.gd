@@ -338,7 +338,7 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 		var vc2Reach: Vector2 = reach(objRoad, _arrNodes, dicStretch, fltSide, FLT_JUNCTION)
 		fltFrom = vc2Reach.x
 		fltTo = vc2Reach.y
-		if fltTo - fltFrom < (FLT_LEAST_STREET if _bolStreets else FLT_LEAST_ROOM) and not (_bolStreets and is_built_up(intKind) and fltPathTo - fltPathFrom > FLT_LEAST_STREET):
+		if fltTo - fltFrom < (FLT_LEAST_STREET if _bolStreets else FLT_LEAST_ROOM) and not ((_bolStreets or CityLook.bolOn) and is_built_up(intKind) and fltPathTo - fltPathFrom > FLT_LEAST_STREET):
 			continue
 		var vc2Curves: PackedVector2Array = _curves(objRoad, maxf(fltFrom, 0.0), minf(fltTo, objRoad.length())) if is_built_up(intKind) and not _bolStreets else PackedVector2Array()
 		var bolPath: bool = fltSide == fltPathSide

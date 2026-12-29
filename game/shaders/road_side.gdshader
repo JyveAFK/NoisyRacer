@@ -320,7 +320,7 @@ void fragment() {
 		float shop = floor(UV.x / 4.5);
 		float kind = hash_at(vec2(shop, floor(tint_raw.r * 255.0 + tint_raw.b * 97.0)));
 		float frame = max(1.0 - rows(UV.x / 1.5, 0.475), 1.0 - rows(UV.y / 3.4, 0.47));
-		float goods = texture(detail_noise, vec2(UV.x, UV.y * 1.7) / 5.0 + kind).r;
+		float goods = texture(detail_noise, vec2(UV.x, UV.y * 1.7) / 14.0 + kind).r;
 		vec3 light = mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.95, 1.0), step(0.45, kind)) * (0.35 + 1.1 * smoothstep(0.35, 0.65, goods));
 		colour = mix(mix(vec3(0.06, 0.07, 0.08), light, 0.16), vec3(0.2), frame);
 		glow = light * (1.0 - frame) * (kind > 0.87 ? 0.05 : 1.0) * mix(0.12, 1.1, lamps_lit);

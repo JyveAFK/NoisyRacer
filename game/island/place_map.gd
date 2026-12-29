@@ -186,7 +186,7 @@ func _read(strPath: String, bolStreets: bool) -> String:
 				arrLandmarks.append({"kind": str(varOne.get("kind", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "turn": _number(varOne, "turn"),
 						"long": _number(varOne, "long"), "side": _number(varOne, "side"), "deck": _number(varOne, "deck"), "high": _number(varOne, "high")})
 	if dicAbout.get("viaducts") is Array:
-		arrViaducts = dicAbout.viaducts
+		arrViaducts = CityWorks.good(dicAbout.viaducts as Array)
 	if dicAbout.get("places") is Array:
 		for varOne: Variant in dicAbout.places:
 			if varOne is Dictionary:
