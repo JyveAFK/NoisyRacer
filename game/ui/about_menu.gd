@@ -11,6 +11,9 @@ signal closed
 const COL_FAINT: Color = Color(0.72, 0.8, 0.76)
 const INT_TEXT: int = 18
 const STR_OSM: String = "https://www.openstreetmap.org/copyright"
+const STR_ODBL: String = "https://opendatacommons.org/licenses/odbl/1-0/"
+const STR_DATA: String = "Map data © OpenStreetMap contributors"
+const STR_LICENCE: String = "Available under the Open Database License"
 ## What the game itself is made of.
 const ARR_OWN: Array[String] = [
 	"Made by Jyve.",
@@ -77,14 +80,16 @@ func _fill() -> void:
 		_line(strLine)
 
 	_head("Maps of real places")
-	_line("Map data © OpenStreetMap contributors")
-	_line("Available under the Open Database License (openstreetmap.org/copyright)")
+	_line(STR_DATA)
+	_line("%s (openstreetmap.org/copyright)" % STR_LICENCE)
 	_link("openstreetmap.org/copyright", STR_OSM)
+	_link("opendatacommons.org/licenses/odbl/1-0", STR_ODBL)
+	_line("A map file is a database made from OpenStreetMap's and those named below. You may have it, use it, change it and pass it on, under the same licence and with its credits. To save one: %s on the title screen, then Save the map file%s. Its roads and buildings were changed to fit the game, and none of those named made or approved it." % [MapsMenu.button_text(), "" if GameSettings.is_handheld() or GameSettings.in_browser() else "; Folder has those in the game"])
 	var arrFiles: Array[String] = PlaceMap.files()
 	for strFile: String in arrFiles:
 		_show_place(PlaceMap.about(PlaceMap.STR_FOLDER.path_join(strFile)))
 	if arrFiles.is_empty():
-		_line("No map of a real place is here yet. None comes with the game.", COL_FAINT)
+		_line("No map of a real place is here yet. None comes with the game; %s on the title screen has those of the server." % MapsMenu.button_text(), COL_FAINT)
 
 	_head("Godot Engine")
 	_line("Made with Godot Engine %s, godotengine.org, under this licence:" % Engine.get_version_info().string)

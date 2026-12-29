@@ -73,6 +73,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/bike/friend_ghost.gd` (`FriendGhost`) | A friend's ghost, in another colour, with a name and time above it. |
 | `game/share/ghost_share.gd` (`GhostShare`) | Sends the best laps to a server and fetches friends' laps; which map, route and roads a lap belongs to, and whether what comes in is a lap at all. Keeps `user://share`. |
 | `game/share/noisy_server.gd` (`NoisyServer`) | Talks to the server. A copy from JyveAFK/NoisyServer (`godot/`): fix it there and copy it back. |
+| `game/share/map_store.gd` (`MapStore`) | The maps a server offers: the list with what each says about itself, which are here already or have a newer version, fetching one to `user://places`, and saving its file outside the game. |
 | `game/share/live_room.gd` (`LiveRoom`) | Being in a live room on the server: sends and fetches a few times a second over one connection, waits for a friend who isn't there, comes back after trouble. A copy from JyveAFK/NoisyServer (`godot/`) as well. |
 | `game/share/live_ride.gd` (`LiveRide`) | Riding with friends at the same moment: opening and joining a ride, noting the player's bike, who is there, the settings of the friend whose ride it is, and whom to start behind on a free ride (`Main.ride_behind_friend()`). |
 | `game/share/live_rider.gd` (`LiveRider`) | A friend riding along: their bike and name, moved smoothly from the notes that come in, just late enough for the network. |
@@ -142,6 +143,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 | `game/ui/map_picker.gd` (`MapPicker`) | Web only: the browser's file window behind **Add** on the title card. `PlaceMap.add()` checks the file and keeps it. |
 | `game/ui/title_menu.gd`, `options_menu.gd`, `pause_menu.gd`, `ui.gd` | The title, options and pause cards, and their shared look. |
 | `game/ui/about_menu.gd` (`AboutMenu`) | The About card: version, credits of the map data (from each map file), Godot's licence and those of what it is made with. |
+| `game/ui/maps_menu.gd` (`MapsMenu`) | The card behind **Get maps** on the title card: the server's maps, the picked one with its routes drawn on it, and buttons to put it in the game or save its file. Only a view of `MapStore`. |
 | `game/ui/share_menu.gd` (`ShareMenu`) | The Friends card on the title screen: the server, sharing, the share code, and on the right picking a friend's lap or riding live. |
 | `game/ui/live_hud.gd` (`LiveHud`) | The upper left corner while riding live: each friend and how far away they are, who comes and goes, trouble with the connection. |
 | `game/ui/stats_panel.gd` (`StatsPanel`) | The right half of the pause card: the player's numbers from `RideStats`, for one bike class and a dry or a wet road. |
@@ -169,6 +171,7 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - `help_check.gd`: every amount of riding help, easy and auto round a route, the line they are left on, the ghost, what counts as a lap, the player's numbers and both maps. `--part=` does one of them.
 - `free_check.gd`: the free ride, in a small town of its own and on the island: the title card, turning off, dead ends, crashes, and that lap times stay. `--file=` rides every start of a real map file by itself.
 - `race_check.gd`: the countdown, a time trial, cutting across, riders touching, the slipstream (`--part=tow`), the rivals' lines (`--part=lines`), pit stops by hand (`--part=needs`) and in whole races (`--part=stops`, `--told` says who stops when), and whole races against rivals of any skill, on any route (`--route=all`), wet or dry, with any class of bike.
+- `maps_check.gd`: the maps from a server. With `--server=` and `--files=` it fetches, updates and refuses some, and `--out=` saves pictures of the card and the About page.
 - `share_check.gd`: sharing laps and a friend's ghost. With `--server=` it goes through all of it with a running NoisyServer, and leaves nothing on it.
 - `sound_check.gd`: every engine's files, and a ride with what should be heard and what not; `--out=FOLDER` saves a ride as a sound file, `--class=-1` one for each bike; `--part=ride` and `--part=friend` do half each.
 - `sounds/make_sounds.py`, `sounds/cut_loop.py` (Python): make all the game's sounds; cut an engine loop out of a recording.
@@ -231,6 +234,8 @@ Where things are. What it is and the keys: [README.md](README.md). Every script 
 - **Riding live:** how often places are noted and sent, the colours and where each starts (on a free ride, how far behind a friend who is out already) are at the top of `live_ride.gd`; how late friends are shown and what happens when notes stay away, at the top of `live_rider.gd`. Changed what is sent? Raise `LiveRide.INT_VERSION`. Check with `live_check.gd`.
 - **What a season looks like, how much it snows or rains:** `ARR_SEASONS` in `seasons.gd`. **How slippery a wet road is, and how soon it soaks and dries:** the `Weather` node in `main.tscn`.
 - **Tyres warming up:** `Tyre Warmth` on the `Bike` node: the grip of cold tyres, how long they take, how fast they cool.
+- **The server new players start with:** `Str First Server` on the `GhostShare` node in `main.tscn`: for maps, friends' laps and riding live, until they type another under Friends.
+- **What the list of the server's maps shows:** `_read()` in `map_store.gd`, from the `.info` files that NoisyMapMaker makes (its FORMAT.md). Check with `maps_check.gd`.
 - **A credit on the About page:** a line in `ARR_OWN` in `about_menu.gd`. Map files bring their own.
 - **The dials:** size, scales and the red zone on `HUD/BikeDials`; the options multiply the size (`ARR_DIAL_TIMES`).
 - **Ground colours:** the shader's settings on the NoiseTerrain's material in `main.tscn`.

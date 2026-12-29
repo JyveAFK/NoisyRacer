@@ -5,7 +5,8 @@ extends Node
 ##
 ## Drop it in: a Node, with strGame set to the game's name in the server's Games setting. Set strUrl, and for sharing
 ## things of your own also strKey (new_key(), made once and kept secret) and strCode (new_code()). Nothing is sent before
-## you call something. fetch_list() and fetch_entry() need only somebody's share code; the rest registers the player first.
+## you call something. fetch_list() and fetch_entry() need only somebody's share code, and fetch_files() and download_file() (what
+## the server's owner offers to all) nothing at all; the rest registers the player first.
 ## It works while the game is paused. The master copy is godot/noisy_server.gd in JyveAFK/NoisyServer: fix it there.
 ##
 ## Every call returns a Dictionary with ok (bool), and either what is said at the call or error (text for the player).
@@ -15,8 +16,11 @@ const FLT_TIMEOUT: float = 15.0
 const STR_LETTERS: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const INT_CODE: int = 5
 const INT_MOST_NAME: int = 24
-## The most that is downloaded at once (bytes).
+## The most that is downloaded at once (bytes), and the largest file (download_file()).
 const INT_MOST_BODY: int = 8 * 1024 * 1024
+const INT_MOST_FILE: int = 256 * 1024 * 1024
+## A download that stands still for this long has failed (s).
+const FLT_STALLED: float = 30.0
 
 ## The server knows the player now. The code is another than strCode was if somebody already had that one.
 signal registered(strCodeNow: String)
@@ -37,6 +41,7 @@ var strName: String = "":
 			bolRegistered = false # The next call tells the server.
 		strName = strNew
 var bolRegistered: bool = false
+var _nodDownload: HTTPRequest = null
 
 
 func _init() -> void:
@@ -185,6 +190,96 @@ static func _as_entry(dicAnswer: Dictionary) -> Dictionary:
 	return {"ok": true, "name": clean_name(str(dicData.get("name", ""))), "score": dicData.score, "info": dicData.info, "data": Marshalls.base64_to_raw(str(dicData.data))}
 
 
+## The files of this kind that the server's owner offers to everyone, such as maps: files, an Array of {name, bytes, hash (SHA-256),
+## updatedAt, info}. The info is text the owner put there with it, "" without.
+func fetch_files(strKind: String) -> Dictionary:
+	var dicAnswer: Dictionary = await _ask(HTTPClient.METHOD_GET, "%s/files/%s" % [strGame, strKind])
+	if not dicAnswer.ok:
+		if int(dicAnswer.get("code", 0)) == 404 and not dicAnswer.get("told", false):
+			dicAnswer.error = "That server is too old to have files."
+		return dicAnswer
+	var dicData: Dictionary = dicAnswer.data
+	if not dicData.get("files") is Array:
+		return {"ok": false, "error": "That is not a NoisyServer."}
+	var arrFiles: Array[Dictionary] = []
+	for varFile: Variant in dicData.files:
+		if varFile is Dictionary and (varFile as Dictionary).get("name") is String and (varFile as Dictionary).get("bytes") is float and (varFile as Dictionary).get("hash") is String and (varFile as Dictionary).get("info") is String:
+			arrFiles.append(varFile)
+	return {"ok": true, "files": arrFiles}
+
+
+## Where one of them can be had, for a browser too: it saves the file.
+func file_url(strKind: String, strFile: String) -> String:
+	return "%s/api/%s/files/%s/%s" % [strUrl, strGame, strKind, strFile.uri_encode()]
+
+
+## Fetches one of those (an entry of fetch_files()) to strPath, which is only touched once all of it has come as it should be.
+## cbProgress, if there is one, gets the share that is there, 0 to 1. One at a time; stop_download() ends it.
+func download_file(strKind: String, dicFile: Dictionary, strPath: String, cbProgress: Callable = Callable()) -> Dictionary:
+	if _nodDownload != null:
+		return {"ok": false, "error": "Another download is still going."}
+	if strUrl.is_empty():
+		return {"ok": false, "error": "No server is set."}
+	if float(dicFile.bytes) > float(INT_MOST_FILE):
+		return {"ok": false, "error": "That file is too big."}
+	var strPart: String = strPath + ".part"
+	var nodAsk: HTTPRequest = HTTPRequest.new()
+	nodAsk.body_size_limit = INT_MOST_FILE
+	nodAsk.download_chunk_size = 1024 * 1024
+	nodAsk.max_redirects = 0
+	nodAsk.download_file = strPart
+	add_child(nodAsk)
+	_nodDownload = nodAsk
+	var arrAnswer: Array = []
+	nodAsk.request_completed.connect(func(intResult: int, intCode: int, _arrHeaders: PackedStringArray, _bytBody: PackedByteArray) -> void:
+		arrAnswer.append_array([intResult, intCode]))
+	var strWrong: String = ""
+	var enmError: Error = nodAsk.request(file_url(strKind, str(dicFile.name)))
+	if enmError != OK:
+		strWrong = "The server's address doesn't work (%s)." % error_string(enmError)
+	var intHad: int = 0
+	var intMoved: int = Time.get_ticks_msec()
+	while strWrong.is_empty() and arrAnswer.is_empty():
+		await get_tree().process_frame
+		if _nodDownload != nodAsk:
+			strWrong = "Stopped."
+		elif nodAsk.get_downloaded_bytes() != intHad:
+			intHad = nodAsk.get_downloaded_bytes()
+			intMoved = Time.get_ticks_msec()
+			if cbProgress.is_valid():
+				cbProgress.call(clampf(float(intHad) / maxf(float(dicFile.bytes), 1.0), 0.0, 1.0))
+		elif float(Time.get_ticks_msec() - intMoved) > FLT_STALLED * 1000.0:
+			strWrong = _why(HTTPRequest.RESULT_TIMEOUT)
+	nodAsk.cancel_request() # (Closes the file.)
+	nodAsk.queue_free()
+	if _nodDownload == nodAsk:
+		_nodDownload = null
+	if strWrong.is_empty():
+		if int(arrAnswer[0]) != HTTPRequest.RESULT_SUCCESS:
+			strWrong = _why(int(arrAnswer[0]))
+		elif int(arrAnswer[1]) != 200:
+			strWrong = {404: "That file isn't on the server any more.", 429: "Too many downloads. Try again in an hour."}.get(int(arrAnswer[1]), "The server said %d." % int(arrAnswer[1]))
+		elif FileAccess.get_sha256(strPart) != str(dicFile.hash):
+			strWrong = "The file came damaged, or has just changed on the server. Try again."
+		else:
+			enmError = DirAccess.rename_absolute(strPart, strPath)
+			if enmError != OK:
+				strWrong = "The file could not be kept (%s)." % error_string(enmError)
+	if not strWrong.is_empty():
+		if FileAccess.file_exists(strPart):
+			DirAccess.remove_absolute(strPart)
+		return {"ok": false, "error": strWrong}
+	return {"ok": true}
+
+
+func is_downloading() -> bool:
+	return _nodDownload != null
+
+
+func stop_download() -> void:
+	_nodDownload = null
+
+
 ## Out of the live room of whoever has this code (see LiveRoom).
 func leave_live(strCodeOf: String) -> Dictionary:
 	return await _ask_as_player(HTTPClient.METHOD_DELETE, "%s/live/%s" % [strGame, strCodeOf.uri_encode()])
@@ -246,7 +341,8 @@ func _ask(enmMethod: HTTPClient.Method, strPath: String, varBody: Variant = null
 		strError = "Too many requests. Try again in a minute."
 	elif intCode >= 300 and intCode < 400:
 		strError = "The server has moved. Try its address with https:// in front."
-	return {"ok": false, "code": intCode, "error": strError if not strError.is_empty() else "The server said %d." % intCode}
+	# (told: the server itself said why.)
+	return {"ok": false, "code": intCode, "told": not strError.is_empty(), "error": strError if not strError.is_empty() else "The server said %d." % intCode}
 
 
 static func _why(intResult: int) -> String:

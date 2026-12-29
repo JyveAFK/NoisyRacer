@@ -28,6 +28,8 @@ signal changed
 ## The checks use another folder, to leave the player's own alone.
 static var strFolder: String = "user://share"
 
+## The server of a player who has not typed one of their own, such as https://games.example.com. "": none.
+@export var strFirstServer: String = ""
 @export var nodTerrain: NoiseTerrain
 @export var nodGhost: GhostRider
 @export var nodFriend: FriendGhost
@@ -59,6 +61,8 @@ func setup() -> void:
 		if enmError != OK:
 			push_warning("GhostShare: could not read %s (%s)" % [_path(), error_string(enmError)])
 	nodServer.strUrl = NoisyServer.clean_url(str(cfgFile.get_value("server", "address", "")))
+	if nodServer.strUrl.is_empty():
+		nodServer.strUrl = NoisyServer.clean_url(strFirstServer)
 	nodServer.strKey = str(cfgFile.get_value("player", "key", ""))
 	nodServer.strCode = NoisyServer.clean_code(str(cfgFile.get_value("player", "code", "")))
 	nodServer.strName = NoisyServer.clean_name(str(cfgFile.get_value("player", "name", "")))
