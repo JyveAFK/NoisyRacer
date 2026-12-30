@@ -170,6 +170,13 @@ var _objNet: RoadNet = null
 var _fltSinceClip: float = INF
 
 
+## Before the models under it are built: your own character on them.
+func _enter_tree() -> void:
+	for nodChild: Node in get_children():
+		if nodChild is MotorbikeModel:
+			OwnRider.dress(nodChild as MotorbikeModel)
+
+
 func _ready() -> void:
 	super()
 	cbGroundHeight = _height

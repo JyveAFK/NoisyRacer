@@ -32,6 +32,10 @@ func _init() -> void:
 	_vc3Eyes = Vector3(0.0, 0.84, -0.1)
 
 
+func _sits_inside() -> bool:
+	return true
+
+
 ## Lying back, feet up in the nose.
 func _bend_rider(fltDive: float) -> void:
 	var fltOutwards: float = -_fltHang

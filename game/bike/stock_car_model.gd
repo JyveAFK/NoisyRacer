@@ -33,6 +33,10 @@ func _init() -> void:
 	_vc3Eyes = Vector3(FLT_SEAT, 1.13, 0.1)
 
 
+func _sits_inside() -> bool:
+	return true
+
+
 ## Sitting up in the seat on the left, the legs out of sight.
 func _bend_rider(fltDive: float) -> void:
 	var fltOutwards: float = -_fltHang

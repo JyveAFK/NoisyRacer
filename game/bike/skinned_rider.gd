@@ -19,6 +19,13 @@ const DIC_SIDES: Dictionary = {"UpperArm": ["upperarm", "arm"], "LowerArm": ["lo
 const FLT_LEG: float = 0.89                     # the placeholder's, hip to ankle (m)
 const FLT_BODY: float = 0.8                     # the most from the hips to the head, for those with short legs (m)
 const FLT_ROUND: float = 0.32                   # how far the back is rounded when bent right forward, each end (radians)
+const FLT_SWING: float = 0.12                   # the most an elbow or knee swings round its limb in a frame (radians)
+const FLT_CHIN: float = 0.14                    # from the middle of the placeholder's head down to where a head turns, for bolInside (m)
+const FLT_SEAT_LOW: float = 0.1                 # their hips go so far below the placeholder's at the most (m)
+const FLT_WRIST: float = 1.0                    # and the most a wrist bends (radians)
+
+## They sit in a closed car: the head stays where the placeholder's is, whatever the length of their back, and hands and feet reach as far as they do.
+var bolInside: bool = false
 
 var _nodBones: Skeleton3D = null
 var _dicAt: Dictionary = {}                     # "LeftHand" -> its number
@@ -27,6 +34,8 @@ var _intNeck: int = -1
 var _trnRest: Array[Transform3D] = []           # every bone at rest, in the skeleton
 var _bscRest: Basis = Basis.IDENTITY            # to their right, up, and behind them, at rest
 var _trnTo: Transform3D = Transform3D.IDENTITY  # from the rider into the skeleton
+
+var _dicHinges: Dictionary = {}                 # "LeftUpperArm" -> what its elbow turned about in the last frame, in the skeleton
 
 
 ## One for this character, or null if it has no skeleton, or not the bones. Scales it so that its legs are as long as the placeholder's,
@@ -67,6 +76,11 @@ func ankle() -> float:
 	return (trnOut * _trnRest[_at("LeftFoot")].origin).y - trnOut.origin.y
 
 
+## Where their own eyes are about, in the rider.
+func eyes() -> Vector3:
+	return _trnTo.affine_inverse() * _nodBones.get_bone_global_pose(_at("Head")).origin + Vector3(0.0, 0.09, -0.1)
+
+
 ## Turns the bones to where these parts of a placeholder are, strWho in front of their names. arrSkates: where the skates are, for
 ## those who stand on some, and fltAnkle how high above their wheels the ankles are.
 func follow(dicParts: Dictionary, strWho: String, arrSkates: Array[Node3D] = [], fltAnkle: float = 0.0) -> void:
@@ -90,7 +104,7 @@ func follow(dicParts: Dictionary, strWho: String, arrSkates: Array[Node3D] = [],
 	for arrArm: PackedVector3Array in arrArms:
 		arrWrists.append(arrArm[2] - (arrArm[2] - arrArm[1]).normalized() * fltPalm)
 
-	_turn_body(arrArms, arrLegs, arrWrists, bscTo)
+	_turn_body(arrArms, arrLegs, arrWrists, bscTo, _trnTo * ((dicParts[strWho + "Head"] as Node3D).position + Vector3.DOWN * FLT_CHIN))
 	var bscLook: Basis = bscTo * (dicParts[strWho + "Head"] as Node3D).basis.orthonormalized() * _bscRest.inverse()
 	if _intNeck >= 0:
 		var intBelow: int = _nodBones.get_bone_parent(_intNeck)
@@ -104,12 +118,18 @@ func follow(dicParts: Dictionary, strWho: String, arrSkates: Array[Node3D] = [],
 		_turn(_at(strSide + "Foot"), arrFeet[intSide] * _bscRest.inverse())
 		var vc3Way: Vector3 = _bent(arrArms[intSide], -bscTo.y)
 		_reach(strSide + "UpperArm", strSide + "LowerArm", strSide + "Hand", arrWrists[intSide], vc3Way, _bscRest.z)
-		var vc3RestHand: Vector3 = _trnRest[_at(strSide + "Hand")].origin - _trnRest[_at(strSide + "LowerArm")].origin
-		_turn(_at(strSide + "Hand"), _frame(arrArms[intSide][2] - arrArms[intSide][1], vc3Way) * _frame(vc3RestHand, _bscRest.z).inverse())
+		# The hand goes on from the forearm, and bends at the wrist to where the placeholder's points.
+		var bscFore: Basis = _nodBones.get_bone_global_pose(_at(strSide + "LowerArm")).basis.orthonormalized() * _trnRest[_at(strSide + "LowerArm")].basis.inverse()
+		var vc3Fore: Vector3 = (bscFore * (_trnRest[_at(strSide + "Hand")].origin - _trnRest[_at(strSide + "LowerArm")].origin)).normalized()
+		var qtnWrist: Quaternion = Quaternion(vc3Fore, (arrArms[intSide][2] - arrArms[intSide][1]).normalized())
+		var fltWrist: float = qtnWrist.get_angle()
+		if fltWrist > FLT_WRIST: # (While the arm swings round: no further than a wrist goes, and less again the nearer that is to backwards.)
+			qtnWrist = Quaternion(qtnWrist.get_axis(), FLT_WRIST * (PI - fltWrist) / (PI - FLT_WRIST))
+		_turn(_at(strSide + "Hand"), Basis(qtnWrist) * bscFore)
 
 
 ## The hips, and a back that is a little round when it is bent forward. It leans further towards hands or feet that are out of reach.
-func _turn_body(arrArms: Array[PackedVector3Array], arrLegs: Array[PackedVector3Array], arrWrists: Array[Vector3], bscTo: Basis) -> void:
+func _turn_body(arrArms: Array[PackedVector3Array], arrLegs: Array[PackedVector3Array], arrWrists: Array[Vector3], bscTo: Basis, vc3Head: Vector3) -> void:
 	var vc3Hips: Vector3 = (arrLegs[0][0] + arrLegs[1][0]) * 0.5
 	var vc3Up: Vector3 = (arrArms[0][0] + arrArms[1][0]) * 0.5 - vc3Hips
 	var vc3HipsRight: Vector3 = arrLegs[1][0] - arrLegs[0][0]
@@ -119,7 +139,13 @@ func _turn_body(arrArms: Array[PackedVector3Array], arrLegs: Array[PackedVector3
 	var fltLeg: float = (_long("LeftUpperLeg", "LeftLowerLeg") + _long("LeftLowerLeg", "LeftFoot")) * 0.995
 	var fltBack: float = ((_trnRest[_at("LeftUpperArm")].origin + _trnRest[_at("RightUpperArm")].origin) * 0.5 - vc3RestHips).length()
 	vc3Up = vc3Up.normalized() * fltBack
-	for intTry: int in 8:
+	if bolInside: # A longer back lies back further, or it would go through the floor.
+		var fltTall: float = (_trnRest[_at("Head")].origin - vc3RestHips).length()
+		var fltFloor: float = (vc3Hips - vc3Head).dot(bscTo.y) - FLT_SEAT_LOW / _trnTo.affine_inverse().basis.get_scale().y
+		var fltDown: float = maxf(-fltTall * vc3Up.normalized().dot(bscTo.y), fltFloor)
+		vc3Hips = vc3Head + bscTo.y * fltDown - bscTo.z * sqrt(maxf(fltTall * fltTall - fltDown * fltDown, 0.0))
+		vc3Up = (vc3Head - vc3Hips).normalized() * fltBack
+	for intTry: int in 0 if bolInside else 8:
 		var bscHips: Basis = _upright(vc3Up, vc3HipsRight) * _bscRest.inverse()
 		var bscBody: Basis = _upright(vc3Up, vc3Right) * _bscRest.inverse()
 		var vc3Down: Vector3 = Vector3.ZERO
@@ -148,10 +174,26 @@ func _turn_body(arrArms: Array[PackedVector3Array], arrLegs: Array[PackedVector3
 ## An arm or a leg, with its end where it should be and the joint in the middle on the side of vc3Way. vc3RestWay is that side at rest.
 func _reach(strFirst: String, strSecond: String, strEnd: String, vc3To: Vector3, vc3Way: Vector3, vc3RestWay: Vector3) -> void:
 	var vc3From: Vector3 = _nodBones.get_bone_global_pose(_at(strFirst)).origin
-	var vc3Middle: Vector3 = joint(vc3From, vc3To, _long(strFirst, strSecond), _long(strSecond, strEnd), vc3Way)
+	# Both bones turn about the joint's own hinge. (Not by vc3Way: a limb folded up past it would spin half a turn about its length.)
+	var vc3Hinge: Vector3 = _ease_hinge(strFirst, (vc3To - vc3From).normalized(), vc3Way)
+	var vc3Middle: Vector3 = joint(vc3From, vc3To, _long(strFirst, strSecond), _long(strSecond, strEnd), vc3Hinge.cross(vc3To - vc3From))
 	var vc3Rest: Vector3 = _trnRest[_at(strSecond)].origin
-	_turn(_at(strFirst), _frame(vc3Middle - vc3From, vc3Way) * _frame(vc3Rest - _trnRest[_at(strFirst)].origin, vc3RestWay).inverse())
-	_turn(_at(strSecond), _frame(vc3To - vc3Middle, vc3Way) * _frame(_trnRest[_at(strEnd)].origin - vc3Rest, vc3RestWay).inverse())
+	_turn(_at(strFirst), _hinged(vc3Middle - vc3From, vc3Hinge) * _frame(vc3Rest - _trnRest[_at(strFirst)].origin, vc3RestWay).inverse())
+	_turn(_at(strSecond), _hinged(vc3To - vc3Middle, vc3Hinge) * _frame(_trnRest[_at(strEnd)].origin - vc3Rest, vc3RestWay).inverse())
+
+
+## Which way a limb's elbow or knee is hinged, across vc3Along, to bend towards vc3Way. A limb that is nearly straight, or points where its
+## elbow should go, can have that change its mind in a moment: then it swings round there over some frames.
+func _ease_hinge(strLimb: String, vc3Along: Vector3, vc3Way: Vector3) -> Vector3:
+	var vc3Hinge: Vector3 = vc3Along.cross(vc3Way).normalized()
+	if _dicHinges.has(strLimb):
+		var vc3Was: Vector3 = _dicHinges[strLimb]
+		vc3Was = (vc3Was - vc3Along * vc3Was.dot(vc3Along)).normalized()
+		if vc3Was != Vector3.ZERO:
+			var fltFar: float = vc3Was.signed_angle_to(vc3Hinge, vc3Along)
+			vc3Hinge = vc3Was.rotated(vc3Along, clampf(fltFar, -FLT_SWING, FLT_SWING))
+	_dicHinges[strLimb] = vc3Hinge
+	return vc3Hinge
 
 
 ## Where a knee or elbow is between two ends, bent towards vc3Way.
@@ -190,7 +232,7 @@ static func _bent(arrLimb: PackedVector3Array, vc3Else: Vector3) -> Vector3:
 ## A foot that points this way, its instep to the front of the shin.
 static func _foot(arrLeg: PackedVector3Array, vc3Toes: Vector3) -> Basis:
 	var vc3Shin: Vector3 = (arrLeg[2] - arrLeg[1]).normalized()
-	var vc3Right: Vector3 = vc3Shin.cross(_bent(arrLeg, -vc3Shin)).normalized()
+	var vc3Right: Vector3 = (arrLeg[2] - arrLeg[0]).cross(_bent(arrLeg, -vc3Shin)).normalized()
 	vc3Right = (vc3Right - vc3Toes * vc3Right.dot(vc3Toes)).normalized()
 	return Basis(vc3Right, vc3Right.cross(vc3Toes), -vc3Toes)
 
@@ -205,6 +247,13 @@ static func _frame(vc3Along: Vector3, vc3Way: Vector3) -> Basis:
 	var vc3Y: Vector3 = vc3Along.normalized()
 	var vc3Z: Vector3 = (vc3Way - vc3Y * vc3Way.dot(vc3Y)).normalized()
 	return Basis(vc3Y.cross(vc3Z), vc3Y, vc3Z)
+
+
+## The same for a limb that bends about this hinge.
+static func _hinged(vc3Along: Vector3, vc3Hinge: Vector3) -> Basis:
+	var vc3Y: Vector3 = vc3Along.normalized()
+	var vc3X: Vector3 = (vc3Hinge - vc3Y * vc3Hinge.dot(vc3Y)).normalized()
+	return Basis(vc3X, vc3Y, vc3X.cross(vc3Y))
 
 
 static func _upright(vc3Up: Vector3, vc3Right: Vector3) -> Basis:

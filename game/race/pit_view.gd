@@ -52,6 +52,7 @@ func show_for(objRoute: RoadRoute) -> void:
 		var nodRunner: RunningRider = RunningRider.new()
 		var arrWorn: Array[Color] = objOne.nodRides.nodModel.colours()
 		nodRunner.wear(arrWorn[3], arrWorn[2])
+		nodRunner.play(objOne.nodRides.nodModel.scnRider)
 		nodRunner.visible = false
 		add_child(nodRunner)
 		_arrRunners.append(nodRunner)

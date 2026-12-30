@@ -160,6 +160,7 @@ func _cast(scnOwn: PackedScene, strWho: String, calMake: Callable) -> Node3D:
 	var objSkinned: SkinnedRider = SkinnedRider.make(nodOwn, bolFitRider, _finger_curl())
 	if objSkinned == null:
 		return nodOwn
+	objSkinned.bolInside = _sits_inside()
 	_dicSkinned[strWho] = objSkinned
 	var nodRoot: Node3D = Node3D.new()
 	var nodUnseen: Node3D = calMake.call()
@@ -174,6 +175,11 @@ func _cast(scnOwn: PackedScene, strWho: String, calMake: Callable) -> Node3D:
 ## How far each joint of a skinned rider's fingers is closed (radians): round a grip.
 func _finger_curl() -> float:
 	return 1.0
+
+
+## Whether a skinned driver has to fit in a car (SkinnedRider.bolInside).
+func _sits_inside() -> bool:
+	return false
 
 
 ## Whether the rider bends (the placeholder, or one that follows it), or is one stiff piece.
@@ -303,7 +309,10 @@ func _stretch(strPart: String, vc3A: Vector3, vc3B: Vector3) -> void:
 ## their knees.
 func _lay(strWho: String, arrAt: Array[Vector3], arrKnees: Array[Vector3]) -> void:
 	var vc3Along: Vector3 = (arrAt[1] - arrAt[0]).normalized()
-	var vc3Side: Vector3 = vc3Along.cross(Vector3.UP).normalized() # To their right.
+	var vc3Side: Vector3 = vc3Along.cross(Vector3.UP) # To their right.
+	if vc3Along.z > 0.0: # Leaning back, in a seat: they still look forwards.
+		vc3Side = -vc3Side
+	vc3Side = vc3Side.normalized() if vc3Side.length() > 0.01 else Vector3.RIGHT
 	(_dicParts[strWho + "Hips"] as Node3D).position = arrAt[0]
 	_stretch(strWho + "Body", arrAt[0], arrAt[1])
 	(_dicParts[strWho + "Hump"] as Node3D).position = arrAt[1].lerp(arrAt[0], 0.12) + Vector3(0.0, 0.1, 0.0)
