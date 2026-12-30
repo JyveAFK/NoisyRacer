@@ -29,7 +29,7 @@ func _run() -> void:
 	nodMain.bolShowTitle = false
 	nodMain.strPlacePath = strPlace
 	nodMain.nodTerrain.settings = nodMain.nodTerrain.settings.duplicate() as NoiseTerrainSettings
-	nodMain.nodTerrain.settings.seed = int(dicSet.seed)
+	nodMain.nodTerrain.settings = IslandBuilder.for_seed(nodMain.nodTerrain.settings as IslandSettings, int(dicSet.seed))
 	nodMain.bolBack = OS.get_cmdline_user_args().has("--back")
 	root.add_child(nodMain)
 	while nodMain.get_net() == null or nodMain.get_net().arrRoutes.is_empty() or nodMain.nodTerrain.get_cell_count() == 0:

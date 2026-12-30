@@ -1,10 +1,11 @@
 extends SceneTree
 ## Takes a picture from each viewpoint. Needs a display. Waits for the ground to finish building.
-## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres --place=FILE
+## godot --path . -s tools/screenshot.gd -- --out=FOLDER [--views=1,3 --look=x,z,up,turn,down --ride=route,metres --place=FILE --seed=N
 ##     --season=winter --weather=0.8 --time=1 --speed=90 --tide=-2.5 --back]
 ## --look adds a view of your own: world x and z, metres above the ground, and which way to face and
 ## how far down, in degrees. --ride is the ride-along view that far round a route (0 is the test
-## lap), or with --back round it backwards. Both repeatable. --place loads the map file of a real place instead of the island. --season, --weather (0 fair
+## lap), or with --back round it backwards. Both repeatable. --place loads the map file of a real place instead of the island,
+## --seed the land of another seed (1000001 is a round lake, 2000001 a long one: see LandStyle). --season, --weather (0 fair
 ## to 1 the worst) and --time (GameSettings.ARR_TIME_NAMES, from 0) change how it is outside; --speed (m/s) shows the
 ## rain as it looks at that speed on the rides. --free=x,z,way,map puts the bike on the road nearest there on a free ride,
 ## setting off that way (degrees, 0 is north), with every street if the place has them; map 1 also shows the read-outs
@@ -25,6 +26,7 @@ func _run() -> void:
 	var arrRides: Array[PackedFloat64Array] = []
 	var arrFree: Array[PackedFloat64Array] = []
 	var strPlace: String = ""
+	var intSeed: int = 0
 	var enmSeason: Seasons.Season = Seasons.Season.SUMMER
 	var fltWeather: float = 0.0
 	var fltTide: float = 0.0
@@ -41,6 +43,8 @@ func _run() -> void:
 			arrRides.append(strArg.trim_prefix("--ride=").split_floats(","))
 		elif strArg.begins_with("--place="):
 			strPlace = strArg.trim_prefix("--place=")
+		elif strArg.begins_with("--seed="):
+			intSeed = int(strArg.trim_prefix("--seed="))
 		elif strArg.begins_with("--free="):
 			arrFree.append(strArg.trim_prefix("--free=").split_floats(","))
 		elif strArg.begins_with("--season="):
@@ -57,6 +61,8 @@ func _run() -> void:
 	var nodMain: Main = (load("res://game/main.tscn") as PackedScene).instantiate() as Main
 	nodMain.bolShowTitle = false
 	nodMain.strPlacePath = strPlace
+	if intSeed > 0:
+		nodMain.nodTerrain.settings = IslandBuilder.for_seed(nodMain.nodTerrain.settings.duplicate() as IslandSettings, intSeed)
 	nodMain.bolFree = not arrFree.is_empty()
 	nodMain.enmSeason = enmSeason
 	nodMain.bolBack = OS.get_cmdline_user_args().has("--back")

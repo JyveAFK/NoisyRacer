@@ -51,7 +51,7 @@ func _process(_fltDelta: float) -> void:
 		return
 	var nodTerrain: NoiseTerrain = nodMain.nodTerrain
 	var strBuilding: String = "   building %d" % nodTerrain.get_pending_count() if nodTerrain.is_loading() else ""
-	var strLand: String = "seed %d" % nodTerrain.settings.seed if nodMain.get_place() == null else nodMain.get_place().strName
+	var strLand: String = LandStyle.text_of(nodTerrain.settings.seed) if nodMain.get_place() == null else nodMain.get_place().strName
 	var strTop: String = "NoisyRacer, build %s   %s   %d fps%s\n%s" % [
 		ProjectSettings.get_setting("application/config/version"), strLand, Engine.get_frames_per_second(), strBuilding, _strRoute]
 	if AutoQuality.is_offered():

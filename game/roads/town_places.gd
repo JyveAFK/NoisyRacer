@@ -12,6 +12,7 @@ const DIC_HAS: Dictionary[String, Array] = {
 	"Bay town": [RealHouses.Kind.PETROL, RealHouses.Kind.CHURCH, RealHouses.Kind.PUB, RealHouses.Kind.SUPERMARKET, RealHouses.Kind.HOSPITAL, RealHouses.Kind.FASTFOOD, RealHouses.Kind.TOWNHALL, RealHouses.Kind.HOTEL, RealHouses.Kind.LIBRARY, RealHouses.Kind.POLICE, RealHouses.Kind.PUB, RealHouses.Kind.CINEMA],
 	"South town": [RealHouses.Kind.PETROL, RealHouses.Kind.CHURCH, RealHouses.Kind.PUB, RealHouses.Kind.SCHOOL, RealHouses.Kind.FASTFOOD, RealHouses.Kind.FIRE, RealHouses.Kind.PUB, RealHouses.Kind.LEISURE],
 	"West town": [RealHouses.Kind.PETROL, RealHouses.Kind.CHURCH, RealHouses.Kind.PUB, RealHouses.Kind.SCHOOL, RealHouses.Kind.SUPERMARKET, RealHouses.Kind.FASTFOOD, RealHouses.Kind.FIRE, RealHouses.Kind.PUB, RealHouses.Kind.COLLEGE],
+	"Lake town": [RealHouses.Kind.PETROL, RealHouses.Kind.CHURCH, RealHouses.Kind.PUB, RealHouses.Kind.SCHOOL, RealHouses.Kind.SUPERMARKET, RealHouses.Kind.FASTFOOD, RealHouses.Kind.FIRE, RealHouses.Kind.PUB, RealHouses.Kind.HOTEL, RealHouses.Kind.MUSEUM],
 	"South port": [RealHouses.Kind.PETROL, RealHouses.Kind.CHURCH, RealHouses.Kind.PUB, RealHouses.Kind.FASTFOOD, RealHouses.Kind.HOTEL, RealHouses.Kind.POLICE, RealHouses.Kind.PUB, RealHouses.Kind.MUSEUM, RealHouses.Kind.MARKET],
 }
 ## Every village.

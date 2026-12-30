@@ -1,6 +1,6 @@
 class_name BuildMenu
 extends PanelContainer
-## The card behind "Build a map": a style and a seed number make an island (IslandBuilder), whose picture, size and routes show here before
+## The card behind "Build a map": a style (LandStyle) and a seed number make an island or a lake (IslandBuilder), whose picture, size and routes show here before
 ## the player gives it a name and keeps it. One that is not kept leaves nothing behind.
 ##
 ## Drop it in: the title menu makes one, calls open() and listens for `closed`, which has the seed that was kept, or 0.
@@ -23,6 +23,8 @@ var _intBuilt: int = 0
 ## It was not in the player's list before, so it goes again if it is not kept.
 var _bolNew: bool = false
 var _objBuilder: IslandBuilder = null
+var _enmStyle: LandStyle.Style = LandStyle.Style.ISLAND
+var _arrStyles: Array[Button] = []
 
 
 func _ready() -> void:
@@ -36,14 +38,11 @@ func _ready() -> void:
 	boxLeft.custom_minimum_size = Vector2(470.0, 0.0)
 	boxLeft.add_theme_constant_override("separation", 12)
 	boxLeft.add_child(Ui.words("Style", 17, Ui.COL_FAINT))
-	var dicStyle: Dictionary = MapInfo.of_island(GameSettings.INT_FIRST_SEED)
-	if dicStyle.is_empty():
-		dicStyle = MapInfo.bare_island(GameSettings.INT_FIRST_SEED)
-	dicStyle.title = "British island"
-	var btnIsland: Button = MapsMenu.map_button(dicStyle, "Moorland, a mountain and a bay town", "", Callable())
-	btnIsland.set_pressed_no_signal(true)
-	btnIsland.toggled.connect(func(_bolOn: bool) -> void: btnIsland.set_pressed_no_signal(true)) # (The only one there is.)
-	boxLeft.add_child(btnIsland)
+	for intStyle: int in LandStyle.Style.size():
+		var btnStyle: Button = MapsMenu.map_button(_example(intStyle as LandStyle.Style), LandStyle.ARR_ABOUT[intStyle], "", _pick_style.bind(intStyle))
+		btnStyle.set_pressed_no_signal(intStyle == int(_enmStyle))
+		_arrStyles.append(btnStyle)
+		boxLeft.add_child(btnStyle)
 	var btnCity: Button = MapsMenu.map_button(MapInfo.read("", "Tokyo city"), "Not made yet: real maps only so far", "", Callable())
 	btnCity.disabled = true
 	btnCity.modulate.a = 0.6
@@ -93,6 +92,30 @@ func _ready() -> void:
 	set_process(false)
 
 
+## A map of this style that there is a picture of already, or else only what is true of all of them.
+static func _example(enmStyle: LandStyle.Style) -> Dictionary:
+	var dicStyle: Dictionary = {}
+	for intSeed: int in IslandList.seeds():
+		if dicStyle.is_empty() and LandStyle.style_of(intSeed) == enmStyle:
+			dicStyle = MapInfo.of_island(intSeed)
+	if dicStyle.is_empty():
+		dicStyle = MapInfo.bare_island(LandStyle.seed_for(enmStyle, GameSettings.INT_FIRST_SEED))
+	dicStyle.title = LandStyle.ARR_NAMES[enmStyle]
+	return dicStyle
+
+
+func _pick_style(intStyle: int) -> void:
+	_enmStyle = intStyle as LandStyle.Style
+	for intOne: int in _arrStyles.size(): # (One is always on.)
+		_arrStyles[intOne].set_pressed_no_signal(intOne == intStyle)
+	_show_state()
+
+
+## The seed for the style and number that are picked.
+func _picked() -> int:
+	return LandStyle.seed_for(_enmStyle, int(_spnSeed.value))
+
+
 func open() -> void:
 	_intBuilt = 0
 	visible = true
@@ -128,11 +151,13 @@ func _drop() -> void:
 
 
 func _show_state() -> void:
-	var intSeed: int = int(_spnSeed.value)
+	var intSeed: int = _picked()
 	var bolBusy: bool = _objBuilder != null
 	_btnMake.disabled = bolBusy or intSeed == _intBuilt
 	_btnMake.text = "Building..." if bolBusy else "Built" if intSeed == _intBuilt else "Build it"
 	_btnRandom.disabled = bolBusy
+	for btnStyle: Button in _arrStyles:
+		btnStyle.disabled = bolBusy
 	_spnSeed.editable = not bolBusy
 	_boxBuilt.visible = _intBuilt > 0
 	_lblWait.visible = _intBuilt == 0
@@ -140,7 +165,7 @@ func _show_state() -> void:
 
 func _make() -> void:
 	_drop()
-	var intSeed: int = int(_spnSeed.value)
+	var intSeed: int = _picked()
 	var bolNew: bool = intSeed not in IslandList.seeds()
 	_intBuilt = 0
 	_objBuilder = IslandBuilder.start(intSeed)
@@ -149,7 +174,7 @@ func _make() -> void:
 		_show_state()
 		return
 	_bolNew = bolNew
-	_lblWait.text = "Building island %d..." % intSeed
+	_lblWait.text = "Building %s..." % LandStyle.text_of(intSeed)
 	_show_state()
 	_btnBack.grab_focus()
 	set_process(true)
@@ -160,8 +185,8 @@ func _process(_fltDelta: float) -> void:
 		set_process(false)
 		return
 	if not _objBuilder.is_done():
-		_lblWait.text = "Building island %d: %d%%\nAbout 20 seconds on a computer, on a phone longer." % [_objBuilder.intSeed, floori(_objBuilder.progress() * 100.0)] if _objBuilder.progress() < 0.8 \
-				else "Building island %d: planning the roads..." % _objBuilder.intSeed
+		_lblWait.text = "Building %s: %d%%\nAbout 20 seconds on a computer, on a phone longer." % [LandStyle.text_of(_objBuilder.intSeed), floori(_objBuilder.progress() * 100.0)] if _objBuilder.progress() < 0.8 \
+				else "Building %s: planning the roads..." % LandStyle.text_of(_objBuilder.intSeed)
 		return
 	_intBuilt = _objBuilder.intSeed
 	var dicInfo: Dictionary = _objBuilder.dicInfo
@@ -172,7 +197,7 @@ func _process(_fltDelta: float) -> void:
 		_lblWait.text = "That did not work: the map could not be saved."
 		_show_state()
 		return
-	_nodDetails.show_map(dicInfo, [str(dicInfo.about), [MapInfo.size_text(dicInfo), Ui.COL_FAINT], [MapInfo.routes_text(dicInfo), Ui.COL_FAINT], ["Seed %d, British island" % _intBuilt, Ui.COL_FAINT]])
+	_nodDetails.show_map(dicInfo, [str(dicInfo.about), [MapInfo.size_text(dicInfo), Ui.COL_FAINT], [MapInfo.routes_text(dicInfo), Ui.COL_FAINT], ["Made from %s" % LandStyle.text_of(_intBuilt), Ui.COL_FAINT]])
 	_edtName.text = str(dicInfo.title)
 	_show_state()
 	_edtName.grab_focus()

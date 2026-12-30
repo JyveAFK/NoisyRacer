@@ -225,7 +225,7 @@ static func _look_up(objMap: Entry) -> void:
 
 static func _small(objMap: Entry) -> String:
 	if objMap.strFile.is_empty():
-		return "%s, seed %d" % [MapInfo.count_text(objMap.dicInfo), objMap.intSeed]
+		return "%s, %s" % [MapInfo.count_text(objMap.dicInfo), LandStyle.text_of(objMap.intSeed).trim_suffix(", " + LandStyle.ARR_NAMES[0])]
 	return "%s, real place" % MapInfo.count_text(objMap.dicInfo) if objMap.bolKnown else "Real place"
 
 
@@ -328,7 +328,7 @@ func _pick(objMap: Entry, intRoute: int = -1) -> void:
 	var strWait: String = ""
 	if not objMap.bolKnown:
 		strWait = "Not made yet: the game makes it when you first ride there. That takes about 20 seconds, on a phone longer." if bolIsland and not IslandBuilder.is_made(objMap.intSeed) else "Looking into it..."
-	var strBased: String = "Built here from seed %d, British island" % objMap.intSeed if bolIsland else "Based on %s" % dicInfo.based_on if not str(dicInfo.based_on).is_empty() else ""
+	var strBased: String = "Built here from %s" % LandStyle.text_of(objMap.intSeed) if bolIsland else "Based on %s" % dicInfo.based_on if not str(dicInfo.based_on).is_empty() else ""
 	_nodDetails.show_map(dicInfo, [
 		str(dicInfo.about), strWait, [strSize, Ui.COL_FAINT], [MapInfo.routes_text(dicInfo) + ("" if bolIsland or not dicInfo.free else ", and every street in a free ride"), Ui.COL_FAINT],
 		[strBased, Ui.COL_FAINT], ["New: %s" % dicInfo.news if (objMap.is_old() or objMap.is_new()) and not str(dicInfo.news).is_empty() else "", Ui.COL_NEWS]], intRoute)

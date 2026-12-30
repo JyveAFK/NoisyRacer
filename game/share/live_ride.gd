@@ -198,7 +198,7 @@ func _say() -> PackedByteArray:
 
 ## Which land that is, as every player's game calls it. The roads of an island come from the game, so its version counts.
 static func land_key(resLand: IslandSettings) -> String:
-	return resLand.file_key() if resLand is PlaceSettings else "%s roads %d" % [resLand.file_key(), RoadNet.INT_VERSION]
+	return resLand.file_key() if resLand is PlaceSettings else "%s roads %d" % [resLand.file_key(), resLand.roads_version()]
 
 
 func about_me() -> String:
@@ -237,7 +237,7 @@ static func read_about(strInfo: String) -> Dictionary:
 	dicOut["stops"] = dicSaid.get("stops") == true
 	dicOut["race"] = LiveRace.read(dicSaid.get("race"))
 	# Each with how many choices there are.
-	var dicMost: Dictionary[String, int] = {"v": 1 << 30, "seed": GameSettings.INT_MOST_SEED + 1, "event": RaceEvent.Kind.size(), "laps": RaceEvent.INT_MOST_LAPS + 1, "season": Seasons.ARR_NAMES.size(),
+	var dicMost: Dictionary[String, int] = {"v": 1 << 30, "seed": LandStyle.INT_MOST_SEED + 1, "event": RaceEvent.Kind.size(), "laps": RaceEvent.INT_MOST_LAPS + 1, "season": Seasons.ARR_NAMES.size(),
 		"weather": GameSettings.ARR_WEATHER_NAMES.size(), "time": GameSettings.ARR_TIME_HOURS.size(), "bike": MotorbikeController.ARR_CLASS_NAMES.size()}
 	for strNumber: String in dicMost:
 		var varNumber: Variant = dicSaid.get(strNumber)
@@ -502,11 +502,12 @@ static func take(dicAbout: Dictionary) -> String:
 		strFile = _find_place(str(dicAbout.place), str(dicAbout.land))
 		if strFile.is_empty():
 			return "You need the map file of %s for that." % dicAbout.title
-	elif not str(dicAbout.land).ends_with(" roads %d" % RoadNet.INT_VERSION):
+	elif not LandStyle.is_seed(int(dicAbout.seed)) or not str(dicAbout.land).ends_with(" roads %d" % IslandBuilder.settings_for(int(dicAbout.seed)).roads_version()):
 		return "You both need the same version of the game for that."
 	GameSettings.strPlace = strFile
 	if strFile.is_empty():
 		GameSettings.intSeed = dicAbout.seed
+	if not GameSettings.has_named_routes():
 		for intRoute: int in RoadNet.ARR_ROUTES.size():
 			if str(RoadNet.ARR_ROUTES[intRoute][0]) == str(dicAbout.route):
 				GameSettings.intRoute = intRoute

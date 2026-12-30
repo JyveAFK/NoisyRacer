@@ -69,6 +69,13 @@ func _work() -> void:
 ## A copy of the island in the project, with this seed.
 static func settings_for(intWanted: int) -> IslandSettings:
 	var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
+	return for_seed(resIsland, intWanted)
+
+
+## The land this seed makes (LandStyle), with the settings of the island given, which is changed if it stays an island.
+static func for_seed(resIsland: IslandSettings, intWanted: int) -> IslandSettings:
+	if LandStyle.is_lake(intWanted):
+		return LakeSettings.make(resIsland, intWanted)
 	resIsland.seed = intWanted
 	return resIsland
 

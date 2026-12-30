@@ -4,10 +4,12 @@ extends SceneTree
 ## ground just under the tarmac everywhere, how long each route is, a ride round each, and the roads
 ## it closes. Exits with code 1 if anything fails. --picture=FOLDER also draws the roads on a map of each seed.
 ## godot --headless --path . -s tools/road_check.gd [-- --seeds=1,2,3 --picture=FOLDER --saving --profile]
-## --saving also checks the saved file, with its own seed (900002), removed afterwards;
+## Seeds from 1000001 and 2000001 are the round and the long lakes (LandStyle).
+## --saving also checks the saved file, with its own seeds (900002 and that of a lake), removed afterwards;
 ## --profile lists the heights along every road.
 
 const INT_TEST_SEED: int = 900002
+const INT_TEST_LAKE: int = 2900002
 const FLT_PICTURE: float = 24.0 # Metres to a dot.
 
 var _intFailed: int = 0
@@ -36,15 +38,14 @@ func _run() -> void:
 		if strPicture != "":
 			_draw(resIsland, strPicture.path_join("roads_%d.png" % intSeed))
 	if OS.get_cmdline_user_args().has("--saving"):
-		await _check_saving()
+		await _check_saving(INT_TEST_SEED)
+		await _check_saving(INT_TEST_LAKE)
 	print("[road_check] %s" % ("all passed" if _intFailed == 0 else "%d FAILED" % _intFailed))
 	quit(1 if _intFailed > 0 else 0)
 
 
 func _settings(intSeed: int) -> IslandSettings:
-	var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
-	resIsland.seed = intSeed
-	return resIsland
+	return IslandBuilder.settings_for(intSeed)
 
 
 func _expect(bolOk: bool, strWhat: String) -> void:
@@ -76,12 +77,17 @@ func _check(resIsland: IslandSettings) -> void:
 				vc3Tight = vc3At
 			fltSteepest = maxf(fltSteepest, absf(vc3At.y - objRoad.vc3Points[intPoint - 1].y) / objRoad.fltStep)
 			fltLowest = minf(fltLowest, vc3At.y)
-			fltDeepest = maxf(fltDeepest, absf(resIsland.natural_height(vc3At.x, vc3At.z) - vc3At.y))
+			var bolBridge: bool = RoadLine.is_in(objRoad.vc2Bridges, float(intPoint) * objRoad.fltStep, 0.0)
+			if not bolBridge: # (On a causeway from the water's surface.)
+				var fltLand: float = resIsland.natural_height(vc3At.x, vc3At.z)
+				fltDeepest = maxf(fltDeepest, absf((maxf(fltLand, 0.0) if resIsland is LakeSettings else fltLand) - vc3At.y))
 			var vc3Along: Vector3 = objRoad.vc3Points[intPoint + 1] - objRoad.vc3Points[intPoint - 1]
 			var vc3Right: Vector3 = Vector3(-vc3Along.z, 0.0, vc3Along.x).normalized()
 			for fltSide: float in [-objRoad.half(float(intPoint) * objRoad.fltStep), 0.0, objRoad.half(float(intPoint) * objRoad.fltStep)]:
 				var vc3Edge: Vector3 = vc3At + vc3Right * fltSide
 				var fltOff: float = resIsland.height(vc3Edge.x, vc3Edge.z) - vc3At.y
+				if bolBridge: # The land stays far below.
+					continue
 				if fltOff > fltOverTarmac:
 					fltOverTarmac = fltOff
 					strOver = "%s at %.0f m" % [objRoad.strName, float(intPoint) * objRoad.fltStep]
@@ -112,6 +118,9 @@ func _check(resIsland: IslandSettings) -> void:
 		var objBack: RoadRoute = objRoute.objBack
 		_expect(objBack != null and objBack.bolBack and objBack.at(0.0).distance_to(objRoute.at(0.0)) < 80.0 and absf(objBack.length() - objRoute.length()) < 200.0
 				and (objBack.at(8.0) - objBack.at(0.0)).dot(objRoute.at(0.0) - objRoute.at(-60.0)) < 0.0 and objNet.can_follow(objBack), "%s can be ridden backwards, from the same place" % objRoute.strName)
+	if resIsland is LakeSettings:
+		_expect(objNet.arrRoutes[0].fltLapTime > 150.0 and objNet.arrRoutes[0].fltLapTime < (600.0 if resIsland is LakeSettings else 480.0) and objNet.arrRoutes.size() >= 5, "the first lap takes 3 to 8 minutes (10 at a lake), and there are %d" % objNet.arrRoutes.size())
+		return
 	_expect(objNet.arrRoutes[0].fltLapTime > 270.0 and objNet.arrRoutes[0].fltLapTime < 450.0, "the test lap takes 5 to 7 minutes")
 	_expect(absf(objNet.arrRoutes[1].length() - 64000.0) < 6000.0, "the full course is about 40 miles")
 
@@ -186,18 +195,19 @@ func _check_apart(objNet: RoadNet) -> void:
 	_expect(intClose == 0, "no road runs into another away from a junction%s" % (": %d points, such as %s" % [intClose, strWhere] if intClose > 0 else ""))
 
 
-func _check_saving() -> void:
-	print("[road_check] saved roads")
-	var strPath: String = RoadNet.path_for(INT_TEST_SEED)
+func _check_saving(intTest: int) -> void:
+	print("[road_check] saved roads, seed %d" % intTest)
+	var strPath: String = RoadNet.path_for(intTest)
 	DirAccess.remove_absolute(strPath)
-	var resFirst: IslandSettings = _settings(INT_TEST_SEED)
+	var resFirst: IslandSettings = _settings(intTest)
 	await resFirst.prepare()
 	_expect(not resFirst.objRoads.bolWasSaved and FileAccess.file_exists(strPath), "planned and saved the first time")
-	var resSecond: IslandSettings = _settings(INT_TEST_SEED)
+	var resSecond: IslandSettings = _settings(intTest)
 	await resSecond.prepare()
 	var bolSame: bool = resSecond.objRoads.arrRoads.size() == resFirst.objRoads.arrRoads.size()
 	for intRoad: int in resFirst.objRoads.arrRoads.size():
-		bolSame = bolSame and resFirst.objRoads.arrRoads[intRoad].vc3Points == resSecond.objRoads.arrRoads[intRoad].vc3Points
+		bolSame = bolSame and resFirst.objRoads.arrRoads[intRoad].vc3Points == resSecond.objRoads.arrRoads[intRoad].vc3Points and resFirst.objRoads.arrRoads[intRoad].vc2Bridges == resSecond.objRoads.arrRoads[intRoad].vc2Bridges
+	bolSame = bolSame and resSecond.objRoads.arrRoutes.map(func(objRoute: RoadRoute) -> String: return objRoute.strName) == resFirst.objRoads.arrRoutes.map(func(objRoute: RoadRoute) -> String: return objRoute.strName)
 	_expect(resSecond.objRoads.bolWasSaved and bolSame, "the same roads when loaded")
 	var objAgain: RoadNet = RoadNet.new()
 	resFirst.bolSaveMap = false
@@ -212,7 +222,7 @@ func _check_saving() -> void:
 	await objAgain.fetch(resSecond, true)
 	_expect(not objAgain.bolWasSaved, "planned again when the file is damaged")
 	DirAccess.remove_absolute(strPath)
-	DirAccess.remove_absolute(IslandMap.path_for(INT_TEST_SEED))
+	DirAccess.remove_absolute(IslandMap.path_for(intTest))
 
 
 func _draw(resIsland: IslandSettings, strPath: String) -> void:
@@ -232,7 +242,7 @@ func _draw(resIsland: IslandSettings, strPath: String) -> void:
 			imgMap.set_pixel(intU, intV, colAt)
 	var objNet: RoadNet = resIsland.objRoads
 	for objRoad: RoadLine in objNet.arrRoads:
-		_draw_line(imgMap, objRoad.vc3Points, Color(0.95, 0.95, 0.95), 3)
+		_draw_line(imgMap, objRoad.vc3Points, Color(0.95, 0.95, 0.95) if objRoad.vc2Bridges.is_empty() else Color(0.6, 0.9, 1.0), 3)
 	_draw_line(imgMap, objNet.arrRoutes[1].vc3Points, Color(1.0, 0.8, 0.1), 5)
 	_draw_line(imgMap, objNet.arrRoutes[0].vc3Points, Color(1.0, 0.25, 0.15), 3)
 	for intRoute: int in range(4, objNet.arrRoutes.size()):

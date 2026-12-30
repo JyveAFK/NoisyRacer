@@ -37,8 +37,7 @@ func _run() -> void:
 
 
 func _settings(intSeed: int, bolSave: bool) -> IslandSettings:
-	var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
-	resIsland.seed = intSeed
+	var resIsland: IslandSettings = IslandBuilder.settings_for(intSeed)
 	resIsland.bolSaveMap = bolSave
 	return resIsland
 

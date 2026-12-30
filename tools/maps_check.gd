@@ -189,6 +189,21 @@ func _check_cards(strOut: String) -> void:
 	nodMaps._remove()
 	nodMaps._remove()
 	_expect(INT_SEED not in IslandList.seeds() and not IslandBuilder.is_made(INT_SEED), "until it is removed")
+	# A lake: the same number is another map in each style.
+	var intLake: int = LandStyle.seed_for(LandStyle.Style.ROUND_LAKE, INT_SEED)
+	IslandList.remove(intLake)
+	nodBuild.open()
+	nodBuild._pick_style(LandStyle.Style.ROUND_LAKE)
+	nodBuild._spnSeed.value = INT_SEED
+	nodBuild._make()
+	while nodBuild._objBuilder != null:
+		await process_frame
+	var dicLake: Dictionary = nodBuild._nodDetails._dicInfo
+	_expect(nodBuild._intBuilt == intLake and _fits(nodBuild) and not dicLake.is_empty() and nodBuild._nodDetails._arrRoutes.size() >= 4 and dicLake.picture != null, "a round lake is built the same way: %s, %s, %s" % [dicLake.get("title", ""), MapInfo.size_text(dicLake), MapInfo.routes_text(dicLake)])
+	if not strOut.is_empty():
+		await _picture(strOut.path_join("build_lake.png"))
+	nodBuild.close()
+	_expect(not IslandBuilder.is_made(intLake), "and goes again when it is not saved")
 	while nodMaps._bolFilling:
 		await process_frame
 	ctlBack.free()

@@ -16,7 +16,8 @@ const STR_PATH: String = "user://settings.cfg"
 const STR_WEB_PATH: String = "user://settings_web.cfg"
 ## The island everyone starts with, and the title screen's button goes back to.
 const INT_FIRST_SEED: int = 1
-const INT_MOST_SEED: int = 999999
+## (Of the number the player picks. A seed itself has the style of the land in it too: LandStyle.)
+const INT_MOST_SEED: int = LandStyle.INT_MOST_NUMBER
 
 const ARR_TIME_NAMES: Array[String] = ["Morning", "Midday", "Afternoon", "Evening", "Night", "Current machine time"]
 ## The hour each stands for (see DayLight). Below 0: the computer's own clock.
@@ -336,12 +337,19 @@ static func _store(cfgFile: ConfigFile, strName: String, varValue: Variant) -> v
 		cfgFile.set_value("options", strName, varValue)
 
 
+## Is the route kept by its name (strPlaceRoute)? Every island has the same ones, so there its number will do (intRoute); real
+## places and lakes each have their own.
+static func has_named_routes() -> bool:
+	return not strPlace.is_empty() or LandStyle.is_lake(intSeed)
+
+
 ## Anything missing or out of range keeps its usual value.
 static func load_settings(strPath: String = path()) -> void:
 	var cfgFile: ConfigFile = ConfigFile.new()
 	if cfgFile.load(strPath) != OK:
 		return
-	intSeed = _whole(cfgFile, "race", "seed", intSeed, INT_MOST_SEED + 1)
+	var intKept: int = _whole(cfgFile, "race", "seed", intSeed, LandStyle.INT_MOST_SEED + 1)
+	intSeed = intKept if LandStyle.is_seed(intKept) else intSeed
 	var strFile: String = str(cfgFile.get_value("race", "place", strPlace))
 	strPlace = strFile if strFile in PlaceMap.files() else ""
 	intRoute = _whole(cfgFile, "race", "route", intRoute, RoadNet.ARR_ROUTES.size())

@@ -203,6 +203,31 @@ func file_key() -> String:
 	return str(seed)
 
 
+## Two computers with the same number here have the same roads for the same seed.
+func roads_version() -> int:
+	return RoadNet.INT_VERSION
+
+
+## What lays its roads. (LakeSettings has another.)
+func new_planner() -> RoadPlanner:
+	return RoadPlanner.new()
+
+
+## The road over the mountain, by its number: the one with the view of the town and the water.
+func view_road() -> int:
+	return 1
+
+
+## The roads that get a stretch of dual carriageway: see IslandRoads.
+func dual_roads() -> Array[int]:
+	return IslandRoads.ARR_DUALS
+
+
+## The roads are there now, but nothing on or beside them yet.
+func roads_ready(_arrRoads: Array[RoadLine]) -> void:
+	pass
+
+
 ## Each thread needs its own look at the roads, or they queue up for it.
 func thread_copy() -> NoiseTerrainSettings:
 	var resCopy: IslandSettings = super.thread_copy() as IslandSettings
@@ -463,7 +488,7 @@ func viewpoints() -> Array[Dictionary]:
 	var vc2Valley: Vector2 = Vector2(0.0, fltValleyAlong).rotated(fltTilt)
 	var vc2Plain: Vector2 = Vector2(0.0, fltPeakAlong - 9500.0).rotated(fltTilt)
 	# On the road where it comes over the shoulder of the mountain, and high above its way down.
-	var objDown: RoadLine = RoadNet.whole(objRoads.arrRoads, 1)
+	var objDown: RoadLine = RoadNet.whole(objRoads.arrRoads, view_road())
 	var vc3Over: Vector3 = objDown.at(road_nearest_view(objDown))
 	var vc2Village: Vector2 = Vector2(objRoads.arrNodes[3].at.x, objRoads.arrNodes[3].at.z)
 	var vc3Closed: Vector3 = objRoads.arrRoads[8].at(RaceBarriers.FLT_OUT) # The coast road south.

@@ -12,7 +12,7 @@ Open the project and press Play. The first start works out the island and its ro
 - **Campaign:** a year of racing on one island, see [The campaign](#the-campaign) below. Its spring is there so far.
 - **Change map:** all your maps on the left; press one to see its picture, size and routes, and press a route to see it on the picture. Nothing is loaded here. **Use this map** picks it and goes back to the title screen, **Close** goes back with the map you had. **Remove** (pressed twice) takes a map off this computer; laps and ghosts stay.
   - **Find new or updated maps** asks the server (see **Friends** below for its address) for maps of real places. **Install to game** or **Update** fetches one. A file of your own with the same name is only replaced if you press **Replace mine with this**. **Download the file** has your browser save the map file, for you to keep, change or pass on; without a server **Show the file** opens the folder it is in. Laps and ghosts of a map stay when it is updated, but if a route's road has moved, its old times are of the old road. To have a server at hand for everyone who has never typed one, put its address in `server_settings.tres`.
-  - **Build a map** makes an island from a seed number, 1 to 999999, in about 20 seconds: the same number is always the same island, with its own roads. Its picture and routes show first; give it a name and **Save the map** puts it in the list. Leave without saving and it is gone. An island has a name from its seed, such as Isle of Merrin for seed 1, until you give it one of your own. Seed 1 is the one to test with. Named islands stay until you remove them, about 10 MB each in `user://maps`; of others the last few are kept.
+  - **Build a map** makes a map from a style and a seed number, 1 to 999999, in about 20 seconds: an island, a round lake or a long lake in a valley (see [The lakes](#the-lakes)). The same style and number is always the same map, with its own roads. Its picture and routes show first; give it a name and **Save the map** puts it in the list. Leave without saving and it is gone. An island has a name from its seed, such as Isle of Merrin for seed 1, until you give it one of your own. Seed 1 is the one to test with. Named islands stay until you remove them, about 10 MB each in `user://maps`; of others the last few are kept.
   - **Add a map file** opens `user://places`: put a map file there that you made with [NoisyMapMaker](https://github.com/JyveAFK/NoisyMapMaker), and it is in the list when you come back.
 - **Real places** have their real heights, and if the file has routes, their real roads to ride. The other roads are closed off, with yellow signs that point on along the route. Buildings stand where the real ones do, if the file has them (make the map file again if it is from before that). The fields and the woods are still invented. Where there are beaches, the tide is somewhere between low and high, another each time the map is loaded; friends riding live have the same one. Without a route you can only fly over it. Whose map data it is stands beside the map, and all credits are under **About**. None comes with the game. Their data is under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/): you may pass a map file on, with its credits.
 - **Backwards:** the switch beside the route turns every route round, on islands and real maps, for practice, time trials and races. You still ride on the left and go round roundabouts the usual way. The arrows on the map show which way you go. It has its own lap times, scores, ghosts and results, and its own pit bay past the line. Friends who ride live see it when they join you, and then ride that way too.
@@ -138,6 +138,27 @@ It may face any way and be of any size: it is scaled to fit, unless you switch `
 About 17 by 49 km and 590 square km, close to the Isle of Man's size, but invented: no real map data comes with the game. The seed decides the coast, a wide bay with gentle land for a town, the main mountain (about 600 m) behind the bay, hills parted by a central valley, a flat northern plain, glens, woods, beaches and cliffs. The title screen starts with seed 1.
 
 To make it all again, delete the files in `user://maps`, or change any setting that shapes the island.
+
+## The lakes
+
+Two more styles in **Build a map**. The same number gives another map in each style, with its own lap times and ghosts.
+
+- **Round lake:** about 9 km across, with an island close to the shore. A causeway and a bridge lead to it.
+- **Long lake:** a narrow one about 26 km long in a valley, with a bridge at its narrows and an island further up.
+
+The shore road goes all the way round, close to the water, through a town and villages. Three roads leave it, swing up into the hills through woods and over open fell, and come back down to the shore; each has a village on the way.
+
+| Lap | Round lake 1, miles | Long lake 1, miles |
+| --- | ---: | ---: |
+| Town and fell lap | 7.5 | 10.3 |
+| Island lap: over the causeway and the bridge | 4.5 | 12.0 |
+| Shore lap: all the way round | 21.4 | 41.1 |
+| Grand lap: the shore and all the hill roads | 30.1 | 46.9 |
+| Moor lap | 7.7 | 10.5 |
+| Glen lap | 10.0 | 8.2 |
+| Far end lap, Near end lap: over the bridge at the narrows | | 20.8, 14.1 |
+
+A few lakes have no room for one of the hill roads, and then one lap less.
 
 ## The roads
 

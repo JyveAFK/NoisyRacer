@@ -47,12 +47,16 @@ func _exit_tree() -> void:
 
 
 func show_towns(objNet: RoadNet) -> void:
-	if nodTerrain.settings is PlaceSettings:
+	var bolPlace: bool = nodTerrain.settings is PlaceSettings
+	if bolPlace or nodTerrain.settings is LakeSettings:
 		_nodLandmarks = LandmarkView.new()
 		_nodLandmarks.name = "Landmarks"
 		_nodLandmarks.nodTerrain = nodTerrain
 		_nodLandmarks.nodSides = nodSides
 		add_child(_nodLandmarks)
+	if not bolPlace and _nodLandmarks != null: # A lake has bridges, and nothing else of it.
+		_nodLandmarks.show_all(objNet, [] as Array[Dictionary])
+	if bolPlace:
 		_nodLandmarks.show_all(objNet, (nodTerrain.settings as PlaceSettings).objPlace.arrLandmarks)
 		_nodLandmarks.show_viaducts((nodTerrain.settings as PlaceSettings).objPlace.arrViaducts)
 		_nodLandmarks.show_boats((nodTerrain.settings as PlaceSettings).objPlace.arrBoats)
