@@ -8,7 +8,8 @@ extends Node3D
 ## wide, with a solid body on layer 3 for the bike to hit. A child called Sign shows on every third one).
 ## scnDetour is such a sign (game/roads/detour_sign.tscn, another placeholder: standing on its origin, facing
 ## +z, with a child called Arrow that points up and is turned to the way to go). Call close_for() with the route.
-## On a free ride no road is closed but those that leave the map: close_ends() puts barriers there.
+## On a free ride no road is closed but those that leave the map (close_ends() puts barriers there), and in a big city's map
+## those that no route uses, as they only end by themselves (close_stubs()).
 ##
 ## They stand along the edge of the route itself, across the whole mouth of every closed road.
 
@@ -69,6 +70,18 @@ func close_ends(objNet: RoadNet) -> int:
 	return intClosed
 
 
+## Puts barriers across every road that is shut on a free ride too (RoadNet.is_shut()), at the junctions it leaves. Returns how many.
+func close_stubs(objNet: RoadNet) -> int:
+	var intShut: int = 0
+	for intRoad: int in objNet.arrRoads.size():
+		intShut += int(objNet.is_shut(intRoad))
+	if intShut > 0:
+		for objJunction: RoadJunction in objNet.arrJunctions:
+			for vc3Line: PackedVector3Array in lines_for(objJunction, objNet.arrRoutes):
+				_put_out(vc3Line)
+	return intShut
+
+
 ## Puts the barriers out for this route, and takes the last ones in. Returns how many roads closed.
 func close_for(objNet: RoadNet, objRoute: RoadRoute) -> int:
 	open_all()
@@ -116,19 +129,26 @@ func _add_seen(nodNew: Node3D) -> void:
 
 ## Where barriers stand at a junction: lines from kerb to kerb, with the route on their left.
 static func lines(objJunction: RoadJunction, objRoute: RoadRoute) -> Array[PackedVector3Array]:
+	return lines_for(objJunction, [objRoute])
+
+
+## The same with the roads of all these routes left open.
+static func lines_for(objJunction: RoadJunction, arrRoutes: Array[RoadRoute]) -> Array[PackedVector3Array]:
 	var arrLines: Array[PackedVector3Array] = []
 	var intUsed: PackedInt32Array = PackedInt32Array()
 	for intEnd: int in objJunction.arrEnds.size():
-		if objRoute.uses(int(objJunction.arrEnds[intEnd].road)):
+		var intRoad: int = objJunction.arrEnds[intEnd].road
+		if arrRoutes.any(func(objRoute: RoadRoute) -> bool: return objRoute.uses(intRoad)):
 			intUsed.append(intEnd)
 	if intUsed.size() < 2: # (More than two where the route crosses its own way.)
 		return arrLines
 	var vc2Mouths: PackedVector2Array = objJunction.outline(FLT_MORE)
 	if objJunction.intRound == RoadJunction.Round.LARGE:
 		var vc2Near: PackedVector2Array = PackedVector2Array()
-		for vc3Point: Vector3 in objRoute.vc3Points:
-			if absf(vc3Point.x - objJunction.vc3At.x) < objJunction.fltTurn and absf(vc3Point.z - objJunction.vc3At.z) < objJunction.fltTurn:
-				vc2Near.append(Vector2(vc3Point.x, vc3Point.z))
+		for objRoute: RoadRoute in arrRoutes:
+			for vc3Point: Vector3 in objRoute.vc3Points:
+				if absf(vc3Point.x - objJunction.vc3At.x) < objJunction.fltTurn and absf(vc3Point.z - objJunction.vc3At.z) < objJunction.fltTurn:
+					vc2Near.append(Vector2(vc3Point.x, vc3Point.z))
 		# Along the circle, across each way out.
 		for intEnd: int in objJunction.arrEnds.size():
 			if intUsed.has(intEnd):
@@ -157,19 +177,20 @@ static func lines(objJunction: RoadJunction, objRoute: RoadRoute) -> Array[Packe
 		if RoadPaint.length(vc3Now) > 3.0:
 			arrLines.append(vc3Now)
 	for vc3Line: PackedVector3Array in arrLines:
-		_keep_off(vc3Line, objJunction, objRoute)
+		_keep_off(vc3Line, objJunction, arrRoutes)
 	return arrLines
 
 
-## Moves the part of a row of barriers that is too near the route's line away from it.
-static func _keep_off(vc3Line: PackedVector3Array, objJunction: RoadJunction, objRoute: RoadRoute) -> void:
+## Moves the part of a row of barriers that is too near the line of a route away from it.
+static func _keep_off(vc3Line: PackedVector3Array, objJunction: RoadJunction, arrRoutes: Array[RoadRoute]) -> void:
 	var fltReach: float = objJunction.fltTurn + 20.0
 	var vc2Near: PackedVector2Array = PackedVector2Array() # Two for each piece of the line.
-	for intPoint: int in objRoute.vc3Points.size():
-		var vc3Point: Vector3 = objRoute.vc3Points[intPoint]
-		if absf(vc3Point.x - objJunction.vc3At.x) < fltReach and absf(vc3Point.z - objJunction.vc3At.z) < fltReach:
-			var vc3Next: Vector3 = objRoute.vc3Points[objRoute.on(intPoint + 1)]
-			vc2Near.append_array([Vector2(vc3Point.x, vc3Point.z), Vector2(vc3Next.x, vc3Next.z)])
+	for objRoute: RoadRoute in arrRoutes:
+		for intPoint: int in objRoute.vc3Points.size():
+			var vc3Point: Vector3 = objRoute.vc3Points[intPoint]
+			if absf(vc3Point.x - objJunction.vc3At.x) < fltReach and absf(vc3Point.z - objJunction.vc3At.z) < fltReach:
+				var vc3Next: Vector3 = objRoute.vc3Points[objRoute.on(intPoint + 1)]
+				vc2Near.append_array([Vector2(vc3Point.x, vc3Point.z), Vector2(vc3Next.x, vc3Next.z)])
 	for intPoint: int in vc3Line.size():
 		var vc2At: Vector2 = Vector2(vc3Line[intPoint].x, vc3Line[intPoint].z)
 		var vc2Off: Vector2 = Vector2.ZERO

@@ -172,7 +172,7 @@ func _is_on_another() -> bool:
 	if absf(nodBike.fltAcross) < FLT_OFF:
 		return false
 	var objSpot: RoadSides.Spot = nodBike.spot()
-	if objSpot.intRoad < 0 or objSpot.intRoad == objRoute.intRoads[_item()]:
+	if objSpot.intRoad < 0 or objSpot.intRoad == objRoute.intRoads[_item()] or _objNet.is_shut(objSpot.intRoad):
 		return false
 	var objRoad: RoadLine = _objNet.arrRoads[objSpot.intRoad]
 	var fltHere: float = objSpot.fltAlong
@@ -266,6 +266,8 @@ func _ways_on(intNode: int, intRoad: int, bolForward: bool) -> Array[Dictionary]
 	for intEnd: int in objJunction.arrEnds.size():
 		var dicEnd: Dictionary = objJunction.arrEnds[intEnd]
 		if int(dicEnd.road) == intRoad and bool(dicEnd.start) != bolForward:
+			continue
+		if _objNet.is_shut(int(dicEnd.road)): # Barriers stand across it.
 			continue
 		if intInto >= 0 and not objJunction.can_turn(intInto, intEnd):
 			continue
