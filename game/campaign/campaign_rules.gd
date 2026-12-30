@@ -46,6 +46,12 @@ extends Resource
 ## The routes to choose from in spring: numbers in RoadNet.ARR_ROUTES.
 @export var arrSpringRoutes: Array[int] = [4, 7, 0, 6]
 @export var intFinalRoute: int = 0
+## The years that are ridden round a lake instead of on an island, and the style of it (LandStyle.Style: 1 round, 2 long). The number
+## of the seed is that of the year in any case. (The islands with seeds 7 and 8 have some faults.)
+@export var dicLakeYears: Dictionary[int, int] = {7: LandStyle.Style.ROUND_LAKE, 8: LandStyle.Style.LONG_LAKE}
+## The same as arrSpringRoutes and intFinalRoute, for a year round a lake: numbers in LakePlanner.lap_names().
+@export var arrLakeSpringRoutes: Array[int] = [1, 0, 4, 5]
+@export var intLakeFinalRoute: int = 0
 @export_range(1, 6) var intFinalLaps: int = 2
 @export_enum("Morning", "Midday", "Afternoon", "Evening", "Night") var intTrialTime: int = 1
 @export_enum("Morning", "Midday", "Afternoon", "Evening", "Night") var intRaceTime: int = 2

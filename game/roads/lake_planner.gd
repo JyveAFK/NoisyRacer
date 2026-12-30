@@ -40,12 +40,6 @@ const VC2_HILL_UP: Vector2 = Vector2(105.0, 390.0)
 const INT_HILL_TRIES: int = 16
 ## One with a deeper cutting than this (m) is left out.
 const FLT_WORST_HILL: float = 28.0
-## Two roads stay this far apart, and more where one is higher, up to the second; nearer than the third to a place where both
-## begin they need not (m). And no corner is tighter than the last.
-const FLT_APART: float = 26.0
-const FLT_APART_MOST: float = 60.0
-const FLT_APART_FROM: float = 75.0
-const FLT_NO_TIGHTER: float = 15.0
 ## No way over the hills is much longer than the shore between the same places (times).
 const FLT_LONGEST: float = 3.4
 ## A bridge's middle is this much higher than its ends (m), and it climbs over this length.
@@ -185,11 +179,13 @@ func plan(resFrom: IslandSettings) -> void:
 			_dicStubs[intNode][arrRoads.size()] = _dicStubs[intNode][intFirstHill + intHill]
 		var objRoad: RoadLine = _lay_hill(vc2iEnds, vc2Inland[vc2iEnds.x] + vc2Inland[vc2iEnds.y], arrPlan[intFirstHill + intHill])
 		if objRoad == null:
-			print("[LakePlanner] no good way for %s" % ARR_HILLS[intHill][0])
+			print("[LakePlanner] no good way for %s" % ARR_HILLS[intHill][0]) # (No fault: other dice seldom help, and take long.)
 			continue
 		arrHills.append(Vector3i(arrRoads.size(), vc2iEnds.x, intHill))
 		arrRoads.append(objRoad)
 		_keep_clear(objRoad)
+	if _is_given_up():
+		return
 	_intHills = arrHills.size()
 	_intWholeRoads = arrRoads.size()
 	_intEstateRoad = 1 if bolLong else 2
@@ -464,75 +460,15 @@ func _lay_best(intFrom: int, intTo: int, strName: String, fltCut: float, intTrie
 
 
 func _badness(objRoad: RoadLine) -> float:
-	var fltBad: float = _deepest(objRoad) + maxf(_steepest(objRoad) - FLT_STEEPEST, 0.0) * 600.0
-	for intPoint: int in range(2, objRoad.vc3Points.size() - 2):
-		if absf(bend(objRoad.vc3Points[intPoint - 2], objRoad.vc3Points[intPoint], objRoad.vc3Points[intPoint + 2])) > 1.0 / FLT_NO_TIGHTER:
-			fltBad += 40.0
-			break
-	if _meets_itself(objRoad):
+	var fltBad: float = _deepest(objRoad) + maxf(steepest(objRoad) - FLT_STEEPEST, 0.0) * 600.0
+	if RoadFaults.tightest(objRoad) < RoadFaults.FLT_NO_TIGHTER:
+		fltBad += 40.0
+	if RoadFaults.meets_itself(objRoad):
 		fltBad += 80.0
 	for objOther: RoadLine in arrRoads:
-		if _meets(objRoad, objOther):
+		if RoadFaults.meets(objRoad, objOther):
 			fltBad += 80.0
 	return fltBad
-
-
-## Do two roads come too near each other, away from a place where both begin? The more so, the higher one is above the other.
-static func _meets(objA: RoadLine, objB: RoadLine) -> bool:
-	var recA: Rect2 = _around(objA).grow(FLT_APART_MOST)
-	if not recA.intersects(_around(objB)):
-		return false
-	var dicHere: Dictionary[Vector2i, PackedInt32Array] = {}
-	for bolFind: bool in [false, true]:
-		var objRoad: RoadLine = objB if bolFind else objA
-		var intEnds: int = floori(FLT_APART_FROM / objRoad.fltStep)
-		for intPoint: int in range(0, objRoad.vc3Points.size(), 2):
-			var vc3At: Vector3 = objRoad.vc3Points[intPoint]
-			if not recA.has_point(Vector2(vc3At.x, vc3At.z)):
-				continue
-			var vc2iSquare: Vector2i = Vector2i(floori(vc3At.x / FLT_APART_MOST), floori(vc3At.z / FLT_APART_MOST))
-			if not bolFind:
-				var intHere: PackedInt32Array = dicHere.get(vc2iSquare, PackedInt32Array())
-				intHere.append(intPoint)
-				dicHere[vc2iSquare] = intHere
-				continue
-			var bolEnd: bool = intPoint < intEnds or intPoint >= objRoad.vc3Points.size() - intEnds
-			for intDown: int in range(-1, 2):
-				for intOver: int in range(-1, 2):
-					for intOther: int in dicHere.get(vc2iSquare + Vector2i(intOver, intDown), PackedInt32Array()):
-						if bolEnd and (intOther < intEnds or intOther >= objA.vc3Points.size() - intEnds):
-							continue
-						var vc3Off: Vector3 = objA.vc3Points[intOther] - vc3At
-						if Vector2(vc3Off.x, vc3Off.z).length() < minf(FLT_APART + absf(vc3Off.y) * 3.0, FLT_APART_MOST):
-							return true
-	return false
-
-
-static func _around(objRoad: RoadLine) -> Rect2:
-	var recAll: Rect2 = Rect2(objRoad.vc3Points[0].x, objRoad.vc3Points[0].z, 0.0, 0.0)
-	for vc3At: Vector3 in objRoad.vc3Points:
-		recAll = recAll.expand(Vector2(vc3At.x, vc3At.z))
-	return recAll
-
-
-## Does it come back to within a few metres of itself anywhere?
-static func _meets_itself(objRoad: RoadLine) -> bool:
-	const FLT_SQUARE: float = 30.0
-	var dicHere: Dictionary[Vector2i, PackedInt32Array] = {}
-	var intApart: int = ceili(100.0 / objRoad.fltStep)
-	for intPoint: int in range(0, objRoad.vc3Points.size(), 2):
-		var vc3At: Vector3 = objRoad.vc3Points[intPoint]
-		var vc2iSquare: Vector2i = Vector2i(floori(vc3At.x / FLT_SQUARE), floori(vc3At.z / FLT_SQUARE))
-		for intDown: int in range(-1, 2):
-			for intOver: int in range(-1, 2):
-				for intOther: int in dicHere.get(vc2iSquare + Vector2i(intOver, intDown), PackedInt32Array()):
-					var vc3Other: Vector3 = objRoad.vc3Points[intOther]
-					if intPoint - intOther > intApart and Vector2(vc3At.x - vc3Other.x, vc3At.z - vc3Other.z).length() < FLT_SQUARE:
-						return true
-		var intHere: PackedInt32Array = dicHere.get(vc2iSquare, PackedInt32Array())
-		intHere.append(intPoint)
-		dicHere[vc2iSquare] = intHere
-	return false
 
 
 # ---------------------------------------------------------------- the roads

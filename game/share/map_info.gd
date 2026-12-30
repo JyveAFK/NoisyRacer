@@ -52,14 +52,21 @@ static func of_island(intSeed: int) -> Dictionary:
 	return dicInfo
 
 
+## The names of the routes of a seed, in the order that RoadNet has them, without loading anything.
+static func names_of(intSeed: int) -> Array[String]:
+	if LandStyle.is_lake(intSeed):
+		return LakePlanner.lap_names(LandStyle.style_of(intSeed) == LandStyle.Style.LONG_LAKE)
+	var arrOut: Array[String] = []
+	for arrPlan: Array in RoadNet.ARR_ROUTES:
+		arrOut.append(str(arrPlan[0]))
+	return arrOut
+
+
 ## For an island nobody has made yet: only what is true of all of them.
 static func bare_island(intSeed: int) -> Dictionary:
 	var arrRoutes: Array[Dictionary] = []
-	var arrNames: Array = RoadNet.ARR_ROUTES.map(func(arrPlan: Array) -> String: return str(arrPlan[0]))
-	if LandStyle.is_lake(intSeed):
-		arrNames = LakePlanner.lap_names(LandStyle.style_of(intSeed) == LandStyle.Style.LONG_LAKE)
-	for varName: Variant in arrNames:
-		arrRoutes.append({"name": str(varName), "miles": 0.0, "line": PackedVector2Array()})
+	for strName: String in names_of(intSeed):
+		arrRoutes.append({"name": strName, "miles": 0.0, "line": PackedVector2Array()})
 	var dicInfo: Dictionary = read("", IslandList.title_of(intSeed))
 	dicInfo.free = true
 	dicInfo.routes = arrRoutes
@@ -112,7 +119,7 @@ static func _island_key(intSeed: int) -> String:
 
 
 static func _island_stamp(intSeed: int) -> String:
-	var strStamp: String = "%d %d" % [IslandSettings.INT_VERSION, RoadNet.INT_VERSION]
+	var strStamp: String = "%d %d %d" % [IslandSettings.INT_VERSION, RoadNet.INT_VERSION, RoadNet.INT_FAULTS_VERSION]
 	return strStamp + " %d" % LakeSettings.INT_LAKE_VERSION if LandStyle.is_lake(intSeed) else strStamp
 
 

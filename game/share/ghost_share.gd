@@ -267,7 +267,7 @@ func _load_friend() -> Dictionary:
 func board() -> String:
 	var resLand: IslandSettings = nodTerrain.settings as IslandSettings
 	# (The roads of a real place come from its map file, not from the game.)
-	var intRoads: int = 0 if resLand is PlaceSettings else RoadNet.INT_VERSION
+	var intRoads: int = 0 if resLand is PlaceSettings else resLand.roads_version()
 	var strWhole: String = "%s %s" % [resLand.file_key(), _objRoute.strName]
 	var strRoads: String = "%d" % intRoads
 	if _objRoute.bolDual and not resLand is PlaceSettings: # Laps from before there were any went through the grass.
