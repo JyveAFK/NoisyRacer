@@ -51,7 +51,7 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 			_add(CityWorks.new().suspension_bridge(dicOne, vc3Sea), vc3Sea, _matFar, VC2_FADE.y + 200.0)
 			vc2iCount.y += 1
 			continue
-		var objMesh: CastleMesh = CastleMesh.new()
+		var objMesh: WestminsterMesh = WestminsterMesh.new()
 		objMesh.cbGround = nodTerrain.settings.height
 		for vc2Point: Vector2 in dicOne.get("line", PackedVector2Array()) as PackedVector2Array:
 			objMesh.vc2Line.append(vc2Point - vc2At)
