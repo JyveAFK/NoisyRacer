@@ -181,6 +181,7 @@ func _show_bike() -> void:
 			_nodModel.queue_free()
 		_intShown = GameSettings.intBike
 		_nodModel = GhostBike.new_model(_intShown as MotorbikeController.Class)
+		OwnRider.dress(_nodModel)
 		_nodModel.arrPaint = BikeSetup.paint(_intShown)
 		_nodModel.show_class(_intShown)
 		_nodStage.add_child(_nodModel)

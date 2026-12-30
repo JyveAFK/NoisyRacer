@@ -117,8 +117,19 @@ Its settings (top speed, power, brakes, lean, cameras) are on the `Bike` node in
 
 A skinned character can be the skater, any bike's rider, the sidecar's driver and passenger, the driver of the kart or of either car, or whoever rides the trolley. It then pushes, tucks, leans and steers just as the placeholder does; it needs no animations of its own.
 
-1. Put the character (`.glb` or `.fbx`) in the project. In the import window pick its `Skeleton3D`, and under **Retarget** give **Bone Map** a new `BoneMap` with a new `SkeletonProfileHumanoid`. Check that the bones are all green, and press **Reimport**. (A character with the bone names of Mixamo, Unreal or Blender's humans works without this.)
-2. Drag the file to `Scn Rider` on `Bike/Model`, `Bike/SidecarModel` (`Scn Passenger` too), `Bike/KartModel`, `Bike/SkaterModel`, `Bike/TrolleyModel`, `Bike/GrandPrixModel` or `Bike/StockCarModel` in `game/main.tscn`.
+**One file for every vehicle:** save the character as `user_models/scenes/ride/rider.glb` in the project's folder. It then rides, drives, skates and runs to the cabin in the pits everywhere, and is in the picture on the card with your colours. To change to another character, save over that file. Git ignores `user_models/`, so your models never go to GitHub.
+
+- **The Models dock** (the [ModelOverride](https://github.com/JyveAFK/ModelOverride) addon, as in Downhill Surf) lists `ride/rider` and `ride/passenger`. Pick any other file there, and a **Material** to put over the character, which stays when you change the model. Without a passenger of their own, the sidecar has the rider twice.
+- **From Blender:** a `.glb` with at most 4 bones for each vertex (*Limit Total* in the Weights menu, then *Normalize All*) and no animations. An `.fbx` with 8 came out as slivers on a real graphics card.
+- **Bones** with the names of Mixamo, Unreal or Blender's humans are found by themselves. For others: in the import window pick the `Skeleton3D`, and under **Retarget** give **Bone Map** a new `BoneMap` with a new `SkeletonProfileHumanoid`. Check that the bones are all green, and press **Reimport**.
+- **Someone else on one vehicle:** drag their file to `Scn Rider` on `Bike/Model`, `Bike/SidecarModel` (`Scn Passenger` too), `Bike/KartModel`, `Bike/SkaterModel`, `Bike/TrolleyModel`, `Bike/GrandPrixModel` or `Bike/StockCarModel` in `game/main.tscn`. That goes before the dock's.
+
+The addon's folder is an unchanged copy, so fix things in its own repo. To update it, from this project's folder (this replaces anything changed in it):
+
+```sh
+git fetch https://github.com/JyveAFK/ModelOverride main
+git restore --source=FETCH_HEAD --staged --worktree addons/model_override
+```
 
 It may face any way and be of any size: it is scaled to fit, unless you switch `Bol Fit Rider` off. The skater stands on the game's skates; tick `Bol Own Skates` if yours has skates on. The face stays still, and fingers are closed round the grips once. Very short legs or a very big head work, but look it. Rivals, ghosts and friends keep the placeholder. To try a `.glb` without putting it in the game: `tools/rider_check.gd` with `--character=` and `--out=` takes pictures of it on every vehicle.
 

@@ -9,6 +9,9 @@ extends "res://tools/skater_check.gd"
 const ARR_POSES: Array[Array] = [["straight", {"tuck": 1.0}], ["right", {"lean": 0.75, "steer": 0.4}], ["left", {"lean": -0.75, "steer": -0.4}],
 	["brake", {"dive": 1.0, "brake": 1.0}], ["jump", {"air": true}], ["slow", {"speed": 1.5, "standing": true, "steer": 0.8, "effort": 1.0}], ["push", {"speed": 7.0, "effort": 1.0}]]
 
+const INT_RIDE: int = 7200                      # frames of riding about
+const FLT_MOST_TURN: float = 0.9                # radians a limb may turn in one of them (a skate that comes down does 0.7)
+
 
 func _run() -> void:
 	var strOut: String = ""
@@ -37,6 +40,7 @@ func _run() -> void:
 			if strOnly != "" and strOnly != strModel:
 				continue
 			await _try(strCharacter, dicCharacters[strCharacter], strModel, strOut)
+	await _check_runner(dicCharacters, strOut)
 	_check_own_skates(dicCharacters.values()[0])
 	_check_stiff()
 	print("[rider_check] %s" % ("all good" if _intFailed == 0 else "%d FAILED" % _intFailed))
@@ -91,15 +95,24 @@ func _try(strCharacter: String, scnCharacter: PackedScene, strModel: String, str
 					fltHands = arrOff[0]
 					strWorst = "%s%s, frame %d" % [arrPose[0], "" if strWho == "" else " (passenger)", intFrame]
 				fltFeet = maxf(fltFeet, arrOff[1])
-				fltBent = minf(fltBent, arrOff[2])
+				if intFrame > 60: # (Until then they may still be swinging round there.)
+					fltBent = minf(fltBent, arrOff[2])
 		if strOut != "":
 			for strView: String in ["side", "front"]:
 				_look_from({"side": Vector3(4.6, 1.3, -0.6), "front": Vector3(1.9, 1.5, -4.2)}[strView], Vector3(0.0, 0.8, 0.0))
 				await _shoot(strOut.path_join("%s_%s_%s_%s.png" % [strCharacter, strModel, arrPose[0], strView]))
 	_expect(intMade == (2 if strModel == "sidecar" else 1), "%s, %s: the bones are found" % [strCharacter, strModel])
 	_expect(fltHands < 0.05, "  hands where they should be, %.3f m off at the most: %s" % [fltHands, strWorst])
-	_expect(fltFeet < 0.03, "  feet too, %.3f m" % fltFeet)
+	_expect(fltFeet < 0.03 or nodModel._sits_inside(), "  feet too, %.3f m" % fltFeet)
 	_expect(fltBent > -0.02, "  elbows and knees bend the right way (%.2f)" % fltBent)
+	for intFrame: int in 60:
+		nodModel.pose(_now(25.0), FLT_FRAME)
+	var bolForwards: bool = true
+	for strWho: String in nodModel._dicSkinned:
+		var objSkinned: SkinnedRider = nodModel._dicSkinned[strWho]
+		var vc3Right: Vector3 = objSkinned._nodBones.get_bone_global_pose(objSkinned._at("RightUpperArm")).origin - objSkinned._nodBones.get_bone_global_pose(objSkinned._at("LeftUpperArm")).origin
+		bolForwards = bolForwards and (objSkinned._trnTo.affine_inverse().basis * vc3Right).normalized().x > 0.7
+	_expect(bolForwards, "  they face forwards")
 	nodModel.set_seen_from_seat(true)
 	if strOut != "":
 		nodModel.pose(_now(25.0), FLT_FRAME)
@@ -108,9 +121,50 @@ func _try(strCharacter: String, scnCharacter: PackedScene, strModel: String, str
 		await _shoot(strOut.path_join("%s_%s_seat.png" % [strCharacter, strModel]))
 		_nodCamera.fov = 32.0
 	nodModel.set_seen_from_seat(false)
+	_check_smooth(nodModel, strModel)
 	nodModel.pose_crash(0.5, 5.0, Vector3(0.0, 0.8, 0.0), Vector3(0.0, 0.0, -5.0), 0.3)
 	nodModel.queue_free()
 	await process_frame
+
+
+## Rides about at random for a while: no arm, leg, hand or foot may spin round from one frame to the next, which crumples the skin.
+func _check_smooth(nodModel: MotorbikeModel, strModel: String) -> void:
+	var rngRide: RandomNumberGenerator = RandomNumberGenerator.new()
+	rngRide.seed = 7
+	var fltMost: float = 0.0
+	var strWorst: String = ""
+	var dicWas: Dictionary = {}
+	var dicTo: Dictionary = {}
+	var dicNow: Dictionary = _now(0.0)
+	for intFrame: int in INT_RIDE:
+		if intFrame % 60 == 0: # Something else to do.
+			var bolSlow: bool = rngRide.randf() < 0.2 # Stood on the pegs in a slow turn, which hardly leans.
+			var fltLean: float = rngRide.randf_range(-0.9, 0.9)
+			dicTo = _now(2.0 if bolSlow else rngRide.randf_range(3.0, 60.0), {"lean": fltLean * (0.2 if bolSlow else 1.0), "steer": fltLean, "standing": bolSlow,
+				"tuck": 0.0 if bolSlow else float(rngRide.randi_range(0, 1)), "dive": float(rngRide.randi_range(0, 1)), "air": not bolSlow and rngRide.randf() < 0.15,
+				"effort": rngRide.randf(), "brake": rngRide.randf() if rngRide.randf() < 0.3 else 0.0, "passenger": clampf(fltLean * 2.0, -1.0, 1.0)})
+			dicNow["standing"] = false
+			dicNow["air"] = false
+		for strWhat: String in dicTo: # As fast as the controller goes from one to the other.
+			if dicTo[strWhat] is bool:
+				if absf(float(dicNow.speed) - float(dicTo.speed)) < 1.0:
+					dicNow[strWhat] = dicTo[strWhat]
+			else:
+				var fltStep: float = {"lean": 0.038, "speed": 2.0}.get(strWhat, 0.05)
+				dicNow[strWhat] = move_toward(float(dicNow.get(strWhat, 0.0)), float(dicTo[strWhat]), fltStep)
+		nodModel.pose(dicNow, FLT_FRAME)
+		for strWho: String in nodModel._dicSkinned:
+			var objSkinned: SkinnedRider = nodModel._dicSkinned[strWho]
+			for strSide: String in ["Left", "Right"]:
+				for strBone: String in SkinnedRider.DIC_SIDES:
+					var qtnNow: Quaternion = objSkinned._nodBones.get_bone_global_pose(objSkinned._at(strSide + strBone)).basis.get_rotation_quaternion()
+					var strKey: String = strWho + strSide + strBone
+					var fltTurned: float = qtnNow.angle_to(dicWas.get(strKey, qtnNow))
+					dicWas[strKey] = qtnNow
+					if fltTurned > fltMost and intFrame > 0:
+						fltMost = fltTurned
+						strWorst = "%s, frame %d" % [strKey, intFrame]
+	_expect(fltMost < FLT_MOST_TURN, "  nothing spins round, %.2f radians in a frame at the most: %s (%s)" % [fltMost, strWorst, strModel])
 
 
 ## How far the hands and feet are from where the placeholder has them (m), and how much elbows and knees bend the right way.
@@ -150,6 +204,33 @@ func _check_stiff() -> void:
 		bolRight = bolRight and nodModel._dicSkinned.is_empty() and not nodModel._bends() and not nodModel.nodRider.visible
 		nodModel.queue_free()
 	_expect(bolRight, "a model without a skeleton moves as one piece")
+
+
+## The run to the cabin in the pits.
+func _check_runner(dicCharacters: Dictionary, strOut: String) -> void:
+	for strCharacter: String in dicCharacters:
+		var nodRunner: RunningRider = RunningRider.new()
+		root.add_child(nodRunner)
+		nodRunner.play(dicCharacters[strCharacter])
+		var fltFeet: float = 1.0
+		var fltMost: float = 0.0
+		var dicWas: Dictionary = {}
+		for intFrame: int in 180:
+			nodRunner.run_to(Vector3.ZERO, Vector3(0.0, 0.0, -100.0), float(intFrame) * 0.07, false)
+			for strBone: String in ["LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg", "LeftHand", "RightHand"]:
+				var trnBone: Transform3D = nodRunner._objOwn._nodBones.global_transform * nodRunner._objOwn._nodBones.get_bone_global_pose(nodRunner._objOwn._at(strBone))
+				var qtnNow: Quaternion = trnBone.basis.get_rotation_quaternion()
+				fltMost = maxf(fltMost, qtnNow.angle_to(dicWas.get(strBone, qtnNow)))
+				dicWas[strBone] = qtnNow
+				if strBone.ends_with("Foot"):
+					fltFeet = minf(fltFeet, trnBone.origin.y)
+			if strOut != "" and intFrame % 4 == 0 and intFrame < 24:
+				var vc3At: Vector3 = nodRunner.global_position
+				_look_from(vc3At + Vector3(4.6, 1.3, -0.6), vc3At + Vector3(0.0, 0.8, 0.0))
+				await _shoot(strOut.path_join("%s_runner_%d.png" % [strCharacter, intFrame]))
+		_expect(fltFeet > 0.0 and fltFeet < 0.15 and fltMost < FLT_MOST_TURN, "%s, running: ankles %.2f m above the ground at the least, %.2f radians in a frame at the most" % [strCharacter, fltFeet, fltMost])
+		nodRunner.queue_free()
+		await process_frame
 
 
 ## Those who have skates on already: their ankles are as high above the road as they made them, and ours are not seen.

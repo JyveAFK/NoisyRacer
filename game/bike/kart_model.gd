@@ -98,6 +98,13 @@ func pose(dicNow: Dictionary, fltDelta: float) -> void:
 		_follow()
 
 
+## (Someone with a longer back than the placeholder's sits higher.)
+func eyes() -> Vector3:
+	if _dicSkinned.has("") and not _sits_inside():
+		return nodRider.global_transform * (_dicSkinned[""] as SkinnedRider).eyes()
+	return super()
+
+
 func _steer() -> void:
 	for nodWheel: Node3D in _arrFront:
 		nodWheel.rotation.y = _fltBarTurn
