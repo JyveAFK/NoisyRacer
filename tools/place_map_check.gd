@@ -164,11 +164,23 @@ func _check_landmarks() -> void:
 		if strKind == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.SUSPENSION_BRIDGE]: # (Made to measure, and only to look at.)
 			bolGood = bolGood and not CityWorks.new().suspension_bridge(DIC_BRIDGE, Vector3.ZERO).is_empty()
 			continue
+		if strKind == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.CASTLE_WALL]: # (As long as the map file says.)
+			bolGood = bolGood and CastleMesh.new().landmark(strKind, Vector3.ZERO, 0.0).is_empty()
+			continue
 		bolGood = bolGood and not CastleMesh.new().landmark(strKind, Vector3.ZERO, 0.4).is_empty() and not LandmarkMesh.solids(strKind).is_empty()
 		for recSolid: Rect2 in LandmarkMesh.solids(strKind):
 			for vc2Corner: Vector2 in [recSolid.position, recSolid.end, Vector2(recSolid.position.x, recSolid.end.y), Vector2(recSolid.end.x, recSolid.position.y)]:
 				bolGood = bolGood and vc2Corner.length() < RealHouses.FLT_LANDMARK
 	_expect(bolGood, "all %d landmarks have a model, and those within reach are solid" % LandmarkMesh.ARR_KINDS.size())
+	var objWall: CastleMesh = CastleMesh.new()
+	objWall.vc2Line = PackedVector2Array([Vector2(-60.0, 0.0), Vector2(0.0, 0.0), Vector2(60.0, 40.0)])
+	objWall.vc3Towers = PackedVector3Array([Vector3(0.0, 0.0, 5.0)])
+	objWall.cbGround = func(_fltX: float, fltZ: float) -> float: return -5.0 if fltZ < 0.0 else 0.0
+	_expect(not objWall.landmark("castle_wall", Vector3.ZERO, 0.0).is_empty(), "a castle's outer wall goes the way it is told")
+	var objCastle: RealHouses = RealHouses.new()
+	objCastle.arrLandmarks.append({"kind": "castle_wall", "at": Vector2.ZERO, "turn": 0.0, "line": PackedVector2Array([Vector2(-200.0, 0.0), Vector2(200.0, 0.0)]), "towers": PackedVector3Array([Vector3(0.0, 0.0, 5.0)])})
+	_expect(objCastle.hit(Vector3(150.0, 0.0, -3.0), Vector3(150.0, 0.0, -0.5), 0.0, 0.3).is_equal_approx(Vector2(0.0, -1.0)) and objCastle.hit(Vector3(150.0, 0.0, 3.0), Vector3(150.0, 0.0, -3.0), 0.0, 0.3).is_equal_approx(Vector2(0.0, 1.0))
+			and objCastle.hit(Vector3(0.0, 0.0, 8.0), Vector3(0.0, 0.0, 5.0), 0.0, 0.3) != Vector2.ZERO and objCastle.hit(Vector3(150.0, 0.0, 6.0), Vector3(150.0, 0.0, 5.0), 0.0, 0.3) == Vector2.ZERO, "and is solid from both sides, with its tower")
 	_expect(CastleMesh.new().landmark("lighthouse", Vector3.ZERO, 0.0).is_empty(), "one that is not known is left out")
 	var objReal: RealHouses = RealHouses.new()
 	objReal.arrLandmarks.append({"kind": "football_ground", "at": Vector2(100.0, 50.0), "turn": PI * 0.5})

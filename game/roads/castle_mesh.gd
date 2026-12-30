@@ -1,7 +1,8 @@
 class_name CastleMesh
 extends LandmarkModels
 ## Builds a castle of the kind that Nottingham has: a square mansion of the 1670s on a rock, with 9 windows along its
-## front and two wings behind, and the medieval gatehouse below it, two round towers with a bridge to the street.
+## front and two wings behind, and the medieval gatehouse below it, two round towers with
+## a paved place down to the street, and the long wall round the grounds.
 ## After Historic England's descriptions of both. Without a name, so that any map can use them.
 ##
 ## Drop it in: you don't; LandmarkView uses it. Where they stand is up to NoisyMapMaker (landmarks.py). The rock under the
@@ -27,11 +28,28 @@ const FLT_TOP: float = 18.2
 ## How deep the walls go: it stands right at the edge of the rock (m).
 const FLT_DOWN: float = 12.0
 
-## The gatehouse: its towers' middles, how thick and high they are, and how long the bridge is (m).
+## The gatehouse: its towers' middles, and how thick and high they are (m).
 const FLT_TOWERS: float = 5.7
 const FLT_TOWER_WIDE: float = 4.4
 const FLT_TOWER_HIGH: float = 9.6
-const FLT_BRIDGE: float = 10.0
+## The paved place before it: where it begins and ends in front of the towers' middles, its left and right edge at the gate
+## and at the street, in how many pieces, and how high its walls are (m).
+const VC2_COURT: Vector2 = Vector2(2.0, 22.5)
+const VC2_COURT_NEAR: Vector2 = Vector2(-3.7, 9.8)
+const VC2_COURT_FAR: Vector2 = Vector2(-6.0, 11.0)
+const INT_COURT_ROWS: int = 10
+const FLT_COURT_WALL: float = 0.95
+
+## The outer wall: how thick it is, how far it stands out over the land behind it, and in what pieces it follows that (m).
+const FLT_WALL_THICK: float = 0.9
+const FLT_WALL_OVER: float = 1.0
+const FLT_WALL_STEP: float = 3.0
+
+## Set these before landmark(): how high the land is at (x, z), and for an outer wall the way it goes and its round towers
+## (x, z, and half as wide as they are), from vc3At.
+var cbGround: Callable = Callable()
+var vc2Line: PackedVector2Array = PackedVector2Array()
+var vc3Towers: PackedVector3Array = PackedVector3Array()
 
 
 func landmark(strKind: String, vc3At: Vector3, fltTurn: float) -> Array:
@@ -42,6 +60,10 @@ func landmark(strKind: String, vc3At: Vector3, fltTurn: float) -> Array:
 			_mansion(trnAt)
 		Sort.CASTLE_GATEHOUSE:
 			_gatehouse(trnAt)
+		Sort.CASTLE_WALL:
+			if vc2Line.size() < 2:
+				return []
+			_outer_wall()
 		_:
 			return super.landmark(strKind, vc3At, fltTurn)
 	_colTint = Color.BLACK
@@ -140,7 +162,7 @@ func _window(trnAt: Transform3D, vc2At: Vector2, vc2Size: Vector2, fltWall: floa
 
 # ---------------------------------------------------------------- the gatehouse
 
-## Two round towers with a pointed gate between them, rooms behind, and the bridge out to the street (+z).
+## Two round towers with a pointed gate between them, rooms behind, and the paved place before it (+z).
 func _gatehouse(trnAt: Transform3D) -> void:
 	for fltSide: float in [-1.0, 1.0]:
 		var trnTower: Transform3D = trnAt.translated_local(Vector3(FLT_TOWERS * fltSide, 0.0, 0.0))
@@ -169,19 +191,124 @@ func _gatehouse(trnAt: Transform3D) -> void:
 	for fltAt: float in [-6.4, 5.0]:
 		_window(trnBack, Vector2(fltAt, 1.6), Vector2(1.5, 1.8), 8.0)
 		_window(trnBack, Vector2(fltAt, 4.8), Vector2(1.5, 1.8), 8.0)
-	# The bridge: the way over it, its walls, and the arch that carries it.
-	var fltEnd: float = 2.4 + FLT_BRIDGE
-	_solid(trnAt, Vector3(-2.6, -FLT_DOWN, 2.0), Vector3(2.6, 0.12, fltEnd), Stuff.RENDER, COL_FOOTING)
-	_solid(trnAt, Vector3(-2.1, 0.1, 2.0), Vector3(2.1, 0.16, fltEnd), Stuff.PAVING, Color.BLACK)
+	_forecourt(trnAt)
+
+
+## The paved place before the gate: level at first, then down to the street with the ground, wider there, with a low
+## wall on both sides. Off its sides the land may be lower: the walls go down to it.
+func _forecourt(trnAt: Transform3D) -> void:
+	var arrRows: Array[Vector3] = [] # Its left and right edge, and how high it is.
+	var fltUp: float = INF
+	for intRow: int in INT_COURT_ROWS + 1:
+		var fltShare: float = float(intRow) / float(INT_COURT_ROWS)
+		var fltOut: float = lerpf(VC2_COURT.x, VC2_COURT.y, fltShare)
+		var fltHere: float = -INF
+		for fltAcross: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			fltHere = maxf(fltHere, _ground(trnAt, Vector2(fltAcross * VC2_COURT_NEAR.y, fltOut)))
+			fltHere = maxf(fltHere, _ground(trnAt, Vector2(fltAcross * VC2_COURT_NEAR.y, fltOut - 2.0))) # (The land is drawn in coarser pieces.)
+		fltUp = minf(fltUp, maxf(fltHere, -FLT_DOWN) + 0.12)
+		arrRows.append(Vector3(lerpf(VC2_COURT_NEAR.x, VC2_COURT_FAR.x, fltShare), lerpf(VC2_COURT_NEAR.y, VC2_COURT_FAR.y, fltShare), fltUp))
+	for intRow: int in INT_COURT_ROWS:
+		var fltA: float = lerpf(VC2_COURT.x, VC2_COURT.y, float(intRow) / float(INT_COURT_ROWS))
+		var fltB: float = lerpf(VC2_COURT.x, VC2_COURT.y, float(intRow + 1) / float(INT_COURT_ROWS))
+		var vc3A: Vector3 = arrRows[intRow]
+		var vc3B: Vector3 = arrRows[intRow + 1]
+		_colTint = Color.BLACK
+		_quad(trnAt * Vector3(vc3A.x, vc3A.z, fltA), trnAt * Vector3(vc3A.y, vc3A.z, fltA), trnAt * Vector3(vc3B.y, vc3B.z, fltB), trnAt * Vector3(vc3B.x, vc3B.z, fltB), Vector2(vc3A.x, fltA), Vector2(vc3A.y, fltB), Stuff.PAVING, false, Vector3.ZERO, Vector3.UP)
+		for bolRight: bool in [false, true]:
+			var vc3From: Vector3 = trnAt * Vector3(vc3A.y if bolRight else vc3A.x, vc3A.z, fltA)
+			var vc3To: Vector3 = trnAt * Vector3(vc3B.y if bolRight else vc3B.x, vc3B.z, fltB)
+			_wall_piece(vc3From + Vector3.UP * FLT_COURT_WALL, vc3To + Vector3.UP * FLT_COURT_WALL, vc3From.y - FLT_DOWN * 0.6, vc3To.y - FLT_DOWN * 0.6, 0.45, float(intRow) * (fltB - fltA))
+
+
+# ---------------------------------------------------------------- the outer wall
+
+## The long wall round the grounds, along vc2Line, with a round tower at each of vc3Towers. The land is higher on one
+## side: it holds that up, and is a little higher still.
+func _outer_wall() -> void:
+	var vc2Points: PackedVector2Array = PackedVector2Array()
+	for intPoint: int in vc2Line.size() - 1:
+		var intMany: int = maxi(ceili(vc2Line[intPoint].distance_to(vc2Line[intPoint + 1]) / FLT_WALL_STEP), 1)
+		for intStep: int in intMany:
+			vc2Points.append(vc2Line[intPoint].lerp(vc2Line[intPoint + 1], float(intStep) / float(intMany)))
+	vc2Points.append(vc2Line[-1])
+	var trnFlat: Transform3D = Transform3D.IDENTITY
+	var fltBeside: PackedFloat32Array = PackedFloat32Array()
+	var fltFoot: PackedFloat32Array = PackedFloat32Array()
+	for intPoint: int in vc2Points.size():
+		var vc2Side: Vector2 = (vc2Points[mini(intPoint + 1, vc2Points.size() - 1)] - vc2Points[maxi(intPoint - 1, 0)]).normalized().orthogonal()
+		var fltHighest: float = -INF
+		var fltLowest: float = INF
+		for fltOff: float in [-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0]:
+			var fltHere: float = _ground(trnFlat, vc2Points[intPoint] + vc2Side * fltOff)
+			fltHighest = maxf(fltHighest, fltHere)
+			fltLowest = minf(fltLowest, fltHere)
+		fltBeside.append(fltHighest)
+		fltFoot.append(fltLowest - 1.0)
+	var fltTop: PackedFloat32Array = PackedFloat32Array()
+	for intPoint: int in vc2Points.size(): # Even, not up and down with every bump.
+		var fltSum: float = 0.0
+		for intNear: int in range(-3, 4):
+			fltSum += fltBeside[clampi(intPoint + intNear, 0, fltBeside.size() - 1)]
+		fltTop.append(maxf(fltSum / 7.0, fltFoot[intPoint] + 2.0) + FLT_WALL_OVER)
+	var fltAlong: float = 0.0
+	for intPoint: int in vc2Points.size() - 1:
+		var vc2A: Vector2 = vc2Points[intPoint]
+		var vc2B: Vector2 = vc2Points[intPoint + 1]
+		_wall_piece(Vector3(vc2A.x, fltTop[intPoint], vc2A.y), Vector3(vc2B.x, fltTop[intPoint + 1], vc2B.y), fltFoot[intPoint], fltFoot[intPoint + 1], FLT_WALL_THICK, fltAlong)
+		fltAlong += vc2A.distance_to(vc2B)
+	for vc3Tower: Vector3 in vc3Towers:
+		var vc2At: Vector2 = Vector2(vc3Tower.x, vc3Tower.y)
+		var fltLow: float = INF
+		var fltHigh: float = -INF
+		for intPoint: int in vc2Points.size():
+			if vc2Points[intPoint].distance_to(vc2At) < vc3Tower.z + FLT_WALL_STEP:
+				fltLow = minf(fltLow, fltFoot[intPoint])
+				fltHigh = maxf(fltHigh, fltTop[intPoint])
+		if fltLow > fltHigh: # Away from the wall.
+			continue
+		var fltWide: float = vc3Tower.z
+		_turned(Transform3D(Basis.IDENTITY, Vector3(vc2At.x, 0.0, vc2At.y)), PackedVector2Array([Vector2(fltWide + 0.6, fltLow), Vector2(fltWide + 0.1, fltLow + 2.5), Vector2(fltWide, fltHigh - 0.4)]), 16, Stuff.STONE, Color.BLACK)
+		_turned(Transform3D(Basis.IDENTITY, Vector3(vc2At.x, 0.0, vc2At.y)), PackedVector2Array([Vector2(fltWide + 0.2, fltHigh - 0.4), Vector2(fltWide + 0.2, fltHigh + 0.5), Vector2(fltWide - 0.5, fltHigh + 0.5), Vector2(fltWide - 0.5, fltHigh - 0.6), Vector2(0.1, fltHigh - 0.6)]), 16, Stuff.RENDER, COL_FOOTING)
+
+
+## A straight piece of a rough stone wall between two places on its top, down to these heights, with flat stones on it.
+func _wall_piece(vc3A: Vector3, vc3B: Vector3, fltFootA: float, fltFootB: float, fltThick: float, fltAlong: float) -> void:
+	var vc3Side: Vector3 = (vc3B - vc3A).cross(Vector3.UP).normalized() * fltThick * 0.5
+	var fltLong: float = Vector2(vc3B.x - vc3A.x, vc3B.z - vc3A.z).length()
+	_colTint = Color.BLACK
 	for fltSide: float in [-1.0, 1.0]:
-		var fltA: float = minf(2.1 * fltSide, 2.65 * fltSide)
-		_solid(trnAt, Vector3(fltA, -FLT_DOWN, 3.4), Vector3(fltA + 0.55, 1.15, fltEnd), Stuff.RENDER, COL_SANDSTONE)
-		_solid(trnAt, Vector3(fltA - 0.08, 1.15, 3.4), Vector3(fltA + 0.63, 1.32, fltEnd), Stuff.RENDER, COL_DRESSED)
-		_solid(trnAt, Vector3(fltA - 0.2, -FLT_DOWN, fltEnd - 0.5), Vector3(fltA + 0.75, 1.9, fltEnd + 0.45), Stuff.RENDER, COL_DRESSED) # The posts at its end.
-		_pointed(_facing(trnAt, PI * 0.5 * fltSide).translated_local(Vector3(-7.4 * fltSide, -4.2, 0.0)), 2.6, 3.6, 2.6, 2.72, COL_DARK)
-	for intStep: int in 14: # Steps down to the street, as far as the ground lets them show.
-		var fltStep: float = -0.28 * float(intStep + 1)
-		_solid(trnAt, Vector3(-2.1, -FLT_DOWN, fltEnd + 0.36 * float(intStep)), Vector3(2.1, fltStep, fltEnd + 0.36 * float(intStep + 1)), Stuff.RENDER, COL_DRESSED if (intStep & 1) == 0 else COL_ASHLAR)
+		var vc3Out: Vector3 = vc3Side * fltSide
+		_quad(Vector3(vc3A.x, fltFootA, vc3A.z) + vc3Out, Vector3(vc3B.x, fltFootB, vc3B.z) + vc3Out, vc3B + vc3Out, vc3A + vc3Out, Vector2(fltAlong, fltFootA), Vector2(fltAlong + fltLong, vc3A.y), Stuff.STONE, false, Vector3.ZERO, vc3Out)
+	_colTint = COL_FOOTING
+	var vc3Lip: Vector3 = vc3Side + vc3Side.normalized() * 0.08
+	var vc3Up: Vector3 = Vector3.UP * 0.22
+	for fltSide: float in [-1.0, 1.0]:
+		_quad(vc3A + vc3Lip * fltSide, vc3B + vc3Lip * fltSide, vc3B + vc3Lip * fltSide + vc3Up, vc3A + vc3Lip * fltSide + vc3Up, Vector2(fltAlong, 0.0), Vector2(fltAlong + fltLong, 0.22), Stuff.RENDER, false, Vector3.ZERO, vc3Lip * fltSide)
+	_quad(vc3A - vc3Lip + vc3Up, vc3B - vc3Lip + vc3Up, vc3B + vc3Lip + vc3Up, vc3A + vc3Lip + vc3Up, Vector2(fltAlong, 0.0), Vector2(fltAlong + fltLong, fltThick), Stuff.RENDER, false, Vector3.ZERO, Vector3.UP)
+
+
+## How high the land is at this place of the model, from its foot. As high as the foot where nobody has said.
+func _ground(trnAt: Transform3D, vc2At: Vector2) -> float:
+	if not cbGround.is_valid():
+		return 0.0
+	var vc3There: Vector3 = trnAt * Vector3(vc2At.x, 0.0, vc2At.y) + vc3Middle
+	return float(cbGround.call(vc3There.x, vc3There.z)) - vc3Middle.y
+
+
+## The walls of a landmark that a bike can't go through, seen from above: from, to, from, to... dicOne is from PlaceMap.arrLandmarks.
+static func walls(dicOne: Dictionary) -> PackedVector2Array:
+	var vc2Out: PackedVector2Array = PackedVector2Array()
+	match ARR_KINDS.find(str(dicOne.kind)):
+		Sort.CASTLE_GATEHOUSE:
+			for vc2Edge: Vector2 in [Vector2(VC2_COURT_NEAR.x, VC2_COURT_FAR.x), Vector2(VC2_COURT_NEAR.y, VC2_COURT_FAR.y)]:
+				for vc2End: Vector2 in [Vector2(vc2Edge.x, VC2_COURT.x), Vector2(vc2Edge.y, VC2_COURT.y)]:
+					vc2Out.append((dicOne.at as Vector2) + vc2End.rotated(-float(dicOne.turn)))
+		Sort.CASTLE_WALL:
+			var vc2Way: PackedVector2Array = dicOne.get("line", PackedVector2Array())
+			for intPoint: int in vc2Way.size() - 1:
+				vc2Out.append_array([vc2Way[intPoint], vc2Way[intPoint + 1]])
+	return vc2Out
 
 
 ## A doorway or arch with a pointed head: half as wide as fltHalf, fltHigh to its point, from fltWall out to fltOut (+z).

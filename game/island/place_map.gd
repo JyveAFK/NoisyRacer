@@ -17,6 +17,7 @@ const INT_MOST_POINTS: int = 40000000
 const INT_MOST_SAND: int = 8192
 
 ## No more boats than this, and none shorter or longer (m).
+const INT_MOST_WALL: int = 400 # Numbers in a castle's outer wall.
 const INT_MOST_BOATS: int = 5000
 const VC2_BOATS: Vector2 = Vector2(3.0, 150.0)
 
@@ -215,6 +216,16 @@ func _read(strPath: String, bolStreets: bool) -> String:
 			if varOne is Dictionary:
 				arrLandmarks.append({"kind": str(varOne.get("kind", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "turn": _number(varOne, "turn"),
 						"long": _number(varOne, "long"), "side": _number(varOne, "side"), "deck": _number(varOne, "deck"), "high": _number(varOne, "high")})
+				var fltLine: PackedFloat64Array = _numbers(varOne, "line") # A long wall's way, and its round towers.
+				if fltLine.size() >= 4:
+					var vc2Line: PackedVector2Array = PackedVector2Array()
+					for intItem: int in range(0, fltLine.size() - 1, 2):
+						vc2Line.append(Vector2(fltLine[intItem], fltLine[intItem + 1]))
+					var vc3Towers: PackedVector3Array = PackedVector3Array()
+					var fltTowers: PackedFloat64Array = _numbers(varOne, "towers")
+					for intItem: int in range(0, fltTowers.size() - 2, 3):
+						vc3Towers.append(Vector3(fltTowers[intItem], fltTowers[intItem + 1], clampf(fltTowers[intItem + 2], 1.0, 20.0)))
+					arrLandmarks[-1].merge({"line": vc2Line, "towers": vc3Towers})
 	if dicAbout.get("viaducts") is Array:
 		arrViaducts = CityWorks.good(dicAbout.viaducts as Array)
 	if dicAbout.get("places") is Array:
@@ -264,6 +275,17 @@ static func _spread(zipFile: ZIPReader, dicAbout: Dictionary, strEntry: String) 
 static func _number(dicFrom: Dictionary, strKey: String) -> float:
 	var varValue: Variant = dicFrom.get(strKey, 0.0)
 	return float(varValue) if (varValue is float or varValue is int) and is_finite(float(varValue)) else 0.0
+
+
+## A list of numbers, as far as there are only numbers in it, and no more than a wall has.
+static func _numbers(dicFrom: Dictionary, strKey: String) -> PackedFloat64Array:
+	var fltOut: PackedFloat64Array = PackedFloat64Array()
+	if dicFrom.get(strKey) is Array:
+		for varOne: Variant in (dicFrom[strKey] as Array).slice(0, INT_MOST_WALL):
+			if not (varOne is float or varOne is int) or not is_finite(float(varOne)):
+				break
+			fltOut.append(float(varOne))
+	return fltOut
 
 
 ## Half the map's width and length (m).

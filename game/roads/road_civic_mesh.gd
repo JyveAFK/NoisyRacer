@@ -200,6 +200,8 @@ func _bars(trnAt: Transform3D, vc2At: Vector2, vc2Size: Vector2, fltOut: float, 
 func _old_trimmings(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 	var fltHigh: float = objHouse.vc3Size.y
 	if objHouse.intKind == RealHouses.Kind.COTTAGE:
+		if not objHouse.strName.is_empty(): # An old inn has its name painted on the wall.
+			_words(objHouse.strName, trnAt, Vector3(0.0, objHouse.vc3Size.y - 1.85, objHouse.vc3Size.z * 0.5 + 0.06), objHouse.vc3Size.x - 0.5, 0.42, COL_BLACK)
 		var vc3Half: Vector3 = objHouse.vc3Size * 0.5
 		var fltDown: float = -vc3Half.x * 0.22
 		_bars(trnAt, Vector2(fltDown, 0.85), Vector2(1.15, 1.35), vc3Half.z + 0.08, Vector2i(3, 4), COL_FRAME)
