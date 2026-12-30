@@ -147,7 +147,7 @@ func _on_stage(intStep: int, _intSteps: int, _strTitle: String) -> void:
 	var resIsland: IslandSettings = nodTerrain.settings as IslandSettings
 	var arrFound: Array[String] = []
 	if resIsland.bolMapWasSaved:
-		arrFound.append("island %d" % resIsland.seed)
+		arrFound.append(resIsland.title())
 	if resIsland.objRoads != null and resIsland.objRoads.bolWasSaved:
 		arrFound.append("its roads")
 	if intStep == 3 and not _strBakes.is_empty() and _bakes() == _strBakes: # Nothing new had to be made.

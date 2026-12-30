@@ -133,11 +133,14 @@ static var intFalling: int = 2
 static var bolWarmth: bool = true
 ## How much of the riding is done for you on each class of bike, 0 to 1 (RoadBike.fltHelp).
 static var dicHelp: Dictionary[MotorbikeController.Class, float] = DIC_FIRST_HELP.duplicate()
-## That of the bike chosen now (intBike). Choose the bike first, then set this.
+## That of the bike chosen now (intBike). Choose the bike first, then set this. In an event of the campaign it is what that one is
+## ridden with, which has a limit.
 static var fltHelp: float:
 	get:
-		return dicHelp[intBike as MotorbikeController.Class]
+		return Campaign.fltHelp if Campaign.is_on() else dicHelp[intBike as MotorbikeController.Class]
 	set(fltShare):
+		if Campaign.is_on():
+			fltShare = Campaign.take_help(fltShare)
 		dicHelp[intBike as MotorbikeController.Class] = fltShare
 static var intCamera: int = 1
 static var intDetail: int = 1
@@ -159,6 +162,10 @@ static var fltZoomMiles: float = 1.0
 static var intDials: int = 2
 static var bolGhost: bool = false
 static var bolFullscreen: bool = false
+## Every vehicle can be ridden outside the campaign, earned there or not (Campaign.is_open()).
+static var bolUnlockAll: bool = false
+## The player's own choice of what to ride, while an event of the campaign has taken its place (Campaign.begin()); else null.
+static var objOwn: RideChoice = null
 ## Volume of each bus, 0 (silent) to 1.
 static var dicVolume: Dictionary = {"Master": 0.9, "Engine": 1.0, "Wind": 1.0, "Sound": 1.0, "Music": 0.6}
 
@@ -265,7 +272,18 @@ static func apply() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if bolFullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
+## In an event of the campaign too it is the player's own choice of what to ride that is saved.
 static func save_settings(strPath: String = path()) -> void:
+	if objOwn == null:
+		_write(strPath)
+		return
+	var objLent: RideChoice = RideChoice.now()
+	objOwn.use()
+	_write(strPath)
+	objLent.use()
+
+
+static func _write(strPath: String) -> void:
 	var cfgFile: ConfigFile = ConfigFile.new()
 	cfgFile.set_value("race", "seed", intSeed)
 	cfgFile.set_value("race", "place", strPlace)
@@ -304,6 +322,7 @@ static func save_settings(strPath: String = path()) -> void:
 	# Not "ghost": older versions saved that as on for everyone, chosen or not.
 	cfgFile.set_value("options", "own_ghost", bolGhost)
 	cfgFile.set_value("options", "fullscreen", bolFullscreen)
+	cfgFile.set_value("options", "unlock_all", bolUnlockAll)
 	for strBus: String in dicVolume:
 		cfgFile.set_value("volume", strBus, dicVolume[strBus])
 	var intError: Error = cfgFile.save(strPath)
@@ -372,6 +391,7 @@ static func load_settings(strPath: String = path()) -> void:
 	intDials = _whole(cfgFile, "options", "dials", intDials, ARR_DIAL_TIMES.size())
 	bolGhost = cfgFile.get_value("options", "own_ghost", bolGhost) == true
 	bolFullscreen = cfgFile.get_value("options", "fullscreen", bolFullscreen) == true
+	bolUnlockAll = cfgFile.get_value("options", "unlock_all", bolUnlockAll) == true
 	for strBus: String in dicVolume:
 		var varVolume: Variant = cfgFile.get_value("volume", strBus, dicVolume[strBus])
 		if varVolume is float or varVolume is int:

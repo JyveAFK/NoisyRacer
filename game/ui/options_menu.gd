@@ -91,6 +91,12 @@ except those you pick yourself. Off and on again hands them all back to it"
 		GameSettings.bolFullscreen = bolOn
 		_change()))
 
+	var chkUnlock: CheckButton = Ui.tick("Unlock every vehicle", GameSettings.bolUnlockAll, func(bolOn: bool) -> void:
+		GameSettings.bolUnlockAll = bolOn
+		_change())
+	chkUnlock.tooltip_text = "To ride those you have not earned yet too, outside the campaign. It gives no medals or rewards"
+	boxRight.add_child(chkUnlock)
+
 	boxCard.add_child(Ui.text("Tree distance changes the next time the island is loaded, everything else at once.", 16))
 	_btnBack = Ui.button("Back", func() -> void: closed.emit(), 50.0)
 	boxCard.add_child(_btnBack)
@@ -138,9 +144,10 @@ func _show_quality() -> void:
 ## The help of the bike chosen now, which the title card or F may have changed since.
 func _show_help() -> void:
 	_bolShowing = true
+	_sldHelp.max_value = Campaign.most_help(Campaign.objNow) if Campaign.is_on() else 1.0
 	_sldHelp.value = GameSettings.fltHelp
 	_bolShowing = false
-	_lblHelp.text = "This is for the %s: each vehicle has its own." % MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike].to_lower()
+	_lblHelp.text = "In this event there can be up to %.2f." % _sldHelp.max_value if Campaign.is_on() else "This is for the %s: each vehicle has its own." % MotorbikeController.ARR_CLASS_NAMES[GameSettings.intBike].to_lower()
 
 
 func _change() -> void:

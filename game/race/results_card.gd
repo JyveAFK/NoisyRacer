@@ -1,6 +1,6 @@
 class_name ResultsCard
 extends Control
-## The card after an event, while the bike rides on by itself behind it: the total, each lap, the best one, crashes and
+## The card after an event, with the medal in one of the campaign, while the bike rides on by itself behind it: the total, each lap, the best one, crashes and
 ## the score; after a race who came where, with those still riding added as they get home.
 ##
 ## Drop it in: Main makes one in its Menus layer, with nodRace set, and listens to its signals.
@@ -44,6 +44,8 @@ func _ready() -> void:
 		boxCard.add_child(HSeparator.new())
 	if not nodRace.is_live() or nodRace.objLive.arrFriends.size() + objYou.fltLaps.size() < INT_MOST_ROWS: # (Or it would not fit.)
 		_show_laps(boxCard)
+	if Campaign.is_on() and Campaign.objLast != null:
+		_show_campaign(boxCard)
 	boxCard.add_child(HSeparator.new())
 	var grdRest: GridContainer = _grid(2, boxCard)
 	for arrOne: Array in [
@@ -54,10 +56,37 @@ func _ready() -> void:
 		_cell(grdRest, str(arrOne[0]), StatsPanel.COL_FAINT)
 		_cell(grdRest, str(arrOne[1]))
 	var btnAgain: Button = Ui.button(("Back to the grid" if nodRace.is_live() else "Race again") if bolRace else "Ride it again", func() -> void: again_pressed.emit(), 62.0)
-	boxCard.add_child(btnAgain)
-	boxCard.add_child(Ui.button("Title screen: another race, route or vehicle", func() -> void: title_pressed.emit()))
+	var btnTitle: Button = Ui.button("Title screen: another race, route or vehicle" if not Campaign.is_on() else "Back to the campaign", func() -> void: title_pressed.emit())
+	# What one most likely wants next is on top: after a medal in the campaign that is to go on.
+	var bolGoOn: bool = Campaign.is_on() and Campaign.result(Campaign.objNow).counts()
+	if bolGoOn:
+		btnTitle.custom_minimum_size.y = btnAgain.custom_minimum_size.y
+		btnAgain.custom_minimum_size.y = 46.0
+	for btnOne: Button in [btnTitle, btnAgain] if bolGoOn else [btnAgain, btnTitle]:
+		boxCard.add_child(btnOne)
 	_show_riders()
-	btnAgain.grab_focus.call_deferred()
+	(btnTitle if bolGoOn else btnAgain).grab_focus.call_deferred()
+
+
+## The medal, and what it opened.
+func _show_campaign(boxInto: VBoxContainer) -> void:
+	var objOut: Campaign.Outcome = Campaign.objLast
+	var arrLines: Array[String] = objOut.arrNews.duplicate()
+	if objOut.enmMedal != Campaign.Medal.NONE:
+		var lblMedal: Label = Ui.title("%s medal%s" % [Campaign.ARR_MEDAL_NAMES[objOut.enmMedal], "" if objOut.bolBetter else ", no better than your best"], 26)
+		lblMedal.add_theme_color_override("font_color", CampaignMenu.COL_MEDALS[objOut.enmMedal])
+		var icnMedal: TextureRect = TextureRect.new()
+		icnMedal.texture = CampaignMenu.medal_icon(objOut.enmMedal, 44)
+		icnMedal.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		var boxMedal: HBoxContainer = Ui.side_by_side([icnMedal, lblMedal])
+		boxMedal.alignment = BoxContainer.ALIGNMENT_CENTER
+		boxInto.add_child(boxMedal)
+	elif arrLines.is_empty():
+		arrLines.append("No medal this time")
+	for strLine: String in arrLines:
+		var lblLine: Label = Ui.words(strLine, 18, Ui.COL_NEWS)
+		lblLine.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		boxInto.add_child(lblLine)
 
 
 ## What this ride was against the ones before it.

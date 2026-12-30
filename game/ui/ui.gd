@@ -202,6 +202,14 @@ static func bike_choice(intClass: int, cbPicked: Callable) -> OptionButton:
 	return choice(arrNames, GameSettings.ARR_BIKE_ORDER.find(intClass), func(intPick: int) -> void: cbPicked.call(int(GameSettings.ARR_BIKE_ORDER[intPick])))
 
 
+## Marks the vehicles that are still to be earned (Campaign.is_open()) in a list from bike_choice(), and closes them.
+static func show_locks(optBikes: OptionButton) -> void:
+	for intPlace: int in GameSettings.ARR_BIKE_ORDER.size():
+		var bolOpen: bool = Campaign.is_open(GameSettings.ARR_BIKE_ORDER[intPlace])
+		optBikes.set_item_text(intPlace, MotorbikeController.ARR_CLASS_NAMES[GameSettings.ARR_BIKE_ORDER[intPlace]] + ("" if bolOpen else ", won in the campaign"))
+		optBikes.set_item_disabled(intPlace, not bolOpen)
+
+
 static func tick(strText: String, bolNow: bool, cbToggled: Callable) -> CheckButton:
 	var chkNew: CheckButton = CheckButton.new()
 	chkNew.text = strText

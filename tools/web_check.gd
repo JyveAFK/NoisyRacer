@@ -25,6 +25,7 @@ func _expect(bolGood: bool, strWhat: String) -> void:
 
 
 func _run() -> void:
+	GameSettings.bolUnlockAll = true # Every vehicle, whatever was earned: tools/campaign_check.gd looks after that.
 	await process_frame
 	_check_machines()
 	AutoQuality.clear()
