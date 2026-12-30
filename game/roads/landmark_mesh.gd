@@ -9,9 +9,9 @@ extends RoadSideMesh
 ## ARR_KINDS, what of it is solid in DIC_SOLID, and a part of landmark().
 
 ## In the order of ARR_KINDS, what the map file calls them.
-enum Sort { DOCK_TOWER, WINDMILL, WATER_TOWER, WATER_TOWER_FRAME, SAND_FORT, FOOTBALL_GROUND, TELEPHONE_EXCHANGE, SUSPENSION_BRIDGE, CASTLE_MANSION, CASTLE_GATEHOUSE,
+enum Sort { DOCK_TOWER, WINDMILL, WATER_TOWER, WATER_TOWER_FRAME, SAND_FORT, FOOTBALL_GROUND, TELEPHONE_EXCHANGE, SUSPENSION_BRIDGE, CASTLE_MANSION, CASTLE_GATEHOUSE, CASTLE_WALL,
 	BUCKINGHAM_PALACE, VICTORIA_MEMORIAL, ADMIRALTY_ARCH, NELSONS_COLUMN, NATIONAL_GALLERY, HORSE_GUARDS, WESTMINSTER_PALACE, WESTMINSTER_ABBEY }
-const ARR_KINDS: Array[String] = ["dock_tower", "windmill", "water_tower", "water_tower_frame", "sand_fort", "football_ground", "telephone_exchange", "suspension_bridge", "castle_mansion", "castle_gatehouse",
+const ARR_KINDS: Array[String] = ["dock_tower", "windmill", "water_tower", "water_tower_frame", "sand_fort", "football_ground", "telephone_exchange", "suspension_bridge", "castle_mansion", "castle_gatehouse", "castle_wall",
 	"buckingham_palace", "victoria_memorial", "admiralty_arch", "nelsons_column", "national_gallery", "horse_guards", "westminster_palace", "westminster_abbey"]
 ## What of each is solid for the bike, seen from above and from its middle (m).
 const DIC_SOLID: Dictionary[Sort, Array] = {
@@ -23,7 +23,7 @@ const DIC_SOLID: Dictionary[Sort, Array] = {
 	Sort.FOOTBALL_GROUND: [Rect2(-35.0, 39.5, 61.5, 19.6), Rect2(-27.3, -54.0, 94.8, 16.8), Rect2(51.4, -37.2, 16.0, 58.7), Rect2(-73.0, -31.2, 17.2, 65.2)],
 	Sort.TELEPHONE_EXCHANGE: [Rect2(-30.4, -27.5, 60.8, 55.0)],
 	Sort.CASTLE_MANSION: [Rect2(-36.4, 0.0, 72.8, 17.6), Rect2(-36.4, -17.0, 21.8, 17.0), Rect2(14.6, -17.0, 21.8, 17.0), Rect2(-15.0, -5.0, 30.0, 5.0)],
-	Sort.CASTLE_GATEHOUSE: [Rect2(-10.6, -8.2, 21.2, 12.8), Rect2(-19.0, -3.4, 38.0, 1.6), Rect2(-2.8, 4.6, 5.6, 12.4)],
+	Sort.CASTLE_GATEHOUSE: [Rect2(-10.6, -8.2, 21.2, 12.8), Rect2(-19.0, -3.4, 38.0, 1.6)], # Its other walls, and those of CASTLE_WALL, are CastleMesh.walls().
 	Sort.BUCKINGHAM_PALACE: [Rect2(-93.9, -56.0, 163.6, 128.4), Rect2(-108.3, -71.8, 190.9, 21.8), Rect2(69.0, 44.2, 39.2, 4.6), Rect2(-42.6, 125.4, 116.6, 1.2), Rect2(-42.6, 70.0, 1.2, 56.0), Rect2(72.8, 70.0, 1.2, 56.0)],
 	Sort.VICTORIA_MEMORIAL: [Rect2(-12.5, -12.5, 25.0, 25.0), Rect2(-16.6, -7.0, 33.2, 14.0), Rect2(-7.0, -16.6, 14.0, 33.2)],
 	Sort.ADMIRALTY_ARCH: [Rect2(4.9, -7.8, 1.3, 11.0), Rect2(-6.2, -7.8, 1.3, 11.0), Rect2(9.2, -9.6, 7.0, 13.8), Rect2(16.2, -13.0, 7.0, 21.0), Rect2(23.2, -22.0, 12.0, 36.0), Rect2(35.2, -14.0, 9.0, 20.0),

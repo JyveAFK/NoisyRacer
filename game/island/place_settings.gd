@@ -308,17 +308,17 @@ func show_sand(matGround: ShaderMaterial) -> void:
 		_show(matGround, "sand", objPlace.bytSand, Vector2i(objPlace.intSandWide, objPlace.intSandLong), objPlace.fltSandStep)
 	if not objPlace.dicPaved.is_empty():
 		_show(matGround, "paved", objPlace.dicPaved.bytes, Vector2i(int(objPlace.dicPaved.wide), int(objPlace.dicPaved.long)), float(objPlace.dicPaved.step))
-	var vc3Crag: Vector3 = crag()
-	matGround.set_shader_parameter("crag_place", Vector4(vc3Crag.x, vc3Crag.y, vc3Crag.z, 0.0))
+	matGround.set_shader_parameter("crag_place", crag())
 
 
-## The rock that a castle stands on: its middle (x, z) and how far round it steep ground is bare sandstone (m), 0 without one.
-func crag() -> Vector3:
+## The rock that a castle stands on: its middle (x, z) and how far round it steep ground is bare sandstone (m), 0
+## without one, and which way the castle's front looks: the bank below that has grass.
+func crag() -> Vector4:
 	for dicOne: Dictionary in objPlace.arrLandmarks:
 		if str(dicOne.kind) == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.CASTLE_MANSION]:
 			var vc2At: Vector2 = dicOne.at
-			return Vector3(vc2At.x, vc2At.y, FLT_CRAG)
-	return Vector3.ZERO
+			return Vector4(vc2At.x, vc2At.y, FLT_CRAG, float(dicOne.turn))
+	return Vector4.ZERO
 
 
 func _show(matGround: ShaderMaterial, strWhat: String, bytShares: PackedByteArray, vc2iMany: Vector2i, fltEvery: float) -> void:

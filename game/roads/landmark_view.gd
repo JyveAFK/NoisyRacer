@@ -52,6 +52,11 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 			vc2iCount.y += 1
 			continue
 		var objMesh: WestminsterMesh = WestminsterMesh.new()
+		objMesh.cbGround = nodTerrain.settings.height
+		for vc2Point: Vector2 in dicOne.get("line", PackedVector2Array()) as PackedVector2Array:
+			objMesh.vc2Line.append(vc2Point - vc2At)
+		for vc3Tower: Vector3 in dicOne.get("towers", PackedVector3Array()) as PackedVector3Array:
+			objMesh.vc3Towers.append(vc3Tower - Vector3(vc2At.x, vc2At.y, 0.0))
 		var arrMesh: Array = objMesh.landmark(str(dicOne.kind), Vector3(vc2At.x, _foot(dicOne), vc2At.y), float(dicOne.turn))
 		if arrMesh.is_empty(): # A newer map file's: this game doesn't know it.
 			continue

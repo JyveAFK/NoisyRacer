@@ -40,7 +40,8 @@ const ARR_ROOFS: Array[Color] = [Color(0.27, 0.28, 0.31), Color(0.33, 0.33, 0.35
 const ARR_CARAVANS: Array[Color] = [Color(0.88, 0.87, 0.8), Color(0.82, 0.84, 0.78), Color(0.8, 0.77, 0.68), Color(0.93, 0.93, 0.91), Color(0.68, 0.74, 0.68)]
 const ARR_WORKS: Array[Color] = [Color(0.6, 0.63, 0.66), Color(0.45, 0.53, 0.6), Color(0.68, 0.66, 0.6), Color(0.58, 0.35, 0.28), Color(0.5, 0.56, 0.5)]
 
-## Those with a model of their own are not among them, but are solid too: {"kind", "at": Vector2, "turn"}.
+## Those with a model of their own are not among them, but are solid too: {"kind", "at": Vector2, "turn"}, and
+## for a long wall "line" and "towers": see CastleMesh.walls().
 var arrLandmarks: Array[Dictionary] = []
 var intRows: PackedInt32Array = PackedInt32Array()
 ## The box that has the sign of a pub, church and so on -> its name (it may be empty). Roofs over petrol pumps too.
@@ -353,8 +354,11 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vect
 				return (vc2A - vc2Post).normalized()
 	for dicOne: Dictionary in arrLandmarks:
 		var vc2Off: Vector2 = Vector2(vc3To.x, vc3To.z) - (dicOne.at as Vector2)
-		if vc2Off.length_squared() > FLT_LANDMARK * FLT_LANDMARK:
+		if vc2Off.length_squared() > FLT_LANDMARK * FLT_LANDMARK and not dicOne.has("line"): # (A wall can be longer.)
 			continue
+		var vc2Wall: Vector2 = _hits_wall(dicOne, Vector2(vc3From.x, vc3From.z), Vector2(vc3To.x, vc3To.z), fltBike)
+		if vc2Wall != Vector2.ZERO:
+			return vc2Wall
 		vc2Off = vc2Off.rotated(float(dicOne.turn))
 		for recSolid: Rect2 in LandmarkMesh.solids(str(dicOne.kind)):
 			if recSolid.grow(fltBike).has_point(vc2Off):
@@ -363,6 +367,21 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vect
 				var vc2Deep: Vector2 = recSolid.size * 0.5 - vc2In.abs()
 				var vc2Side: Vector2 = Vector2(signf(vc2In.x), 0.0) if vc2Deep.x < vc2Deep.y else Vector2(0.0, signf(vc2In.y))
 				return vc2Side.rotated(-float(dicOne.turn))
+	return Vector2.ZERO
+
+
+## The same for the long walls of a castle and the round towers along them.
+func _hits_wall(dicOne: Dictionary, vc2From: Vector2, vc2To: Vector2, fltBike: float) -> Vector2:
+	var vc2Walls: PackedVector2Array = CastleMesh.walls(dicOne)
+	for intWall: int in range(0, vc2Walls.size(), 2):
+		var vc2Near: Vector2 = Geometry2D.get_closest_point_to_segment(vc2To, vc2Walls[intWall], vc2Walls[intWall + 1])
+		if vc2Near.distance_to(vc2To) < CastleMesh.FLT_WALL_THICK * 0.5 + fltBike or Geometry2D.segment_intersects_segment(vc2From, vc2To, vc2Walls[intWall], vc2Walls[intWall + 1]) != null:
+			var vc2Out: Vector2 = (vc2Walls[intWall + 1] - vc2Walls[intWall]).normalized().orthogonal()
+			return vc2Out if vc2Out.dot(vc2From - vc2Walls[intWall]) > 0.0 else -vc2Out
+	for vc3Tower: Vector3 in dicOne.get("towers", PackedVector3Array()) as PackedVector3Array:
+		var vc2Tower: Vector2 = Vector2(vc3Tower.x, vc3Tower.y)
+		if vc2Tower.distance_to(vc2To) < vc3Tower.z + fltBike:
+			return (vc2From - vc2Tower).normalized()
 	return Vector2.ZERO
 
 
