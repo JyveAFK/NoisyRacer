@@ -20,12 +20,16 @@ static func dress(objHouse: RoadPlaces.House) -> void:
 	objHouse.bolPorch = false
 	objHouse.intStoreys = 0
 	objHouse.fltRoof = 0.0
+	if CityLook.bolBritish: # (No glass there on what is low.)
+		objHouse.intKind = RealHouses.Kind.TOWER if objHouse.intKind == RealHouses.Kind.TOWER and objHouse.vc3Size.y > CityLook.FLT_BRITISH_HIGH else RealHouses.Kind.APARTMENTS
 	objHouse.colWall = CityLook.wall(objHouse.intKind, objHouse.intDice)
 	objHouse.colRoof = CityLook.flat_top()
 
 
 ## What its front and back are made of, and its ends.
 static func stuff(intKind: RealHouses.Kind, bolEnd: bool) -> Stuff:
+	if CityLook.bolBritish and intKind != RealHouses.Kind.TOWER:
+		return Stuff.SASH
 	if intKind == RealHouses.Kind.APARTMENTS or CityLook.bolRiviera: # (Balconies on every front there.)
 		return Stuff.END_WALL if bolEnd else Stuff.BALCONIES
 	return Stuff.TOWER if intKind == RealHouses.Kind.TOWER else Stuff.CLADDING
@@ -56,7 +60,7 @@ static func find_shown(objHouse: RoadPlaces.House, objGround: RoadGround) -> voi
 
 ## The narrower part with the lifts and tanks on top of a high one: its size, or zero without one.
 static func crown(objHouse: RoadPlaces.House) -> Vector3:
-	if objHouse.intKind == RealHouses.Kind.HALL or objHouse.vc3Size.y < 24.0:
+	if objHouse.intKind == RealHouses.Kind.HALL or objHouse.vc3Size.y < (CityLook.FLT_BRITISH_HIGH if CityLook.bolBritish else 24.0):
 		return Vector3.ZERO
 	var fltShare: float = 0.45 + 0.08 * float((objHouse.intDice >> 4) & 3)
 	return Vector3(objHouse.vc3Size.x * fltShare, 3.5 + float((objHouse.intDice >> 6) & 3) * 1.6, objHouse.vc3Size.z * fltShare)
@@ -64,7 +68,7 @@ static func crown(objHouse: RoadPlaces.House) -> Vector3:
 
 ## The board on the roof of some that stand by a road: its size, or zero without one.
 static func roof_board(objHouse: RoadPlaces.House) -> Vector2:
-	if CityLook.bolRiviera or objHouse.intShown < 0 or objHouse.intKind != RealHouses.Kind.TOWER or objHouse.vc3Size.y > 48.0 or (objHouse.intDice & 3) == 0:
+	if not CityLook.bolOn or objHouse.intShown < 0 or objHouse.intKind != RealHouses.Kind.TOWER or objHouse.vc3Size.y > 48.0 or (objHouse.intDice & 3) == 0:
 		return Vector2.ZERO
 	var fltWide: float = minf(side_long(objHouse, objHouse.intShown) * 0.75, 16.0)
 	return Vector2(fltWide, fltWide * 0.25) if fltWide > 5.0 else Vector2.ZERO
@@ -128,13 +132,24 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 	if fltHigh > CityLook.FLT_LIT:
 		for fltEnd: float in [-0.47, 0.47]:
 			_block(trnAt, Vector3(objHouse.vc3Size.x * fltEnd, fltHigh + 1.2, objHouse.vc3Size.z * fltEnd), Vector3(0.6, 0.8, 0.6), Stuff.GLOW, CityLook.COL_AIRCRAFT)
-	if objHouse.intShown >= 0:
+	if objHouse.intShown >= 0 and not CityLook.bolBritish: # (No shops and signs there yet.)
 		_street_front(objHouse)
 
 
 func _city_wall(trnSide: Transform3D, fltHalf: float, fltFrom: float, fltTo: float, fltFirst: float, intStuff: Stuff) -> void:
+	var vc2From: Vector2 = Vector2(fltFirst - fltHalf, fltFrom / CityLook.FLT_STOREY)
+	var vc2To: Vector2 = Vector2(fltFirst + fltHalf, fltTo / CityLook.FLT_STOREY)
+	if intStuff == Stuff.SASH:
+		var vc2Many: Vector2 = sashes(fltHalf * 2.0, fltTo)
+		vc2From = Vector2(fltFirst, fltFrom / fltTo * vc2Many.y)
+		vc2To = Vector2(fltFirst + vc2Many.x, vc2Many.y)
 	_quad(trnSide * Vector3(-fltHalf, fltFrom, 0.0), trnSide * Vector3(fltHalf, fltFrom, 0.0), trnSide * Vector3(fltHalf, fltTo, 0.0), trnSide * Vector3(-fltHalf, fltTo, 0.0),
-			Vector2(fltFirst - fltHalf, fltFrom / CityLook.FLT_STOREY), Vector2(fltFirst + fltHalf, fltTo / CityLook.FLT_STOREY), intStuff, false, Vector3.ZERO, trnSide.basis.z)
+			vc2From, vc2To, intStuff, false, Vector3.ZERO, trnSide.basis.z)
+
+
+## How many windows and storeys a British front of this size has: whole ones, none cut off at a corner.
+static func sashes(fltWide: float, fltHigh: float) -> Vector2:
+	return Vector2(maxf(floorf(fltWide / CityLook.FLT_SASH + 0.5), 1.0), maxf(floorf(fltHigh / CityLook.FLT_STOREY + 0.5), 1.0))
 
 
 ## Shops along the pavement and signs over them.

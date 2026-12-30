@@ -88,6 +88,11 @@ void vertex() {
 			UV = vec2(side * 256.0 + along, (VERTEX.y * big.y - block_foot) / 3.6);
 			if (stuff == 21 && abs(NORMAL.x) > 0.5) {
 				stuff = 22;
+			} else if (stuff == 29) { // (Whole windows and storeys, as CityMesh.sashes() counts them.)
+				float wide = mod(side, 2.0) < 0.5 ? big.x : big.z;
+				float high = big.y - block_foot;
+				UV.x = side * 256.0 + (along / wide + 0.5) * max(floor(wide / 2.8 + 0.5), 1.0);
+				UV.y = (VERTEX.y * big.y - block_foot) / high * max(floor(high / 3.6 + 0.5), 1.0);
 			}
 		}
 	}
@@ -327,6 +332,12 @@ void fragment() {
 		float up = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).y;
 		vec3 sky = mix(vec3(0.05, 0.075, 0.095), vec3(0.24, 0.36, 0.48), smoothstep(-0.15, 0.75, up) * 0.7 + 0.3 * pow(1.0 - abs(dot(VIEW, NORMAL)), 3.0));
 		colour = city_front(UV, tint, sky, rough, glow);
+	} else if (stuff == 29) { // A British city's fronts: windows as a house has them, on all four sides. Far off they run together.
+		vec3 number = round(tint_raw * 255.0);
+		float far = smoothstep(0.3, 0.8, max(fwidth(UV.x), fwidth(UV.y)));
+		vec3 wall = tint * (0.88 + 0.2 * fine);
+		colour = mix(house_front(UV + (UV.y < 0.0 ? vec2(0.0) : vec2(number.r + number.g * 7.0, number.b)), wall, rough, lit_window), mix(wall, vec3(0.19, 0.2, 0.21), 0.26), far);
+		lit_window = mix(lit_window, 0.08, far);
 	} else if (stuff == 23) { // Signs: CityLook.Sign is the whole part of UV.x.
 		int mode = int(floor(UV.x));
 		vec3 film = mode == 4 ? moving_picture(vec2(fract(UV.x), UV.y), tint_raw.r * 255.0) : vec3(0.0);

@@ -9,7 +9,7 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER, CROSSING, BOARDS, DIRECTION }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER, CROSSING, BOARDS, DIRECTION, PHONE_BOX }
 
 ## (SOLID is only for the bike to hit: something else draws what is there.)
 
@@ -74,6 +74,13 @@ const FLT_THROUGH: float = 30.0
 const VC3_CROSSING: Vector3 = Vector3(0.9, 3.0, 0.7)
 const FLT_CROSSING_OUT: float = 0.35
 const FLT_CROSSING_BEFORE: float = 0.7
+## A red telephone box: metres along the road, up, and across it. It stands this far round the corner of a side street, at
+## the back of its path with this much behind it, and there has to be this much path in front of it (m).
+const VC3_PHONE_BOX: Vector3 = Vector3(0.92, 2.51, 0.92)
+const VC3_LONDON_BOX: Vector3 = Vector3(1.06, 2.83, 1.06)
+const FLT_PHONE_IN: float = 3.0
+const FLT_PHONE_BACK: float = 0.06
+const FLT_PHONE_FRONT: float = 0.4
 ## Street lamps stand at every so many metres (RoadSideMesh._lamps()): a shelter keeps its middle this far from them.
 const FLT_LAMPS: float = 45.0
 const FLT_LAMP_CLEAR: float = 2.2
@@ -227,6 +234,8 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 		for dicStretch: Dictionary in objSides.arrStretches[intRoad]:
 			_add_streets(intRoad, dicStretch)
 	_name_corners()
+	if resIsland.has_phone_boxes():
+		_add_phone_boxes()
 	if objReal == null:
 		_add_island_stops() # (Last, to keep clear of every sign.)
 		_clear_wires()
@@ -651,6 +660,89 @@ func _is_stop_free(intRoad: int, fltSide: float, fltAlong: float, fltHalf: float
 		if absf(objPlace.fltAlong - fltAlong) < fltHalf + objPlace.vc3Size.x * 0.5 + 1.0:
 			return false
 	return true
+
+
+## Red telephone boxes in the towns and villages of a British place: one in every so many side streets, just round the
+## corner, on the right as one turns in (the street's name is on the left). A street's own name decides, so that it is the
+## same ones every time. If none is picked, one still gets one.
+func _add_phone_boxes() -> void:
+	var intOneIn: int = _resIsland.intPhoneBoxOneIn
+	if intOneIn <= 0:
+		return
+	var arrFound: Array[Dictionary] = []
+	var intMeet: PackedInt32Array = PackedInt32Array()
+	intMeet.resize(_arrNodes.size())
+	for objRoad: RoadLine in _arrRoads:
+		intMeet[objRoad.intFrom] += 1
+		intMeet[objRoad.intTo] += 1
+	for intRoad: int in _arrRoads.size():
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		if objRoad.bolLane or objRoad.bolTrack:
+			continue
+		for bolStart: bool in [true, false]:
+			var dicNode: Dictionary = _arrNodes[objRoad.intFrom if bolStart else objRoad.intTo]
+			var bolSide: bool = intMeet[objRoad.intFrom if bolStart else objRoad.intTo] > 2 if _bolStreets else bolStart and dicNode.has("trunk")
+			if not bolSide or dicNode.has("end") or dicNode.has("round"):
+				continue
+			var fltIn: float = RoadNet.turn_of(dicNode) + FLT_PHONE_IN + _phone_box_size().x * 0.5
+			if fltIn * 2.0 > objRoad.length():
+				continue
+			var fltAlong: float = fltIn if bolStart else objRoad.length() - fltIn
+			var fltSide: float = 1.0 if bolStart else -1.0
+			var fltOut: float = _phone_box_out(intRoad, fltAlong, fltSide)
+			if fltOut >= 0.0:
+				var vc3At: Vector3 = objRoad.at(fltAlong)
+				arrFound.append({"road": intRoad, "along": fltAlong, "side": fltSide, "out": fltOut, "at": Vector2(vc3At.x, vc3At.z), "dice": hash([objRoad.strName, "telephone"])})
+	arrFound.sort_custom(func(dicA: Dictionary, dicB: Dictionary) -> bool:
+		var vc2A: Vector2 = dicA.at
+		var vc2B: Vector2 = dicB.at
+		return int(dicA.dice) < int(dicB.dice) if int(dicA.dice) != int(dicB.dice) else vc2A < vc2B)
+	var vc2Kept: PackedVector2Array = PackedVector2Array()
+	for dicOne: Dictionary in arrFound:
+		if int(dicOne.dice) % intOneIn == 0:
+			_put_phone_box(dicOne, vc2Kept)
+	if vc2Kept.is_empty() and not arrFound.is_empty():
+		_put_phone_box(arrFound[0], vc2Kept)
+
+
+## London has the bigger ones.
+func _phone_box_size() -> Vector3:
+	return VC3_LONDON_BOX if CityLook.bolBritish else VC3_PHONE_BOX
+
+
+## Not if another one is near.
+func _put_phone_box(dicOne: Dictionary, vc2Kept: PackedVector2Array) -> void:
+	var vc2At: Vector2 = dicOne.at
+	for vc2Other: Vector2 in vc2Kept:
+		if vc2Other.distance_to(vc2At) < _resIsland.fltPhoneBoxApart:
+			return
+	vc2Kept.append(vc2At)
+	# Its door looks across the street.
+	_place(Sort.PHONE_BOX, int(dicOne.road), float(dicOne.along), float(dicOne.side), float(dicOne.out), _phone_box_size())
+
+
+## How far off the tarmac a telephone box stands at the back of the path here (m), or less than 0 if there is no room.
+func _phone_box_out(intRoad: int, fltAlong: float, fltSide: float) -> float:
+	var fltHalf: float = _phone_box_size().x * 0.5
+	if not RoadSides.is_built_up(_objSides.kind_at(intRoad, fltAlong)) or _arrRoads[intRoad].on_bridge(fltAlong, RoadSides.FLT_PARAPET_MORE) or _arrRoads[intRoad].on_rails(fltSide, fltAlong, fltHalf):
+		return -1.0
+	var fltWide: float = 0.0
+	for intRun: int in _objSides.runs_in(intRoad, floori(fltAlong / FLT_LIST)):
+		var objRun: RoadSides.Run = _objSides.arrRuns[intRun]
+		if objRun.fltSide != fltSide or fltAlong - fltHalf < objRun.fltFrom or fltAlong + fltHalf > objRun.fltTo:
+			continue
+		if objRun.intPart == RoadSides.Part.PATH:
+			fltWide = maxf(fltWide, objRun.fltOut + objRun.fltWide)
+		elif objRun.intPart == RoadSides.Part.LAMPS and absf(fltAlong - roundf(fltAlong / FLT_LAMPS) * FLT_LAMPS) < fltHalf + 0.4:
+			return -1.0
+	var fltOut: float = fltWide - FLT_PHONE_BACK - _phone_box_size().z
+	if fltOut < FLT_PHONE_FRONT:
+		return -1.0
+	for intPlace: int in places_in(intRoad, floori(fltAlong / FLT_LIST)):
+		var objPlace: Place = arrPlaces[intPlace]
+		if objPlace.fltSide == fltSide and objPlace.vc3Size != Vector3.ZERO and absf(objPlace.fltAlong - fltAlong) < fltHalf + objPlace.vc3Size.x * 0.5 + 0.5:
+			return -1.0
+	return fltOut
 
 
 ## The level crossings: lights and a raised barrier on the left of whoever comes, either way, and something to ride on

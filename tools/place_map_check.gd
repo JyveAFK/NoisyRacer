@@ -462,6 +462,7 @@ func _check_track(strPath: String) -> void:
 	_check_pit_lane(resPits.objRoads)
 	await _check_banked(strPath, objNet)
 	await _check_street(strPath)
+	await _check_british(strPath)
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		var bolWas: bool = objJunction.bolTrack
 		var intPlain: int = _painted(objJunction, objNet)
@@ -592,6 +593,53 @@ func _check_street(strPath: String) -> void:
 	_expect(objReal.hit(vc3In + Vector3(-12.0, 0.0, 0.0), vc3In, 0.0, 0.35) == Vector2.ZERO, "and is not in the way below")
 	CityLook.use(IslandSettings.new())
 	_expect(not CityLook.bolCity and not CityLook.bolRiviera, "and other land has not got that look")
+
+
+## A red telephone box round the corner of a side street, on a British map only, and the look of the middle of London.
+func _check_british(strPath: String) -> void:
+	var dicCourse: Dictionary = _course()
+	for intLook: int in (dicCourse.roads[2].beside as Array).size():
+		dicCourse.roads[2].beside[intLook] = "terraces"
+	for dicOne: Dictionary in [{"lat": 53.5, "lon": -0.3, "want": 1}, {"lat": 48.85, "lon": 2.35, "want": 0}, {"lat": 53.35, "lon": -6.26, "want": 0}, {"want": 0}, {"lat": 53.5, "lon": -0.3, "look": CityLook.STR_LOOK, "want": 0}, {"lat": 51.5, "lon": -0.13, "look": CityLook.STR_BRITISH, "want": 1}]:
+		var strWhere: String = "%s, %s" % [dicOne.get("lat", "nowhere"), dicOne.get("look", "no look")]
+		var arrTall: Array[int] = _box(-150.0, -175.0, 20.0, 12.0)
+		arrTall[3] = 5000 << 16
+		arrTall[4] = RealHouses.Kind.TOWER
+		var arrLow: Array[int] = _box(-100.0, -175.0, 20.0, 12.0)
+		arrLow[3] = 1800 << 16
+		arrLow[4] = RealHouses.Kind.TOWER
+		var arrOld: Array[int] = _box(-50.0, -175.0, 12.0, 12.0)
+		arrOld[3] = 9600 << 16
+		arrOld[4] = RealHouses.Kind.APARTMENTS
+		_write(strPath, _about().merged({"course": dicCourse}).merged(dicOne), _heights(), PackedInt32Array(arrTall + arrLow + arrOld))
+		var resPlace: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, PlaceMap.open(strPath))
+		await resPlace.prepare()
+		var objNet: RoadNet = resPlace.objRoads
+		var arrBoxes: Array[RoadPlaces.Place] = []
+		for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+			if objPlace.intSort == RoadPlaces.Sort.PHONE_BOX:
+				arrBoxes.append(objPlace)
+		_expect(arrBoxes.size() == int(dicOne.want), "%d telephone boxes (%s)" % [arrBoxes.size(), strWhere])
+		if arrBoxes.size() == 1:
+			var objBox: RoadPlaces.Place = arrBoxes[0]
+			var objRoad: RoadLine = objNet.arrRoads[objBox.intRoad]
+			var fltIn: float = objBox.fltAlong - RoadNet.turn_of(objNet.arrNodes[objRoad.intFrom])
+			_expect(objRoad.strName == "Side lane" and fltIn > 2.0 and fltIn < 6.0 and objBox.fltSide > 0.0 and objBox.fltOut > 0.3, "%.1f m down the side street, off the tarmac" % fltIn)
+			var vc3Way: Vector3 = RoadPlaces.way(objRoad, objBox.fltAlong)
+			var vc3In: Vector3 = objRoad.at(objBox.fltAlong) + Vector3(-vc3Way.z, 0.0, vc3Way.x) * objBox.fltSide * (objRoad.edge(objBox.fltSide, objBox.fltAlong) + objBox.fltOut + objBox.vc3Size.z * 0.5)
+			var objSpot: RoadSides.Spot = RoadSides.Spot.new()
+			objNet.objSides.find(vc3In, objSpot)
+			_expect(objNet.objPlaces.blocked(objSpot, vc3In, vc3In, 0.0, 0.35) != Vector2.ZERO, "and solid")
+		if str(dicOne.get("look", "")) == CityLook.STR_BRITISH:
+			_expect(CityLook.bolBritish and CityLook.bolCity and not CityLook.bolOn and not CityLook.bolRiviera, "the city has the British look")
+			var objReal: RealHouses = objNet.objPlaces.objReal
+			var objTall: RoadPlaces.House = objReal.house(0, resPlace.height)
+			var objLow: RoadPlaces.House = objReal.house(1, resPlace.height)
+			_expect(CityMesh.stuff(objTall.intKind, false) == RoadSideMesh.Stuff.TOWER and CityMesh.stuff(objLow.intKind, true) == RoadSideMesh.Stuff.SASH and CityMesh.stuff(objReal.house(2, resPlace.height).intKind, false) == RoadSideMesh.Stuff.SASH, "with glass only on high modern ones")
+			_expect(CityMesh.sashes(20.0, 18.0) == Vector2(7.0, 5.0) and CityMesh.sashes(0.5, 1.0) == Vector2.ONE, "and whole windows on the rest")
+			_expect(objNet.objSides.kind_at(0, 400.0) == RoadSides.Kind.TOWN, "all of it is a town")
+	CityLook.use(IslandSettings.new())
+	_expect(not CityLook.bolBritish and not CityLook.bolCity, "and other land has not got that look")
 
 
 static func _painted(objJunction: RoadJunction, objNet: RoadNet) -> int:

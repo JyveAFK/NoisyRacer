@@ -275,6 +275,10 @@ func real_stops() -> Array[Dictionary]:
 	return objPlace.arrStops
 
 
+func has_phone_boxes() -> bool:
+	return not CityLook.bolOn and not CityLook.bolRiviera and objPlace.is_british()
+
+
 func real_rails() -> Dictionary:
 	return objPlace.dicRails
 

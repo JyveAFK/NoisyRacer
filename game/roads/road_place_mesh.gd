@@ -17,6 +17,8 @@ const COL_LAMP_AMBER: Color = Color(0.42, 0.24, 0.03)
 const COL_POLE: Color = Color(0.55, 0.56, 0.57)
 const COL_BUS: Color = Color(0.05, 0.3, 0.42)
 const COL_SHELTER: Color = Color(0.13, 0.15, 0.17)
+const COL_PHONE_BOX: Color = Color(0.62, 0.02, 0.025)
+const COL_PHONE_LIGHT: Color = Color(1.0, 0.86, 0.6)
 const COL_PANE: Color = Color(0.6, 0.7, 0.73)
 const ARR_DOORS: Array[Color] = [Color(0.5, 0.09, 0.08), Color(0.1, 0.24, 0.4), Color(0.1, 0.3, 0.18), Color(0.12, 0.12, 0.13), Color(0.85, 0.65, 0.18), Color(0.35, 0.2, 0.12)]
 const ARR_FLOWERS: Array[Color] = [Color(0.85, 0.12, 0.2), Color(0.95, 0.5, 0.65), Color(0.95, 0.75, 0.12), Color(0.55, 0.3, 0.75), Color(0.95, 0.93, 0.88), Color(0.95, 0.4, 0.12)]
@@ -63,6 +65,8 @@ func _extras(fltFrom: float, fltTo: float) -> void:
 				_boards(objPlace)
 			RoadPlaces.Sort.DIRECTION:
 				_direction(objPlace)
+			RoadPlaces.Sort.PHONE_BOX:
+				_phone_box(objPlace)
 	_colTint = Color.BLACK
 
 
@@ -378,6 +382,38 @@ func _shelter(objPlace: RoadPlaces.Place) -> void:
 	_block(trnAt, Vector3(fltBack + 0.3, 0.55, 0.0), Vector3(0.32, 0.07, vc3Size.x * 0.62), Stuff.RENDER, COL_BUS)
 	for fltLeg: float in [-0.26, 0.26]:
 		_block(trnAt, Vector3(fltBack + 0.3, 0.3, vc3Size.x * fltLeg), Vector3(0.08, 0.5, 0.08), Stuff.RENDER, COL_SHELTER)
+
+
+## A red telephone box: glass between red bars on three sides, a plain back, a sign on each side under a roof that gets
+## narrower in steps, and a lamp inside. Nobody's crest or name on it.
+func _phone_box(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	var fltWide: float = objPlace.vc3Size.x
+	var fltHigh: float = objPlace.vc3Size.y
+	var fltHalf: float = fltWide * 0.5 - 0.06 # To the middle of a corner post.
+	var fltSign: float = fltHigh - 0.4 # The middle of the signs.
+	var fltGlass: float = fltSign - 0.14 # Where the glass ends, from 0.5 m up.
+	_block(trnAt, Vector3(0.0, -0.1, 0.0), Vector3(fltWide, 0.5, fltWide), Stuff.RENDER, COL_BLACK) # Its foot goes into the path.
+	_block(trnAt, Vector3(0.0, 0.33, 0.0), Vector3(fltWide - 0.04, 0.36, fltWide - 0.04), Stuff.RENDER, COL_PHONE_BOX)
+	_block(trnAt, Vector3(0.0, (fltGlass + 0.5) * 0.5, 0.0), Vector3(fltWide - 0.16, fltGlass - 0.5, fltWide - 0.16), Stuff.RENDER, COL_PANE)
+	_block(trnAt, Vector3(0.0, fltSign, 0.0), Vector3(fltWide, 0.3, fltWide), Stuff.RENDER, COL_PHONE_BOX)
+	_block(trnAt, Vector3(0.0, fltHigh - 0.19, 0.0), Vector3(fltWide - 0.1, 0.12, fltWide - 0.1), Stuff.RENDER, COL_PHONE_BOX)
+	_block(trnAt, Vector3(0.0, fltHigh - 0.065, 0.0), Vector3(fltWide - 0.3, 0.13, fltWide - 0.3), Stuff.RENDER, COL_PHONE_BOX)
+	for vc2Corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		_block(trnAt, Vector3(fltHalf * vc2Corner.x, (fltGlass + 0.5) * 0.5, fltHalf * vc2Corner.y), Vector3(0.12, fltGlass - 0.5, 0.12), Stuff.RENDER, COL_PHONE_BOX)
+	var fltBack: float = PI * 0.5 * objPlace.fltSide # The way out from the road, turned from +z.
+	for intFace: int in 4:
+		var trnFace: Transform3D = trnAt * Transform3D(Basis(Vector3.UP, fltBack + PI * 0.5 * float(intFace)), Vector3.ZERO)
+		_block(trnFace, Vector3(0.0, fltSign, fltWide * 0.5), Vector3(fltWide - 0.26, 0.15, 0.02), Stuff.RENDER, COL_BOARD)
+		_words("TELEPHONE", trnFace, Vector3(0.0, fltSign, fltWide * 0.5 + 0.015), fltWide - 0.32, 0.1, COL_BLACK)
+		if intFace == 0:
+			_block(trnFace, Vector3(0.0, (fltGlass + 0.5) * 0.5, fltHalf), Vector3(fltWide - 0.2, fltGlass - 0.5, 0.05), Stuff.RENDER, COL_PHONE_BOX)
+			continue
+		_block(trnFace, Vector3(0.0, fltGlass - 0.09, fltHalf - 0.03), Vector3(fltWide - 0.24, 0.09, 0.1), Stuff.GLOW, COL_PHONE_LIGHT)
+		for fltBar: float in [-0.24, 0.24]:
+			_block(trnFace, Vector3(fltBar, (fltGlass + 0.5) * 0.5, fltHalf), Vector3(0.03, fltGlass - 0.5, 0.05), Stuff.RENDER, COL_PHONE_BOX)
+		for intBar: int in range(1, 8):
+			_block(trnFace, Vector3(0.0, lerpf(0.5, fltGlass, float(intBar) / 8.0), fltHalf), Vector3(fltWide - 0.2, 0.03, 0.05), Stuff.RENDER, COL_PHONE_BOX)
 
 
 ## The lights of a level crossing on a black board, dark, as no train ever comes, and beside them the barrier, raised.
