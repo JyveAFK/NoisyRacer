@@ -109,6 +109,8 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 				if objRoute.strName.contains(strPlace) and not objPlaces.dicDistricts.has(CityLook.DIC_PLACES[strPlace]):
 					var vc3Middle: Vector3 = objRoute.at(objRoute.length() * (0.5 if objRoute.strName.begins_with(strPlace) else 0.75))
 					objPlaces.dicDistricts[CityLook.DIC_PLACES[strPlace]] = Vector2(vc3Middle.x, vc3Middle.z)
+	if CityLook.bolBritish:
+		CityLook.mark_shops(arrRoads)
 	objPlaces.vc2Starts = PackedVector2Array(starts().map(func(dicStart: Dictionary) -> Vector2: return dicStart.at))
 	if bolStreets:
 		await _wait_for(WorkerThreadPool.add_task(objPlaces.setup.bind(resIsland, arrRoads, arrNodes, objSides, objGround), false, "Beside the streets"))

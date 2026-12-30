@@ -1,9 +1,13 @@
 """Draws the writing on the city's signs, white on black: game/roads/city_signs.png, which CityLook knows the cells of.
-Everyday words and made-up names only, no real brands. Run it again to change a word:
+Also the names over the shops of a British city: game/roads/shop_signs.png. Everyday words and made-up names only, no real
+brands. Run it again to change a word:
 
     npm pack @fontsource/noto-sans-jp   (Noto Sans JP, SIL Open Font License 1.1), unpacked in FOLDER
     pip install pillow fonttools brotli
     python tools/make_city_signs.py FOLDER/package
+
+    npm pack @fontsource/libre-baskerville   (Libre Baskerville, SIL Open Font License 1.1), and for the shops
+    python tools/make_city_signs.py --shops FOLDER/package
 """
 
 import io
@@ -29,6 +33,16 @@ LYING = """トビウオ電器|ソラナミ|ネオン坂劇場|ミナト交通
 表参道 Omotesando|原宿 Harajuku|恵比寿 Ebisu|代官山 Daikanyama
 台場 Daiba|有明 Ariake|豊洲 Toyosu|晴海 Harumi
 東雲 Shinonome|海浜公園 Park|市場前 Market|渋谷 Shibuya""".replace("\n", "|").split("|")
+
+# The shops: 32 names, 4 in a row, 512 x 128 each.
+SHOPS = """Thimble & Thistle|Larkspur Books|The Dented Kettle|Finch & Fennel
+Ottermole Teas|Puddle Lane Toys|Quill & Blotter|Marrow & Daughters
+The Dry Brolly|The Paper Owl|Hobnail Shoes|Tuppence Café
+Wigglesby Hats|Tick & Tock Clocks|Bramble Bakery|Fiddlestick Music
+Plumduff Puddings|Gasket & Spoke|Moth & Lantern|Saffron Stair
+The Tin Drummer|Haddock & Pea|Velveteen Tailors|Magpie Antiques
+Nettlebed Chemist|The Map Drawer|Crumpet Corner|Umber & Ash
+Fern & Fable|Penny Plain Prints|Sixpenny Sweets|The Daily Crust""".replace("\n", "|").split("|")
 
 
 class Letters:
@@ -101,7 +115,26 @@ def sign(letters: Letters, text: str, wide: int, high: int, upright: bool) -> Im
     return cell
 
 
+def shops(folder: Path) -> None:
+    font = TTFont(folder / "files" / "libre-baskerville-latin-700-normal.woff2")
+    font.flavor = None
+    data = io.BytesIO()
+    font.save(data)
+    assert len(SHOPS) == 32
+    out = Image.new("L", (WIDE, 1024))
+    for number, text in enumerate(SHOPS):
+        size = 80
+        while ImageFont.truetype(io.BytesIO(data.getvalue()), size).getlength(text) > 480:
+            size -= 1
+        letters = ImageFont.truetype(io.BytesIO(data.getvalue()), size)
+        ImageDraw.Draw(out).text((number % 4 * 512 + 256, number // 4 * 128 + 64), text, 255, letters, "mm")
+    out.quantize(16).convert("L").save(Path(__file__).parent.parent / "game" / "roads" / "shop_signs.png", optimize=True)
+
+
 def main() -> None:
+    if sys.argv[1] == "--shops":
+        shops(Path(sys.argv[2]))
+        return
     letters = Letters(Path(sys.argv[1]))
     out = Image.new("L", (WIDE, WIDE))
     assert len(UPRIGHT) == 32 and len(LYING) == 32

@@ -44,6 +44,8 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 		_in_roundabout(_objRoad.intFrom, true)
 	if fltTo >= _objRoad.length() - 0.01:
 		_in_roundabout(_objRoad.intTo, false)
+	if CityLook.is_red(_objRoad.strName):
+		_avenue(fltFrom, fltTo)
 	for fltSide: float in [-1.0, 1.0]:
 		# Every row keeps its own places along the whole road, so pieces join without gaps.
 		_row(fltSide, fltFrom, fltTo, 1, 8.5, RoadSides.Kind.TUNNEL, func(fltAt: float, fltOut: float, fltDice: float) -> void:
@@ -77,12 +79,23 @@ func plant(objNet: RoadNet, resIsland: IslandSettings, intRoad: int, fltFrom: fl
 				_add(Sort.BROAD if fltDice < 0.6 else Sort.SMALL, fltSide, fltAt, fltOut + 0.8 + fltDice * 1.5, 7.0 + fltDice * 5.0, 7.0, 0.05))
 
 
+## Even rows of plane trees on both sides of a red road, all about as high.
+func _avenue(fltFrom: float, fltTo: float) -> void:
+	for intTree: int in range(ceili(fltFrom / CityLook.FLT_AVENUE_EVERY), ceili(fltTo / CityLook.FLT_AVENUE_EVERY)):
+		for intRow: int in CityLook.ARR_AVENUE.size():
+			for fltSide: float in [-1.0, 1.0]:
+				var fltAt: float = (float(intTree) + 0.5 * float(intRow)) * CityLook.FLT_AVENUE_EVERY
+				_add(Sort.BROAD, fltSide, fltAt, CityLook.ARR_AVENUE[intRow], 12.0 + 1.6 * _dice(intTree, 80 + intRow * 2 + (1 if fltSide > 0.0 else 0)), 0.0, 0.05)
+
+
 ## The same for trees of a map file: x, z and height in centimetres for each. In a big city they stand closer to its walls.
 func plant_known(objNet: RoadNet, resIsland: IslandSettings, intTrees: PackedInt32Array) -> void:
+	var bolRed: bool = _objRoad != null and CityLook.is_red(_objRoad.strName)
 	for intItem: int in range(0, intTrees.size(), 3):
 		var vc2At: Vector2 = Vector2(float(intTrees[intItem]), float(intTrees[intItem + 1])) * 0.01
 		var fltHigh: float = float(intTrees[intItem + 2]) * 0.01
-		if objNet.objGround.distance(vc2At.x, vc2At.y) < CityLook.FLT_TREES or objNet.objPlaces.near_house(vc2At.x, vc2At.y, 1.6):
+		var fltRoad: float = objNet.objGround.distance(vc2At.x, vc2At.y)
+		if fltRoad < CityLook.FLT_TREES or (bolRed and fltRoad < CityLook.FLT_AVENUE) or objNet.objPlaces.near_house(vc2At.x, vc2At.y, 1.6):
 			continue
 		var fltGround: float = resIsland.height(vc2At.x, vc2At.y)
 		if fltGround < resIsland.sea_level + 0.6 or resIsland.by_water(vc2At.x, vc2At.y, 2.0):

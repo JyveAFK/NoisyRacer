@@ -15,14 +15,18 @@ static func is_city(intKind: RealHouses.Kind) -> bool:
 	return intKind in [RealHouses.Kind.TOWER, RealHouses.Kind.APARTMENTS, RealHouses.Kind.HALL]
 
 
-static func dress(objHouse: RoadPlaces.House) -> void:
+## intStreet: a number that its neighbours mostly have too, for the British city.
+static func dress(objHouse: RoadPlaces.House, intStreet: int = 0) -> void:
 	objHouse.bolBay = false
 	objHouse.bolPorch = false
 	objHouse.intStoreys = 0
 	objHouse.fltRoof = 0.0
 	if CityLook.bolBritish: # (No glass there on what is low.)
 		objHouse.intKind = RealHouses.Kind.TOWER if objHouse.intKind == RealHouses.Kind.TOWER and objHouse.vc3Size.y > CityLook.FLT_BRITISH_HIGH else RealHouses.Kind.APARTMENTS
-	objHouse.colWall = CityLook.wall(objHouse.intKind, objHouse.intDice)
+	if CityLook.bolBritish and objHouse.intKind != RealHouses.Kind.TOWER:
+		objHouse.colWall = CityLook.british_wall(objHouse.intDice, intStreet, Vector2(minf(objHouse.vc3Size.x, objHouse.vc3Size.z), objHouse.vc3Size.y))
+	else:
+		objHouse.colWall = CityLook.wall(objHouse.intKind, objHouse.intDice)
 	objHouse.colRoof = CityLook.flat_top()
 
 
@@ -132,7 +136,7 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 	if fltHigh > CityLook.FLT_LIT:
 		for fltEnd: float in [-0.47, 0.47]:
 			_block(trnAt, Vector3(objHouse.vc3Size.x * fltEnd, fltHigh + 1.2, objHouse.vc3Size.z * fltEnd), Vector3(0.6, 0.8, 0.6), Stuff.GLOW, CityLook.COL_AIRCRAFT)
-	if objHouse.intShown >= 0 and not CityLook.bolBritish: # (No shops and signs there yet.)
+	if objHouse.intShown >= 0 and not CityLook.bolBritish: # (BritishMesh has theirs.)
 		_street_front(objHouse)
 
 
@@ -219,12 +223,17 @@ func _awnings(objHouse: RoadPlaces.House, trnSide: Transform3D, fltLong: float) 
 		_colTint = objHouse.colWall
 		_quad(trnSide * Vector3(fltA, 0.0, 0.08), trnSide * Vector3(fltB, 0.0, 0.08), trnSide * Vector3(fltB, FLT_SHOP - 0.5, 0.08), trnSide * Vector3(fltA, FLT_SHOP - 0.5, 0.08),
 				Vector2.ZERO, Vector2(fltB - fltA, FLT_SHOP), Stuff.SHOP, false, Vector3.ZERO, trnSide.basis.z)
-		_colTint = CityLook.ARR_AWNINGS[(intOwn >> 3) % CityLook.ARR_AWNINGS.size()]
-		var vc3Edge: PackedVector3Array = PackedVector3Array([trnSide * Vector3(fltA - 0.2, FLT_SHOP, 0.05), trnSide * Vector3(fltB + 0.2, FLT_SHOP, 0.05), trnSide * Vector3(fltB + 0.2, FLT_SHOP - 0.55, 1.3), trnSide * Vector3(fltA - 0.2, FLT_SHOP - 0.55, 1.3)])
-		var vc3Down: Vector3 = Vector3(0.0, 0.25, 0.0)
-		for vc3Way: Vector3 in [Vector3.UP, Vector3.DOWN]:
-			_quad(vc3Edge[0], vc3Edge[1], vc3Edge[2], vc3Edge[3], Vector2.ZERO, Vector2(fltB - fltA, 1.4), Stuff.RENDER, false, Vector3.ZERO, vc3Way)
-		_quad(vc3Edge[3] - vc3Down, vc3Edge[2] - vc3Down, vc3Edge[2], vc3Edge[3], Vector2.ZERO, Vector2(fltB - fltA, 0.25), Stuff.RENDER, false, Vector3.ZERO, trnSide.basis.z)
+		_awning_over(trnSide, fltA, fltB, FLT_SHOP, CityLook.ARR_AWNINGS[(intOwn >> 3) % CityLook.ARR_AWNINGS.size()])
+
+
+## An awning on a wall between two places along it, coming down from so high up.
+func _awning_over(trnSide: Transform3D, fltA: float, fltB: float, fltUp: float, colCloth: Color) -> void:
+	_colTint = colCloth
+	var vc3Edge: PackedVector3Array = PackedVector3Array([trnSide * Vector3(fltA - 0.2, fltUp, 0.05), trnSide * Vector3(fltB + 0.2, fltUp, 0.05), trnSide * Vector3(fltB + 0.2, fltUp - 0.55, 1.3), trnSide * Vector3(fltA - 0.2, fltUp - 0.55, 1.3)])
+	var vc3Down: Vector3 = Vector3(0.0, 0.25, 0.0)
+	for vc3Way: Vector3 in [Vector3.UP, Vector3.DOWN]:
+		_quad(vc3Edge[0], vc3Edge[1], vc3Edge[2], vc3Edge[3], Vector2.ZERO, Vector2(fltB - fltA, 1.4), Stuff.RENDER, false, Vector3.ZERO, vc3Way)
+	_quad(vc3Edge[3] - vc3Down, vc3Edge[2] - vc3Down, vc3Edge[2], vc3Edge[3], Vector2.ZERO, Vector2(fltB - fltA, 0.25), Stuff.RENDER, false, Vector3.ZERO, trnSide.basis.z)
 
 
 ## A great screen with moving pictures on the wall, by the famous crossing.

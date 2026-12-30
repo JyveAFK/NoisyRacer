@@ -9,7 +9,7 @@ extends RefCounted
 ## RoadSideView shows those beside the road near the camera, and TownView shows every house from afar.
 ## RoadSides.hit() asks blocked(), so houses and signs are solid.
 
-enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER, CROSSING, BOARDS, DIRECTION, PHONE_BOX }
+enum Sort { HOUSE, CAIRN, POLE, LIMIT, LIMIT_END, NAME, ARROWS, BUNTING, STREET, CAR, ROUNDABOUT, SOLID, STOP, SHELTER, CROSSING, BOARDS, DIRECTION, PHONE_BOX, FLAG }
 
 ## (SOLID is only for the bike to hit: something else draws what is there.)
 
@@ -83,6 +83,8 @@ const FLT_PHONE_BACK: float = 0.06
 const FLT_PHONE_FRONT: float = 0.4
 ## Street lamps stand at every so many metres (RoadSideMesh._lamps()): a shelter keeps its middle this far from them.
 const FLT_LAMPS: float = 45.0
+## The pole of a flag along a red road: its foot, and how high.
+const VC3_FLAG: Vector3 = Vector3(0.18, 9.4, 0.18)
 const FLT_LAMP_CLEAR: float = 2.2
 
 const ARR_WALLS: Array[Color] = [Color(0.93, 0.92, 0.88), Color(0.9, 0.86, 0.76), Color(0.95, 0.94, 0.92), Color(0.83, 0.74, 0.6), Color(0.72, 0.8, 0.84), Color(0.9, 0.76, 0.7), Color(0.62, 0.36, 0.28), Color(0.66, 0.4, 0.3)]
@@ -236,6 +238,7 @@ func setup(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array
 	_name_corners()
 	if resIsland.has_phone_boxes():
 		_add_phone_boxes()
+	_add_flags()
 	if objReal == null:
 		_add_island_stops() # (Last, to keep clear of every sign.)
 		_clear_wires()
@@ -703,6 +706,26 @@ func _add_phone_boxes() -> void:
 			_put_phone_box(dicOne, vc2Kept)
 	if vc2Kept.is_empty() and not arrFound.is_empty():
 		_put_phone_box(arrFound[0], vc2Kept)
+
+
+## Flags on poles by the kerb, on both sides of a red road (CityLook.is_red()), clear of whatever else stands there.
+func _add_flags() -> void:
+	for intRoad: int in _arrRoads.size():
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		if not CityLook.is_red(objRoad.strName):
+			continue
+		var fltFirst: float = RoadNet.turn_of(_arrNodes[objRoad.intFrom]) + 3.0
+		var fltLast: float = objRoad.length() - RoadNet.turn_of(_arrNodes[objRoad.intTo]) - 3.0
+		for intFlag: int in range(ceili(fltFirst / CityLook.FLT_FLAGS - 0.5), ceili(fltLast / CityLook.FLT_FLAGS - 0.5)):
+			var fltAlong: float = (float(intFlag) + 0.5) * CityLook.FLT_FLAGS
+			for fltSide: float in [-1.0, 1.0]:
+				var bolFree: bool = _objSides.is_paved(intRoad, fltSide, fltAlong)
+				for intPlace: int in places_in(intRoad, floori(fltAlong / FLT_LIST)):
+					var objPlace: Place = arrPlaces[intPlace]
+					if objPlace.fltSide == fltSide and absf(objPlace.fltAlong - fltAlong) < objPlace.vc3Size.x * 0.5 + 1.5:
+						bolFree = false
+				if bolFree:
+					_place(Sort.FLAG, intRoad, fltAlong, fltSide, CityLook.FLT_LAMPS, VC3_FLAG)
 
 
 ## London has the bigger ones.

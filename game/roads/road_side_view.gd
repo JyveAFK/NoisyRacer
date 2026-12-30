@@ -89,6 +89,8 @@ func show_sides(objNet: RoadNet) -> void:
 	_objNet = objNet
 	if CityLook.bolOn:
 		matSides.set_shader_parameter("signs", load(CityLook.STR_SIGNS) as Texture2D)
+	elif CityLook.bolBritish:
+		matSides.set_shader_parameter("signs", load(CityLook.STR_SHOP_SIGNS) as Texture2D)
 	matLights.set_shader_parameter("city", CityLook.bolOn)
 	_use_reach()
 	_mshPost = _make_post()
