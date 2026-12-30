@@ -16,7 +16,9 @@ extends Node3D
 const FLT_EVERY: float = 0.1
 ## Notes the server doesn't have yet are sent again, but no more than so many (LiveRider.INT_NOTE bytes each).
 const INT_MOST_NOTES: int = 60
-## Seconds between messages while riding, and in the menus.
+## Seconds between messages while riding, and in the menus. Over a WebSocket each note goes as soon as it is made, so it looks for one this
+## often; FLT_RIDING is for asking the server again and again, where that doesn't work (LiveRoom).
+const FLT_QUICK: float = 0.05
 const FLT_RIDING: float = 0.33
 const FLT_RESTING: float = 1.5
 ## Raise it when what is in a note or in about_me() changes: other versions can't be seen.
@@ -66,7 +68,7 @@ var _fltSinceNote: float = 0.0
 var _objStore: MapStore = null
 var _intFetch: int = 0                              # goes up when one begins or is stopped
 var _dicNames: Dictionary[int, String] = {}         # who was there, to say who has gone
-var _fltAsked: float = 0.0                          # when the message that is on its way was made (s)
+var _fltAsked: float = NAN                          # when the message that is on its way was made (s), NAN if it is empty
 var _arrTrips: Array[Vector2] = []                  # x: when, y: how long the last ones took there and back (s)
 
 
@@ -81,7 +83,8 @@ func setup() -> void:
 	nodRoom.cbSay = _say
 	add_child(nodRoom)
 	nodRoom.said.connect(func() -> void:
-		_time_trip()
+		if not is_nan(_fltAsked): # (Over a WebSocket nothing is sent if there is nothing to say, so that took no time.)
+			_time_trip()
 		_bytNotes = _bytNotes.slice(_intSent)
 		_intSent = 0)
 	nodRoom.heard.connect(_on_heard)
@@ -161,7 +164,9 @@ func _process(fltDelta: float) -> void:
 		return
 	var bolRiding: bool = _is_riding()
 	# (While the ground is made as well: a friend is shown less late then, to start behind.)
-	nodRoom.fltEvery = FLT_RIDING if nodMain.bolPlaying else FLT_RESTING
+	nodRoom.fltEvery = FLT_RESTING
+	if nodMain.bolPlaying:
+		nodRoom.fltEvery = FLT_RIDING if nodRoom._bolPolling else FLT_QUICK
 	if nodMain.nodRace.is_live(): # Never in step with a friend's messages: to compare the clocks some have to be quick.
 		nodRoom.fltEvery *= randf_range(0.7, 1.2)
 	_fltSinceNote += fltDelta
@@ -192,7 +197,7 @@ func _note() -> void:
 func _say() -> PackedByteArray:
 	nodRoom.strInfo = about_me()
 	_intSent = _bytNotes.size()
-	_fltAsked = LiveRider.now()
+	_fltAsked = LiveRider.now() if not _bytNotes.is_empty() else NAN
 	return _bytNotes
 
 

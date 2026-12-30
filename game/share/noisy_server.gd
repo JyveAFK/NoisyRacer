@@ -280,6 +280,28 @@ func stop_download() -> void:
 	_nodDownload = null
 
 
+## Before going in the live room of whoever has this code (see LiveRoom): who is there, without going in. Gives open (whether they are
+## there), full, yours, hostName, members (an Array of {number, name, host, info}) and ticket, to open a WebSocket with. A game can put
+## in its info what a friend needs first, such as its version and a map's name and hash, and fetch that with download_file().
+func fetch_lobby(strCodeOf: String, strInfo: String = "", strRoom: String = "", intAfter: int = 0) -> Dictionary:
+	var dicAnswer: Dictionary = await _ask_as_player(HTTPClient.METHOD_POST, "%s/live/%s/lobby" % [strGame, strCodeOf.uri_encode()], {"info": strInfo, "room": strRoom, "after": intAfter})
+	if not dicAnswer.ok:
+		return dicAnswer
+	var dicData: Dictionary = dicAnswer.data
+	if not (dicData.get("ticket") is String and dicData.get("members") is Array):
+		return {"ok": false, "error": "That is not a NoisyServer."}
+	var arrMembers: Array[Dictionary] = []
+	for varMember: Variant in dicData.members:
+		if varMember is Dictionary and (varMember as Dictionary).get("number") is float and (varMember as Dictionary).get("info") is String:
+			arrMembers.append({"number": int(varMember.number), "name": clean_name(str(varMember.get("name", ""))), "host": varMember.get("host") == true, "info": varMember.info})
+	return {"ok": true, "open": dicData.get("open") == true, "full": dicData.get("full") == true, "yours": dicData.get("yours") == true, "hostName": clean_name(str(dicData.get("hostName", ""))), "members": arrMembers, "ticket": dicData.ticket}
+
+
+## Where to open that WebSocket.
+func live_url(strCodeOf: String, strTicket: String) -> String:
+	return "ws%s/api/%s/live/%s/socket?ticket=%s" % [strUrl.trim_prefix("http"), strGame, strCodeOf.uri_encode(), strTicket.uri_encode()]
+
+
 ## Out of the live room of whoever has this code (see LiveRoom).
 func leave_live(strCodeOf: String) -> Dictionary:
 	return await _ask_as_player(HTTPClient.METHOD_DELETE, "%s/live/%s" % [strGame, strCodeOf.uri_encode()])
