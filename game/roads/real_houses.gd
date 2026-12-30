@@ -29,7 +29,7 @@ const FLT_MOST_CLOSER: float = 15.0
 ## Where it is built up is kept for squares this big (m).
 const FLT_TOWN: float = 25.0
 ## Nothing of a landmark is further from its middle than this (m).
-const FLT_LANDMARK: float = 95.0
+const FLT_LANDMARK: float = 165.0
 ## A roof over pumps no further than this from a petrol station's shop belongs to it, and a car park to a fast food place (m).
 const FLT_CANOPY: float = 60.0
 ## Looked at in one go for clear_roads().
@@ -307,6 +307,19 @@ func is_near(fltX: float, fltZ: float, fltMetres: float) -> bool:
 		for intBox: int in _near(fltX + vc2Beside.x, fltZ + vc2Beside.y):
 			var vc2Off: Vector2 = _inside(intBox, fltX, fltZ).abs() - size(intBox) * 0.5
 			if vc2Off.max(Vector2.ZERO).length() < fltMetres:
+				return true
+	return false
+
+
+## Is there a landmark's wall this near to a place on the map?
+func by_landmark(fltX: float, fltZ: float, fltMetres: float) -> bool:
+	for dicOne: Dictionary in arrLandmarks:
+		var vc2Off: Vector2 = Vector2(fltX, fltZ) - (dicOne.at as Vector2)
+		if vc2Off.length() > FLT_LANDMARK + fltMetres:
+			continue
+		vc2Off = vc2Off.rotated(float(dicOne.turn))
+		for recSolid: Rect2 in LandmarkMesh.solids(str(dicOne.kind)):
+			if recSolid.grow(fltMetres).has_point(vc2Off):
 				return true
 	return false
 

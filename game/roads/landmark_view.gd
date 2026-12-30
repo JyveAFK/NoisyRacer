@@ -51,7 +51,7 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 			_add(CityWorks.new().suspension_bridge(dicOne, vc3Sea), vc3Sea, _matFar, VC2_FADE.y + 200.0)
 			vc2iCount.y += 1
 			continue
-		var objMesh: CastleMesh = CastleMesh.new()
+		var objMesh: WestminsterMesh = WestminsterMesh.new()
 		var arrMesh: Array = objMesh.landmark(str(dicOne.kind), Vector3(vc2At.x, _foot(dicOne), vc2At.y), float(dicOne.turn))
 		if arrMesh.is_empty(): # A newer map file's: this game doesn't know it.
 			continue

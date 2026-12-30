@@ -85,6 +85,9 @@ func _avenue(fltFrom: float, fltTo: float) -> void:
 		for intRow: int in CityLook.ARR_AVENUE.size():
 			for fltSide: float in [-1.0, 1.0]:
 				var fltAt: float = (float(intTree) + 0.5 * float(intRow)) * CityLook.FLT_AVENUE_EVERY
+				var vc3Here: Vector3 = _objRoad.at(fltAt)
+				if _objNet.objPlaces.objReal != null and _objNet.objPlaces.objReal.by_landmark(vc3Here.x, vc3Here.z, CityLook.FLT_OPEN):
+					continue
 				_add(Sort.BROAD, fltSide, fltAt, CityLook.ARR_AVENUE[intRow], 12.0 + 1.6 * _dice(intTree, 80 + intRow * 2 + (1 if fltSide > 0.0 else 0)), 0.0, 0.05)
 
 

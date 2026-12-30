@@ -164,18 +164,24 @@ func _check_landmarks() -> void:
 		if strKind == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.SUSPENSION_BRIDGE]: # (Made to measure, and only to look at.)
 			bolGood = bolGood and not CityWorks.new().suspension_bridge(DIC_BRIDGE, Vector3.ZERO).is_empty()
 			continue
-		bolGood = bolGood and not CastleMesh.new().landmark(strKind, Vector3.ZERO, 0.4).is_empty() and not LandmarkMesh.solids(strKind).is_empty()
+		bolGood = bolGood and not WestminsterMesh.new().landmark(strKind, Vector3.ZERO, 0.4).is_empty() and not LandmarkMesh.solids(strKind).is_empty()
 		for recSolid: Rect2 in LandmarkMesh.solids(strKind):
 			for vc2Corner: Vector2 in [recSolid.position, recSolid.end, Vector2(recSolid.position.x, recSolid.end.y), Vector2(recSolid.end.x, recSolid.position.y)]:
 				bolGood = bolGood and vc2Corner.length() < RealHouses.FLT_LANDMARK
 	_expect(bolGood, "all %d landmarks have a model, and those within reach are solid" % LandmarkMesh.ARR_KINDS.size())
-	_expect(CastleMesh.new().landmark("lighthouse", Vector3.ZERO, 0.0).is_empty(), "one that is not known is left out")
+	_expect(WestminsterMesh.new().landmark("lighthouse", Vector3.ZERO, 0.0).is_empty(), "one that is not known is left out")
 	var objReal: RealHouses = RealHouses.new()
 	objReal.arrLandmarks.append({"kind": "football_ground", "at": Vector2(100.0, 50.0), "turn": PI * 0.5})
 	var cbHit: Callable = func(fltX: float, fltZ: float) -> Vector2: # Seen from its middle, unturned.
 		var vc2At: Vector2 = Vector2(100.0, 50.0) + Vector2(fltX, fltZ).rotated(-PI * 0.5)
 		return objReal.hit(Vector3(vc2At.x, 0.0, vc2At.y), Vector3(vc2At.x, 0.0, vc2At.y), 0.0, 0.3)
 	_expect(cbHit.call(0.0, 0.0) == Vector2.ZERO and cbHit.call(-45.0, 50.0) == Vector2.ZERO and (cbHit.call(0.0, 40.0) as Vector2).is_equal_approx(Vector2(0.0, -1.0).rotated(-PI * 0.5)), "stands are solid, the pitch and the way to it are not")
+	objReal.arrLandmarks = [{"kind": "admiralty_arch", "at": Vector2(100.0, 50.0), "turn": PI * 0.5}]
+	var bolOpen: bool = true
+	for intStep: int in 41:
+		for fltAcross: float in [-7.7, -4.2, 0.0, 4.2, 7.7]:
+			bolOpen = bolOpen and cbHit.call(fltAcross, -10.0 + 0.4 * float(intStep)) == Vector2.ZERO
+	_expect(bolOpen and cbHit.call(5.5, 0.0) != Vector2.ZERO and cbHit.call(-5.5, 0.0) != Vector2.ZERO, "one can ride through Admiralty Arch, but not through its piers")
 
 
 ## A dock with an island in it and one side that is a bank, drawn either way round, among nonsense.

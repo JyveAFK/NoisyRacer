@@ -102,6 +102,9 @@ const FLT_FLAGS: float = 45.0
 ## the middle of the road are left out for them.
 const ARR_AVENUE: Array[float] = [4.8, 11.5]
 const FLT_AVENUE_EVERY: float = 9.0
+## No tree of theirs where the road is so near to a famous building, and no flag so near (m): Admiralty Arch is over the road.
+const FLT_OPEN: float = 22.0
+const FLT_OPEN_FLAGS: float = 9.0
 const FLT_AVENUE: float = 19.0
 const FLT_BRITISH_HIGH: float = 34.0
 ## One window of theirs for about so many metres; road_side.gdshader has it too.
