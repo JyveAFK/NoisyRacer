@@ -24,6 +24,8 @@ const VC2_TIDE: Vector2 = Vector2(-2.5, 1.0)
 ## Out at sea the heights are only a survey's patches of flat water. Under a beach's end they go down this much (m), or
 ## low tide would show them as slabs.
 const FLT_UNDER_TIDE: float = 4.0
+## How far round a castle steep ground is bare rock (m).
+const FLT_CRAG: float = 120.0
 
 var objPlace: PlaceMap = null
 var _intWide: int = 0
@@ -306,6 +308,17 @@ func show_sand(matGround: ShaderMaterial) -> void:
 		_show(matGround, "sand", objPlace.bytSand, Vector2i(objPlace.intSandWide, objPlace.intSandLong), objPlace.fltSandStep)
 	if not objPlace.dicPaved.is_empty():
 		_show(matGround, "paved", objPlace.dicPaved.bytes, Vector2i(int(objPlace.dicPaved.wide), int(objPlace.dicPaved.long)), float(objPlace.dicPaved.step))
+	var vc3Crag: Vector3 = crag()
+	matGround.set_shader_parameter("crag_place", Vector4(vc3Crag.x, vc3Crag.y, vc3Crag.z, 0.0))
+
+
+## The rock that a castle stands on: its middle (x, z) and how far round it steep ground is bare sandstone (m), 0 without one.
+func crag() -> Vector3:
+	for dicOne: Dictionary in objPlace.arrLandmarks:
+		if str(dicOne.kind) == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.CASTLE_MANSION]:
+			var vc2At: Vector2 = dicOne.at
+			return Vector3(vc2At.x, vc2At.y, FLT_CRAG)
+	return Vector3.ZERO
 
 
 func _show(matGround: ShaderMaterial, strWhat: String, bytShares: PackedByteArray, vc2iMany: Vector2i, fltEvery: float) -> void:

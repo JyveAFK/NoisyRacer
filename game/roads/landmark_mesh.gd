@@ -3,13 +3,14 @@ extends RoadSideMesh
 ## Builds what a real place is known by from far off: the bridges its roads go over (RoadLine.vc2Bridges), and the
 ## models of famous buildings, such as the Grimsby Dock Tower. Same material as the rest of the roadside.
 ##
-## Drop it in: you don't; LandmarkView uses it, and LandmarkModels, which adds those that more than one place has.
+## Drop it in: you don't; LandmarkView uses it, and LandmarkModels, which adds those that more than one place has, and
+## CastleMesh, which adds a castle.
 ## For another building of one place alone: a name for it in NoisyMapMaker's landmarks.py, and here its sort in Sort and
 ## ARR_KINDS, what of it is solid in DIC_SOLID, and a part of landmark().
 
 ## In the order of ARR_KINDS, what the map file calls them.
-enum Sort { DOCK_TOWER, WINDMILL, WATER_TOWER, WATER_TOWER_FRAME, SAND_FORT, FOOTBALL_GROUND, TELEPHONE_EXCHANGE, SUSPENSION_BRIDGE }
-const ARR_KINDS: Array[String] = ["dock_tower", "windmill", "water_tower", "water_tower_frame", "sand_fort", "football_ground", "telephone_exchange", "suspension_bridge"]
+enum Sort { DOCK_TOWER, WINDMILL, WATER_TOWER, WATER_TOWER_FRAME, SAND_FORT, FOOTBALL_GROUND, TELEPHONE_EXCHANGE, SUSPENSION_BRIDGE, CASTLE_MANSION, CASTLE_GATEHOUSE }
+const ARR_KINDS: Array[String] = ["dock_tower", "windmill", "water_tower", "water_tower_frame", "sand_fort", "football_ground", "telephone_exchange", "suspension_bridge", "castle_mansion", "castle_gatehouse"]
 ## What of each is solid for the bike, seen from above and from its middle (m).
 const DIC_SOLID: Dictionary[Sort, Array] = {
 	Sort.DOCK_TOWER: [Rect2(-4.7, -4.7, 9.4, 9.4)],
@@ -19,6 +20,8 @@ const DIC_SOLID: Dictionary[Sort, Array] = {
 	Sort.SAND_FORT: [Rect2(-14.0, -14.0, 28.0, 31.0)],
 	Sort.FOOTBALL_GROUND: [Rect2(-35.0, 39.5, 61.5, 19.6), Rect2(-27.3, -54.0, 94.8, 16.8), Rect2(51.4, -37.2, 16.0, 58.7), Rect2(-73.0, -31.2, 17.2, 65.2)],
 	Sort.TELEPHONE_EXCHANGE: [Rect2(-30.4, -27.5, 60.8, 55.0)],
+	Sort.CASTLE_MANSION: [Rect2(-36.4, 0.0, 72.8, 17.6), Rect2(-36.4, -17.0, 21.8, 17.0), Rect2(14.6, -17.0, 21.8, 17.0), Rect2(-15.0, -5.0, 30.0, 5.0)],
+	Sort.CASTLE_GATEHOUSE: [Rect2(-10.6, -8.2, 21.2, 12.8), Rect2(-19.0, -3.4, 38.0, 1.6), Rect2(-2.8, 4.6, 5.6, 12.4)],
 }
 
 const COL_CONCRETE: Color = Color(0.6, 0.59, 0.55)
