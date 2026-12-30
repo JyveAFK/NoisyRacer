@@ -38,6 +38,8 @@ uniform vec4 sand_place = vec4(0.0); // where that picture begins (x, z) and its
 uniform sampler2D paved_map : hint_default_black, filter_linear, repeat_disable; // The same for the paved ground of a big city.
 uniform vec4 paved_place = vec4(0.0);
 uniform vec3 paved_color : source_color = vec3(0.40, 0.395, 0.385);
+uniform vec4 crag_place = vec4(0.0); // The rock of a castle: its middle (x, z) and how far it reaches (m), or 0 without one.
+uniform vec3 crag_color : source_color = vec3(0.60, 0.50, 0.36);
 uniform vec3 beach_color : source_color = vec3(0.76, 0.69, 0.52);
 uniform vec3 rock_color : source_color = vec3(0.33, 0.32, 0.31);
 uniform vec3 forest_color : source_color = vec3(0.09, 0.19, 0.07); // Woods seen from afar.
@@ -187,6 +189,13 @@ void fragment() {
 	vec3 verge_look = mix(mix(source_light(verge_color), source_light(pasture_pale_color) * 0.9, n_mid), mix(source_light(moor_grass_color), source_light(verge_color), 0.4), moor) * (0.7 + 0.6 * n_fine);
 	verge = smoothstep(0.25, 0.75, verge + (n_fine - 0.5) * 0.7);
 	colour = mix(colour, verge_look, verge * 0.85);
+	// Bare sandstone in level beds where the rock under a castle is steep, grass on its ledges.
+	if (crag_place.z > 0.0) {
+		float reach = smoothstep(crag_place.z, crag_place.z * 0.75, distance(xz + world_origin, crag_place.xy));
+		float bed = texture(detail_noise, vec2(world_pos.y / 9.0, n_big * 0.4)).r;
+		vec3 stone = source_light(crag_color) * (0.42 + 0.7 * bed + 0.5 * n_fine);
+		colour = mix(colour, stone, reach * smoothstep(0.13, 0.24, slope + (n_fine - 0.5) * 0.1 + (n_mid - 0.5) * 0.06));
+	}
 	// Real beaches, however high they lie: with an uneven edge, ripples of wetter sand lower down.
 	float sand = 0.0;
 	if (sand_place.z > 0.0) {

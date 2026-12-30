@@ -164,12 +164,12 @@ func _check_landmarks() -> void:
 		if strKind == LandmarkMesh.ARR_KINDS[LandmarkMesh.Sort.SUSPENSION_BRIDGE]: # (Made to measure, and only to look at.)
 			bolGood = bolGood and not CityWorks.new().suspension_bridge(DIC_BRIDGE, Vector3.ZERO).is_empty()
 			continue
-		bolGood = bolGood and not LandmarkModels.new().landmark(strKind, Vector3.ZERO, 0.4).is_empty() and not LandmarkMesh.solids(strKind).is_empty()
+		bolGood = bolGood and not CastleMesh.new().landmark(strKind, Vector3.ZERO, 0.4).is_empty() and not LandmarkMesh.solids(strKind).is_empty()
 		for recSolid: Rect2 in LandmarkMesh.solids(strKind):
 			for vc2Corner: Vector2 in [recSolid.position, recSolid.end, Vector2(recSolid.position.x, recSolid.end.y), Vector2(recSolid.end.x, recSolid.position.y)]:
 				bolGood = bolGood and vc2Corner.length() < RealHouses.FLT_LANDMARK
 	_expect(bolGood, "all %d landmarks have a model, and those within reach are solid" % LandmarkMesh.ARR_KINDS.size())
-	_expect(LandmarkModels.new().landmark("lighthouse", Vector3.ZERO, 0.0).is_empty(), "one that is not known is left out")
+	_expect(CastleMesh.new().landmark("lighthouse", Vector3.ZERO, 0.0).is_empty(), "one that is not known is left out")
 	var objReal: RealHouses = RealHouses.new()
 	objReal.arrLandmarks.append({"kind": "football_ground", "at": Vector2(100.0, 50.0), "turn": PI * 0.5})
 	var cbHit: Callable = func(fltX: float, fltZ: float) -> Vector2: # Seen from its middle, unturned.
