@@ -141,6 +141,8 @@ func _show_top(nodRace: RaceEvent) -> void:
 		_lblGaps.text = "No time to beat yet" if not is_finite(nodRace.objBest.fltTotal) else "Best %s" % RideStats.time_text(nodRace.objBest.fltTotal)
 		if not is_nan(fltBehind):
 			_lblGaps.text = "%s %s your best" % [gap_text(absf(fltBehind)), "behind" if fltBehind > 0.0 else "ahead of"]
+		if Campaign.is_on():
+			_lblGaps.text = "%s      %s" % [_medal_text(nodRace), _lblGaps.text]
 		return
 	var arrOrder: Array[RaceEvent.Rider] = nodRace.order()
 	var intAt: int = arrOrder.find(objYou)
@@ -153,6 +155,15 @@ func _show_top(nodRace: RaceEvent) -> void:
 	if nodRace.fltSlipstream > 0.0 and objYou.nodRides.fltTow > nodRace.fltSlipstream * FLT_TOW_SHOWN:
 		arrGaps.append("In the slipstream")
 	_lblGaps.text = "      ".join(arrGaps)
+
+
+## The best medal there is still time for.
+func _medal_text(nodRace: RaceEvent) -> String:
+	var fltTimes: PackedFloat32Array = Campaign.medal_times(nodRace.objRoute.fltLapTime, nodRace.intLaps, nodRace.objPlayer.bolWet)
+	var enmStill: Campaign.Medal = Campaign.medal_for_time(nodRace.objPlayer.time(), fltTimes)
+	if enmStill == Campaign.Medal.NONE:
+		return "Too late for a medal"
+	return "%s until %s" % [Campaign.ARR_MEDAL_NAMES[enmStill], RideStats.time_text(fltTimes[int(Campaign.Medal.GOLD) - int(enmStill)])]
 
 
 func _gap(fltSeconds: float) -> String:

@@ -20,6 +20,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	GameSettings.bolUnlockAll = true # Every vehicle, whatever was earned: tools/campaign_check.gd looks after that.
 	var intOther: int = 2
 	var bolAll: bool = true
 	var bolEvents: bool = true
@@ -551,7 +552,7 @@ func _check_menus(intOther: int) -> void:
 	resIsland.bolMapWasSaved = true
 	resIsland.objRoads.bolWasSaved = true
 	nodLoading._on_stage(2, 3, "")
-	_expect(bolSilent and nodLoading._lblNote.text == "Saved files found and loaded: island 1 and its roads", "a saved island is announced, a new one is not")
+	_expect(bolSilent and nodLoading._lblNote.text == "Saved files found and loaded: Isle of Merrin and its roads", "a saved island is announced, a new one is not")
 	resIsland.bolMapWasSaved = arrWas[0]
 	resIsland.objRoads.bolWasSaved = arrWas[1]
 	nodLoading._lblNote.text = ""

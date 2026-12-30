@@ -24,14 +24,15 @@ static func is_named(intSeed: int) -> bool:
 
 static func title_of(intSeed: int) -> String:
 	var varName: Variant = _names().get_value("names", str(intSeed), "")
-	return varName if varName is String and not (varName as String).is_empty() else "Island %d" % intSeed
+	# ("Island 5" is what one without a name was saved as before they had names of their own.)
+	return varName if varName is String and not (varName as String).is_empty() and varName != "Island %d" % intSeed else IslandNames.of(intSeed)
 
 
-## Gives an island a name, so that it stays in the list. An empty one makes it "Island N".
+## Gives an island a name, so that it stays in the list. An empty one gives it the one from its seed.
 static func keep(intSeed: int, strName: String) -> void:
 	var strClean: String = strName.strip_escapes().strip_edges().left(INT_LONGEST_NAME)
 	var cfgNames: ConfigFile = _names()
-	cfgNames.set_value("names", str(intSeed), strClean if not strClean.is_empty() else "Island %d" % intSeed)
+	cfgNames.set_value("names", str(intSeed), strClean if not strClean.is_empty() else IslandNames.of(intSeed))
 	cfgNames.save(strFile)
 	PlaceMap.keep(true)
 

@@ -1,7 +1,7 @@
 class_name TitleMenu
 extends Control
 ## The title card. It keeps the map, bike and kind of ride of last time, so that Start is mostly all there is to press: the map with "Change map"
-## beside it, the kind of ride (practice, a time trial, a race or a free ride), the route, laps with or without pit stops, how good the
+## beside it, the campaign (CampaignMenu) in the corner, the kind of ride (practice, a time trial, a race or a free ride), the route, laps with or without pit stops, how good the
 ## rivals are, bike, time of day, season and weather. Start loads whatever that needs first, and then starts by itself; the line under it says
 ## so. The map with the picked route shows in the corner. Every choice is saved when it is made.
 ##
@@ -19,6 +19,8 @@ signal route_changed
 ## Free ride or a route.
 signal free_changed
 signal options_changed
+## An event of the campaign: it is in GameSettings already.
+signal campaign_pressed
 
 const FLT_WIDE: float = 660.0
 const FLT_HIGH: float = 840.0
@@ -36,6 +38,8 @@ const STR_RIVALS: String = "Against computer riders"
 const STR_GEAR: String = "<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='3.2'/><circle cx='12' cy='12' r='7'/><path d='M12 1.8V5M12 19v3.2M1.8 12H5M19 12h3.2M4.8 4.8L7 7M17 17l2.2 2.2M4.8 19.2L7 17M17 7l2.2-2.2'/></svg>"
 
 var nodMain: Main
+## Opens on the campaign's card.
+var bolCampaign: bool = false
 
 var _pnlCard: PanelContainer
 var _nodOptions: OptionsMenu
@@ -45,6 +49,8 @@ var _nodShare: ShareMenu
 var _btnShare: Button
 var _nodMaps: MapsMenu
 var _nodBuild: BuildMenu
+var _nodCampaign: CampaignMenu
+var _btnCampaign: Button
 var _btnMaps: Button
 var _picMap: MapPicture
 var _lblMap: Label
@@ -89,7 +95,13 @@ func _ready() -> void:
 	boxCard.add_theme_constant_override("separation", 12)
 	_pnlCard.custom_minimum_size = Vector2(FLT_WIDE, FLT_HIGH) # (Always as high, so that Start stays where it is.)
 	_pnlCard.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 48)
-	boxCard.add_child(Ui.title(str(ProjectSettings.get_setting("application/config/name")), 46))
+	var lblName: Label = Ui.text(str(ProjectSettings.get_setting("application/config/name")), 46)
+	lblName.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btnCampaign = Ui.main_button("Campaign", _show_campaign, 56.0)
+	_btnCampaign.size_flags_horizontal = Control.SIZE_FILL
+	_btnCampaign.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_btnCampaign.tooltip_text = "A year of racing: win medals to open bikes and rewards"
+	boxCard.add_child(Ui.side_by_side([lblName, _btnCampaign]))
 	boxCard.add_child(_map_block())
 
 	var grpKinds: ButtonGroup = ButtonGroup.new()
@@ -201,6 +213,8 @@ func _ready() -> void:
 	nodMain.nodLive.changed.connect(_on_live)
 	_show_choices()
 	_btnRide.grab_focus.call_deferred()
+	if bolCampaign:
+		_show_campaign.call_deferred()
 
 
 ## A row whose label is narrower than on the other cards.
@@ -318,7 +332,9 @@ func _make_cards() -> void:
 	_nodMaps = MapsMenu.new()
 	_nodMaps.nodServer = nodMain.nodShare.nodServer
 	_nodBuild = BuildMenu.new()
-	for ctlOther: Control in [_nodOptions, _nodAbout, _nodShare, _nodMaps, _nodBuild] as Array[Control]:
+	_nodCampaign = CampaignMenu.new()
+	_nodCampaign.nodMain = nodMain
+	for ctlOther: Control in [_nodOptions, _nodAbout, _nodShare, _nodMaps, _nodBuild, _nodCampaign] as Array[Control]:
 		ctlOther.visible = false
 		add_child(ctlOther)
 	_nodOptions.changed.connect(func() -> void: options_changed.emit())
@@ -326,6 +342,8 @@ func _make_cards() -> void:
 	_nodAbout.closed.connect(_hide.bind(_nodAbout))
 	_nodShare.closed.connect(_hide.bind(_nodShare))
 	_nodMaps.closed.connect(_hide.bind(_nodMaps))
+	_nodCampaign.closed.connect(_hide.bind(_nodCampaign))
+	_nodCampaign.start_pressed.connect(func() -> void: campaign_pressed.emit())
 	_nodMaps.used.connect(_use_map)
 	_nodMaps.build_pressed.connect(func() -> void:
 		_nodMaps.leave()
@@ -444,6 +462,7 @@ func _show_choices() -> void:
 	_arrKinds[RaceEvent.Kind.RACE].text = "Race of %d" % (nodMain.nodRace.arrNames.size() + 1) if not nodMain.nodLive.is_on() else "Race friends"
 	_arrKinds[RaceEvent.Kind.RACE].tooltip_text = STR_RIVALS if not nodMain.nodLive.is_on() else "Against the friends in your ride, from one grid"
 	_rowBike.visible = bolRide
+	Ui.show_locks(_optBike)
 	_btnLook.visible = bolRide
 
 	var strTitle: String = str(_dicInfo.title)
@@ -573,7 +592,7 @@ func _on_ride() -> void:
 
 ## The options, Friends, the maps or the About page are up, in place of the title card.
 func in_card() -> bool:
-	return _nodOptions.visible or _nodAbout.visible or _nodShare.visible or _nodMaps.visible or _nodBuild.visible
+	return _nodOptions.visible or _nodAbout.visible or _nodShare.visible or _nodMaps.visible or _nodBuild.visible or _nodCampaign.visible
 
 
 func _show_own(bolOn: bool) -> void:
@@ -586,12 +605,17 @@ func _show_own(bolOn: bool) -> void:
 func _hide(ctlOther: Control) -> void:
 	ctlOther.visible = false
 	_show_own(true)
-	({_nodAbout: _btnAbout, _nodShare: _btnShare}.get(ctlOther, _btnRide) as Button).grab_focus()
+	({_nodAbout: _btnAbout, _nodShare: _btnShare, _nodCampaign: _btnCampaign}.get(ctlOther, _btnRide) as Button).grab_focus()
 
 
 func _show_share() -> void:
 	_show_own(false)
 	_nodShare.open()
+
+
+func _show_campaign() -> void:
+	_show_own(false)
+	_nodCampaign.open()
 
 
 func _show_maps() -> void:
@@ -611,6 +635,11 @@ func _show_options() -> void:
 
 func _hide_options() -> void:
 	_hide(_nodOptions)
+	if not Campaign.is_open(GameSettings.intBike): # (It was only there while every vehicle was.)
+		Campaign.mind_locks()
+		_optBike.select(GameSettings.ARR_BIKE_ORDER.find(GameSettings.intBike))
+		GameSettings.save_settings()
+		bike_changed.emit()
 	_pnlGear.refresh()
 	_show_choices()
 
@@ -632,5 +661,7 @@ func _unhandled_input(evInput: InputEvent) -> void:
 		_hide_options()
 	elif _nodAbout.visible:
 		_hide(_nodAbout)
+	elif _nodCampaign.visible:
+		_nodCampaign.close()
 	else:
 		_hide(_nodShare)

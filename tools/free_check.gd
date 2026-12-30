@@ -26,6 +26,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	GameSettings.bolUnlockAll = true # Every vehicle, whatever was earned: tools/campaign_check.gd looks after that.
 	var strFile: String = ""
 	var strPart: String = ""
 	var fltSeconds: float = 120.0

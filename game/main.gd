@@ -99,6 +99,8 @@ var bolPlaying: bool = false
 ## scene goes.
 enum After { TITLE, RIDE, LOOK }
 static var enmAfter: After = After.TITLE
+## The title screen opens on the campaign's card: an event of it was ridden just before.
+var _bolToCampaign: bool = false
 
 ## The title or pause menu on screen, if there is one.
 var _ctlMenu: Control = null
@@ -138,6 +140,7 @@ func _enter_tree() -> void:
 		_use_place()
 		return
 	GameSettings.setup(web_start())
+	Campaign.mind_locks()
 	enmSeason = GameSettings.season()
 	_use_season()
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
@@ -417,6 +420,8 @@ func ride_behind_friend() -> bool:
 ## To the land, route, season, weather and light of a friend who rides live (LiveRide.read_about()), loading it if need be, and back
 ## to the title card, or with bolRide straight on to ride: behind them if they are on a free ride. Gives back "" or why it can't be done.
 func join_friend(dicAbout: Dictionary, bolRide: bool = false) -> String:
+	var bolCampaign: bool = Campaign.is_on()
+	Campaign.leave()
 	var strWrong: String = LiveRide.take(dicAbout)
 	if not strWrong.is_empty():
 		return strWrong
@@ -425,6 +430,8 @@ func join_friend(dicAbout: Dictionary, bolRide: bool = false) -> String:
 		get_tree().paused = false # (A map can have come while the pause card was up.)
 		get_tree().reload_current_scene()
 		return ""
+	if bolCampaign: # (Back on the player's own bike.)
+		BikeSetup.put_on(nodBike, GameSettings.intBike as MotorbikeController.Class)
 	set_free(GameSettings.bolFree)
 	use_options()
 	use_time()
@@ -460,7 +467,7 @@ func _unhandled_key_input(evInput: InputEvent) -> void:
 	elif evKey.physical_keycode == KEY_N and not nodRace.is_on():
 		choose_route(intRoute + 1)
 	elif evKey.physical_keycode == KEY_F and nodBike.objRoute != null and nodRace.enmState != RaceEvent.State.FINISHED:
-		nodBike.fltHelp = RoadBike.next_help(nodBike.fltHelp)
+		nodBike.fltHelp = RoadBike.next_help(nodBike.fltHelp) if not Campaign.is_on() else Campaign.next_help()
 		if bolShowTitle:
 			GameSettings.fltHelp = nodBike.fltHelp
 			GameSettings.save_settings()
@@ -493,8 +500,16 @@ func _open_title() -> void:
 	if _go_straight_on(): # (They were not heard of yet when the roads were there.)
 		return
 	LiveRide.bolStraightOn = false
+	Campaign.mind_locks()
+	if nodBike.enmClass != GameSettings.intBike:
+		_use_choices()
 	var ctlTitle: TitleMenu = TitleMenu.new()
 	ctlTitle.nodMain = self
+	ctlTitle.bolCampaign = _bolToCampaign
+	_bolToCampaign = false
+	ctlTitle.campaign_pressed.connect(func() -> void:
+		_use_choices()
+		leave_title(After.RIDE))
 	ctlTitle.ride_pressed.connect(leave_title.bind(After.RIDE))
 	ctlTitle.look_pressed.connect(leave_title.bind(After.LOOK))
 	ctlTitle.time_changed.connect(use_time)
@@ -506,6 +521,18 @@ func _open_title() -> void:
 	ctlTitle.free_changed.connect(func() -> void: set_free(GameSettings.bolFree))
 	ctlTitle.options_changed.connect(use_options)
 	_show_menu(ctlTitle)
+
+
+## Everything in GameSettings about what to ride changed at once: the bike, its help, the route, the weather and the light follow, as far as
+## that goes without loading.
+func _use_choices() -> void:
+	BikeSetup.put_on(nodBike, GameSettings.intBike as MotorbikeController.Class)
+	use_options()
+	use_time()
+	if needs_loading():
+		return
+	bolFree = GameSettings.bolFree
+	choose_wanted()
 
 
 ## From the title card on the bike, or to the fly camera. Loads what that needs first; then it goes on by itself.
@@ -555,14 +582,18 @@ func _know_map() -> void:
 ## bolFromStart.
 func start_ride(bolFromStart: bool = false) -> void:
 	LiveRide.bolStraightOn = false
+	_count_left()
 	_start_playing()
 	nodRide.stop()
 	nodRace.stop()
+	if Campaign.is_on():
+		Campaign.try_again()
+		nodBike.fltHelp = GameSettings.fltHelp
 	var bolBehind: bool = not bolFromStart and ride_behind_friend()
 	if not bolBehind:
 		ride_bike(true)
 	if not bolFree:
-		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals, GameSettings.bolStops, nodLive.new_race() if nodLive.is_on() else null)
+		nodRace.prepare(GameSettings.intEvent as RaceEvent.Kind, GameSettings.intLaps, GameSettings.fltRivals, GameSettings.bolStops, nodLive.new_race() if nodLive.is_on() and not Campaign.is_on() else null)
 	nodPits.show_for(nodRace.objRoute if nodRace.bolStops else null)
 	_use_ghosts()
 	nodBike.set_process(false)
@@ -604,6 +635,8 @@ func _use_ghosts() -> void:
 func _on_finished() -> void:
 	if not bolShowTitle:
 		return
+	if Campaign.is_on(): # (Now, as the player may leave before the results.)
+		Campaign.record(nodRace)
 	var intEvent: int = nodRace.intEvent
 	await get_tree().create_timer(RaceHud.FLT_FLAG_TIME, false).timeout
 	if intEvent != nodRace.intEvent or nodRace.enmState != RaceEvent.State.FINISHED:
@@ -616,9 +649,20 @@ func _on_finished() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## An event of the campaign that is given up on the way counts as a try.
+func _count_left() -> void:
+	if Campaign.is_on() and nodRace.enmState == RaceEvent.State.RUNNING and nodRace.objPlayer.progress() > RaceEvent.FLT_NOTE:
+		Campaign.count_left()
+
+
 func _leave_for_title() -> void:
+	_count_left()
 	_show_menu(null)
 	_to_title()
+	if Campaign.is_on():
+		Campaign.leave()
+		_bolToCampaign = true
+		_use_choices()
 	nodLoading.cover()
 
 

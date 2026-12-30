@@ -24,6 +24,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	GameSettings.bolUnlockAll = true # Every vehicle, whatever was earned: tools/campaign_check.gd looks after that.
 	var strFrom: String = ""
 	for strArg: String in OS.get_cmdline_user_args():
 		if strArg.begins_with("--file="):

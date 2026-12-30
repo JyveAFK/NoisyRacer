@@ -18,6 +18,8 @@ const FLT_LABEL: float = 118.0
 const FLT_SWATCH: float = 34.0
 ## After a dial was moved it waits so long for the next move before the lap is worked out again (s).
 const FLT_WAIT: float = 0.35
+## The helmet's place in BikeSetup.ARR_PARTS.
+const INT_HELMET: int = 2
 ## How fast the bike turns round (radians/s).
 const FLT_TURNS: float = 0.5
 
@@ -33,6 +35,7 @@ var _arrDialNames: Array[Label] = []     # filled in for the class by refresh()
 var _arrDialAbout: Array[Label] = []
 var _arrRows: Array[Array] = []          # for each part, its buttons in the order of BikeSetup.ARR_COLOURS
 var _arrOwn: Array[ColorPickerButton] = []
+var _btnWinner: Button                   # the helmet that is won in the campaign, there once it is
 var _btnPlain: Button
 var _btnLevel: Button
 var _arrDials: Array[HSlider] = []
@@ -112,6 +115,8 @@ func refresh() -> void:
 			_arrOwn[intPart].color = arrNow[intPart]
 			for intColour: int in _arrRows[intPart].size():
 				(_arrRows[intPart][intColour] as Button).set_pressed_no_signal(_same(arrNow[intPart], BikeSetup.ARR_COLOURS[intColour]))
+	_btnWinner.visible = Campaign.has_white_helmet()
+	_btnWinner.set_pressed_no_signal(BikeSetup.helmet(GameSettings.intBike) == HelmetFinish.Kind.WHITE)
 	_btnPlain.disabled = not BikeSetup.dicPaint.has(GameSettings.intBike)
 	_btnLevel.disabled = not BikeSetup.dicDials.has(GameSettings.intBike)
 	_bolFilling = false
@@ -178,9 +183,10 @@ func _show_bike() -> void:
 		if _nodModel is GrandPrixModel or _nodModel is StockCarModel: # or longer.
 			fltFits = 0.5
 		_nodStage.scale = Vector3.ONE * fltFits
-		return
-	_nodModel.arrPaint = BikeSetup.paint(_intShown)
-	_nodModel.show_class(_intShown)
+	else:
+		_nodModel.arrPaint = BikeSetup.paint(_intShown)
+		_nodModel.show_class(_intShown)
+	HelmetFinish.wear(_nodModel, BikeSetup.helmet(_intShown))
 
 
 func _process(fltDelta: float) -> void:
@@ -249,6 +255,13 @@ func _colour_row(intPart: int) -> Control:
 	btnOwn.color_changed.connect(func(colNew: Color) -> void: _paint(intPart, colNew))
 	_arrOwn.append(btnOwn)
 	boxColours.add_child(btnOwn)
+	if intPart == INT_HELMET:
+		_btnWinner = Ui.pick_button("Winner's", null, _wear_winner, FLT_SWATCH)
+		_btnWinner.custom_minimum_size.x = 110.0
+		_btnWinner.size_flags_horizontal = Control.SIZE_FILL
+		_btnWinner.add_theme_font_size_override("font_size", 16)
+		_btnWinner.tooltip_text = "Pearl white with a winner's stripe, for winning a race in the campaign"
+		boxColours.add_child(_btnWinner)
 	return _row(BikeSetup.ARR_PARTS[intPart], boxColours)
 
 
@@ -277,12 +290,24 @@ func _paint(intPart: int, colNew: Color) -> void:
 	var arrNow: Array[Color] = _nodModel.colours()
 	arrNow[intPart] = colNew
 	BikeSetup.dicPaint[GameSettings.intBike] = arrNow
+	if intPart == INT_HELMET:
+		BikeSetup.dicHelmets.erase(GameSettings.intBike)
 	_tell_painted()
+
+
+## The helmet that was won. Pressed again it is a plain white one.
+func _wear_winner() -> void:
+	var bolOn: bool = _btnWinner.button_pressed
+	_paint(INT_HELMET, HelmetFinish.COL_WHITE)
+	if bolOn:
+		BikeSetup.dicHelmets[GameSettings.intBike] = HelmetFinish.Kind.WHITE
+		_tell_painted()
 
 
 ## The colours this class comes with.
 func _plain() -> void:
 	BikeSetup.dicPaint.erase(GameSettings.intBike)
+	BikeSetup.dicHelmets.erase(GameSettings.intBike)
 	_tell_painted()
 	_btnShut.grab_focus() # (The button can't be pressed now.)
 

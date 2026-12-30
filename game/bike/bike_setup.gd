@@ -102,6 +102,8 @@ const INT_STEPS: int = 5
 ## The colours of each class that has its own, all four of them, and its dials, -1 to 1. A class that is not there is as it comes.
 static var dicPaint: Dictionary[int, Array] = {}
 static var dicDials: Dictionary[int, PackedFloat32Array] = {}
+## The classes whose rider wears a helmet that was won (HelmetFinish.Kind). Its colour is in dicPaint too, for friends to see.
+static var dicHelmets: Dictionary[int, int] = {}
 
 
 ## Its four colours, or none if it has those it comes with.
@@ -109,6 +111,11 @@ static func paint(intClass: int) -> Array[Color]:
 	var arrOut: Array[Color] = []
 	arrOut.assign(dicPaint.get(intClass, []))
 	return arrOut
+
+
+## The helmet that was won, if they wear it and it is still theirs.
+static func helmet(intClass: int) -> HelmetFinish.Kind:
+	return HelmetFinish.Kind.WHITE if Campaign.has_white_helmet() and dicHelmets.get(intClass, 0) == HelmetFinish.Kind.WHITE else HelmetFinish.Kind.NONE
 
 
 static func dial(intClass: int, intDial: int) -> float:
@@ -160,6 +167,7 @@ static func put_on(nodBike: MotorbikeController, enmClass: MotorbikeController.C
 	nodBike.arrPaint = paint(enmClass)
 	nodBike.dicTune = times(enmClass)
 	nodBike.set_class(enmClass)
+	HelmetFinish.wear(nodBike.nodModel, helmet(enmClass))
 
 
 # ---------------------------------------------------------------- the settings file and the network
@@ -167,6 +175,8 @@ static func put_on(nodBike: MotorbikeController, enmClass: MotorbikeController.C
 static func store(cfgFile: ConfigFile) -> void:
 	for intClass: int in dicPaint:
 		cfgFile.set_value("bike_colours", _key(intClass), colours_text(paint(intClass)))
+	for intClass: int in dicHelmets:
+		cfgFile.set_value("bike_helmets", _key(intClass), dicHelmets[intClass])
 	for intClass: int in dicDials:
 		cfgFile.set_value("bike_tuning", _key(intClass), Array(dicDials[intClass]))
 
@@ -175,10 +185,13 @@ static func store(cfgFile: ConfigFile) -> void:
 static func load_from(cfgFile: ConfigFile) -> void:
 	dicPaint.clear()
 	dicDials.clear()
+	dicHelmets.clear()
 	for intClass: int in MotorbikeController.ARR_CLASS_NAMES.size():
 		var arrPaint: Array[Color] = read_colours(cfgFile.get_value("bike_colours", _key(intClass), []))
 		if not arrPaint.is_empty():
 			dicPaint[intClass] = arrPaint
+		if is_same(cfgFile.get_value("bike_helmets", _key(intClass), 0), int(HelmetFinish.Kind.WHITE)):
+			dicHelmets[intClass] = HelmetFinish.Kind.WHITE
 		var varDials: Variant = cfgFile.get_value("bike_tuning", _key(intClass), [])
 		if not varDials is Array:
 			continue
