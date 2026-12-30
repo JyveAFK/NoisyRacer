@@ -24,6 +24,8 @@ var strFault: String = ""
 var strName: String = ""
 ## Such as "Cleethorpes, England": shown with the credits.
 var strBasedOn: String = ""
+## Where the middle of the map is (degrees north and east), or INF in a file that doesn't say.
+var vc2Earth: Vector2 = Vector2.INF
 var strWarning: String = ""
 var arrCredits: Array[String] = []
 ## The look of the land: "" for a British one, or see CityLook.
@@ -73,6 +75,14 @@ var dicStreets: Dictionary = {}
 var intStreets: PackedInt32Array = PackedInt32Array()
 ## The file has them, read or not.
 var bolHasStreets: bool = false
+
+
+## Is this place in Great Britain, Northern Ireland or on the Isle of Man? Roughly: a box round them, without the corners that
+## are France or the Republic of Ireland.
+func is_british() -> bool:
+	if not vc2Earth.is_finite() or vc2Earth.x < 49.8 or vc2Earth.x > 61.0 or vc2Earth.y < -8.2 or vc2Earth.y > 1.8:
+		return false
+	return not (vc2Earth.x < 51.0 and vc2Earth.y > 1.3) and not (vc2Earth.x > 51.0 and vc2Earth.x < 54.0 and vc2Earth.y < -6.0)
 
 
 ## The names of the map files there are.
@@ -190,6 +200,8 @@ func _read(strPath: String, bolStreets: bool) -> String:
 	strName = str(dicAbout.get("name", title_of(strPath.get_file())))
 	strBasedOn = str(dicAbout.get("based_on", strName))
 	strLook = str(dicAbout.get("look", ""))
+	if dicAbout.has("lat") and dicAbout.has("lon"):
+		vc2Earth = Vector2(_number(dicAbout, "lat"), _number(dicAbout, "lon"))
 	strWarning = str(dicAbout.get("warning", ""))
 	if dicAbout.get("credits") is Array:
 		for varLine: Variant in dicAbout.credits:

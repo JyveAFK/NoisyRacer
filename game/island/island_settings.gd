@@ -25,7 +25,7 @@ signal map_progress(fltDone: float)
 ## Raise this when the code below gives a different island for the same settings.
 const INT_VERSION: int = 2
 ## Settings that change nothing in the saved map, so changing them doesn't make it again.
-const ARR_NOT_IN_MAP: Array[String] = ["bolSaveMap", "tree_line", "snow_line", "fltBumps", "fltWoodScale", "fltWoodCover", "fltFlagsNear", "fltFlagsApart", "fltFlagsStraight", "fltFlagsEvery"]
+const ARR_NOT_IN_MAP: Array[String] = ["bolSaveMap", "tree_line", "snow_line", "fltBumps", "fltWoodScale", "fltWoodCover", "fltFlagsNear", "fltFlagsApart", "fltFlagsStraight", "fltFlagsEvery", "intPhoneBoxOneIn", "fltPhoneBoxApart"]
 ## Height of the sea bed away from the coast (m).
 const FLT_SEA_BED: float = -60.0
 ## No tree stands closer than this to the middle of a road (m).
@@ -94,6 +94,12 @@ const FLT_SHELF: float = 1500.0
 ## Elsewhere only on a straight of at least this length (m), and at least so far from any others.
 @export var fltFlagsStraight: float = 200.0
 @export var fltFlagsEvery: float = 900.0
+
+@export_group("Telephone boxes")
+## In the towns and villages of real British places: one in so many side streets has a red telephone box (0: none), and no
+## two are nearer to each other than this (m).
+@export var intPhoneBoxOneIn: int = 4
+@export var fltPhoneBoxApart: float = 300.0
 
 @export_group("Saved map")
 ## Keep the finished map in user://maps and load it next time.
@@ -192,6 +198,11 @@ func real_houses() -> RealHouses:
 ## The bus stops of a real place, as PlaceMap.arrStops has them.
 func real_stops() -> Array[Dictionary]:
 	return []
+
+
+## Do red telephone boxes stand here? (RoadPlaces)
+func has_phone_boxes() -> bool:
+	return false
 
 
 ## The railway of a real place, as its map file has it, or empty: RailNet reads it.

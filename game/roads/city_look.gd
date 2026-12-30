@@ -1,22 +1,26 @@
 class_name CityLook
 extends RefCounted
 ## The look of a big city, for map files that ask for it: a Japanese one by the water ("look": "tokyo"), or a town by the
-## Mediterranean ("riviera"), with plaster in warm colours, awnings over its shops and tiled roofs. It says what their
-## buildings and signs look like, and which of the two is on. CityMesh builds the towers, CityWorks the expressways and the
-## big bridge; the roads' own classes ask bolOn for the Japanese white lines, stop writing, mast arms and so on.
+## Mediterranean ("riviera"), with plaster in warm colours, awnings over its shops and tiled roofs, or the middle of a
+## British one ("london"), with plain fronts of stone, stucco and brick, and the roads, signs and markings of every other
+## British map. It says what their buildings and signs look like, and which of the three is on. CityMesh builds
+## the towers, CityWorks the expressways and the big bridge; the roads' own classes ask bolOn for the Japanese white
+## lines, stop writing, mast arms and so on.
 ##
 ## Drop it in: RoadNet.fetch() calls use() before anything is built. All words are everyday ones or made up: no real
 ## brands. They are in city_signs.png, which tools/make_city_signs.py draws.
 
-## Is the land being shown the Japanese city, the Mediterranean town, or either of them?
+## Is the land being shown the Japanese city, the Mediterranean town, the British city, or any of them?
 static var bolOn: bool = false
 static var bolRiviera: bool = false
+static var bolBritish: bool = false
 static var bolCity: bool = false
 ## Where the crossing is that people walk over from corner to corner too (x, z), if there is one.
 static var vc2Scramble: Vector2 = Vector2.INF
 
 const STR_LOOK: String = "tokyo"
 const STR_RIVIERA: String = "riviera"
+const STR_BRITISH: String = "london"
 const STR_SIGNS: String = "res://game/roads/city_signs.png"
 
 ## How a sign is shown. The whole part of UV.x says it: see "SIGN" in road_side.gdshader.
@@ -32,6 +36,8 @@ const DIC_PLACES: Dictionary[String, int] = {"Daiba": 24, "Ariake": 25, "Toyosu"
 ## Wide pavements, with a rail near the kerb (m from the tarmac's edge).
 const FLT_PATH: float = 3.2
 const FLT_RAIL: float = 1.0
+## Where the lamps of the British city stand (m from the tarmac's edge).
+const FLT_LAMPS: float = 0.6
 ## Trees of the map stay this far from the middle of a road (m).
 const FLT_TREES: float = 5.6
 ## A zebra crossing before traffic lights: how long its bars are, how wide each and the gap to the next, and from its middle
@@ -64,6 +70,12 @@ const ARR_PANELS: Array[Color] = [Color(0.8, 0.1, 0.12), Color(0.08, 0.25, 0.62)
 const ARR_PLASTER: Array[Color] = [Color(0.93, 0.87, 0.72), Color(0.9, 0.74, 0.5), Color(0.9, 0.66, 0.53), Color(0.94, 0.92, 0.87), Color(0.95, 0.88, 0.62), Color(0.86, 0.78, 0.68), Color(0.93, 0.79, 0.7), Color(0.88, 0.84, 0.76)]
 const ARR_TILES: Array[Color] = [Color(0.68, 0.33, 0.2), Color(0.62, 0.3, 0.19), Color(0.72, 0.4, 0.26), Color(0.6, 0.35, 0.24)]
 const ARR_AWNINGS: Array[Color] = [Color(0.7, 0.12, 0.12), Color(0.1, 0.3, 0.2), Color(0.88, 0.85, 0.76), Color(0.1, 0.2, 0.42), Color(0.85, 0.55, 0.12)]
+## The same in the British city: Portland stone, stucco, sandstone, and red, brown and yellow brick. A "tower" in
+## the map file that is higher than FLT_BRITISH_HIGH (m) is of glass, as in the other city.
+const ARR_BRITISH: Array[Color] = [Color(0.8, 0.78, 0.72), Color(0.86, 0.83, 0.75), Color(0.74, 0.71, 0.64), Color(0.58, 0.33, 0.26), Color(0.66, 0.56, 0.42), Color(0.78, 0.76, 0.71), Color(0.5, 0.36, 0.29), Color(0.72, 0.65, 0.54)]
+const FLT_BRITISH_HIGH: float = 34.0
+## One window of theirs for about so many metres; road_side.gdshader has it too.
+const FLT_SASH: float = 2.8
 ## What a flat roof looks like: gravel and tar, or pale tiles.
 const COL_FLAT_TOP: Color = Color(0.42, 0.43, 0.43)
 const COL_TERRACE: Color = Color(0.62, 0.52, 0.43)
@@ -75,7 +87,8 @@ static func use(resLand: IslandSettings) -> void:
 	var strLook: String = (resLand as PlaceSettings).objPlace.strLook if resLand is PlaceSettings else ""
 	bolOn = strLook == STR_LOOK
 	bolRiviera = strLook == STR_RIVIERA
-	bolCity = bolOn or bolRiviera
+	bolBritish = strLook == STR_BRITISH
+	bolCity = bolOn or bolRiviera or bolBritish
 	vc2Scramble = Vector2.INF
 
 
@@ -108,5 +121,7 @@ static func wall(intKind: RealHouses.Kind, intDice: int) -> Color:
 		arrFrom = ARR_HALLS
 	if bolRiviera:
 		arrFrom = ARR_PLASTER
+	elif bolBritish and intKind != RealHouses.Kind.TOWER:
+		arrFrom = ARR_BRITISH
 	var colWall: Color = arrFrom[intDice % arrFrom.size()]
 	return Color8(colWall.r8 - ((intDice >> 3) & 15), colWall.g8 - ((intDice >> 7) & 15), colWall.b8 - ((intDice >> 11) & 15))

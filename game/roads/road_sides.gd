@@ -242,7 +242,7 @@ func runs_in(intRoad: int, intList: int) -> PackedInt32Array:
 ## Looks at the land every FLT_LOOK metres, then lets every stretch too short to notice join the one
 ## before it.
 func _split(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, arrNodes: Array[Dictionary]) -> Array[Dictionary]:
-	if CityLook.bolOn:
+	if CityLook.bolOn or CityLook.bolBritish:
 		return _city_split(objRoad)
 	var intLooks: int = maxi(ceili(objRoad.length() / FLT_LOOK), 1)
 	var intKinds: PackedInt32Array = PackedInt32Array()
@@ -368,15 +368,22 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 					arrNew.append(_run(Part.PATH, 0.0, CityLook.FLT_PATH, FLT_PATH_HIGH, false))
 					arrNew.append(_run(Part.RAILING, CityLook.FLT_RAIL, 0.14, 0.85))
 					arrNew.append(_run(Part.LAMPS, CityLook.FLT_RAIL + 0.35, 0.2, 9.0, false))
+				elif CityLook.bolBritish: # Wide pavements too, with the lamps by the kerb, and no garden walls.
+					arrNew.append(_run(Part.PATH, 0.0, CityLook.FLT_PATH, FLT_PATH_HIGH, false))
+					if bolPath:
+						arrNew.append(_run(Part.LAMPS, CityLook.FLT_LAMPS, 0.2, 7.5, false))
 				else:
 					arrNew.append(_run(Part.PATH, 0.0, 2.0, FLT_PATH_HIGH, false))
 				if CityLook.bolOn:
 					pass
+				elif CityLook.bolBritish:
+					if _is_by_river(resIsland, vc3Middle, vc2Right * fltSide):
+						arrNew.append(_run(Part.RAILING, CityLook.FLT_PATH + 0.1, 0.3, 1.15))
 				elif bolSea and fltSide == fltSeaSide:
 					arrNew.append(_run(Part.RAILING, 2.1, 0.3, 1.15))
 				else:
 					arrNew.append(_run(Part.WALL, 2.05, 0.3, 0.95))
-				if bolPath and not CityLook.bolOn:
+				if bolPath and not CityLook.bolOn and not CityLook.bolBritish:
 					arrNew.append(_run(Part.LAMPS, 1.7, 0.2, 7.0, false))
 			Kind.VILLAGE:
 				if bolPath:
@@ -425,6 +432,14 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 				_keep(objRun)
 			else:
 				_keep_round_rocks(objRoad, objRun)
+
+
+## Is there water just beyond the pavement on this side of a British city's street?
+static func _is_by_river(resIsland: IslandSettings, vc3At: Vector3, vc2Out: Vector2) -> bool:
+	for fltOut: float in [16.0, 24.0, 32.0]:
+		if resIsland.natural_height(vc3At.x + vc2Out.x * fltOut, vc3At.z + vc2Out.y * fltOut) < resIsland.sea_level:
+			return true
+	return false
 
 
 ## A racetrack's kerbs and barriers, on both sides (TrackSides).
