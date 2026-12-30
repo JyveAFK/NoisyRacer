@@ -18,6 +18,8 @@ const COL_POLE: Color = Color(0.55, 0.56, 0.57)
 const COL_BUS: Color = Color(0.05, 0.3, 0.42)
 const COL_SHELTER: Color = Color(0.13, 0.15, 0.17)
 const COL_PHONE_BOX: Color = Color(0.62, 0.02, 0.025)
+const COL_FLAG_BALL: Color = Color(0.85, 0.62, 0.15)
+const VC2_FLAG: Vector2 = Vector2(3.4, 1.7)
 const COL_PHONE_LIGHT: Color = Color(1.0, 0.86, 0.6)
 const COL_PANE: Color = Color(0.6, 0.7, 0.73)
 const ARR_DOORS: Array[Color] = [Color(0.5, 0.09, 0.08), Color(0.1, 0.24, 0.4), Color(0.1, 0.3, 0.18), Color(0.12, 0.12, 0.13), Color(0.85, 0.65, 0.18), Color(0.35, 0.2, 0.12)]
@@ -67,6 +69,8 @@ func _extras(fltFrom: float, fltTo: float) -> void:
 				_direction(objPlace)
 			RoadPlaces.Sort.PHONE_BOX:
 				_phone_box(objPlace)
+			RoadPlaces.Sort.FLAG:
+				_flag(objPlace)
 	_colTint = Color.BLACK
 
 
@@ -502,6 +506,28 @@ func _flat(trnAt: Transform3D, vc3Centre: Vector3, vc2Corners: Array[Vector2]) -
 	for vc2At: Vector2 in vc2Corners:
 		arrAt.append(trnAt * (vc3Centre + Vector3(vc2At.x, vc2At.y, 0.034)))
 	_quad(arrAt[0], arrAt[1], arrAt[2], arrAt[3], Vector2.ZERO, Vector2.ONE, Stuff.RENDER, false, Vector3.ZERO, trnAt.basis.z)
+
+
+## A Union Flag on a white pole with a gold ball, out over the road and a little along it. The shader paints it and has it
+## wave: UV.x is 0 at the pole.
+func _flag(objPlace: RoadPlaces.Place) -> void:
+	var trnAt: Transform3D = _frame(objPlace)
+	var fltHigh: float = objPlace.vc3Size.y
+	_block(trnAt, Vector3(0.0, 0.2, 0.0), Vector3(0.36, 0.5, 0.36), Stuff.RENDER, COL_BOARD)
+	_block(trnAt, Vector3(0.0, fltHigh * 0.5, 0.0), Vector3(0.11, fltHigh, 0.11), Stuff.RENDER, COL_BOARD)
+	_block(trnAt, Vector3(0.0, fltHigh + 0.1, 0.0), Vector3(0.24, 0.24, 0.24), Stuff.RENDER, COL_FLAG_BALL)
+	var vc3Way: Vector3 = (_place(objPlace.fltSide, objPlace.fltAlong + 1.0, objPlace.fltOut - 1.6, 0.0) - _place(objPlace.fltSide, objPlace.fltAlong, objPlace.fltOut, 0.0)) * Vector3(1.0, 0.0, 1.0)
+	vc3Way = vc3Way.normalized()
+	var vc3Foot: Vector3 = trnAt * Vector3(0.0, fltHigh - 0.1 - VC2_FLAG.y, 0.0) + vc3Way * 0.05
+	var vc3Up: Vector3 = Vector3(0.0, VC2_FLAG.y, 0.0)
+	_colTint = Color.BLACK
+	for intPart: int in 6:
+		var fltFrom: float = float(intPart) / 6.0
+		var fltTo: float = float(intPart + 1) / 6.0
+		var vc3A: Vector3 = vc3Foot + vc3Way * VC2_FLAG.x * fltFrom
+		var vc3B: Vector3 = vc3Foot + vc3Way * VC2_FLAG.x * fltTo
+		for bolBack: bool in [false, true]: # (Its last bit of UV.x stays below the next whole number.)
+			_quad(vc3A, vc3B, vc3B + vc3Up, vc3A + vc3Up, Vector2(float(CityLook.Sign.FLAG) + fltFrom * 0.99, 0.0), Vector2(float(CityLook.Sign.FLAG) + fltTo * 0.99, 1.0), Stuff.SIGN, bolBack)
 
 
 ## Little flags on a line over the road.

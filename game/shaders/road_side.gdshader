@@ -51,6 +51,7 @@ varying float sun_shade;
 varying float dark; // In a tunnel: how little of the daylight is left.
 varying flat int stuff;
 varying flat vec3 tint_raw; // The colour of its own that this face has (from RENDER on).
+varying flat float storeys; // Of a British block far off: above so many are its slates.
 
 // What a great screen shows (at from its upper left corner, 0 to 1): a made-up advert, another every few seconds.
 vec3 moving_picture(vec2 at, float own) {
@@ -76,6 +77,11 @@ vec3 moving_picture(vec2 at, float own) {
 void vertex() {
 	stuff = int(COLOR.r * 32.0 + 0.5);
 	tint_raw = COLOR.gba;
+	storeys = 1000.0;
+	if (stuff == 23 && UV.x >= 5.0) { // A flag waves, more the further it is from its pole. Both its faces go the same way.
+		float along = UV.x - 5.0;
+		VERTEX += NORMAL * sign(dot(NORMAL, vec3(0.31, 0.0, 0.95))) * sin(along * 7.0 - TIME * 4.5 + VERTEX.x + VERTEX.z * 0.7) * 0.3 * along;
+	}
 	if (unit_blocks) {
 		vec3 big = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 		if (NORMAL.y > 0.5) {
@@ -90,9 +96,10 @@ void vertex() {
 				stuff = 22;
 			} else if (stuff == 29) { // (Whole windows and storeys, as CityMesh.sashes() counts them.)
 				float wide = mod(side, 2.0) < 0.5 ? big.x : big.z;
-				float high = big.y - block_foot;
+				float high = big.y - block_foot - (mod(round(tint_raw.g * 255.0), 2.0) > 0.5 ? 3.0 : 0.0);
+				storeys = max(floor(high / 3.6 + 0.5), 1.0);
 				UV.x = side * 256.0 + (along / wide + 0.5) * max(floor(wide / 2.8 + 0.5), 1.0);
-				UV.y = (VERTEX.y * big.y - block_foot) / high * max(floor(high / 3.6 + 0.5), 1.0);
+				UV.y = (VERTEX.y * big.y - block_foot) / high * storeys;
 			}
 		}
 	}
@@ -149,6 +156,66 @@ float rows(float at, float half_wide) {
 	float pixel = fwidth(at) + 0.0001;
 	float here = smoothstep(half_wide + pixel, half_wide - pixel, abs(fract(at) - 0.5));
 	return mix(here, min(half_wide * 2.0, 1.0), smoothstep(0.35, 0.9, pixel));
+}
+
+// The wall of a British city's building: x counts windows of about 2.8 m, y storeys of about 3.6 m. front is CityLook.Front.
+vec3 british_front(vec2 at, vec2 seed, vec3 wall, int front, inout float rough, inout float lit_window) {
+	if (at.y < 0.0) {
+		return wall * 0.7;
+	}
+	vec2 number = floor(at);
+	vec2 in_cell = fract(at);
+	vec2 pixel = fwidth(at) + 0.0001;
+	float close = smoothstep(0.12, 0.03, max(pixel.x, pixel.y)); // What is too small further off.
+	bool ground = number.y < 0.5;
+	bool first = number.y > 0.5 && number.y < 1.5;
+	vec3 trim = front == 2 ? vec3(0.62, 0.59, 0.5) : min(wall * 1.12, vec3(0.9));
+	if (front == 2) { // Brick, with painted stucco or stone below in some.
+		if (ground && hash_at(seed + 2.0) > 0.5) {
+			wall = vec3(0.68, 0.65, 0.56);
+		} else {
+			vec2 brick = stones(at * vec2(2.8, 3.6), vec2(0.23, 0.077));
+			wall = mix(wall * (0.82 + 0.32 * brick.y), vec3(0.4, 0.37, 0.32), 0.35 * brick.x * close);
+		}
+	}
+	if (front != 2 && ground) { // Deep lines between the courses.
+		wall *= 1.0 - 0.3 * (1.0 - rows(at.y * 7.0, 0.45)) * close;
+	}
+	// A band over the ground floor, and its shade.
+	float band = smoothstep(pixel.y, 0.0, abs(at.y - 1.0) - 0.035);
+	wall = mix(wall, trim, band);
+	wall *= 1.0 - 0.3 * smoothstep(0.035 + pixel.y, 0.0, abs(at.y - 0.93));
+	vec2 window = front == 0 ? vec2(0.2, 0.29) : (front == 1 ? vec2(0.19, first ? 0.36 : 0.27) : vec2(0.18, 0.27));
+	vec2 off = in_cell - vec2(0.5, front == 1 && first ? 0.46 : 0.53);
+	vec2 far_off = abs(off);
+	// The stone round it, or over it in brick, and the sill below.
+	vec2 round_it = window + vec2(0.055, 0.045);
+	float surround = smoothstep(round_it.x + pixel.x, round_it.x - pixel.x, far_off.x) * smoothstep(round_it.y + pixel.y, round_it.y - pixel.y, far_off.y);
+	float over = front == 2 ? step(window.y, off.y) : 1.0;
+	float sill = smoothstep(window.x + 0.08 + pixel.x, window.x + 0.08 - pixel.x, far_off.x) * smoothstep(0.018 + pixel.y, 0.018 - pixel.y, abs(off.y + window.y + 0.03));
+	vec3 colour = mix(wall, trim, max(surround * over, sill));
+	colour *= 1.0 - 0.35 * close * smoothstep(window.x + 0.08 + pixel.x, window.x + 0.08 - pixel.x, far_off.x) * smoothstep(0.02 + pixel.y, 0.0, abs(off.y + window.y + 0.072));
+	// White sashes: one bar down and two across, the one in the middle thicker.
+	float opening = smoothstep(window.x + pixel.x, window.x - pixel.x, far_off.x) * smoothstep(window.y + pixel.y, window.y - pixel.y, far_off.y);
+	vec2 frame = window - vec2(0.022, 0.017);
+	float glass = smoothstep(frame.x + pixel.x, frame.x - pixel.x, far_off.x) * smoothstep(frame.y + pixel.y, frame.y - pixel.y, far_off.y);
+	float bars = max(smoothstep(0.008 + pixel.x, 0.008, far_off.x), max(smoothstep(0.012 + pixel.y, 0.012, far_off.y), 0.8 * smoothstep(0.006 + pixel.y, 0.006, abs(far_off.y - window.y * 0.5))));
+	glass *= 1.0 - bars * close;
+	float own = hash_at(number + seed + vec2(3.0, 17.0));
+	vec3 pane = mix(vec3(0.025, 0.03, 0.035), vec3(0.17, 0.21, 0.25), in_cell.y * (0.3 + 0.7 * own));
+	pane = mix(pane, vec3(0.5, 0.46, 0.4), step(0.55, own) * smoothstep(0.1, 0.14, far_off.x) * 0.6 * close);
+	pane *= 1.0 - 0.6 * smoothstep(window.y * 0.65, window.y, off.y); // The wall is thick.
+	lit_window = glass * step(0.5, hash_at(number + seed + vec2(11.0, 5.0))) * (0.5 + 0.5 * own);
+	colour = mix(colour, vec3(0.72, 0.72, 0.69), opening);
+	colour = mix(colour, pane, glass);
+	rough = mix(rough, 0.25, glass);
+	if (front == 1 && first && hash_at(seed + 9.0) > 0.25) { // A balcony right along, with black iron railings.
+		float iron = max(rows(at.x * 13.0, 0.14), smoothstep(0.012 + pixel.y, 0.012, abs(in_cell.y - 0.28)));
+		float here = step(in_cell.y, 0.29);
+		colour = mix(colour, vec3(0.02), iron * here * 0.9);
+		lit_window *= 1.0 - iron * here;
+	}
+	return colour;
 }
 
 // The walls of a city's towers. at is metres from the middle of the wall, and storeys. What a building's windows are like
@@ -336,13 +403,31 @@ void fragment() {
 		vec3 number = round(tint_raw * 255.0);
 		float far = smoothstep(0.3, 0.8, max(fwidth(UV.x), fwidth(UV.y)));
 		vec3 wall = tint * (0.88 + 0.2 * fine);
-		colour = mix(house_front(UV + (UV.y < 0.0 ? vec2(0.0) : vec2(number.r + number.g * 7.0, number.b)), wall, rough, lit_window), mix(wall, vec3(0.19, 0.2, 0.21), 0.26), far);
+		colour = mix(british_front(UV, vec2(number.r + number.g * 7.0, number.b), wall, int(number.b) & 3, rough, lit_window), mix(wall, vec3(0.19, 0.2, 0.21), 0.26), far);
 		lit_window = mix(lit_window, 0.08, far);
+		if (UV.y > storeys) { // Its roof, far off. Near by it has a real one.
+			colour = pow(vec3(0.3, 0.32, 0.36), vec3(2.2)) * (0.85 + 0.3 * mid);
+			lit_window = 0.0;
+		}
 	} else if (stuff == 23) { // Signs: CityLook.Sign is the whole part of UV.x.
 		int mode = int(floor(UV.x));
 		vec3 film = mode == 4 ? moving_picture(vec2(fract(UV.x), UV.y), tint_raw.r * 255.0) : vec3(0.0);
 		float ink = texture(signs, vec2(fract(UV.x), UV.y)).r;
-		if (mode == 1) { // Neon.
+		if (mode == 5) { // The Union Flag, 60 wide and 30 high: at is from its middle.
+			vec2 at = vec2((UV.x - 5.0) / 0.99 - 0.5, UV.y - 0.5) * vec2(60.0, 30.0);
+			float down = (at.y + at.x * 0.5) * 0.8944; // From the diagonal that comes down from the pole, and from the other.
+			float rise = (at.y - at.x * 0.5) * 0.8944;
+			vec3 red = vec3(0.56, 0.008, 0.03);
+			colour = vec3(0.0, 0.017, 0.14);
+			colour = min(abs(down), abs(rise)) < 3.0 ? vec3(0.82) : colour;
+			// (The red ones are not in the middle of the white: always the half further on, against the clock.)
+			colour = (down * sign(at.x) > 0.0 && abs(down) < 2.0) || (rise * sign(at.x) > 0.0 && abs(rise) < 2.0) ? red : colour;
+			float cross_off = min(abs(at.x), abs(at.y));
+			colour = cross_off < 5.0 ? vec3(0.82) : colour;
+			colour = cross_off < 3.0 ? red : colour;
+			colour *= 0.88 + 0.12 * sin((UV.x - 5.0) * 7.0 - TIME * 4.5 + 1.2);
+			glow = colour * 0.1 * lamps_lit;
+		} else if (mode == 1) { // Neon.
 			colour = mix(vec3(0.02, 0.02, 0.025), tint, ink);
 			glow = tint * ink * mix(0.5, 3.4, lamps_lit) + tint * 0.05 * lamps_lit;
 		} else if (mode == 4) { // A great screen: bright by day too.

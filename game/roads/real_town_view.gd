@@ -187,6 +187,8 @@ func _build(vc3iKey: Vector3i) -> void:
 					if not objHouses.is_on_tunnel(intBox): # (No street goes past those.)
 						CityMesh.find_shown(objHouse, objGround)
 					(arrCity if vc3iKey.z == 1 else arrAll).append(objHouse)
+					if vc3iKey.z == 0 and BritishMesh.is_british(objHouse) and objHouse.intShown >= 0:
+						arrTrimmed.append(objHouse)
 					continue
 				arrAll.append(objHouse)
 				var objTower: RoadPlaces.House = RoadKindMesh.far_tower(objHouse) if vc3iKey.z == 1 else null
@@ -201,8 +203,8 @@ func _build(vc3iKey: Vector3i) -> void:
 	if vc3iKey.z == 1:
 		dicDone["buffers"] = [_blocks(arrAll, vc3Middle, true), _blocks(arrAll, vc3Middle, false), CityMesh.far_blocks(arrCity, vc3Middle)]
 	else:
-		var objTrimmings: CityMesh = CityMesh.new()
-		dicDone["arrays"] = [CityMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
+		var objTrimmings: CityMesh = BritishMesh.new()
+		dicDone["arrays"] = [BritishMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
 		dicDone["words"] = objTrimmings.arrWords
 	_mtxDone.lock()
 	_arrDone.append(dicDone)

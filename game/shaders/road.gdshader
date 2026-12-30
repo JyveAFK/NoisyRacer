@@ -1,7 +1,7 @@
 shader_type spatial;
 // The tarmac and its paint. UV.x is metres across from the middle, UV.y metres along the road;
 // COLOR says what is there: r how worn it is, g the middle line (RoadPaint.Middle over 4), b 1 where people
-// live, a 1 where it is painted at all (junctions have their lines on top: road_marks.gdshader).
+// live (0.25 and 0.75 instead of 0 and 1 on a red road), a 1 where it is painted at all (junctions have their lines on top: road_marks.gdshader).
 
 #include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
 #include "res://addons/noise_terrain/shaders/clouds.gdshaderinc"
@@ -14,6 +14,8 @@ shader_type spatial;
 
 uniform vec3 tarmac_color : source_color = vec3(0.20, 0.20, 0.21);
 uniform vec3 worn_color : source_color = vec3(0.29, 0.285, 0.28);
+uniform vec3 red_color : source_color = vec3(0.44, 0.17, 0.145);
+uniform vec3 red_worn_color : source_color = vec3(0.5, 0.25, 0.22);
 uniform vec3 paint_color : source_color = vec3(0.86, 0.86, 0.83);
 uniform vec3 yellow_color : source_color = vec3(0.86, 0.66, 0.10);
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -58,7 +60,8 @@ void fragment() {
 	if (dual) {
 		track = smoothstep(0.55, 0.15, abs(abs(abs(from_grass - half_width) - half_width * 0.5) - 0.75));
 	}
-	vec3 colour = mix(source_light(tarmac_color), source_light(worn_color), clamp(0.15 + (track * 0.45 + (patches - 0.5) * 1.3) * COLOR.r, 0.0, 1.0));
+	bool red = abs(COLOR.b - 0.5) < 0.35;
+	vec3 colour = mix(source_light(red ? red_color : tarmac_color), source_light(red ? red_worn_color : worn_color), clamp(0.15 + (track * 0.45 + (patches - 0.5) * 1.3) * COLOR.r, 0.0, 1.0));
 	colour *= 0.82 + 0.36 * grain;
 	float to_end = UV2.y > 0.0 ? ending - UV2.y : 1000.0;
 	float from_edge = min(half_width + UV2.x - abs(across), to_end); // So the lines go round its end.

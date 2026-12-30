@@ -611,7 +611,12 @@ func _check_british(strPath: String) -> void:
 		var arrOld: Array[int] = _box(-50.0, -175.0, 12.0, 12.0)
 		arrOld[3] = 9600 << 16
 		arrOld[4] = RealHouses.Kind.APARTMENTS
+		var bolLondon: bool = str(dicOne.get("look", "")) == CityLook.STR_BRITISH
+		var strBefore: String = str(dicCourse.roads[0].name)
+		if bolLondon:
+			dicCourse.roads[0].name = CityLook.ARR_RED[0]
 		_write(strPath, _about().merged({"course": dicCourse}).merged(dicOne), _heights(), PackedInt32Array(arrTall + arrLow + arrOld))
+		dicCourse.roads[0].name = strBefore
 		var resPlace: PlaceSettings = PlaceSettings.make((load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings, PlaceMap.open(strPath))
 		await resPlace.prepare()
 		var objNet: RoadNet = resPlace.objRoads
@@ -636,10 +641,62 @@ func _check_british(strPath: String) -> void:
 			var objTall: RoadPlaces.House = objReal.house(0, resPlace.height)
 			var objLow: RoadPlaces.House = objReal.house(1, resPlace.height)
 			_expect(CityMesh.stuff(objTall.intKind, false) == RoadSideMesh.Stuff.TOWER and CityMesh.stuff(objLow.intKind, true) == RoadSideMesh.Stuff.SASH and CityMesh.stuff(objReal.house(2, resPlace.height).intKind, false) == RoadSideMesh.Stuff.SASH, "with glass only on high modern ones")
+			_check_red_road(objNet, resPlace)
+			_check_fronts(objLow)
 			_expect(CityMesh.sashes(20.0, 18.0) == Vector2(7.0, 5.0) and CityMesh.sashes(0.5, 1.0) == Vector2.ONE, "and whole windows on the rest")
 			_expect(objNet.objSides.kind_at(0, 400.0) == RoadSides.Kind.TOWN, "all of it is a town")
 	CityLook.use(IslandSettings.new())
 	_expect(not CityLook.bolBritish and not CityLook.bolCity, "and other land has not got that look")
+
+
+## The Mall: a red surface, flags to hit on both sides, and trees in rows.
+func _check_red_road(objNet: RoadNet, resPlace: PlaceSettings) -> void:
+	var objRoad: RoadLine = objNet.arrRoads[0]
+	var intSides: Vector2i = Vector2i.ZERO
+	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
+		if objPlace.intSort == RoadPlaces.Sort.FLAG:
+			_expect(CityLook.is_red(objNet.arrRoads[objPlace.intRoad].strName) and objPlace.vc3Size.x > 0.0, "a flag by the red road alone, solid")
+			intSides += Vector2i.RIGHT if objPlace.fltSide < 0.0 else Vector2i.DOWN
+	_expect(intSides.x > 2 and intSides.y > 2, "%s flags on its two sides" % intSides)
+	for intRoad: int in [0, 2]:
+		var bytBuiltUp: PackedByteArray = RoadView.built_up(objNet, intRoad)
+		var bytMiddles: PackedByteArray = PackedByteArray()
+		bytMiddles.resize(bytBuiltUp.size())
+		var arrStrip: Array = RoadView.strip(objNet.arrRoads[intRoad], 0, 20, bytBuiltUp, bytMiddles, 0.0, 60.0, Vector3.ZERO)
+		var fltBlue: float = (arrStrip[Mesh.ARRAY_COLOR] as PackedColorArray)[0].b
+		_expect((absf(fltBlue - 0.5) < 0.35) == (intRoad == 0), "%s is %s" % [objNet.arrRoads[intRoad].strName, "red" if intRoad == 0 else "not red"])
+	var objTrees: RoadSideTrees = RoadSideTrees.new()
+	objTrees.plant(objNet, resPlace, 0, 100.0, 300.0)
+	_expect((objTrees.arrPlaces[RoadSideTrees.Sort.BROAD] as Array).size() > 40, "%d trees along 200 m of it" % (objTrees.arrPlaces[RoadSideTrees.Sort.BROAD] as Array).size())
+	_expect(objRoad.strName == CityLook.ARR_RED[0], "and it has its name")
+
+
+## What the shader reads from a colour is still there once it is in a mesh, and all kinds of fronts are used.
+func _check_fronts(objLow: RoadPlaces.House) -> void:
+	var intMany: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
+	for intDice: int in range(0, 0x10000, 97):
+		var colWall: Color = CityLook.british_wall(intDice, intDice * 7 & 0xffff, Vector2(12.0, 16.0))
+		intMany[CityLook.front(colWall)] += 1
+		intMany[3] += int(CityLook.has_slates(colWall))
+	_expect(intMany[0] > 50 and intMany[1] > 50 and intMany[2] > 50 and intMany[3] > 200, "fronts of stone, stucco and brick, and slate roofs: %s" % intMany)
+	_expect(not CityLook.has_slates(CityLook.british_wall(5, 5, Vector2(4.0, 16.0))) and not CityLook.has_slates(CityLook.british_wall(5, 5, Vector2(12.0, 50.0))), "but no slates on narrow or very high ones")
+	for intStyle: int in 3:
+		objLow.colWall = Color8(200, 180 | 1, 160 | intStyle)
+		objLow.intShown = 0
+		var arrShell: Array = BritishMesh.new().shells([objLow] as Array[RoadPlaces.House], Vector3.ZERO)
+		var colFirst: Color = (arrShell[Mesh.ARRAY_COLOR] as PackedColorArray)[0]
+		_expect(CityLook.front(Color(colFirst.g, colFirst.b, colFirst.a)) == intStyle and CityLook.has_slates(Color(colFirst.g, colFirst.b, colFirst.a)), "front %d is still known in its mesh" % intStyle)
+		var fltTop: float = -INF
+		for vc3Corner: Vector3 in arrShell[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+			fltTop = maxf(fltTop, vc3Corner.y - objLow.trnAt.origin.y)
+		_expect(fltTop >= objLow.vc3Size.y and fltTop < objLow.vc3Size.y + 2.5, "its roof is %.1f m up, its height %.1f" % [fltTop, objLow.vc3Size.y])
+	CityLook.dicShops = {}
+	var intDoors: int = (BritishMesh.new().trimmings([objLow] as Array[RoadPlaces.House], Vector3.ZERO)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var vc3Front: Vector3 = CityMesh.side(objLow, 0).origin
+	CityLook.dicShops[Vector2i((Vector2(vc3Front.x, vc3Front.z) / CityLook.FLT_SHOP_SQUARE).floor())] = true
+	objLow.intDice = 1 << 7
+	var intShops: int = (BritishMesh.new().trimmings([objLow] as Array[RoadPlaces.House], Vector3.ZERO)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	_expect(intDoors > 0 and intShops > 0 and intDoors != intShops, "front doors, and shops in a street that has them")
 
 
 static func _painted(objJunction: RoadJunction, objNet: RoadNet) -> int:

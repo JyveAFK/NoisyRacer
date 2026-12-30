@@ -237,6 +237,15 @@ func runs_in(intRoad: int, intList: int) -> PackedInt32Array:
 	return arrLists[intList] if intList >= 0 and intList < arrLists.size() else PackedInt32Array()
 
 
+## Is there a pavement on this side here?
+func is_paved(intRoad: int, fltSide: float, fltAlong: float) -> bool:
+	for intRun: int in runs_in(intRoad, floori(fltAlong / FLT_LIST)):
+		var objRun: Run = arrRuns[intRun]
+		if objRun.intPart == Part.PATH and objRun.fltSide == fltSide and fltAlong > objRun.fltFrom and fltAlong < objRun.fltTo:
+			return true
+	return false
+
+
 # ---------------------------------------------------------------- where the kinds go
 
 ## Looks at the land every FLT_LOOK metres, then lets every stretch too short to notice join the one

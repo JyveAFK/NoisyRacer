@@ -133,6 +133,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 	if bolSparse:
 		fltCuts = _sparse(objRoad, fltCuts, bytBuiltUp, bytMiddles, fltStart + FLT_WEAR, fltEnd - FLT_WEAR)
 	var colLast: Color = Color.TRANSPARENT
+	var bolRed: bool = CityLook.is_red(objRoad.strName)
 	for intCut: int in fltCuts.size():
 		var fltAt: float = fltCuts[intCut]
 		var fltHalf: float = objRoad.half(fltAt)
@@ -144,7 +145,7 @@ static func strip(objRoad: RoadLine, intFrom: int, intTo: int, bytBuiltUp: Packe
 		var colNext: Color = colLast
 		if intCut < fltCuts.size() - 1:
 			var intHere: int = floori((fltAt + fltCuts[intCut + 1]) * 0.5 / objRoad.fltStep)
-			colNext = Color(0.0, float(bytMiddles[intHere]) / float(RoadPaint.INT_MIDDLES), float(bytBuiltUp[intHere]))
+			colNext = Color(0.0, float(bytMiddles[intHere]) / float(RoadPaint.INT_MIDDLES), float(bytBuiltUp[intHere]) if not bolRed else 0.25 + 0.5 * float(bytBuiltUp[intHere]))
 		var arrRows: Array[Color] = [colNext]
 		if intCut > 0 and colNext != colLast:
 			arrRows = [colLast, colNext]
@@ -226,7 +227,7 @@ static func tarmac(objJunction: RoadJunction, vc3Middle: Vector3) -> Array:
 	for intVertex: int in vc3Vertices.size():
 		vc3Normals.append(Vector3.UP)
 		vc2Uvs.append(Vector2(RoadNet.FLT_HALF_WIDTH * 0.5, vc3Vertices[intVertex].x))
-		colPaint.append(Color(0.0, 0.0, 0.0, 0.0))
+		colPaint.append(Color(0.0, 0.0, 0.25 if objJunction.bolRed else 0.0, 0.0))
 		vc3Vertices[intVertex] += vc3Node - vc3Middle
 	return _arrays(vc3Vertices, vc3Normals, vc2Uvs, colPaint, intIndices, vc2Wider)
 

@@ -72,6 +72,8 @@ var bolBuiltUp: bool = false
 var fltPath: float = FLT_KERB
 ## With a pavement behind its kerbs: in a town or village, and round every large roundabout.
 var bolPaved: bool = false
+## Is its main road one with a red surface (CityLook.is_red())?
+var bolRed: bool = false
 var intRound: Round = Round.NONE
 ## A large roundabout: from its middle to the outer edge of its tarmac, to the kerb round the middle, and to
 ## the wall behind that (m).
@@ -145,6 +147,7 @@ func setup(objNet: RoadNet, intAt: int) -> void:
 		fltReserves.append(fltApart if fltApart >= RoadWidths.FLT_LEAST_RESERVE - 0.001 else 0.0)
 	bolTrack = arrEnds.all(func(dicEnd: Dictionary) -> bool: return objNet.arrRoads[int(dicEnd.road)].bolTrack)
 	_find_main(objNet)
+	bolRed = not arrEnds.is_empty() and CityLook.is_red(objNet.arrRoads[int(arrEnds[intMainA].road)].strName) and CityLook.is_red(objNet.arrRoads[int(arrEnds[intMainB].road)].strName)
 	var objRoad: RoadLine = objNet.arrRoads[int(arrEnds[0].road)]
 	var intKind: RoadSides.Kind = objNet.objSides.kind_at(int(arrEnds[0].road), 0.0 if bool(arrEnds[0].start) else objRoad.length())
 	bolBuiltUp = RoadSides.is_built_up(intKind)

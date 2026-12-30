@@ -455,7 +455,12 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	objHouse.bolMain = dicNames.has(intBox) or objHouse.intKind in [Kind.COTTAGE, Kind.GABLEHOUSE]
 	objHouse.strName = dicNames.get(intBox, "")
 	if CityMesh.is_city(objHouse.intKind):
-		CityMesh.dress(objHouse)
+		var intMain: int = intBox
+		if CityLook.bolBritish: # All parts of a building are of the same stone.
+			while intMain > 0 and is_wing(intMain):
+				intMain -= 1
+			objHouse.intDice = dice(intMain)
+		CityMesh.dress(objHouse, hash(Vector2i((middle(intMain) / CityLook.FLT_ALIKE).floor())) & 0xffff)
 	elif RoadKindMesh.is_special(objHouse.intKind):
 		RoadKindMesh.dress(objHouse)
 	return objHouse
