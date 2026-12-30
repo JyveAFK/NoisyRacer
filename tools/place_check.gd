@@ -29,8 +29,7 @@ func _run() -> void:
 				intSeeds.append(int(strSeed))
 	for intSeed: int in intSeeds:
 		print("[place_check] seed %d" % intSeed)
-		var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
-		resIsland.seed = intSeed
+		var resIsland: IslandSettings = IslandBuilder.settings_for(intSeed)
 		await resIsland.prepare()
 		_check_houses(resIsland)
 		_check_shapes(resIsland.objRoads)
@@ -220,14 +219,21 @@ func _check_signs(objNet: RoadNet) -> void:
 	for objPlace: RoadPlaces.Place in objNet.objPlaces.arrPlaces:
 		if objPlace.intSort in [RoadPlaces.Sort.STOP, RoadPlaces.Sort.SHELTER]:
 			bolLeft = bolLeft and objPlace.fltSide == -float(objPlace.intFacing) and RoadSides.is_built_up(objNet.objSides.kind_at(objPlace.intRoad, objPlace.fltAlong))
-	_expect(bolLeft and intSorts[RoadPlaces.Sort.STOP] == 14 and intSorts[RoadPlaces.Sort.SHELTER] == 8, "%d bus stops, a pair in each of 7 towns and villages, %d with a shelter" % [intSorts[RoadPlaces.Sort.STOP], intSorts[RoadPlaces.Sort.SHELTER]])
+	var intTowns: int = 0
+	var intVillages: int = 0
+	for dicNode: Dictionary in objNet.arrNodes:
+		if not dicNode.has("trunk") and (not dicNode.has("end") or RoadSides.is_place(dicNode)):
+			intTowns += 1 if str(dicNode.name).contains("town") or str(dicNode.name).contains("port") else 0
+			intVillages += 1 if str(dicNode.name).contains("village") else 0
+	_expect(bolLeft and intTowns > 0 and intSorts[RoadPlaces.Sort.STOP] == (intTowns + intVillages) * 2 and intSorts[RoadPlaces.Sort.SHELTER] == intTowns * 2, "%d bus stops, a pair in each of %d towns and villages, %d with a shelter" % [intSorts[RoadPlaces.Sort.STOP], intTowns + intVillages, intSorts[RoadPlaces.Sort.SHELTER]])
 	var dicNames: Dictionary = {}
 	for dicCorner: Dictionary in objNet.objPlaces.arrCorners:
 		dicNames[dicCorner.name] = true
 	_expect(dicNames.size() == objNet.objPlaces.arrCorners.size() and dicNames.size() > 10, "%d named corners, all different" % dicNames.size())
 	for objRoute: RoadRoute in objNet.every_route():
 		var arrCorners: Array[Dictionary] = objNet.objPlaces.corners_on(objRoute)
-		_expect(arrCorners.size() >= 3, "%s: %d named corners" % [objRoute.strName, arrCorners.size()])
+		_expect(arrCorners.size() >= (1 if objRoute.strName.begins_with("Island lap") else 3), # (That is half bridge.)
+				 "%s: %d named corners" % [objRoute.strName, arrCorners.size()])
 		if OS.get_cmdline_user_args().has("--list"):
 			for dicCorner: Dictionary in arrCorners:
 				print("[place_check]     %5.1f  %s" % [float(dicCorner.at) / ViewHud.FLT_MILE, dicCorner.name])

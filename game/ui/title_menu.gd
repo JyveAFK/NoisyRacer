@@ -362,10 +362,12 @@ func _use_map(strFile: String, intSeed: int, intRoute: int) -> void:
 	GameSettings.strPlace = strFile
 	if strFile.is_empty():
 		GameSettings.intSeed = intSeed
-	if intRoute >= 0 and strFile.is_empty():
+	if intRoute >= 0 and not GameSettings.has_named_routes():
 		GameSettings.intRoute = intRoute # (All islands have the same ones.)
 	elif intRoute >= 0:
-		var dicPicked: Dictionary = MapInfo.of_place(strFile)
+		var dicPicked: Dictionary = MapInfo.of_place(strFile) if not strFile.is_empty() else MapInfo.of_island(intSeed)
+		if dicPicked.is_empty() and strFile.is_empty(): # A lake that nobody has made yet.
+			dicPicked = MapInfo.bare_island(intSeed)
 		if not dicPicked.is_empty() and intRoute < (dicPicked.routes as Array).size():
 			GameSettings.strPlaceRoute = str(dicPicked.routes[intRoute].name)
 	GameSettings.save_settings()
@@ -388,7 +390,7 @@ func _on_kind(intKind: int) -> void:
 
 
 func _on_route(intPick: int) -> void:
-	if GameSettings.strPlace.is_empty():
+	if not GameSettings.has_named_routes():
 		GameSettings.intRoute = intPick
 	else:
 		GameSettings.strPlaceRoute = str(_arrRoutes[intPick].name)
@@ -540,7 +542,7 @@ func _list_routes(bolLoad: bool) -> void:
 	else:
 		for dicRoute: Dictionary in _dicInfo.routes:
 			_arrRoutes.append({"name": str(dicRoute.name), "miles": float(dicRoute.miles) if not GameSettings.bolFree else 0.0})
-	var intPicked: int = GameSettings.intRoute if bolIsland else maxi(_arrRoutes.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == GameSettings.strPlaceRoute), 0)
+	var intPicked: int = GameSettings.intRoute if not GameSettings.has_named_routes() else maxi(_arrRoutes.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == GameSettings.strPlaceRoute), 0)
 	_optRoute.clear()
 	for dicRoute: Dictionary in _arrRoutes:
 		_optRoute.add_item(MapDetails.route_text(dicRoute))

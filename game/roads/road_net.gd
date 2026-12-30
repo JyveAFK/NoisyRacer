@@ -52,6 +52,8 @@ var bolWasSaved: bool = false
 ## and the tarmac itself are then built near the player only (StreetView).
 var bolStreets: bool = false
 var _arrStarts: Array[Dictionary] = []
+## The routes as they were planned, where they are not ARR_ROUTES.
+var _arrPlans: Array[Array] = []
 ## For every node, the ends of roads there: a road's number * 2, + 1 where it begins. See roads_at().
 var _arrAt: Array[PackedInt32Array] = []
 var _vc2iIndexed: Vector2i = Vector2i.ZERO
@@ -126,7 +128,7 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 func sketch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
 	var bolIsland: bool = objPlanner == null
 	if bolIsland:
-		objPlanner = RoadPlanner.new()
+		objPlanner = resIsland.new_planner()
 	else:
 		bolSave = false
 	var intKey: int = hash([resIsland.map_key(), INT_VERSION, RoadLine.FLT_STEP])
@@ -142,13 +144,15 @@ func sketch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = 
 		arrRoads = objPlanner.arrRoads
 		bolStreets = objPlanner.bolStreets
 		_arrStarts = objPlanner.arrStarts
+		_arrPlans = objPlanner.arrRoutes
 		if bolSave:
 			_save(strPath, intKey)
 	if bolIsland:
 		IslandRoads.add(resIsland, arrRoads, arrNodes) # (After saving: it is no part of the saved file.)
+		resIsland.roads_ready(arrRoads)
 	if not bolStreets:
 		TrackSides.bank(arrRoads, objPlanner.vc2Banked)
-		_make_routes(ARR_ROUTES if objPlanner.arrRoutes.is_empty() else objPlanner.arrRoutes, objPlanner.dicStarts, objPlanner.dicPits)
+		_make_routes(ARR_ROUTES if _arrPlans.is_empty() else _arrPlans, objPlanner.dicStarts, objPlanner.dicPits)
 
 
 func _wait_for(intTask: int) -> void:
@@ -865,7 +869,9 @@ func _load(strPath: String, intKey: int) -> bool:
 		objRoad.arrPieces.assign(dicRoad.pieces as Array)
 		objRoad.intWhole = int(dicRoad.whole)
 		objRoad.fltBefore = float(dicRoad.before)
+		objRoad.vc2Bridges = dicRoad.get("bridges", PackedVector2Array()) # (An island's file has none of these.)
 		arrRoads.append(objRoad)
+	_arrPlans.assign(dicSaved.get("routes", []) as Array)
 	return true
 
 
@@ -873,7 +879,12 @@ func _save(strPath: String, intKey: int) -> void:
 	var arrOut: Array[Dictionary] = []
 	for objRoad: RoadLine in arrRoads:
 		arrOut.append({"name": objRoad.strName, "from": objRoad.intFrom, "to": objRoad.intTo, "step": objRoad.fltStep, "points": objRoad.vc3Points, "pieces": objRoad.arrPieces, "whole": objRoad.intWhole, "before": objRoad.fltBefore})
-	var bytPlain: PackedByteArray = var_to_bytes({"nodes": arrNodes, "roads": arrOut})
+		if not objRoad.vc2Bridges.is_empty():
+			arrOut[-1]["bridges"] = objRoad.vc2Bridges
+	var dicSaved: Dictionary = {"nodes": arrNodes, "roads": arrOut}
+	if not _arrPlans.is_empty():
+		dicSaved["routes"] = _arrPlans
+	var bytPlain: PackedByteArray = var_to_bytes(dicSaved)
 	var bytPacked: PackedByteArray = bytPlain.compress(FileAccess.COMPRESSION_ZSTD)
 	DirAccess.make_dir_recursive_absolute(IslandMap.STR_FOLDER)
 	var strNew: String = strPath + ".new"

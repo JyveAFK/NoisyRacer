@@ -303,9 +303,15 @@ static func _starts(intKinds: PackedInt32Array) -> PackedInt32Array:
 	return intStarts
 
 
+## Is this node of RoadNet a place of its own, and not only a turning or the end of a lane? One with "place" is a village that
+## a road goes through where no other meets it: it has "end" as well, as it is no junction.
+static func is_place(dicNode: Dictionary) -> bool:
+	return not dicNode.has("trunk") and (not dicNode.has("end") or dicNode.has("place"))
+
+
 func _look(resIsland: IslandSettings, vc3At: Vector3, arrNodes: Array[Dictionary], nseFarms: FastNoiseLite) -> Kind:
 	for dicNode: Dictionary in arrNodes:
-		if dicNode.has("trunk") or dicNode.has("end"): # Only a turning.
+		if not is_place(dicNode):
 			continue
 		var strName: String = str(dicNode.name)
 		var fltFar: float = Vector2(vc3At.x - (dicNode.at as Vector3).x, vc3At.z - (dicNode.at as Vector3).z).length()
@@ -315,6 +321,8 @@ func _look(resIsland: IslandSettings, vc3At: Vector3, arrNodes: Array[Dictionary
 			return Kind.VILLAGE
 	if vc3At.y > FLT_MOOR:
 		return Kind.MOOR
+	if resIsland is LakeSettings and resIsland.inland(vc3At.x, vc3At.z) < 0.0: # No wood on a causeway.
+		return Kind.COAST
 	if resIsland.moisture(vc3At.x, vc3At.z) > FLT_WOOD:
 		return Kind.TUNNEL
 	if resIsland.inland(vc3At.x, vc3At.z) < FLT_SHORE:
@@ -399,7 +407,7 @@ func _furnish(resIsland: IslandSettings, objRoad: RoadLine, intRoad: int, dicStr
 				arrNew.append(_run(Part.POSTS, 0.9, 0.12, 1.0, false))
 				arrNew.append(_run(Part.BANK, 1.5, 2.2, 0.28, false))
 			Kind.COAST:
-				arrNew.append(_run(Part.RAILING, 0.7, 0.3, 1.15) if fltSide == fltSeaSide else _run(Part.BANK, 0.2, 3.2, 0.9))
+				arrNew.append(_run(Part.RAILING, 0.7, 0.3, 1.15) if fltSide == fltSeaSide or LakePlanner.is_over_water(objRoad) else _run(Part.BANK, 0.2, 3.2, 0.9))
 			Kind.ESTATE:
 				arrNew.append(_run(Part.PATH, 0.0, 1.8, FLT_PATH_HIGH, false))
 				if fltEstate == fltSide: # The estate's wooden fence along the main road.

@@ -144,8 +144,11 @@ func _enter_tree() -> void:
 	enmSeason = GameSettings.season()
 	_use_season()
 	nodTerrain.settings = nodTerrain.settings.duplicate() as NoiseTerrainSettings
-	nodTerrain.settings.seed = GameSettings.intSeed
 	_strPlace = GameSettings.strPlace
+	if _strPlace.is_empty():
+		nodTerrain.settings = IslandBuilder.for_seed(nodTerrain.settings as IslandSettings, GameSettings.intSeed)
+	else:
+		nodTerrain.settings.seed = GameSettings.intSeed
 	bolFree = GameSettings.bolFree
 	strPlacePath = PlaceMap.STR_FOLDER.path_join(_strPlace) if not _strPlace.is_empty() else ""
 	_use_place()
@@ -293,7 +296,7 @@ func route_names() -> Array[String]:
 
 ## The route last picked for this land: on the island by number, in a real place by name (or its first).
 func wanted_route() -> int:
-	if get_place() == null:
+	if get_place() == null and not nodTerrain.settings is LakeSettings:
 		return GameSettings.intRoute
 	return maxi(route_names().find(GameSettings.strPlaceRoute), 0)
 

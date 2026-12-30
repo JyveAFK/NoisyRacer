@@ -67,6 +67,8 @@ const FLT_STOPS_FAR: float = 600.0
 const FLT_STOPS_STEP: float = 3.0
 const VC2_STOPS_APART: Vector2 = Vector2(12.0, 90.0)
 const FLT_STOPS_START: float = 60.0
+## A road this near to the middle of a village goes through it (m).
+const FLT_THROUGH: float = 30.0
 ## The lights and barrier of a level crossing: metres along the road, up, and across it; how far off the tarmac they
 ## stand, and how far before the place that is left free for the railway (m).
 const VC3_CROSSING: Vector3 = Vector3(0.9, 3.0, 0.7)
@@ -397,7 +399,7 @@ func _is_straight(intRoad: int, fltAlong: float, fltMetres: float) -> bool:
 func _add_specials() -> void:
 	var dicCount: Dictionary[RealHouses.Kind, int] = {}
 	for dicNode: Dictionary in _arrNodes:
-		if dicNode.has("trunk") or dicNode.has("end"): # Only a turning.
+		if not RoadSides.is_place(dicNode):
 			continue
 		var strPlace: String = str(dicNode.name)
 		var arrKinds: Array[RealHouses.Kind] = TownPlaces.has_kinds(strPlace)
@@ -571,20 +573,19 @@ func _add_island_stops() -> void:
 	for intNode: int in _arrNodes.size():
 		var strName: String = str(_arrNodes[intNode].name)
 		var bolVillage: bool = strName.contains("village")
-		if _arrNodes[intNode].has("trunk") or _arrNodes[intNode].has("end") or not (bolVillage or strName.contains("town") or strName.contains("port")):
+		if _arrNodes[intNode].has("trunk") or (_arrNodes[intNode].has("end") and not RoadSides.is_place(_arrNodes[intNode])) or not (bolVillage or strName.contains("town") or strName.contains("port")):
 			continue
 		var intBest: int = -1
 		var vc2Best: Vector2 = Vector2(INF, INF) # On the left (-1) and on the right (1), metres along.
 		var fltBest: float = INF
-		for intRoad: int in _arrRoads.size():
-			if _arrRoads[intRoad].intFrom != intNode and _arrRoads[intRoad].intTo != intNode:
-				continue
-			var vc2Here: Vector2 = Vector2(_stop_spot(intRoad, intNode, -1.0, INF, not bolVillage), INF)
+		for vc3Way: Vector3 in _ways_out(intNode):
+			var intRoad: int = roundi(vc3Way.x)
+			var vc2Here: Vector2 = Vector2(_stop_spot(intRoad, vc3Way.y, vc3Way.z, -1.0, INF, not bolVillage), INF)
 			if is_finite(vc2Here.x):
-				vc2Here.y = _stop_spot(intRoad, intNode, 1.0, vc2Here.x, not bolVillage)
+				vc2Here.y = _stop_spot(intRoad, vc3Way.y, vc3Way.z, 1.0, vc2Here.x, not bolVillage)
 			if not is_finite(vc2Here.y):
 				continue
-			var fltFar: float = vc2Here.x + vc2Here.y if _arrRoads[intRoad].intFrom == intNode else _arrRoads[intRoad].length() * 2.0 - vc2Here.x - vc2Here.y
+			var fltFar: float = absf(vc2Here.x - vc3Way.y) + absf(vc2Here.y - vc3Way.y)
 			if fltFar < fltBest:
 				fltBest = fltFar
 				vc2Best = vc2Here
@@ -596,15 +597,32 @@ func _add_island_stops() -> void:
 		_put_stop(intBest, vc2Best.y, -1, not bolVillage, strName)
 
 
+## The roads out of a town's middle: which one, how far along it the middle is, and the way out (1 up its numbers, or -1).
+func _ways_out(intNode: int) -> PackedVector3Array:
+	var vc3Ways: PackedVector3Array = PackedVector3Array()
+	for intRoad: int in _arrRoads.size():
+		var objRoad: RoadLine = _arrRoads[intRoad]
+		if not RoadSides.is_place(_arrNodes[intNode]):
+			if objRoad.intFrom == intNode or objRoad.intTo == intNode:
+				vc3Ways.append(Vector3(float(intRoad), 0.0, 1.0) if objRoad.intFrom == intNode else Vector3(float(intRoad), objRoad.length(), -1.0))
+			continue
+		var intNear: int = 0 # A village that a road goes through without a junction.
+		for intPoint: int in objRoad.vc3Points.size():
+			if objRoad.vc3Points[intPoint].distance_squared_to(_arrNodes[intNode].at) < objRoad.vc3Points[intNear].distance_squared_to(_arrNodes[intNode].at):
+				intNear = intPoint
+		if objRoad.vc3Points[intNear].distance_to(_arrNodes[intNode].at) < FLT_THROUGH:
+			vc3Ways.append(Vector3(float(intRoad), float(intNear) * objRoad.fltStep, 1.0))
+			vc3Ways.append(Vector3(float(intRoad), float(intNear) * objRoad.fltStep, -1.0))
+	return vc3Ways
+
+
 ## The first spot for a bus stop on this side of a road, coming from a town's middle, or INF. fltOther is where the one
 ## across the road is: not right opposite it, nor far from it.
-func _stop_spot(intRoad: int, intNode: int, fltSide: float, fltOther: float, bolShelter: bool) -> float:
+func _stop_spot(intRoad: int, fltMiddle: float, fltWay: float, fltSide: float, fltOther: float, bolShelter: bool) -> float:
 	var objRoad: RoadLine = _arrRoads[intRoad]
-	var bolStart: bool = objRoad.intFrom == intNode
 	var fltHalf: float = (VC3_SHELTER.x * 0.5 + FLT_LAMP_CLEAR if bolShelter else 0.0) + FLT_STOP_BEFORE + VC3_STOP.x
 	for intStep: int in ceili(FLT_STOPS_FAR / FLT_STOPS_STEP):
-		var fltOut: float = float(intStep) * FLT_STOPS_STEP
-		var fltAlong: float = fltOut if bolStart else objRoad.length() - fltOut
+		var fltAlong: float = fltMiddle + fltWay * float(intStep) * FLT_STOPS_STEP
 		if fltAlong < 0.0 or fltAlong > objRoad.length():
 			break
 		if is_finite(fltOther) and (absf(fltAlong - fltOther) < VC2_STOPS_APART.x or absf(fltAlong - fltOther) > VC2_STOPS_APART.y):
@@ -1002,7 +1020,7 @@ func _add_limits(intRoad: int, fltAt: float, intBefore: RoadSides.Kind, intAfter
 	var strName: String = ""
 	var fltNear: float = INF
 	for dicNode: Dictionary in arrNodes:
-		if dicNode.has("trunk") or dicNode.has("end"):
+		if not RoadSides.is_place(dicNode):
 			continue
 		if vc3At.distance_to(dicNode.at as Vector3) < fltNear:
 			fltNear = vc3At.distance_to(dicNode.at as Vector3)

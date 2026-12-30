@@ -10,6 +10,7 @@ const STR_START: String = "res://game/roads/start_line.tscn"
 
 var _intBad: int = 0
 var _bolPlace: bool = false
+var _bolLake: bool = false
 
 
 func _init() -> void:
@@ -40,9 +41,9 @@ func _run() -> void:
 	_check_priority()
 	for intSeed: int in intSeeds:
 		print("[junction_check] seed %d" % intSeed)
-		var resIsland: IslandSettings = (load("res://game/island/island.tres") as IslandSettings).duplicate() as IslandSettings
-		resIsland.seed = intSeed
+		var resIsland: IslandSettings = IslandBuilder.settings_for(intSeed)
 		_bolPlace = not strPlace.is_empty()
+		_bolLake = LandStyle.is_lake(intSeed) and not _bolPlace
 		if _bolPlace:
 			var objPlace: PlaceMap = PlaceMap.open(strPlace, bolStreets)
 			_expect(objPlace.strFault.is_empty(), "%s can be used %s" % [strPlace.get_file(), objPlace.strFault])
@@ -283,7 +284,7 @@ func _check_rounds(objNet: RoadNet) -> void:
 	for objJunction: RoadJunction in objNet.arrJunctions:
 		intRounds[objJunction.intRound] += 1
 		intLanes += 1 if objJunction.dicNode.has("lane") else 0
-	_expect(_bolPlace or intRounds[RoadJunction.Round.LARGE] == 2 and intRounds[RoadJunction.Round.SMALL] in [2, 4] and intLanes >= 3, "%d large roundabouts, %d small ones (4 where there is room for the pair), %d turning lanes" % [intRounds[RoadJunction.Round.LARGE], intRounds[RoadJunction.Round.SMALL], intLanes])
+	_expect(_bolPlace or intRounds[RoadJunction.Round.LARGE] == (1 if _bolLake else 2) and intRounds[RoadJunction.Round.SMALL] in ([1] if _bolLake else [2, 4]) and intLanes >= 3, "%d large roundabouts, %d small ones (4 where there is room for the pair), %d turning lanes" % [intRounds[RoadJunction.Round.LARGE], intRounds[RoadJunction.Round.SMALL], intLanes])
 	_check_ways_in(objNet)
 	for objRoute: RoadRoute in objNet.every_route():
 		var fltNear: float = INF
@@ -343,7 +344,7 @@ func _check_rounds(objNet: RoadNet) -> void:
 				fltGravel += vc2Part.y - vc2Part.x
 				var intKind: RoadSides.Kind = objNet.objSides.kind_at(intRoad, (vc2Part.x + vc2Part.y) * 0.5)
 				bolWhere = bolWhere and not intKind in [RoadSides.Kind.TOWN, RoadSides.Kind.VILLAGE, RoadSides.Kind.ESTATE, RoadSides.Kind.TUNNEL]
-	_expect((_bolPlace or intParts > 60) and bolWhere, "gravel in %d places, %.1f km in all, none of it in towns or woods" % [intParts, fltGravel / 1000.0])
+	_expect((_bolPlace or intParts > (30 if _bolLake else 60)) and bolWhere, "gravel in %d places, %.1f km in all, none of it in towns or woods" % [intParts, fltGravel / 1000.0])
 
 
 func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
@@ -459,7 +460,7 @@ func _check_duals(objNet: RoadNet) -> void:
 			if objSpot.vc2Right.orthogonal().dot(Vector2(vc3On.x, vc3On.z)) * fltAcross > 0.0 or absf(fltAcross) < fltHalf:
 				strBad.append("%s at %.0f m, on %s" % [objRoute.strName, fltAlong, objRoad.strName])
 		_expect(fltTight < 1.0 / 4.5, "%s: no corner tighter than %.0f m, at %.0f m %s" % [objRoute.strName, 1.0 / maxf(fltTight, 0.0001), fltWhere, objRoute.at(fltWhere)])
-	if not _bolPlace:
+	if not _bolPlace and not _bolLake: # (A lake has none.)
 		var dicDuals: Dictionary[int, float] = {}
 		for objRoad: RoadLine in objNet.arrRoads:
 			for vc2Part: Vector2 in objRoad.vc2Reserves:
@@ -589,7 +590,7 @@ func _check_lights(objNet: RoadNet) -> void:
 				if intTick == 0:
 					intWas.append(enmNow)
 				intWas[intEnd] = enmNow
-	_expect(_bolPlace or intLit == 2, "traffic lights at the crossroads of both towns that have one (%d)" % intLit)
+	_expect(_bolPlace or intLit == (1 if _bolLake else 2), "traffic lights at the crossroads of the towns that have one (%d)" % intLit)
 	if intLit > 0:
 		_expect(strBad.is_empty() and fltNear > 0.35, "%d junctions with traffic lights, %d poles, %.1f m from the tarmac or more %s" % [intLit, intPoles, fltNear, strBad.slice(0, 8)])
 

@@ -30,7 +30,7 @@ const INT_LOOK: int = 8
 
 
 static func add(resIsland: IslandSettings, arrRoads: Array[RoadLine], arrNodes: Array[Dictionary]) -> void:
-	for intWhole: int in ARR_DUALS:
+	for intWhole: int in resIsland.dual_roads():
 		var vc2Part: Vector2 = _find_part(resIsland, arrRoads, arrNodes, intWhole)
 		if vc2Part.y <= vc2Part.x:
 			push_warning("[IslandRoads] no room for a dual carriageway on road %d" % intWhole)
@@ -98,7 +98,7 @@ static func _is_good(resIsland: IslandSettings, objRoad: RoadLine, arrNodes: Arr
 		if absf(resIsland.natural_height(vc3Land.x, vc3Land.z) - vc3At.y) > VC2_LAND.x:
 			return false
 	for dicNode: Dictionary in arrNodes:
-		if dicNode.has("trunk") or dicNode.has("end"): # Only a turning.
+		if not RoadSides.is_place(dicNode):
 			continue
 		var fltTown: float = RoadSides.FLT_VILLAGE if str(dicNode.name).contains("village") else RoadSides.FLT_TOWN
 		if Vector2(vc3At.x - (dicNode.at as Vector3).x, vc3At.z - (dicNode.at as Vector3).z).length() < fltTown + FLT_FROM_TOWN:

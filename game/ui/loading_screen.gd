@@ -175,7 +175,7 @@ func _process(_fltDelta: float) -> void:
 		return
 	match nodTerrain.start_stage:
 		0, 1:
-			_show_stage("Shaping the island… (saved for next time)" if _bolMaking else "Loading %s…" % (nodTerrain.settings as IslandSettings).land_name(), _fltMap)
+			_show_stage(("Shaping %s… (saved for next time)" if _bolMaking else "Loading %s…") % (nodTerrain.settings as IslandSettings).land_name(), _fltMap)
 		2:
 			_show_stage("Growing the trees…", 1.0)
 		_:

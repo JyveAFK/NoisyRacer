@@ -1,7 +1,7 @@
 class_name IslandList
 extends RefCounted
-## The islands to choose from: those the player gave a name, and those that are still saved from an earlier ride. An island is
-## only its seed number, so nothing is lost if its files are deleted: it is made again when it is chosen.
+## The islands and lakes to choose from: those the player gave a name, and those that are still saved from an earlier ride. An island is
+## only its seed number (which says as well if it is a lake: LandStyle), so nothing is lost if its files are deleted: it is made again when it is chosen.
 ##
 ## Drop it in: call the static functions. BuildMenu names one, MapsMenu lists them, and IslandMap.tidy() leaves the named ones alone.
 
@@ -52,7 +52,7 @@ static func seeds() -> Array[int]:
 	if IslandBuilder.at_work() != null and IslandBuilder.at_work().bolDrop: # (On its way out.)
 		arrFound.erase(str(IslandBuilder.at_work().intSeed))
 	for strSeed: String in arrFound:
-		if strSeed.is_valid_int() and int(strSeed) >= GameSettings.INT_FIRST_SEED and int(strSeed) <= GameSettings.INT_MOST_SEED and int(strSeed) not in arrSeeds:
+		if strSeed.is_valid_int() and LandStyle.is_seed(int(strSeed)) and int(strSeed) not in arrSeeds:
 			arrSeeds.append(int(strSeed))
 	arrSeeds.sort()
 	return arrSeeds

@@ -21,6 +21,14 @@ const INT_PICTURE: int = 640
 ## Sea shown round an island (m).
 const FLT_ROUND: float = 700.0
 
+const VC2_HALF: Vector2 = Vector2(IslandMap.FLT_HALF_X, IslandMap.FLT_HALF_Z)
+## Of each style in LandStyle.
+const ARR_ABOUT: Array[String] = [
+	"A made-up island with a mountain, moorland, villages and a bay town.",
+	"A made-up round lake among the hills, with villages by the water and up on the moor, and an island to ride to.",
+	"A made-up long lake in a deep valley, with roads along the water and over the hills, a bridge at the narrows and an island to ride over.",
+]
+
 const COL_SEA: Color = Color(0.16, 0.33, 0.42)
 const COL_SHALLOW: Color = Color(0.24, 0.46, 0.52)
 const COL_BEACH: Color = Color(0.76, 0.7, 0.52)
@@ -38,7 +46,7 @@ static func of_place(strFile: String) -> Dictionary:
 
 
 static func of_island(intSeed: int) -> Dictionary:
-	var dicInfo: Dictionary = _kept(_island_key(intSeed), _island_stamp(), "")
+	var dicInfo: Dictionary = _kept(_island_key(intSeed), _island_stamp(intSeed), "")
 	if not dicInfo.is_empty():
 		dicInfo.title = IslandList.title_of(intSeed)
 	return dicInfo
@@ -47,8 +55,11 @@ static func of_island(intSeed: int) -> Dictionary:
 ## For an island nobody has made yet: only what is true of all of them.
 static func bare_island(intSeed: int) -> Dictionary:
 	var arrRoutes: Array[Dictionary] = []
-	for arrPlan: Array in RoadNet.ARR_ROUTES:
-		arrRoutes.append({"name": str(arrPlan[0]), "miles": 0.0, "line": PackedVector2Array()})
+	var arrNames: Array = RoadNet.ARR_ROUTES.map(func(arrPlan: Array) -> String: return str(arrPlan[0]))
+	if LandStyle.is_lake(intSeed):
+		arrNames = LakePlanner.lap_names(LandStyle.style_of(intSeed) == LandStyle.Style.LONG_LAKE)
+	for varName: Variant in arrNames:
+		arrRoutes.append({"name": str(varName), "miles": 0.0, "line": PackedVector2Array()})
 	var dicInfo: Dictionary = read("", IslandList.title_of(intSeed))
 	dicInfo.free = true
 	dicInfo.routes = arrRoutes
@@ -100,8 +111,9 @@ static func _island_key(intSeed: int) -> String:
 	return "island_%d" % intSeed
 
 
-static func _island_stamp() -> String:
-	return "%d %d" % [IslandSettings.INT_VERSION, RoadNet.INT_VERSION]
+static func _island_stamp(intSeed: int) -> String:
+	var strStamp: String = "%d %d" % [IslandSettings.INT_VERSION, RoadNet.INT_VERSION]
+	return strStamp + " %d" % LakeSettings.INT_LAKE_VERSION if LandStyle.is_lake(intSeed) else strStamp
 
 
 static func _write(strKey: String, strStamp: String, strJson: String) -> void:
@@ -226,7 +238,7 @@ static func make_island(resIsland: IslandSettings) -> Dictionary:
 	var arrLines: Array[Dictionary] = []
 	for objRoute: RoadRoute in resIsland.objRoads.arrRoutes:
 		arrLines.append({"name": objRoute.strName, "miles": objRoute.length() / RouteMap.FLT_MILE, "points": objRoute.vc3Points})
-	await _on_thread(_make_island.bind(strKey, resIsland.land_heights(), resIsland.sea_level, arrLines))
+	await _on_thread(_make_island.bind(resIsland.seed, resIsland.land_heights(), resIsland.sea_level, arrLines, (resIsland as LakeSettings).recLake if resIsland is LakeSettings else Rect2()))
 	_dicBusy.erase(strKey)
 	return of_island(resIsland.seed)
 
@@ -292,7 +304,7 @@ static func _course_routes(dicCourse: Dictionary) -> Array[Dictionary]:
 
 
 ## Runs on a worker thread.
-static func _make_island(strKey: String, intHeights: PackedInt32Array, fltSea: float, arrLines: Array[Dictionary]) -> void:
+static func _make_island(intSeed: int, intHeights: PackedInt32Array, fltSea: float, arrLines: Array[Dictionary], recLake: Rect2) -> void:
 	var arrRoutes: Array[Dictionary] = []
 	for dicLine: Dictionary in arrLines:
 		var vc2Line: PackedVector2Array = PackedVector2Array()
@@ -303,7 +315,15 @@ static func _make_island(strKey: String, intHeights: PackedInt32Array, fltSea: f
 	# How far the land reaches, looked at every few points.
 	var vc2iFrom: Vector2i = Vector2i(IslandMap.INT_WIDE, IslandMap.INT_LONG)
 	var vc2iTo: Vector2i = Vector2i.ZERO
-	for intV: int in range(0, IslandMap.INT_LONG, 8):
+	if recLake.has_area(): # The other way round: how far the lake does, and the roads round it.
+		vc2iFrom = Vector2i(((recLake.position + VC2_HALF) / IslandMap.FLT_STEP).floor())
+		vc2iTo = Vector2i(((recLake.end + VC2_HALF) / IslandMap.FLT_STEP).ceil())
+		for dicRoute: Dictionary in arrRoutes:
+			for intAt: int in range(0, (dicRoute.line as Array[int]).size(), 2):
+				var vc2iAt: Vector2i = Vector2i(((Vector2(float(dicRoute.line[intAt]), float(dicRoute.line[intAt + 1])) + VC2_HALF) / IslandMap.FLT_STEP).floor())
+				vc2iFrom = vc2iFrom.min(vc2iAt)
+				vc2iTo = vc2iTo.max(vc2iAt)
+	for intV: int in range(0, IslandMap.INT_LONG if not recLake.has_area() else 0, 8):
 		for intU: int in range(0, IslandMap.INT_WIDE, 8):
 			if float(intHeights[intV * IslandMap.INT_WIDE + intU]) > fltSeaAt:
 				vc2iFrom = Vector2i(mini(vc2iFrom.x, intU), mini(vc2iFrom.y, intV))
@@ -313,11 +333,11 @@ static func _make_island(strKey: String, intHeights: PackedInt32Array, fltSea: f
 	var vc2iRound: Vector2i = Vector2i.ONE * int(FLT_ROUND / IslandMap.FLT_STEP)
 	var vc2iOff: Vector2i = (vc2iFrom.min(vc2iAll - Vector2i.ONE - vc2iTo) - vc2iRound).max(Vector2i.ZERO)
 	var reciPart: Rect2i = Rect2i(vc2iOff, vc2iAll - vc2iOff * 2)
-	var vc2Land: Vector2 = Vector2(vc2iTo - vc2iFrom) * IslandMap.FLT_STEP
+	var vc2Land: Vector2 = Vector2(vc2iTo - vc2iFrom) * IslandMap.FLT_STEP if not recLake.has_area() else recLake.size
 	var vc2Size: Vector2 = Vector2(reciPart.size - Vector2i.ONE) * IslandMap.FLT_STEP
-	_write(strKey, _island_stamp(), JSON.stringify({
-		"name": "", "about": "A made-up island with a mountain, moorland, villages and a bay town.", "wide": vc2Size.x, "long": vc2Size.y,
-		"land_wide": vc2Land.x, "land_long": vc2Land.y, "free": true, "island": true, "routes": arrRoutes,
+	_write(_island_key(intSeed), _island_stamp(intSeed), JSON.stringify({
+		"name": "", "about": ARR_ABOUT[LandStyle.style_of(intSeed)], "wide": vc2Size.x, "long": vc2Size.y,
+		"land_wide": vc2Land.x, "land_long": vc2Land.y, "free": true, "island": not recLake.has_area(), "routes": arrRoutes,
 		"picture": _to_text(_draw(intHeights, IslandMap.INT_WIDE, reciPart, IslandMap.FLT_STEP, IslandMap.FLT_UNIT, fltSeaAt, 3.0)),
 	}))
 
