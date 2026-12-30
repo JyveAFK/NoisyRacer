@@ -34,8 +34,12 @@ var strLook: String = ""
 ## The grid of heights: rows from north to south, its middle at 0, 0. Each is fltLowest + number * fltUnit (m).
 var intHeights: PackedInt32Array = PackedInt32Array()
 ## Buildings that have a model of their own (LandmarkMesh): {"kind": what the file calls it, "at": Vector2, "turn": radians}, and for a
-## big bridge the sizes "long", "side", "deck" and "high" (see its FORMAT.md).
+## big bridge the sizes "long", "side", "deck" and "high" (see its FORMAT.md). One that the file has a model for has it as "model".
 var arrLandmarks: Array[Dictionary] = []
+## The file's own models by kind, of landmarks and of buildings: they take the place of the game's. Empty in most files.
+var dicModels: Dictionary[String, MapModelMesh.Model] = {}
+## What the file calls the kinds of its buildings, in the order of RealHouses.Kind.
+var arrBuildingKinds: Array[String] = []
 ## Which of the buildings are pubs, churches and so on: {"name": String, "box": which of them has the sign}.
 var arrPlaces: Array[Dictionary] = []
 ## Roads and railways on stilts that nobody rides on, for CityWorks to read. Empty in older files, and where there are none.
@@ -211,11 +215,18 @@ func _read(strPath: String, bolStreets: bool) -> String:
 		for varView: Variant in dicAbout.views:
 			if varView is Dictionary:
 				arrViews.append({"name": str(varView.get("name", "")), "at": Vector2(_number(varView, "x"), _number(varView, "z"))})
+	if dicAbout.get("building_kinds") is Array:
+		for varKind: Variant in dicAbout.building_kinds:
+			arrBuildingKinds.append(str(varKind))
+	if zipFile.file_exists("models.json"):
+		dicModels = MapModelMesh.read(JSON.parse_string(zipFile.read_file("models.json").get_string_from_utf8()), arrBuildingKinds)
 	if dicAbout.get("landmarks") is Array:
 		for varOne: Variant in dicAbout.landmarks:
 			if varOne is Dictionary:
 				arrLandmarks.append({"kind": str(varOne.get("kind", "")), "at": Vector2(_number(varOne, "x"), _number(varOne, "z")), "turn": _number(varOne, "turn"),
 						"long": _number(varOne, "long"), "side": _number(varOne, "side"), "deck": _number(varOne, "deck"), "high": _number(varOne, "high")})
+				if dicModels.has(str(arrLandmarks[-1].kind)):
+					arrLandmarks[-1]["model"] = dicModels[str(arrLandmarks[-1].kind)]
 				var fltLine: PackedFloat64Array = _numbers(varOne, "line") # A long wall's way, and its round towers.
 				if fltLine.size() >= 4:
 					var vc2Line: PackedVector2Array = PackedVector2Array()

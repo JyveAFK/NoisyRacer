@@ -41,8 +41,10 @@ const ARR_CARAVANS: Array[Color] = [Color(0.88, 0.87, 0.8), Color(0.82, 0.84, 0.
 const ARR_WORKS: Array[Color] = [Color(0.6, 0.63, 0.66), Color(0.45, 0.53, 0.6), Color(0.68, 0.66, 0.6), Color(0.58, 0.35, 0.28), Color(0.5, 0.56, 0.5)]
 
 ## Those with a model of their own are not among them, but are solid too: {"kind", "at": Vector2, "turn"}, and
-## for a long wall "line" and "towers": see CastleMesh.walls().
+## for a long wall "line" and "towers": see CastleMesh.walls(); "model" as in PlaceMap.
 var arrLandmarks: Array[Dictionary] = []
+## Kind -> the map file's own model for buildings of that kind.
+var dicModels: Dictionary[int, MapModelMesh.Model] = {}
 var intRows: PackedInt32Array = PackedInt32Array()
 ## The box that has the sign of a pub, church and so on -> its name (it may be empty). Roofs over petrol pumps too.
 var dicNames: Dictionary[int, String] = {}
@@ -72,6 +74,20 @@ func setup(intBuildings: PackedInt32Array) -> void:
 		intRuns[intRuns.size() - 1] += 1
 	if vc2iLast != Vector2i.MAX:
 		_dicSquares[vc2iLast] = intRuns
+
+
+## The models that the map file has for kinds of buildings, by the file's own names for the kinds. Not for those that are no
+## single house.
+func set_models(dicFrom: Dictionary[String, MapModelMesh.Model], arrKinds: Array[String]) -> void:
+	dicModels.clear()
+	for intKind: int in mini(arrKinds.size(), Kind.size()):
+		if dicFrom.has(arrKinds[intKind]) and not intKind in [Kind.CANOPY, Kind.CARPARK] and not CityMesh.is_city(intKind as Kind):
+			dicModels[intKind] = dicFrom[arrKinds[intKind]]
+
+
+## Does the map file's own model stand here, in place of the game's? A wing stays as it is.
+func has_model(intBox: int) -> bool:
+	return dicModels.has(kind(intBox)) and not is_wing(intBox)
 
 
 ## Which boxes have a name to show: {"name", "box"} from the map file. Each petrol station's goes on
@@ -319,7 +335,7 @@ func by_landmark(fltX: float, fltZ: float, fltMetres: float) -> bool:
 		if vc2Off.length() > FLT_LANDMARK + fltMetres:
 			continue
 		vc2Off = vc2Off.rotated(float(dicOne.turn))
-		for recSolid: Rect2 in LandmarkMesh.solids(str(dicOne.kind)):
+		for recSolid: Rect2 in LandmarkMesh.solids_of(dicOne):
 			if recSolid.grow(fltMetres).has_point(vc2Off):
 				return true
 	return false
@@ -360,7 +376,7 @@ func hit(vc3From: Vector3, vc3To: Vector3, fltUp: float, fltBike: float) -> Vect
 		if vc2Wall != Vector2.ZERO:
 			return vc2Wall
 		vc2Off = vc2Off.rotated(float(dicOne.turn))
-		for recSolid: Rect2 in LandmarkMesh.solids(str(dicOne.kind)):
+		for recSolid: Rect2 in LandmarkMesh.solids_of(dicOne):
 			if recSolid.grow(fltBike).has_point(vc2Off):
 				# Out through the nearest side.
 				var vc2In: Vector2 = vc2Off - recSolid.get_center()

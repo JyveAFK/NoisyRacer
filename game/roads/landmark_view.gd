@@ -51,6 +51,11 @@ func show_all(objNet: RoadNet, arrLandmarks: Array[Dictionary]) -> Vector2i:
 			_add(CityWorks.new().suspension_bridge(dicOne, vc3Sea), vc3Sea, _matFar, VC2_FADE.y + 200.0)
 			vc2iCount.y += 1
 			continue
+		if dicOne.has("model"): # The map file's own, in place of the game's.
+			var objOwn: MapModelMesh = MapModelMesh.new()
+			_add(objOwn.landmark(dicOne.model as MapModelMesh.Model, Vector3(vc2At.x, _foot(dicOne), vc2At.y), float(dicOne.turn)), objOwn.vc3Middle, _matFar, VC2_FADE.y + 200.0)
+			vc2iCount.y += 1
+			continue
 		var objMesh: WestminsterMesh = WestminsterMesh.new()
 		objMesh.cbGround = nodTerrain.settings.height
 		for vc2Point: Vector2 in dicOne.get("line", PackedVector2Array()) as PackedVector2Array:
@@ -138,7 +143,7 @@ func _foot(dicOne: Dictionary) -> float:
 	var vc2At: Vector2 = dicOne.at
 	var fltMiddle: float = nodTerrain.settings.height(vc2At.x, vc2At.y)
 	var fltFoot: float = fltMiddle
-	for recSolid: Rect2 in LandmarkMesh.solids(str(dicOne.kind)):
+	for recSolid: Rect2 in LandmarkMesh.solids_of(dicOne):
 		for vc2Corner: Vector2 in [recSolid.position, Vector2(recSolid.end.x, recSolid.position.y), recSolid.end, Vector2(recSolid.position.x, recSolid.end.y)]:
 			var vc2There: Vector2 = vc2At + vc2Corner.rotated(-float(dicOne.turn))
 			fltFoot = maxf(fltFoot, nodTerrain.settings.height(vc2There.x, vc2There.y))

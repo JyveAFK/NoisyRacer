@@ -299,6 +299,8 @@ func _ground(trnAt: Transform3D, vc2At: Vector2) -> float:
 ## The walls of a landmark that a bike can't go through, seen from above: from, to, from, to... dicOne is from PlaceMap.arrLandmarks.
 static func walls(dicOne: Dictionary) -> PackedVector2Array:
 	var vc2Out: PackedVector2Array = PackedVector2Array()
+	if dicOne.has("model"): # The map's own has only what it says itself.
+		return vc2Out
 	match ARR_KINDS.find(str(dicOne.kind)):
 		Sort.CASTLE_GATEHOUSE:
 			for vc2Edge: Vector2 in [Vector2(VC2_COURT_NEAR.x, VC2_COURT_FAR.x), Vector2(VC2_COURT_NEAR.y, VC2_COURT_FAR.y)]:
