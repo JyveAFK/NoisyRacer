@@ -719,7 +719,8 @@ func _add_flags() -> void:
 		for intFlag: int in range(ceili(fltFirst / CityLook.FLT_FLAGS - 0.5), ceili(fltLast / CityLook.FLT_FLAGS - 0.5)):
 			var fltAlong: float = (float(intFlag) + 0.5) * CityLook.FLT_FLAGS
 			for fltSide: float in [-1.0, 1.0]:
-				var bolFree: bool = _objSides.is_paved(intRoad, fltSide, fltAlong)
+				var vc3Here: Vector3 = objRoad.at(fltAlong)
+				var bolFree: bool = _objSides.is_paved(intRoad, fltSide, fltAlong) and not (objReal != null and objReal.by_landmark(vc3Here.x, vc3Here.z, CityLook.FLT_OPEN_FLAGS))
 				for intPlace: int in places_in(intRoad, floori(fltAlong / FLT_LIST)):
 					var objPlace: Place = arrPlaces[intPlace]
 					if objPlace.fltSide == fltSide and absf(objPlace.fltAlong - fltAlong) < objPlace.vc3Size.x * 0.5 + 1.5:
@@ -1065,7 +1066,7 @@ func _keep(objHouse: House, trnAt: Transform3D, intOwner: int) -> void:
 ## Is there a house within this many metres, give or take its corners? Safe on any thread.
 func near_house(fltX: float, fltZ: float, fltMetres: float) -> bool:
 	if objReal != null:
-		return objReal.is_near(fltX, fltZ, fltMetres)
+		return objReal.is_near(fltX, fltZ, fltMetres) or objReal.by_landmark(fltX, fltZ, fltMetres)
 	var vc2iAt: Vector2i = _square(fltX, fltZ)
 	for intSquare: int in 9:
 		@warning_ignore("integer_division") # A row of three: rounding down is meant.

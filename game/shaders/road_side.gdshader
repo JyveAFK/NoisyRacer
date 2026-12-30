@@ -218,6 +218,77 @@ vec3 british_front(vec2 at, vec2 seed, vec3 wall, int front, inout float rough, 
 	return colour;
 }
 
+// One storey of a famous old building (FamousMesh): x counts its bays, the whole part of y is FamousMesh.Style and the rest
+// of it goes from the storey's foot to its top.
+vec3 old_front(vec2 at, vec3 wall, inout float rough, inout float lit_window) {
+	int style = int(floor(at.y));
+	vec2 pixel = fwidth(at) + 0.0001;
+	vec2 in_cell = vec2(fract(at.x), at.y - float(style));
+	float close = smoothstep(0.12, 0.03, max(pixel.x, pixel.y));
+	float across = abs(in_cell.x - 0.5);
+	vec3 trim = min(wall * 1.18, vec3(0.9));
+	float own = hash_at(vec2(floor(at.x), float(style) + floor(world_pos.y / 3.0)) + floor((world_pos.xz + world_origin) / 40.0));
+	// Half the width of the opening, its foot and where its head begins, and how high that is.
+	vec4 hole = vec4(0.2, 0.2, 0.84, 0.0);
+	if (style == 1) { // A round head.
+		hole = vec4(0.2, 0.14, 0.66, 0.2);
+	} else if (style == 2) { // A pointed one.
+		hole = vec4(0.3, 0.08, 0.58, 0.36);
+	} else if (style == 3) { // Wide, between carved panels.
+		hole = vec4(0.36, 0.24, 0.8, 0.1);
+	} else if (style == 4) { // Small and nearly square.
+		hole = vec4(0.17, 0.26, 0.76, 0.0);
+	} else if (style == 5) { // In deep courses of stone.
+		hole = vec4(0.17, 0.26, 0.74, 0.0);
+		wall *= 1.0 - 0.35 * (1.0 - rows(in_cell.y * 8.0, 0.44)) * close;
+	} else if (style == 6) { // None: only panels.
+		hole = vec4(0.0, 2.0, 2.0, 0.0);
+	}
+	float up = in_cell.y;
+	float head = max(up - hole.z, 0.0) / max(hole.w, 0.0001);
+	float wide = hole.x;
+	float round_it = hole.x + 0.05;
+	if (style == 1 || style == 3) {
+		wide *= sqrt(max(1.0 - head * head, 0.0));
+		round_it *= sqrt(max(1.0 - head * head * 0.8, 0.0));
+	} else if (style == 2) {
+		wide *= max(2.0 * sqrt(max(1.0 - 0.75 * head * head, 0.0)) - 1.0, 0.0);
+		round_it *= max(2.0 * sqrt(max(1.0 - 0.75 * head * head * 0.86, 0.0)) - 1.0, 0.0);
+	}
+	float top = hole.z + hole.w;
+	float opening = smoothstep(wide + pixel.x, wide - pixel.x, across) * smoothstep(hole.y - pixel.y, hole.y + pixel.y, up) * smoothstep(top + pixel.y, top - pixel.y, up);
+	float surround = smoothstep(round_it + pixel.x, round_it - pixel.x, across) * smoothstep(hole.y - 0.05 - pixel.y, hole.y - 0.05 + pixel.y, up) * smoothstep(top + 0.05 + pixel.y, top + 0.05 - pixel.y, up);
+	vec3 colour = mix(wall, trim, surround);
+	if (style == 0) { // A ledge over it, and its shade.
+		float ledge = smoothstep(0.31 + pixel.x, 0.31 - pixel.x, across);
+		colour = mix(colour, trim, ledge * smoothstep(0.025 + pixel.y, 0.025 - pixel.y, abs(up - 0.93)));
+		colour *= 1.0 - 0.4 * ledge * smoothstep(0.02 + pixel.y, 0.0, abs(up - 0.885));
+	}
+	if (style == 3 || style == 6) { // Rows of narrow panels in what is no window.
+		float panel = rows(at.x * 6.0, 0.36) * rows(style == 3 ? up / 0.24 : up * 3.0, 0.4);
+		colour *= mix(1.0, mix(1.06, 0.72, panel), 1.0 - surround);
+	}
+	// Bars: stone ones in the old windows, thin white ones in the rest.
+	float lead = style == 2 || style == 3 ? (style == 2 ? 3.0 : 4.0) : 0.0;
+	float bars;
+	if (lead > 0.0) {
+		float cell = (in_cell.x - 0.5) / hole.x * 0.5 * lead + (style == 2 ? 0.5 : 0.0);
+		bars = 1.0 - rows(cell + 0.5 * (style == 2 ? 0.0 : 1.0), 0.41);
+		bars = max(bars, 1.0 - rows((up - hole.y) / (hole.z - hole.y) * (style == 2 ? 1.5 : 2.0) + 0.0, 0.46));
+	} else {
+		bars = max(smoothstep(0.012 + pixel.x, 0.012, across), 1.0 - rows((up - hole.y) / (top - hole.y) * 4.0, 0.46)) * close;
+	}
+	vec3 pane = mix(vec3(0.03, 0.035, 0.04), vec3(0.15, 0.18, 0.21), up * (0.4 + 0.6 * own));
+	pane *= 1.0 - 0.6 * smoothstep(top - 0.16, top, up);
+	float glass = opening * (1.0 - bars);
+	colour = mix(colour, lead > 0.0 ? wall * 0.72 : vec3(0.66, 0.66, 0.62), opening);
+	colour = mix(colour, pane, glass);
+	colour *= 1.0 - 0.3 * smoothstep(0.03, 0.0, up) * close;
+	lit_window = glass * step(0.45, own) * (0.35 + 0.45 * own);
+	rough = mix(rough, 0.3, glass);
+	return colour;
+}
+
 // The walls of a city's towers. at is metres from the middle of the wall, and storeys. What a building's windows are like
 // goes by its colour, of which each has a shade of its own.
 vec3 city_front(vec2 at, vec3 wall, vec3 sky, inout float rough, inout vec3 glow) {
@@ -466,6 +537,16 @@ void fragment() {
 		colour *= 0.85 + 0.3 * texture(detail_noise, vec2(UV.x, UV.y) / 7.0).r;
 		dark = tunnel_dark(UV.x);
 		glow = colour * tunnel_light(UV.x);
+		rough = 0.5;
+	} else if (stuff == 30) { // Famous old buildings.
+		float grain = texture(detail_noise, vec2(world_pos.x + world_pos.z, world_pos.y) / 2.2).r;
+		colour = old_front(UV, tint * (0.86 + 0.24 * grain), rough, lit_window);
+	} else if (stuff == 31) { // Iron railings with gilded tips: UV.x in metres, UV.y from their foot to their top.
+		float bar = max(rows(UV.x / 0.17, 0.13), max(step(abs(UV.y - 0.08), 0.02), step(abs(UV.y - 0.82), 0.02)));
+		if (bar < 0.05 + 0.9 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+			discard;
+		}
+		colour = UV.y > 0.88 ? vec3(0.62, 0.42, 0.09) : vec3(0.02);
 		rough = 0.5;
 	} else if (stuff == 28) { // Always lit.
 		colour = tint * 0.5;
