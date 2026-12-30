@@ -174,6 +174,7 @@ func _build(vc3iKey: Vector3i) -> void:
 	var objWater: PlaceWater = (resLand as PlaceSettings).real_water() if resLand is PlaceSettings else null
 	var arrAll: Array[RoadPlaces.House] = []
 	var arrTrimmed: Array[RoadPlaces.House] = []
+	var arrOwn: Array[RoadPlaces.House] = [] # With a model that the map file has itself.
 	var arrCity: Array[RoadPlaces.House] = [] # Far off: see CityMesh.far_blocks().
 	for intU: int in intEach:
 		for intV: int in intEach:
@@ -183,6 +184,9 @@ func _build(vc3iKey: Vector3i) -> void:
 					BargeMesh.launch(objHouse, objWater)
 				if vc3iKey.z == 1 and objHouse.intKind in [RealHouses.Kind.CANOPY, RealHouses.Kind.CARPARK]: # As a block it would be a hall.
 					continue
+				if vc3iKey.z == 0 and objHouses.has_model(intBox) and not objHouse.bolAfloat:
+					arrOwn.append(objHouse)
+					continue
 				if CityMesh.is_city(objHouse.intKind):
 					if not objHouses.is_on_tunnel(intBox): # (No street goes past those.)
 						CityMesh.find_shown(objHouse, objGround)
@@ -191,7 +195,7 @@ func _build(vc3iKey: Vector3i) -> void:
 						arrTrimmed.append(objHouse)
 					continue
 				arrAll.append(objHouse)
-				var objTower: RoadPlaces.House = RoadKindMesh.far_tower(objHouse) if vc3iKey.z == 1 else null
+				var objTower: RoadPlaces.House = RoadKindMesh.far_tower(objHouse) if vc3iKey.z == 1 and not objHouses.has_model(intBox) else null
 				if objTower != null:
 					arrAll.append(objTower)
 				if RoadKindMesh.is_special(objHouse.intKind):
@@ -204,7 +208,7 @@ func _build(vc3iKey: Vector3i) -> void:
 		dicDone["buffers"] = [_blocks(arrAll, vc3Middle, true), _blocks(arrAll, vc3Middle, false), CityMesh.far_blocks(arrCity, vc3Middle)]
 	else:
 		var objTrimmings: CityMesh = BritishMesh.new()
-		dicDone["arrays"] = [BritishMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle)]
+		dicDone["arrays"] = [BritishMesh.new().shells(arrAll, vc3Middle), objTrimmings.trimmings(arrTrimmed, vc3Middle), MapModelMesh.new().buildings(arrOwn, objHouses.dicModels, vc3Middle)]
 		dicDone["words"] = objTrimmings.arrWords
 	_mtxDone.lock()
 	_arrDone.append(dicDone)
@@ -242,8 +246,8 @@ func _add_finished() -> void:
 		for intSort: int in 3:
 			_add_blocks(nodSquare, dicDone.buffers[intSort] as PackedFloat32Array, _arrBlocks[intSort], _matCity if intSort == 2 else _matFar)
 	else:
-		for intPart: int in 2:
-			_add_mesh(nodSquare, dicDone.arrays[intPart] as Array, _matNear if intPart == 0 else _matTrimmings)
+		for intPart: int in 3:
+			_add_mesh(nodSquare, dicDone.arrays[intPart] as Array, _matTrimmings if intPart == 1 else _matNear)
 		for dicWords: Dictionary in dicDone.words as Array[Dictionary]:
 			nodSquare.add_child(RoadSideView.make_words(dicWords))
 		_set_shadows(nodSquare, _far_from(vc3iKey))

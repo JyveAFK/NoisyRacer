@@ -152,6 +152,11 @@ static func solids(strKind: String) -> Array[Rect2]:
 	return arrOut
 
 
+## The same for a landmark from PlaceMap.arrLandmarks: the map file may have a model of its own for it (MapModelMesh).
+static func solids_of(dicOne: Dictionary) -> Array[Rect2]:
+	return (dicOne.model as MapModelMesh.Model).recSolids if dicOne.has("model") else solids(str(dicOne.kind))
+
+
 ## A famous building, with its foot on the ground at vc3At, turned as houses are. Empty for one that is not known.
 func landmark(strKind: String, vc3At: Vector3, fltTurn: float) -> Array:
 	vc3Middle = vc3At

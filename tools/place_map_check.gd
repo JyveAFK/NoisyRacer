@@ -88,7 +88,7 @@ func _heights() -> PackedInt32Array:
 	return intHeights
 
 
-func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array, intBuildings: PackedInt32Array = PackedInt32Array(), bytSand: PackedByteArray = PackedByteArray(), bytPaved: PackedByteArray = PackedByteArray()) -> void:
+func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array, intBuildings: PackedInt32Array = PackedInt32Array(), bytSand: PackedByteArray = PackedByteArray(), bytPaved: PackedByteArray = PackedByteArray(), varModels: Variant = null) -> void:
 	var zipFile: ZIPPacker = ZIPPacker.new()
 	zipFile.open(strPath)
 	zipFile.start_file("map.json")
@@ -108,6 +108,10 @@ func _write(strPath: String, dicAbout: Dictionary, intHeights: PackedInt32Array,
 	if not bytPaved.is_empty():
 		zipFile.start_file("paved")
 		zipFile.write_file(bytPaved)
+		zipFile.close_file()
+	if varModels != null:
+		zipFile.start_file("models.json")
+		zipFile.write_file(JSON.stringify(varModels).to_utf8_buffer())
 		zipFile.close_file()
 	zipFile.close()
 
@@ -138,6 +142,7 @@ func _check_places(strPath: String) -> void:
 	_expect(objPub.intKind == RealHouses.Kind.PUB and objPub.bolMain and objPub.strName == "The Test", "the pub is one, with its sign")
 	_check_food()
 	_check_landmarks()
+	_check_models(strPath)
 
 
 ## A fast food place gets a name of the game's own, its car park the same, and only the cars in that are solid.
@@ -194,6 +199,57 @@ func _check_landmarks() -> void:
 		for fltAcross: float in [-7.7, -4.2, 0.0, 4.2, 7.7]:
 			bolOpen = bolOpen and cbHit.call(fltAcross, -10.0 + 0.4 * float(intStep)) == Vector2.ZERO
 	_expect(bolOpen and cbHit.call(5.5, 0.0) != Vector2.ZERO and cbHit.call(-5.5, 0.0) != Vector2.ZERO, "one can ride through Admiralty Arch, but not through its piers")
+
+
+## The map file's own models: in place of the game's, for a kind that the game hasn't got, and for a kind of building.
+func _check_models(strPath: String) -> void:
+	var dicBlock: Dictionary = {"shape": "block", "color": "#c04020", "at": [0, -2, 0], "size": [10, 8, 6]}
+	var dicRoof: Dictionary = {"shape": "block", "of": "tiles", "color": "#404040", "at": [0, 6, 0], "size": [10, 3, 6], "top": [10, 0]}
+	var dicLight: Dictionary = {"shapes": [dicBlock, dicRoof, {"shape": "block", "of": "windows", "color": "#ffffff", "windows": [4, 2], "size": [8, 5, 4]}, {"shape": "round", "of": "stone", "outline": [[3, 0], [2, 20], [0, 22]], "sides": 8},
+			{"shape": "faces", "color": "#00ff00", "points": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], "faces": [[0, 1, 2, 3]]}], "solid": [[20, 0, 4, 10]]}
+	var dicAbout: Dictionary = _about()
+	dicAbout["landmarks"] = [{"kind": "lighthouse", "x": 100.0, "z": 50.0, "turn": PI * 0.5}, {"kind": "castle_gatehouse", "x": -300.0, "z": 0.0, "turn": 0.0}, {"kind": "windmill", "x": -100.0, "z": 50.0, "turn": 0.0}, {"kind": "castle_wall", "x": 0.0, "z": 0.0, "turn": 0.0}]
+	dicAbout["building_kinds"] = ["house", "garage", "flats", "caravan", "shop", "works", "church", "public", "pub", "petrol", "canopy"]
+	var intSize: int = 2000 << 16 | 1200 # (cm)
+	var intBoxes: PackedInt32Array = PackedInt32Array([1000, 1000, intSize, 600 << 16 | 300, RealHouses.Kind.PUB, 2500, 1000, intSize, 600 << 16 | 300, RealHouses.Kind.PUB + 256, 4000, 1000, intSize, 600 << 16, RealHouses.Kind.CANOPY])
+	var dicPub: Dictionary = {"shapes": [dicBlock, dicRoof]}
+	_write(strPath, dicAbout, _heights(), intBoxes, PackedByteArray(), PackedByteArray(), {"lighthouse": dicLight, "castle_gatehouse": dicPub, "castle_wall": dicPub, "windmill": {"shapes": "none"}, "pub": dicPub, "canopy": dicPub})
+	var objMap: PlaceMap = PlaceMap.open(strPath)
+	_expect(objMap.strFault.is_empty() and objMap.arrLandmarks.map(func(dicOne: Dictionary) -> bool: return dicOne.has("model")) == [true, true, false, false], "a map's own models take the place of the game's, but for a bad one and what is made to measure")
+	var objReal: RealHouses = RealHouses.new()
+	objReal.setup(objMap.intBuildings)
+	objReal.set_models(objMap.dicModels, objMap.arrBuildingKinds)
+	objReal.arrLandmarks = objMap.arrLandmarks
+	# Turned by 90 degrees, what is 20 m to its right is north of it.
+	_expect(objReal.hit(Vector3(101.0, 0.0, 29.0), Vector3(101.0, 0.0, 29.0), 0.0, 0.3) != Vector2.ZERO and objReal.hit(Vector3(120.0, 0.0, 50.0), Vector3(120.0, 0.0, 50.0), 0.0, 0.3) == Vector2.ZERO, "and are solid where they say")
+	_expect(CastleMesh.walls(objMap.arrLandmarks[1]).is_empty() and LandmarkMesh.solids_of(objMap.arrLandmarks[1]).is_empty() and not LandmarkMesh.solids_of(objMap.arrLandmarks[2]).is_empty(), "nothing is left of what the game's was solid with")
+	_expect(objReal.has_model(0) and not objReal.has_model(1) and not objReal.has_model(2), "a pub has the map's model, its wing and a roof over pumps have not")
+	var objPub: RoadPlaces.House = objReal.house(0, func(_fltX: float, _fltZ: float) -> float: return 0.0)
+	var arrPub: Array = MapModelMesh.new().buildings([objPub] as Array[RoadPlaces.House], objReal.dicModels, Vector3.ZERO)
+	var boxPub: AABB = AABB((arrPub[Mesh.ARRAY_VERTEX] as PackedVector3Array)[0], Vector3.ZERO)
+	for vc3Corner: Vector3 in arrPub[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		boxPub = boxPub.expand(vc3Corner)
+	_expect(boxPub.position.is_equal_approx(Vector3(0.0, 0.12 - 2.0, 4.0)) and boxPub.end.is_equal_approx(Vector3(20.0, 9.12, 16.0)), "and it is as wide, deep and high as the pub")
+	# Every face looks out: away from the middle of its block, and clockwise as Godot has it.
+	var arrVertices: PackedVector3Array = arrPub[Mesh.ARRAY_VERTEX]
+	var arrNormals: PackedVector3Array = arrPub[Mesh.ARRAY_NORMAL]
+	var bolOut: bool = arrVertices.size() == 60 # (12 triangles, and 8 of the roof: its ridge has no top, its ends one each.)
+	for intVertex: int in range(0, arrVertices.size(), 3):
+		var vc3Turned: Vector3 = (arrVertices[intVertex + 2] - arrVertices[intVertex]).cross(arrVertices[intVertex + 1] - arrVertices[intVertex])
+		var vc3Middle: Vector3 = Vector3(10.0, 2.0 if intVertex < 36 else 7.0, 10.0)
+		bolOut = bolOut and vc3Turned.dot(arrNormals[intVertex]) > 0.0 and (arrVertices[intVertex] - vc3Middle).dot(arrNormals[intVertex]) > 0.0
+	_expect(bolOut, "with every face looking out")
+	var arrLight: Array = MapModelMesh.new().landmark(objMap.arrLandmarks[0].model as MapModelMesh.Model, Vector3.ZERO, 0.0)
+	_expect(not arrLight.is_empty() and (arrLight[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == (arrLight[Mesh.ARRAY_TEX_UV] as PackedVector2Array).size(), "round shapes, windows and faces are built")
+	# What the map tool would not write: the game's own model stays.
+	for dicWrong: Dictionary in [{"shape": "script"}, {"of": "gold"}, {"color": "red"}, {"size": [1, 2]}, {"size": [1, "2", 3]}, {"size": [900, 1, 1]}, {"at": [0, 1e30, 0]}, {"turn": []}, {"of": "windows"}, {"of": "windows", "windows": [1, 1e9]}, {"shape": "round", "outline": [[1, 0], [-1, 5]]},
+			{"shape": "round", "outline": [[1, 0], [1, 5]], "sides": 1e9}, {"shape": "faces", "points": [0, 0, 0, 1, 0, 0, 0, 1, 0], "faces": [[0, 1, 3]]}, {"shape": "faces", "points": [0, 0, 0], "faces": [[0, 1e300, -5]]}, {"shape": "faces", "points": {}, "faces": 7}]:
+		_expect(MapModelMesh.read({"windmill": {"shapes": [dicBlock.merged(dicWrong, true)]}}, []).is_empty(), "a model with %s is left out" % dicWrong)
+	var arrMany: Array = []
+	arrMany.resize(51)
+	arrMany.fill(dicBlock)
+	_expect(MapModelMesh.read({"pub": {"shapes": arrMany}}, ["pub"]).is_empty() and MapModelMesh.read({"mast": {"shapes": arrMany}}, ["pub"]).has("mast"), "one for a kind of building has to be simple")
+	_expect(MapModelMesh.read({"mast": {"shapes": [dicBlock], "solid": [[159, 0, 9, 1]]}}, []).is_empty() and MapModelMesh.read([1], []).is_empty() and MapModelMesh.read(null, []).is_empty(), "and nothing is solid too far out")
 
 
 ## A dock with an island in it and one side that is a bank, drawn either way round, among nonsense.
