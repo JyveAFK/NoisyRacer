@@ -352,14 +352,15 @@ func choose_bike(enmClass: MotorbikeController.Class) -> void:
 		choose_route(intRoute)
 
 
-## A free ride: from this one of RoadNet.starts(), with every road open.
+## A free ride: from this one of RoadNet.starts(), with every road open (but the stubs in a big city's map: RoadNet.is_shut()).
 func _choose_start(intWanted: int) -> void:
 	var arrStarts: Array[Dictionary] = get_net().starts()
 	intRoute = posmod(intWanted, arrStarts.size())
 	nodBarriers.open_all()
 	nodBarriers.close_ends(get_net())
+	var intShut: int = nodBarriers.close_stubs(get_net())
 	nodRide.stop()
-	route_changed.emit(nodFree.start_at(get_net(), arrStarts[intRoute]), 0)
+	route_changed.emit(nodFree.start_at(get_net(), arrStarts[intRoute]), intShut)
 	if nodBike.objRoute != null:
 		nodBike.start(nodFree.objRoute, nodFree.fltStart)
 

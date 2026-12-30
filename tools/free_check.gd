@@ -3,7 +3,7 @@ extends SceneTree
 ## the title card as a player would, rides by itself, chooses a turning with the lean, and with the brakes too
 ## where it has less help, turns off without any, looks at the ends of the streets and their signs, comes back from a dead end, and goes back to racing.
 ## godot --headless --path . -s tools/free_check.gd [-- --file=PATH --seconds=120 --part=place|island --class=0]
-## --file rides the streets of that map file by itself instead, for so long from each of its starts, and prints how
+## --file rides the streets of that map file (or in a big city's, the roads of its routes) by itself instead, for so long from each of its starts, and prints how
 ## it went. --class is the bike it rides there and on the island,
 ## by MotorbikeController.Class. The player's own settings and numbers are left alone.
 
@@ -415,7 +415,9 @@ func _ride_file(strFile: String, fltSeconds: float) -> void:
 	while nodMain.get_net() == null or nodMain.nodFree.objRoute == null:
 		await process_frame
 	nodMain.choose_bike(_enmClass)
-	_expect(nodMain.get_net().bolStreets, "%s has every street: %d roads" % [strFile.get_file(), nodMain.get_net().arrRoads.size()])
+	var objNet: RoadNet = nodMain.get_net()
+	var intShut: int = range(objNet.arrRoads.size()).filter(func(intRoad: int) -> bool: return objNet.is_shut(intRoad)).size()
+	_expect(objNet.bolStreets or intShut > 0, "%s has %d roads, %d of them shut" % [strFile.get_file(), objNet.arrRoads.size(), intShut])
 	for intStart: int in nodMain.route_names().size():
 		nodMain.choose_route(intStart)
 		nodMain.ride_bike(true)
@@ -423,10 +425,13 @@ func _ride_file(strFile: String, fltSeconds: float) -> void:
 		nodMain.nodBike.fltHelp = RoadBike.FLT_AUTO
 		var dicNames: Dictionary[String, bool] = {}
 		var fltGone: Array[float] = [0.0]
+		var intOnShut: Array[int] = [0]
 		await _go(nodMain, fltSeconds, func() -> void:
 			dicNames[nodMain.nodFree.road_name()] = true
+			intOnShut[0] += int(Array(nodMain.nodFree.objRoute.intRoads).any(objNet.is_shut))
 			fltGone[0] += nodMain.nodBike.fltSpeed * FLT_TICK)
 		_expect(_intCrashes == 0 and fltGone[0] > fltSeconds * 5.0, "by itself from %s: %.1f km on %d roads, %d crashes" % [nodMain.route_names()[intStart], fltGone[0] / 1000.0, dicNames.size(), _intCrashes])
+		_expect(intOnShut[0] == 0, "and never up a road that is shut")
 
 
 # ---------------------------------------------------------------- helpers

@@ -61,6 +61,8 @@ var _vc2iIndexed: Vector2i = Vector2i.ZERO
 var _arrOfNode: Array[RoadJunction] = []
 ## Square of FLT_NEAR metres (no junction reaches further) -> the junctions that could be near a place there.
 var _dicNear: Dictionary = {}
+## For every road 1 if it is shut on a free ride too (is_shut()), or empty if none is.
+var _bytShut: PackedByteArray = PackedByteArray()
 const FLT_NEAR: float = 64.0
 ## Points of a route over which its line moves aside for an island, before it and after (RoadRoute.FLT_STEP apart).
 const INT_EASE: int = 40
@@ -120,6 +122,7 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 			objRoute.objBack = null
 	for objRoute: RoadRoute in every_route():
 		_make_room(objRoute, arrJunctions)
+	_shut_stubs()
 	print("[RoadNet] %s %d roads in %d ms" % ["loaded" if bolWasSaved else "planned", arrRoads.size(), Time.get_ticks_msec() - intStart])
 
 
@@ -642,6 +645,23 @@ static func _evenly(vc3Line: PackedVector3Array) -> PackedVector3Array:
 	return vc3Out
 
 
+## Does a barrier close this road at its junction on a free ride too? In a big city's map (CityLook.bolCity) the roads that no
+## route uses are only stubs that end by themselves.
+func is_shut(intRoad: int) -> bool:
+	return intRoad < _bytShut.size() and _bytShut[intRoad] == 1
+
+
+func _shut_stubs() -> void:
+	_bytShut.clear()
+	if bolStreets or not CityLook.bolCity or arrRoutes.is_empty():
+		return
+	_bytShut.resize(arrRoads.size())
+	_bytShut.fill(1)
+	for objRoute: RoadRoute in arrRoutes:
+		for intRoad: int in objRoute.intRoads:
+			_bytShut[intRoad] = 0
+
+
 ## A way on through the roads for a free ride: these roads, one after the other. Safe on any thread.
 func open_route(intRoads: PackedInt32Array, bolForward: Array[bool], strName: String) -> RoadRoute:
 	var objRoute: RoadRoute = RoadRoute.new()
@@ -704,6 +724,8 @@ func nearest_road(vc2At: Vector2) -> Dictionary:
 	var dicFar: Dictionary[int, float] = {}
 	var fltBest: float = INF
 	for intRoad: int in arrRoads.size():
+		if is_shut(intRoad):
+			continue
 		var vc3Points: PackedVector3Array = arrRoads[intRoad].vc3Points
 		var fltHere: float = INF
 		for intPoint: int in range(0, vc3Points.size(), INT_SKIPPED):

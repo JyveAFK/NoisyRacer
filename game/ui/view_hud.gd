@@ -26,7 +26,7 @@ func _ready() -> void:
 
 func _on_route_changed(objRoute: RoadRoute, intClosed: int) -> void:
 	if objRoute.bolOpen:
-		_strRoute = "Free ride: every road is open"
+		_strRoute = "Free ride: every road is open" if intClosed == 0 else "Free ride: every road of the routes is open"
 		_arrCorners = []
 		return
 	_strRoute = "Route: %s, %.1f miles, about %s a lap, %d roads closed" % [objRoute.strName, objRoute.length() / FLT_MILE, clock(objRoute.fltLapTime), intClosed]

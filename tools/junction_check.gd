@@ -4,6 +4,7 @@ extends SceneTree
 ## should be, and that the bike finds the pavement there. Works on any seeds.
 ## godot --headless --path . -s tools/junction_check.gd [-- --seeds=1,7 --place=FILE --streets]
 ## --place looks at the map file of a real place instead (and leaves out how much of everything an island has);
+## and where a big city's map shuts stubs on a free ride too, at the barriers there;
 ## with --streets only at the traffic lights of all its streets, as on a free ride.
 
 const STR_START: String = "res://game/roads/start_line.tscn"
@@ -57,6 +58,7 @@ func _run() -> void:
 			continue
 		_check_shapes(resIsland.objRoads)
 		_check_rounds(resIsland.objRoads)
+		_check_stubs(resIsland.objRoads)
 		for objRoute: RoadRoute in resIsland.objRoads.every_route():
 			_check_barriers(resIsland.objRoads, objRoute)
 			_check_start(resIsland.objRoads, objRoute)
@@ -345,6 +347,49 @@ func _check_rounds(objNet: RoadNet) -> void:
 				var intKind: RoadSides.Kind = objNet.objSides.kind_at(intRoad, (vc2Part.x + vc2Part.y) * 0.5)
 				bolWhere = bolWhere and not intKind in [RoadSides.Kind.TOWN, RoadSides.Kind.VILLAGE, RoadSides.Kind.ESTATE, RoadSides.Kind.TUNNEL]
 	_expect((_bolPlace or intParts > (30 if _bolLake else 60)) and bolWhere, "gravel in %d places, %.1f km in all, none of it in towns or woods" % [intParts, fltGravel / 1000.0])
+
+
+## The barriers of a free ride in a big city's map: across every road that no route uses, and clear of every route.
+func _check_stubs(objNet: RoadNet) -> void:
+	var intShut: int = 0
+	var intOpen: int = 0
+	var fltNear: float = INF
+	for objJunction: RoadJunction in objNet.arrJunctions:
+		var arrLines: Array[PackedVector3Array] = RaceBarriers.lines_for(objJunction, objNet.arrRoutes)
+		for intEnd: int in objJunction.arrEnds.size():
+			if not objNet.is_shut(int(objJunction.arrEnds[intEnd].road)):
+				continue
+			intShut += 1
+			var vc2Out: Vector2 = objJunction.way_out(intEnd)
+			# From the middle of each route's own bend, as in _check_barriers().
+			for objRoute: RoadRoute in objNet.arrRoutes:
+				var vc3Bend: Vector3 = objRoute.vc3Points[0]
+				for vc3Point: Vector3 in objRoute.vc3Points:
+					if vc3Point.distance_squared_to(objJunction.vc3At) < vc3Bend.distance_squared_to(objJunction.vc3At):
+						vc3Bend = vc3Point
+				if vc3Bend.distance_to(objJunction.vc3At) > objJunction.fltTurn:
+					continue
+				if objJunction.intRound == RoadJunction.Round.LARGE:
+					vc3Bend = objJunction.vc3At
+				for fltAcross: float in [-3.4, 0.0, 3.4]:
+					var vc2Far: Vector2 = Vector2(objJunction.vc3Ways[intEnd].x, objJunction.vc3Ways[intEnd].z) + vc2Out.orthogonal() * fltAcross
+					var bolStopped: bool = false
+					for vc3Line: PackedVector3Array in arrLines:
+						for intPoint: int in vc3Line.size() - 1:
+							bolStopped = bolStopped or Geometry2D.segment_intersects_segment(vc2Far, Vector2(vc3Bend.x, vc3Bend.z), Vector2(vc3Line[intPoint].x, vc3Line[intPoint].z), Vector2(vc3Line[intPoint + 1].x, vc3Line[intPoint + 1].z)) != null
+					if not bolStopped:
+						intOpen += 1
+						print("[junction_check]     open on a free ride at %s %s, %.1f m across, from %s" % [objJunction.dicNode.name, objJunction.vc3At, fltAcross, objRoute.strName])
+		if objJunction.arrEnds.any(func(dicEnd: Dictionary) -> bool: return objNet.is_shut(int(dicEnd.road))):
+			for vc3Line: PackedVector3Array in arrLines:
+				for vc3At: Vector3 in vc3Line:
+					for objRoute: RoadRoute in objNet.every_route():
+						fltNear = minf(fltNear, _from_route(objRoute, vc3At))
+	if intShut == 0:
+		_expect(not CityLook.bolOn, "a free ride has every road open")
+		return
+	_expect(intOpen == 0, "a free ride: %d stubs, all barred from kerb to kerb (%d gaps)" % [intShut, intOpen])
+	_expect(fltNear > 4.0, "and their barriers at least %.1f m from every route's middle" % fltNear)
 
 
 func _check_barriers(objNet: RoadNet, objRoute: RoadRoute) -> void:
