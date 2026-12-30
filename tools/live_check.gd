@@ -84,14 +84,17 @@ static func _true_place(fltAt: float) -> Vector3:
 func _check_net(nodMain: Main) -> void:
 	LiveRider.cbClock = func() -> float: return _fltClock
 	# Name, quickest and slowest way to the server and back (s), share of messages lost for a second, latest it may be (s), and how
-	# far from where they rode (m), and how much faster or slower than they did.
+	# far from where they rode (m), and how much faster or slower than they did. First where the server is asked again and again.
 	for arrNet: Array in [["at home", 0.002, 0.01, 0.0, 1.0, 0.5, 0.2], ["over the internet", 0.04, 0.12, 0.0, 1.25, 0.5, 0.2], ["on a bad phone line", 0.08, 0.4, 0.05, 3.2, 4.0, 1.1]]:
-		_try_net(nodMain, arrNet)
+		_try_net(nodMain, arrNet, false)
+	for arrNet: Array in [["WebSocket at home", 0.002, 0.01, 0.0, 0.4, 0.5, 0.2], ["WebSocket over the internet", 0.04, 0.12, 0.0, 0.5, 0.5, 0.2], ["WebSocket on a bad phone line", 0.08, 0.4, 0.05, 2.0, 4.0, 1.1]]:
+		_try_net(nodMain, arrNet, true)
 	LiveRider.cbClock = Callable()
 
 
-## Two games: one notes and sends as LiveRide does, the other asks at its own moments and shows.
-func _try_net(nodMain: Main, arrNet: Array) -> void:
+## Two games: one notes and sends as LiveRide does, the other asks at its own moments and shows. With bolPushed every note goes at once, and
+## the server passes it on at once: nothing overtakes, and what gets lost holds up the rest for a while.
+func _try_net(nodMain: Main, arrNet: Array, bolPushed: bool) -> void:
 	var rngNet: RandomNumberGenerator = RandomNumberGenerator.new()
 	rngNet.seed = 7
 	var nodRider: LiveRider = _rider(nodMain)
@@ -99,7 +102,10 @@ func _try_net(nodMain: Main, arrNet: Array) -> void:
 	var arrServer: Array[PackedByteArray] = []             # at the server and not fetched
 	var arrFlying: Array[Dictionary] = []                  # {"at": when it arrives, "do": Callable}
 	var fltNote: float = 0.0
-	var dicNext: Dictionary[String, float] = {"send": 0.0, "ask": 0.15}
+	var fltCame: float = 0.0                               # when the last one that was pushed gets there
+	var dicNext: Dictionary[String, float] = {}
+	if not bolPushed:
+		dicNext = {"send": 0.0, "ask": 0.15}
 	var vc3Was: Vector3 = Vector3.INF
 	var fltWorst: float = 0.0
 	var fltMostLate: float = 0.0
@@ -111,7 +117,12 @@ func _try_net(nodMain: Main, arrNet: Array) -> void:
 		fltNote += FLT_FRAME
 		if fltNote >= LiveRide.FLT_EVERY:
 			fltNote -= LiveRide.FLT_EVERY
-			bytWaiting.append_array(LiveRider.pack(roundi(_fltClock * 1000.0) - 500000, _true_place(_fltClock), 0.0, 0.0, 0)) # Another clock.
+			var bytNote: PackedByteArray = LiveRider.pack(roundi(_fltClock * 1000.0) - 500000, _true_place(_fltClock), 0.0, 0.0, 0) # Another clock.
+			if bolPushed:
+				fltCame = maxf(fltCame, _fltClock + rngNet.randf_range(arrNet[1], arrNet[2]) + (1.0 if rngNet.randf() < float(arrNet[3]) * 0.3 else 0.0))
+				arrFlying.append({"at": fltCame, "do": func() -> void: nodRider.hear([bytNote])})
+			else:
+				bytWaiting.append_array(bytNote)
 		for strWhat: String in dicNext:
 			if _fltClock < dicNext[strWhat]:
 				continue
@@ -307,6 +318,8 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	nodFriend.enter(LiveRide.strRide)
 	await _until(func() -> bool: return nodLive.dicRiders.size() == 1 and nodFriend.enmState == LiveRoom.State.IN)
 	_expect(nodFriend.strHostName == "Ann" and nodLive.dicRiders.size() == 1 and arrTold == ["Sam is here"], "a friend joins: %s" % [arrTold])
+	if not nodFriend._bolPolling: # As often as the game itself sends.
+		nodFriend.fltEvery = LiveRide.FLT_QUICK
 	var nodSam: LiveRider = nodLive.dicRiders.values()[0]
 	_expect(nodSam.bolHere and nodSam.enmClass == MotorbikeController.Class.SPORTBIKE and not nodSam.visible, "on the same island, on a sportbike, and not to be seen yet")
 	# Both ride: the player by itself, the friend 15 m ahead of them.
@@ -337,6 +350,8 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	print("[live_check]   %.1f m away, %.2f s late, %d of %d frames, %d notes heard back" % [fltFar, nodSam.late(), intSeen, intFrames, intHeard[0]])
 	_expect(intSeen > intFrames * 0.6 and fltFar < 80.0, "the friend can be seen riding")
 	_expect(intHeard[0] > 60, "and hears where the player is")
+	print("[live_check]   %s, a message there and back in %.0f ms" % ["asking again and again" if nodLive.nodRoom._bolPolling else "over a WebSocket", nodLive.round_trip() * 1000.0])
+	_expect(nodLive.round_trip() > 0.0 and (nodLive.nodRoom._bolPolling or nodSam.late() < 0.4), "how long a message takes is known, and over a WebSocket the friend is less late (%.2f s)" % nodSam.late())
 	var ctlDot: Control = nodMain.nodMap._dicFriends.values()[0]
 	_expect(ctlDot.visible and (nodMain.nodHud.get_node("LiveHud") as LiveHud).get_child_count() == 2, "there is a dot on the map and a line in the corner: %s" % (nodMain.nodHud.get_node("LiveHud").get_child(0) as Label).text)
 	if not _strOut.is_empty(): # Standing still, with the friend beside the road ahead, so that it doesn't matter how long it takes.
@@ -356,6 +371,8 @@ func _check_server(nodMain: Main, strServer: String) -> void:
 	# The network goes, and comes back.
 	var strUrl: String = nodLive.nodRoom.nodServer.strUrl
 	nodLive.nodRoom.nodServer.strUrl = "http://127.0.0.1:9"
+	if nodLive.nodRoom._objSocket != null:
+		nodLive.nodRoom._objSocket.close(-1)
 	await _until(func() -> bool: return nodLive.nodRoom.enmState == LiveRoom.State.WAITING)
 	var strTrouble: String = nodLive.nodRoom.strTrouble
 	nodLive.nodRoom.nodServer.strUrl = strUrl
