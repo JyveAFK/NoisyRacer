@@ -55,7 +55,12 @@ func _ready() -> void:
 	boxCard.add_child(Ui.side_by_side([_lblName, _btnShut]))
 	boxCard.add_child(_make_picture())
 	_btnPlain = _small_button("As it comes", _plain)
-	boxCard.add_child(_heading("Colours", _btnPlain))
+	_btnWinner = Ui.pick_button("Winner's helmet", null, _wear_winner, 32.0)
+	_btnWinner.custom_minimum_size.x = 160.0
+	_btnWinner.size_flags_horizontal = Control.SIZE_FILL
+	_btnWinner.add_theme_font_size_override("font_size", 16)
+	_btnWinner.tooltip_text = "Pearl white with a winner's stripe, for winning a race in the campaign"
+	boxCard.add_child(_heading("Colours", _btnPlain, _btnWinner))
 	for intPart: int in BikeSetup.ARR_PARTS.size():
 		boxCard.add_child(_colour_row(intPart))
 	_btnLevel = _small_button("Standard", _level)
@@ -204,11 +209,14 @@ func _row(strLabel: String, ctlControl: Control) -> HBoxContainer:
 	return boxRow
 
 
-func _heading(strText: String, btnBack: Button) -> Control:
+func _heading(strText: String, btnBack: Button, btnMore: Button = null) -> Control:
 	var lblHeading: Label = Ui.text(strText)
 	lblHeading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lblHeading.add_theme_color_override("font_color", Ui.COL_EDGE)
-	return Ui.side_by_side([lblHeading, btnBack])
+	var arrInRow: Array[Control] = [lblHeading, btnBack]
+	if btnMore != null:
+		arrInRow.insert(1, btnMore)
+	return Ui.side_by_side(arrInRow)
 
 
 func _small_button(strText: String, cbPressed: Callable) -> Button:
@@ -255,13 +263,6 @@ func _colour_row(intPart: int) -> Control:
 	btnOwn.color_changed.connect(func(colNew: Color) -> void: _paint(intPart, colNew))
 	_arrOwn.append(btnOwn)
 	boxColours.add_child(btnOwn)
-	if intPart == INT_HELMET:
-		_btnWinner = Ui.pick_button("Winner's", null, _wear_winner, FLT_SWATCH)
-		_btnWinner.custom_minimum_size.x = 110.0
-		_btnWinner.size_flags_horizontal = Control.SIZE_FILL
-		_btnWinner.add_theme_font_size_override("font_size", 16)
-		_btnWinner.tooltip_text = "Pearl white with a winner's stripe, for winning a race in the campaign"
-		boxColours.add_child(_btnWinner)
 	return _row(BikeSetup.ARR_PARTS[intPart], boxColours)
 
 

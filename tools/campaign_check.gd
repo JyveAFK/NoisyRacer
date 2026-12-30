@@ -323,7 +323,11 @@ func _check_rides() -> void:
 	ctlTitle._pnlGear._btnWinner.pressed.emit()
 	await _frames(2)
 	_expect(ctlTitle._pnlGear._btnWinner.visible and _stripe(ctlTitle._pnlGear._nodModel) and _stripe(nodMain.nodBike.nodModel) and BikeSetup.paint(GameSettings.intBike)[2] == HelmetFinish.COL_WHITE, "the winner's helmet is on, on the picture and on the bike")
+	_expect(ctlTitle._pnlGear.get_global_rect().end.x < 1560.0 and ctlTitle._pnlGear.size.y < 880.0, "and the card behind the gear still fits: %s" % ctlTitle._pnlGear.get_global_rect())
+	ctlTitle._pnlGear.set_process(false) # (It turns: seen from the front the stripe shows.)
+	ctlTitle._pnlGear._nodStage.rotation.y = -2.2
 	await _picture("helmet")
+	ctlTitle._pnlGear.set_process(true)
 	ctlTitle._pnlGear._paint(BikeSetupCard.INT_HELMET, BikeSetup.ARR_COLOURS[0])
 	_expect(not _stripe(ctlTitle._pnlGear._nodModel) and not _stripe(nodMain.nodBike.nodModel), "and a colour takes it off again")
 	ctlTitle._show_gear(false)
