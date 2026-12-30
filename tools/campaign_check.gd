@@ -10,6 +10,9 @@ const STR_STATS: String = "user://campaign_check_stats"
 const STR_EVENTS: String = "user://campaign_check_events"
 const STR_SHARE: String = "user://campaign_check_share"
 
+## How fast the riders are let go just before the line (m/s): slow enough for the bend there on a wet road.
+const FLT_DROP_SPEED: float = 18.0
+
 var _intBad: int = 0
 var _strOut: String = ""
 
@@ -359,9 +362,9 @@ func _ride_event(nodMain: Main, intEvent: int, fltHelp: float) -> void:
 	for intLap: int in nodRace.intLaps:
 		for intRider: int in nodRace.arrRiders.size():
 			var nodRides: RoadBike = nodRace.arrRiders[intRider].nodRides
-			nodRides.start(nodRides.objRoute, nodRides.objRoute.length() - 100.0 - 40.0 * float(intRider), 45.0, [0.0, 1.0, -1.0, 0.5][intRider])
+			nodRides.start(nodRides.objRoute, nodRides.objRoute.length() - 100.0 - 40.0 * float(intRider), FLT_DROP_SPEED, [0.0, 1.0, -1.0, 0.5][intRider])
 			nodRides.intLap = 1
-		_move_event(nodMain, 5.0)
+		_move_event(nodMain, 10.0)
 	_expect(nodRace.enmState == RaceEvent.State.FINISHED, "over the line")
 	while nodMain._ctlMenu == null:
 		await process_frame
