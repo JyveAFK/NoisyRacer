@@ -72,7 +72,7 @@ func open() -> void:
 	_dicInfo = MapInfo.of_island(Campaign.island())
 	if _dicInfo.is_empty():
 		_dicInfo = MapInfo.bare_island(Campaign.island())
-	_lblHeading.text = "%s on %s" % [Seasons.ARR_NAMES[Campaign.intSeason], _island_name()]
+	_lblHeading.text = "%s %s %s" % [Seasons.ARR_NAMES[Campaign.intSeason], "by" if LandStyle.is_lake(Campaign.island()) else "on", _island_name()]
 	_objPicked = _next_event()
 	_list()
 	_focus_picked.call_deferred()
@@ -180,7 +180,7 @@ static func _state_of(objEvent: Campaign.Event) -> String:
 	var objHad: Campaign.Result = Campaign.result(objEvent)
 	if objHad.enmMedal == Campaign.Medal.NONE and objHad.intPlace == 0:
 		return "Not ridden yet" if objHad.intTries == 0 else "%d tr%s so far" % [objHad.intTries, "y" if objHad.intTries == 1 else "ies"]
-	var strRoute: String = str(RoadNet.ARR_ROUTES[objHad.intRoute][0]).trim_suffix(" lap") if objHad.intRoute >= 0 else ""
+	var strRoute: String = Campaign.route_names()[objHad.intRoute].trim_suffix(" lap") if objHad.intRoute >= 0 else ""
 	return "%s, %s" % [RaceHud.place_text(objHad.intPlace) if objHad.intPlace > 0 else RideStats.time_text(objHad.fltTime), strRoute]
 
 
@@ -233,8 +233,8 @@ func _show_event() -> void:
 	var arrNames: Array[String] = []
 	for intRoute: int in _arrRoutes:
 		var arrInfo: Array[Dictionary] = _dicInfo.routes
-		var intKnown: int = arrInfo.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == str(RoadNet.ARR_ROUTES[intRoute][0]))
-		arrNames.append(MapDetails.route_text(arrInfo[intKnown]) if intKnown >= 0 else str(RoadNet.ARR_ROUTES[intRoute][0]))
+		var intKnown: int = arrInfo.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == Campaign.route_names()[intRoute])
+		arrNames.append(MapDetails.route_text(arrInfo[intKnown]) if intKnown >= 0 else Campaign.route_names()[intRoute])
 	_optRoute = Ui.choice(arrNames, maxi(_arrRoutes.find(_picked_route()), 0), func(intPick: int) -> void: _choose(_arrRoutes[intPick], _picked_back()))
 	_optRoute.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_optRoute.disabled = _arrRoutes.size() < 2
@@ -308,7 +308,7 @@ func _choose(intRoute: int, bolBack: bool) -> void:
 func _show_route() -> void:
 	var intRoute: int = _picked_route()
 	var bolBack: bool = _picked_back()
-	var strName: String = str(RoadNet.ARR_ROUTES[intRoute][0])
+	var strName: String = Campaign.route_names()[intRoute]
 	var arrInfo: Array[Dictionary] = _dicInfo.routes
 	_picRoute.enmArrows = MapPicture.Arrows.BACK if bolBack else MapPicture.Arrows.ALONG
 	_picRoute.show_map(_dicInfo, arrInfo.find_custom(func(dicRoute: Dictionary) -> bool: return str(dicRoute.name) == strName))
@@ -321,7 +321,7 @@ func _show_route() -> void:
 	elif fltLap > 0.0:
 		arrLines.append("About %s in all" % ViewHud.clock(fltLap * float(Campaign.laps_of(_objPicked))))
 	else:
-		arrLines.append("The times show once the island is loaded" if _objPicked.enmKind == RaceEvent.Kind.TRIAL else "%d lap%s" % [Campaign.laps_of(_objPicked), "" if Campaign.laps_of(_objPicked) == 1 else "s"])
+		arrLines.append("The times show once the %s is loaded" % ("lake" if LandStyle.is_lake(Campaign.island()) else "island") if _objPicked.enmKind == RaceEvent.Kind.TRIAL else "%d lap%s" % [Campaign.laps_of(_objPicked), "" if Campaign.laps_of(_objPicked) == 1 else "s"])
 	_lblRoute.text = "\n".join(arrLines)
 	var bolLive: bool = nodMain.nodLive.is_on()
 	_btnStart.text = "Leave your friends' ride first" if bolLive else "Start the final" if _objPicked.bolFinal else "Start the %s" % _objPicked.title().to_lower()

@@ -70,7 +70,7 @@ class Result:
 	var enmMedal: Medal = Medal.NONE
 	## Rides that ended without the event counting.
 	var intTries: int = 0
-	## Of the ride that gave the medal: the route (RoadNet.ARR_ROUTES), the way round, and the time or the place. -1 and 0: none yet.
+	## Of the ride that gave the medal: the route (a number in route_names()), the way round, and the time or the place. -1 and 0: none yet.
 	var intRoute: int = -1
 	var bolBack: bool = false
 	var fltTime: float = 0.0
@@ -97,9 +97,14 @@ static func rules() -> CampaignRules:
 
 # ---------------------------------------------------------------- the season
 
-## The island this year is ridden on.
+## The land this year is ridden on, by its seed: an island, or a lake in the years that the rules say.
 static func island() -> int:
-	return clampi(intYear, GameSettings.INT_FIRST_SEED, GameSettings.INT_MOST_SEED)
+	return LandStyle.seed_for(clampi(rules().dicLakeYears.get(intYear, 0), 0, LandStyle.Style.size() - 1) as LandStyle.Style, intYear)
+
+
+## The names of all routes there; the campaign knows them by their numbers in this.
+static func route_names() -> Array[String]:
+	return MapInfo.names_of(island())
 
 
 ## One of a table in the rules, for this season.
@@ -185,11 +190,11 @@ static func is_season_done() -> bool:
 	return result(final_on(ARR_BIKES[0])).intPlace > 0
 
 
-## The routes to choose from for this event (numbers in RoadNet.ARR_ROUTES). Each event of a bike is on a route of its own.
+## The routes to choose from for this event (numbers in route_names()). Each event of a bike is on a route of its own.
 static func routes_for(objEvent: Event) -> Array[int]:
 	if objEvent.bolFinal:
-		return [rules().intFinalRoute]
-	var arrOut: Array[int] = rules().arrSpringRoutes.duplicate()
+		return [rules().intLakeFinalRoute if LandStyle.is_lake(island()) else rules().intFinalRoute]
+	var arrOut: Array[int] = (rules().arrLakeSpringRoutes if LandStyle.is_lake(island()) else rules().arrSpringRoutes).duplicate()
 	for objOther: Event in events_of(ARR_BIKES.find(objEvent.intClass)):
 		if objOther.strKey != objEvent.strKey and result(objOther).counts():
 			arrOut.erase(result(objOther).intRoute)
@@ -269,6 +274,7 @@ static func begin(objEvent: Event, intRoute: int, bolBack: bool) -> void:
 	objRide.strPlace = ""
 	objRide.intSeed = island()
 	objRide.intRoute = intRoute
+	objRide.strPlaceRoute = route_names()[intRoute] # (What Main goes by round a lake.)
 	objRide.bolBack = bolBack
 	objRide.bolFree = false
 	objRide.intBike = objEvent.intClass
@@ -461,7 +467,7 @@ static func read() -> void:
 		var objOne: Result = Result.new()
 		objOne.enmMedal = _whole(cfgFile, objEvent.strKey, "medal", 0, Medal.GOLD) as Medal
 		objOne.intTries = _whole(cfgFile, objEvent.strKey, "tries", 0, 1000)
-		objOne.intRoute = _whole(cfgFile, objEvent.strKey, "route", -1, RoadNet.ARR_ROUTES.size() - 1)
+		objOne.intRoute = _whole(cfgFile, objEvent.strKey, "route", -1, route_names().size() - 1)
 		objOne.bolBack = is_same(cfgFile.get_value(objEvent.strKey, "backwards", false), true)
 		objOne.intPlace = _whole(cfgFile, objEvent.strKey, "place", 0, 100)
 		var varTime: Variant = cfgFile.get_value(objEvent.strKey, "time", 0.0)

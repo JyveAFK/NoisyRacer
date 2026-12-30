@@ -1,8 +1,8 @@
 extends SceneTree
 ## Checks the campaign: the islands' names, the medals, which event opens what, extra riding help, the average for the final, what is
 ## saved, and that the player's own choices are left alone; then from the title screen on through whole events, with the locked
-## vehicles, the switch that opens them, the results and the winner's helmet.
-## godot --headless --path . -s tools/campaign_check.gd [-- --part=rules|rides --out=FOLDER]
+## vehicles, the switch that opens them, the results and the winner's helmet. And an event of each of the years round a lake.
+## godot --headless --path . -s tools/campaign_check.gd [-- --part=rules|rides|lakes --out=FOLDER]
 ## --out saves a picture of each screen (needs a display). The player's own files are left alone.
 
 const STR_CAMPAIGN: String = "user://campaign_check.cfg"
@@ -45,10 +45,16 @@ func _run() -> void:
 		_check_stuck()
 		_check_file()
 		_check_choices()
+		_new_campaign()
+		_check_lake_years()
 	_new_campaign()
 	if strPart in ["", "rides"]:
 		await _check_rides()
 		current_scene.free() # (It saves on the way out.)
+	_new_campaign()
+	if strPart in ["", "lakes"]:
+		await _check_lake_rides()
+		current_scene.free()
 	if bolHad:
 		var objFile: FileAccess = FileAccess.open(GameSettings.STR_PATH, FileAccess.WRITE)
 		objFile.store_buffer(bytHad)
@@ -227,6 +233,47 @@ func _check_choices() -> void:
 
 # ---------------------------------------------------------------- riding it
 
+## Two of the years are ridden round a lake, which has laps of its own.
+func _check_lake_years() -> void:
+	_expect(Campaign.island() == 1 and Campaign.route_names()[4] == "Warm-up lap", "year 1 is on island 1")
+	for intYear: int in [2, 6, 7, 8, 9]:
+		Campaign.intYear = intYear
+		var enmStyle: LandStyle.Style = LandStyle.style_of(Campaign.island())
+		var enmWanted: LandStyle.Style = LandStyle.Style.ROUND_LAKE if intYear == 7 else LandStyle.Style.LONG_LAKE if intYear == 8 else LandStyle.Style.ISLAND
+		_expect(enmStyle == enmWanted and LandStyle.number_of(Campaign.island()) == intYear, "year %d is on %s" % [intYear, LandStyle.text_of(Campaign.island())])
+		var arrRoutes: Array[int] = Campaign.routes_for(Campaign.events()[0]) + Campaign.routes_for(Campaign.final_on(Campaign.ARR_BIKES[0]))
+		_expect(arrRoutes.size() == 5 and arrRoutes.all(func(intRoute: int) -> bool: return intRoute < Campaign.route_names().size()), "with the routes %s" % ", ".join(arrRoutes.map(func(intRoute: int) -> String: return Campaign.route_names()[intRoute])))
+	Campaign.intYear = 7
+	Campaign.begin(Campaign.events()[0], 4, true)
+	_expect(GameSettings.intSeed == 1000007 and GameSettings.strPlaceRoute == "Moor lap" and GameSettings.has_named_routes(), "an event there asks for its lap by name")
+	Campaign.leave()
+
+
+## The first event of a year round each lake, from the campaign's card to the finish.
+func _check_lake_rides() -> void:
+	for intYear: int in [7, 8]:
+		_new_campaign()
+		Campaign.intYear = intYear
+		GameSettings.intSeason = 1
+		change_scene_to_file("res://game/main.tscn")
+		await _loaded()
+		var nodMain: Main = current_scene as Main
+		var ctlTitle: TitleMenu = nodMain._ctlMenu as TitleMenu
+		ctlTitle._btnCampaign.pressed.emit()
+		await _frames(2)
+		_expect(ctlTitle._nodCampaign._lblHeading.text.begins_with("Spring by "), "the campaign's card: \"%s\", \"%s\"" % [ctlTitle._nodCampaign._lblHeading.text, ctlTitle._nodCampaign._lblRoute.text])
+		await _ride_event(nodMain, 0, 0.0)
+		nodMain = current_scene as Main
+		var objHad: Campaign.Result = Campaign.result(Campaign.events()[0])
+		_expect(nodMain.nodTerrain.settings.seed == Campaign.island() and nodMain.nodRace.objRoute.strName == "Island lap" and objHad.enmMedal == Campaign.Medal.GOLD and objHad.intRoute == 1, "the time trial on the Island lap counts")
+		(nodMain._ctlMenu as ResultsCard).title_pressed.emit()
+		await _loaded()
+		ctlTitle = nodMain._ctlMenu as TitleMenu
+		await _frames(2)
+		_expect(ctlTitle._nodCampaign._optRoute.item_count == 3 and ctlTitle._nodCampaign._lblRoute.text.begins_with("About "), "the race next, on one of the other laps: \"%s\", \"%s\"" % [ctlTitle._nodCampaign._optRoute.text, ctlTitle._nodCampaign._lblRoute.text])
+		await _picture("campaign_year_%d" % intYear)
+
+
 func _check_rides() -> void:
 	GameSettings.intSeason = 2 # Summer, so that the campaign's spring has to be loaded.
 	GameSettings.intWeather = Weather.Mode.DRY
@@ -361,6 +408,7 @@ func _ride_event(nodMain: Main, intEvent: int, fltHelp: float) -> void:
 	GameSettings.dicHelp[ctlTitle._nodCampaign._objPicked.intClass as MotorbikeController.Class] = fltHelp
 	ctlTitle._nodCampaign._btnStart.pressed.emit()
 	await _loaded()
+	nodMain = current_scene as Main # (Another one, if the land had to be loaded.)
 	var nodRace: RaceEvent = nodMain.nodRace
 	_move_event(nodMain, 3.2)
 	for intLap: int in nodRace.intLaps:
