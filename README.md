@@ -58,7 +58,7 @@ Open the project and press Play. The first start works out the island and its ro
 
 ## The campaign
 
-The amber **Campaign** button on the title screen. A year on the Isle of Merrin (seed 1), of which the spring is made so far; it loads by itself when you start an event. What you pick on the title screen stays as it was.
+The amber **Campaign** button on the title screen. A year on the Isle of Merrin (seed 1), of which the spring is made so far; it loads by itself when you start an event. Later years are to go on to the next seeds, with year 7 on a round lake and year 8 on a long one; there is no way to get to them yet. What you pick on the title screen stays as it was.
 
 - **Events:** a time trial and a race on each of four bikes. You choose the route for each, either way round: Warm-up, West hills, Test or South valley lap, and another one for a bike's second event. A medal in one event on a bike opens the next bike: Sportbike, Supersport, Superstock, Superbike.
 - **Medals:** in a race the first three places are gold, silver and bronze. In a time trial the times are worked out for the route and your bike, with more time on a wet road; they show before you start, and the best medal still in reach shows as you ride. Gold is about as quick as auto. Any medal makes an event count, every event can be ridden again, and your best medal stays.
@@ -135,7 +135,7 @@ It may face any way and be of any size: it is scaled to fit, unless you switch `
 
 ## The island
 
-About 17 by 49 km and 590 square km, close to the Isle of Man's size, but invented: no real map data comes with the game. The seed decides the coast, a wide bay with gentle land for a town, the main mountain (about 600 m) behind the bay, hills parted by a central valley, a flat northern plain, glens, woods, beaches and cliffs. The title screen starts with seed 1.
+About 17 by 49 km and 590 square km, close to the Isle of Man's size, but invented: no real map data comes with the game. The seed decides the coast, a wide bay with gentle land for a town, the main mountain (about 600 m) behind the bay, hills parted by a central valley, a flat northern plain, glens, woods, beaches and cliffs. The title screen starts with seed 1. If the main roads of a seed run into each other or can't be ridden, the game notices while it plans them and plans others.
 
 To make it all again, delete the files in `user://maps`, or change any setting that shapes the island.
 

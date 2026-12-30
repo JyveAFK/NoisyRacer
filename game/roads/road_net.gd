@@ -9,6 +9,8 @@ extends RefCounted
 
 ## Raise this when RoadPlanner gives different roads for the same island.
 const INT_VERSION: int = 3
+## Raise this instead when RoadFaults finds other faults: the roads of good seeds stay as they are, so lap times and ghosts do too.
+const INT_FAULTS_VERSION: int = 1
 const INT_MARK: int = 0x4E525231 # "NRR1"
 ## Tarmac: metres from the middle to the edge.
 const FLT_HALF_WIDTH: float = 3.75
@@ -130,19 +132,20 @@ func fetch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = n
 ## fetch(). Saves them too.
 func sketch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = null) -> void:
 	var bolIsland: bool = objPlanner == null
-	if bolIsland:
-		objPlanner = resIsland.new_planner()
-	else:
+	if not bolIsland:
 		bolSave = false
-	var intKey: int = hash([resIsland.map_key(), INT_VERSION, RoadLine.FLT_STEP])
+	var intKey: int = hash([resIsland.map_key(), INT_VERSION, INT_FAULTS_VERSION, RoadLine.FLT_STEP])
 	var strPath: String = path_for(resIsland.seed)
 	bolWasSaved = bolSave and _load(strPath, intKey)
 	if not bolWasSaved:
-		var intTask: int = WorkerThreadPool.add_task(objPlanner.plan.bind(resIsland), false, "Roads")
+		var arrDone: Array[RoadPlanner] = [objPlanner]
+		var cbPlan: Callable = (func() -> void: arrDone[0] = RoadPlanner.plan_well(resIsland)) if bolIsland else objPlanner.plan.bind(resIsland)
+		var intTask: int = WorkerThreadPool.add_task(cbPlan, false, "Roads")
 		var ndeTree: SceneTree = Engine.get_main_loop() as SceneTree
 		while not WorkerThreadPool.is_task_completed(intTask):
 			await ndeTree.process_frame
 		WorkerThreadPool.wait_for_task_completion(intTask)
+		objPlanner = arrDone[0]
 		arrNodes = objPlanner.arrNodes
 		arrRoads = objPlanner.arrRoads
 		bolStreets = objPlanner.bolStreets
@@ -150,6 +153,8 @@ func sketch(resIsland: IslandSettings, bolSave: bool, objPlanner: RoadPlanner = 
 		_arrPlans = objPlanner.arrRoutes
 		if bolSave:
 			_save(strPath, intKey)
+	elif bolIsland:
+		objPlanner = resIsland.new_planner() # (Only for what it says of every island.)
 	if bolIsland:
 		IslandRoads.add(resIsland, arrRoads, arrNodes) # (After saving: it is no part of the saved file.)
 		resIsland.roads_ready(arrRoads)

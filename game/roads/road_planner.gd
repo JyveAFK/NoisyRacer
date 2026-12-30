@@ -42,6 +42,10 @@ const FLT_WORST_LINK: float = 40.0
 const INT_ESTATE_ROAD: int = 6
 ## The roads listed in plan(), before links and side roads.
 const INT_WHOLE_ROADS: int = 12
+## So many throws of the dice at most: see plan_well().
+const INT_TRIES: int = 8
+## And so many if all that is wrong is a steep link: other dice seldom help.
+const INT_TRIES_SMALL: int = 3
 const VC2_ESTATE_AT: Vector2 = Vector2(700.0, 1700.0)
 const FLT_ESTATE_LONG: float = 112.0
 ## How far from the middle of the junction the corners into lanes and into the estate begin (m).
@@ -92,6 +96,12 @@ var arrStarts: Array[Dictionary] = []
 ## The road out of the town that has the estate, and how many whole roads there are: see INT_ESTATE_ROAD.
 var _intEstateRoad: int = INT_ESTATE_ROAD
 var _intWholeRoads: int = INT_WHOLE_ROADS
+## Which throw of the dice this is: the first gives most seeds good roads. See plan_well().
+var intDice: int = 0
+## Stop as soon as the main roads are there, if anything is wrong with them.
+var bolOnlyGood: bool = false
+## What is wrong with the main roads (RoadFaults).
+var arrFaults: Array[String] = []
 ## No place is nearer to the water than this (m).
 var _fltFromWater: float = 350.0
 var _objStar: AStar3D = AStar3D.new()
@@ -114,6 +124,43 @@ static func bend(vc3A: Vector3, vc3B: Vector3, vc3C: Vector3) -> float:
 	var vc2B: Vector2 = Vector2(vc3C.x - vc3B.x, vc3C.z - vc3B.z)
 	var fltSides: float = vc2A.length() * vc2B.length() * (vc2A + vc2B).length()
 	return 2.0 * vc2A.cross(vc2B) / fltSides if fltSides > 0.0001 else 0.0
+
+
+## The roads of a seed. If two of its main roads run into each other or one can't be ridden, it tries again with other dice, and if
+## none are good takes the best. Slow: for a worker thread.
+static func plan_well(resLand: IslandSettings) -> RoadPlanner:
+	var intBest: int = 0
+	var intLeast: int = RoadFaults.INT_BROKEN * 1000
+	var objPlanner: RoadPlanner
+	for intThrow: int in INT_TRIES:
+		if intThrow >= INT_TRIES_SMALL and intLeast < RoadFaults.INT_POOR:
+			break
+		objPlanner = _throw(resLand, intThrow, true)
+		if objPlanner.arrFaults.is_empty():
+			return objPlanner
+		print("[RoadPlanner] seed %d, throw %d: %s" % [resLand.seed, intThrow + 1, ", ".join(objPlanner.arrFaults)])
+		var intWeight: int = RoadFaults.weight(objPlanner.arrFaults)
+		if intWeight < intLeast:
+			intLeast = intWeight
+			intBest = intThrow
+	print("[RoadPlanner] seed %d goes with throw %d" % [resLand.seed, intBest + 1])
+	if intLeast >= RoadFaults.INT_BROKEN:
+		push_warning("RoadPlanner: no good roads for seed %d" % resLand.seed)
+	return _throw(resLand, intBest, false)
+
+
+static func _throw(resLand: IslandSettings, intThrow: int, bolStopIfBad: bool) -> RoadPlanner:
+	var objPlanner: RoadPlanner = resLand.new_planner()
+	objPlanner.intDice = intThrow
+	objPlanner.bolOnlyGood = bolStopIfBad
+	objPlanner.plan(resLand)
+	return objPlanner
+
+
+## Judges the main roads. True: they are no good, and there is no need for the rest.
+func _is_given_up() -> bool:
+	arrFaults.append_array(RoadFaults.of(arrRoads))
+	return bolOnlyGood and not arrFaults.is_empty()
 
 
 func plan(resFrom: IslandSettings) -> void:
@@ -142,6 +189,8 @@ func plan(resFrom: IslandSettings) -> void:
 	for arrOne: Array in arrPlan:
 		arrRoads.append(_lay_best(int(arrOne[0]), int(arrOne[1]), str(arrOne[2]), float(arrOne[3]), 8))
 		_keep_clear(arrRoads[-1])
+	if _is_given_up():
+		return
 	_rngLane.seed = hash([resIsland.seed, "lanes"])
 	for objRoad: RoadLine in arrRoads:
 		_remember(objRoad)
@@ -157,8 +206,8 @@ func plan(resFrom: IslandSettings) -> void:
 ## What comes before any road: the dice and the grid that ways are looked for on.
 func _begin(resFrom: IslandSettings) -> void:
 	resIsland = resFrom
-	_rngRoad.seed = hash(Vector2i(resIsland.seed, 9176))
-	_nseWander.seed = resIsland.seed * 31 + 77
+	_rngRoad.seed = hash(Vector2i(resIsland.seed, 9176 + intDice))
+	_nseWander.seed = resIsland.seed * 31 + 77 + intDice * 7919
 	_nseWander.frequency = 1.0 / 900.0
 	_make_grid()
 
@@ -847,7 +896,7 @@ func _add_link(arrLink: Array) -> void:
 	_remember(objBest)
 
 
-static func _steepest(objRoad: RoadLine) -> float:
+static func steepest(objRoad: RoadLine) -> float:
 	var fltSteep: float = 0.0
 	for intPoint: int in range(1, objRoad.vc3Points.size()):
 		fltSteep = maxf(fltSteep, absf(objRoad.vc3Points[intPoint].y - objRoad.vc3Points[intPoint - 1].y) / objRoad.fltStep)
@@ -857,7 +906,7 @@ static func _steepest(objRoad: RoadLine) -> float:
 ## How bad a link is: its deepest cutting (m), and a lot more for being too steep or for running into
 ## another road.
 func _faults(objRoad: RoadLine) -> float:
-	var fltBad: float = _deepest(objRoad) + maxf(_steepest(objRoad) - FLT_STEEPEST, 0.0) * 600.0
+	var fltBad: float = _deepest(objRoad) + maxf(steepest(objRoad) - FLT_STEEPEST, 0.0) * 600.0
 	for intPoint: int in range(0, objRoad.vc3Points.size(), 4):
 		var fltIn: float = float(mini(intPoint, objRoad.vc3Points.size() - 1 - intPoint)) * objRoad.fltStep
 		if _is_near(objRoad.vc3Points[intPoint], minf(FLT_LANE_CLEAR, fltIn * 0.75)):
@@ -996,7 +1045,7 @@ func _try_lane(intRoad: int, intPoint: int, fltSide: float, fltShort: float, flt
 	objLane.intTo = intNode + 1
 	_even_out(_round_corners(vc2Line), objLane)
 	_set_heights(objLane)
-	if _deepest(objLane) > 5.0 or _steepest(objLane) > FLT_LANE_STEEPEST:
+	if _deepest(objLane) > 5.0 or steepest(objLane) > FLT_LANE_STEEPEST:
 		arrNodes.resize(intNode)
 		return false
 	arrRoads.append(objLane)
