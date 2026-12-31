@@ -55,7 +55,7 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 		var trnSide: Transform3D = _in_mesh(side(objHouse, intSide))
 		var fltHalf: float = side_long(objHouse, intSide) * 0.5
 		_colTint = objHouse.colWall
-		_city_wall(trnSide, fltHalf, -RoadPlaces.FLT_FOOT, fltEaves, float(intSide) * 256.0, Stuff.SASH)
+		_city_wall(trnSide, fltHalf, -objHouse.fltFoot, fltEaves, float(intSide) * 256.0, Stuff.SASH)
 		_cornice(trnSide, fltHalf, fltEaves, FLT_CORNICE_OUT * (0.5 if intFront == CityLook.Front.BRICK else 1.0), colTrim)
 	var vc2Half: Vector2 = Vector2(objHouse.vc3Size.x, objHouse.vc3Size.z) * 0.5
 	if CityLook.has_slates(objHouse.colWall):

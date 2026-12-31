@@ -140,6 +140,9 @@ func _check_places(strPath: String) -> void:
 	_expect(objReal.dicNames == {0: "Fuel", 1: "Fuel", 2: "The Test"}, "pubs and petrol stations have their names, and the roof over the pumps has its shop's")
 	var objPub: RoadPlaces.House = objReal.house(2, func(_fltX: float, _fltZ: float) -> float: return 0.0)
 	_expect(objPub.intKind == RealHouses.Kind.PUB and objPub.bolMain and objPub.strName == "The Test", "the pub is one, with its sign")
+	_expect(objPub.fltFoot == RoadPlaces.FLT_FOOT, "on level ground its walls end where all do")
+	var objSteep: RoadPlaces.House = objReal.house(2, func(fltX: float, _fltZ: float) -> float: return fltX * 2.0)
+	_expect(objSteep.trnAt.origin.y - objSteep.fltFoot < (objSteep.trnAt.origin.x - 5.0) * 2.0, "and on a steep bank they go down to the lowest ground")
 	_check_food()
 	_check_landmarks()
 	_check_models(strPath)
@@ -177,6 +180,10 @@ func _check_landmarks() -> void:
 			for vc2Corner: Vector2 in [recSolid.position, recSolid.end, Vector2(recSolid.position.x, recSolid.end.y), Vector2(recSolid.end.x, recSolid.position.y)]:
 				bolGood = bolGood and vc2Corner.length() < RealHouses.FLT_LANDMARK
 	_expect(bolGood, "all %d landmarks have a model, and those within reach are solid" % LandmarkMesh.ARR_KINDS.size())
+	var fltGate: float = 0.0
+	for vc3Corner: Vector3 in WestminsterMesh.new().landmark("castle_gatehouse", Vector3.ZERO, 0.0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		fltGate = maxf(fltGate, Vector2(vc3Corner.x, vc3Corner.z).length())
+	_expect(fltGate < 45.0, "the castle's gatehouse has its own yard and not the palace's (%.0f m out)" % fltGate)
 	var objWall: WestminsterMesh = WestminsterMesh.new()
 	objWall.vc2Line = PackedVector2Array([Vector2(-60.0, 0.0), Vector2(0.0, 0.0), Vector2(60.0, 40.0)])
 	objWall.vc3Towers = PackedVector3Array([Vector3(0.0, 0.0, 5.0)])

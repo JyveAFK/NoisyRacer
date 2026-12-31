@@ -100,7 +100,7 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 	var trnAt: Transform3D = _in_mesh(objHouse.trnAt)
 	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
 	var fltHigh: float = objHouse.vc3Size.y
-	var fltFoot: float = -RoadPlaces.FLT_FOOT
+	var fltFoot: float = -objHouse.fltFoot
 	_colTint = objHouse.colWall
 	var intWalls: Stuff = Stuff.FACADE if objHouse.intStoreys > 0 else Stuff.RENDER
 	if objHouse.colWall == RoadPlaces.COL_STONE and objHouse.intStoreys == 0:

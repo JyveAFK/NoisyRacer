@@ -110,6 +110,8 @@ class House:
 	## Along its front, up to the eaves, and front to back (m).
 	var vc3Size: Vector3 = Vector3(6.0, 5.4, 7.5)
 	var fltRoof: float = 2.4
+	## How far its walls go down below its floor (m): further on a slope.
+	var fltFoot: float = FLT_FOOT
 	var colWall: Color = Color.WHITE
 	var colRoof: Color = Color.GRAY
 	## Rows of windows, 0 for none (barns), and windows in a row.

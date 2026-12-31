@@ -263,7 +263,7 @@ func _palace(trnAt: Transform3D) -> void:
 		_band(trnAt, _corners(arrLow[0] as Rect2), float(arrLow[1]), float(arrLow[1]) + 0.8, 0.35, COL_BATH)
 	_walls(trnAt, _corners(Rect2(-69.4, -51.8, 20.6, 36.8)), 6.0, 21.6, COL_BATH, [Vector4(8.0, 14.0, Style.ARCHES, 5.0)])
 	_east_front(trnAt)
-	_forecourt(trnAt)
+	_palace_yard(trnAt)
 
 
 ## The side that everybody knows: three parts stand out, with columns and pediments, and a balcony in the middle.
@@ -302,7 +302,7 @@ func _east_front(trnAt: Transform3D) -> void:
 
 
 ## Railings with stone posts and gilded gates along the front, back to the palace at both ends.
-func _forecourt(trnAt: Transform3D) -> void:
+func _palace_yard(trnAt: Transform3D) -> void:
 	_solid(trnAt, Vector3(-42.0, -FLT_FOOTING, 70.0), Vector3(73.4, 0.05, 126.0), Stuff.RENDER, COL_FORECOURT)
 	for arrRow: Array in [[Vector2(-42.0, 126.0), Vector2(73.4, 126.0), 9], [Vector2(-42.0, 126.0), Vector2(-42.0, 60.0), 4], [Vector2(73.4, 126.0), Vector2(73.4, 60.0), 4]]:
 		var vc2A: Vector2 = arrRow[0]

@@ -219,7 +219,7 @@ func _plain(objHouse: RoadPlaces.House) -> void:
 func _flat_roofed(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 	var vc3Half: Vector3 = objHouse.vc3Size * 0.5
 	var fltHigh: float = objHouse.vc3Size.y
-	var fltFoot: float = -RoadPlaces.FLT_FOOT
+	var fltFoot: float = -objHouse.fltFoot
 	var fltTop: float = fltHigh + 0.35
 	var fltStorey: float = fltHigh / float(maxi(objHouse.intStoreys, 1))
 	for intSide: int in 4:
@@ -253,7 +253,7 @@ func _church_tower(objHouse: RoadPlaces.House, trnAt: Transform3D) -> void:
 		return
 	var trnTower: Transform3D = trnAt.translated_local(Vector3(vc3Tower.x, 0.0, 0.0))
 	var fltHalf: float = vc3Tower.y + 0.12 # (Just proud of the nave's walls.)
-	_block(trnTower, Vector3(0.0, (vc3Tower.z - RoadPlaces.FLT_FOOT) * 0.5, 0.0), Vector3(fltHalf * 2.0, vc3Tower.z + RoadPlaces.FLT_FOOT, fltHalf * 2.0), intStuff, objHouse.colWall)
+	_block(trnTower, Vector3(0.0, (vc3Tower.z - objHouse.fltFoot) * 0.5, 0.0), Vector3(fltHalf * 2.0, vc3Tower.z + objHouse.fltFoot, fltHalf * 2.0), intStuff, objHouse.colWall)
 	_block(trnTower, Vector3(0.0, vc3Tower.z - 0.9, 0.0), Vector3(fltHalf * 2.0 + 0.3, 0.25, fltHalf * 2.0 + 0.3), intStuff, objHouse.colWall)
 	for intSide: int in 4: # The openings for the bells.
 		var trnSide: Transform3D = trnTower * Transform3D(Basis(Vector3.UP, PI * 0.5 * float(intSide)), Vector3.ZERO)
