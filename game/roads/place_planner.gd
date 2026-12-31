@@ -87,6 +87,8 @@ func plan(resFrom: IslandSettings) -> void:
 				dicNode[strKey] = float(dicFrom[strKey])
 		if dicFrom.has("round"):
 			dicNode["round"] = str(dicFrom.round)
+		if dicFrom.get("monument") is bool:
+			dicNode["monument"] = dicFrom.monument
 		if dicFrom.get("gap") is bool:
 			dicNode["gap"] = dicFrom.gap
 		if dicFrom.get("lights") is bool:
@@ -211,6 +213,8 @@ func _plan_streets() -> void:
 			dicNode["round"] = str(dicFrom.round)
 			if dicFrom.has("size"):
 				dicNode["size"] = float(dicFrom.size)
+			if dicFrom.get("monument") is bool:
+				dicNode["monument"] = dicFrom.monument
 		arrNodes.append(dicNode)
 	for dicFrom: Dictionary in dicStreets.roads as Array:
 		var objRoad: RoadLine = RoadLine.new()

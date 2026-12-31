@@ -200,6 +200,11 @@ func _find_main(objNet: RoadNet) -> void:
 				intMainB = intB
 
 
+## Does a famous building stand in the middle of this large roundabout? Then that is paved, with a low wall and no planting.
+static func has_monument(dicAt: Dictionary) -> bool:
+	return is_large(dicAt) and bool(dicAt.get("monument", false))
+
+
 static func is_large(dicAt: Dictionary) -> bool:
 	return str(dicAt.get("round", "")) == "large"
 

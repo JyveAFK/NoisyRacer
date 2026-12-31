@@ -111,7 +111,7 @@ func plant_known(objNet: RoadNet, resIsland: IslandSettings, intTrees: PackedInt
 
 ## A few small trees in the middle of a large roundabout. The first of its roads plants them.
 func _in_roundabout(intNode: int, bolStart: bool) -> void:
-	if not RoadJunction.is_large(_objNet.arrNodes[intNode]):
+	if not RoadJunction.is_large(_objNet.arrNodes[intNode]) or RoadJunction.has_monument(_objNet.arrNodes[intNode]):
 		return
 	for objJunction: RoadJunction in _objNet.arrJunctions:
 		if objJunction.intNode != intNode or int(objJunction.arrEnds[0].road) != _intRoad or bool(objJunction.arrEnds[0].start) != bolStart:
