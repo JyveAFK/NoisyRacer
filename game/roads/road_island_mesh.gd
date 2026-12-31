@@ -12,9 +12,13 @@ const COL_BLUE: Color = Color(0.03, 0.2, 0.6)
 const FLT_CITY_EVERY: float = 0.4
 const FLT_CITY_LAMP: float = 0.155
 const FLT_ISLAND_HIGH: float = RoadSides.FLT_PATH_HIGH
-## What the raised middle is made of, from the kerb in: see _outline().
+## What the raised middle is made of, from the kerb in: see _outline(). And round a famous building.
 const ARR_MADE_OF: Array[Stuff] = [Stuff.KERB, Stuff.KERB, Stuff.PAVING, Stuff.STONE, Stuff.STONE, Stuff.STONE, Stuff.GRASS, Stuff.GRASS, Stuff.GRASS]
+const ARR_PLAIN: Array[Stuff] = [Stuff.KERB, Stuff.KERB, Stuff.PAVING, Stuff.STONE, Stuff.STONE, Stuff.STONE, Stuff.PAVING]
 const INT_ROUND: int = 40
+## Round a famous building: how high the wall is, and the paving behind it (m).
+const FLT_LOW_WALL: float = 0.85
+const FLT_PLAIN_HIGH: float = 0.06
 ## Traffic lights: how high the green lamp is, how far to the next, how big they are (m) and with how many sides.
 const FLT_LAMP_LOW: float = 2.4
 const FLT_LAMP_EVERY: float = 0.35
@@ -31,8 +35,9 @@ func _islands(objJunction: RoadJunction) -> void:
 		_middle(objJunction)
 		for vc3Wall: PackedVector3Array in objJunction.arrWalls:
 			_outer_wall(vc3Wall)
-		for intEnd: int in objJunction.arrEnds.size():
-			_board(objJunction, intEnd)
+		if not RoadJunction.has_monument(objJunction.dicNode):
+			for intEnd: int in objJunction.arrEnds.size():
+				_board(objJunction, intEnd)
 	if objJunction.objLights != null:
 		for objPole: RoadLights.Pole in objJunction.objLights.arrPoles:
 			_light(objPole)
@@ -181,6 +186,9 @@ func _bollard(vc3At: Vector3, vc3Out: Vector3) -> void:
 static func _outline(objJunction: RoadJunction) -> Array[Vector2]:
 	var fltWall: float = objJunction.fltWall
 	var fltInside: float = fltWall - 0.47
+	if RoadJunction.has_monument(objJunction.dicNode):
+		return [Vector2(objJunction.fltMiddle, -0.1), Vector2(objJunction.fltMiddle - 0.02, 0.12), Vector2(objJunction.fltMiddle - 0.35, 0.13),
+				Vector2(fltWall, RoadJunction.FLT_PAVING_HIGH), Vector2(fltWall - 0.03, FLT_LOW_WALL), Vector2(fltWall - 0.45, FLT_LOW_WALL), Vector2(fltInside, FLT_PLAIN_HIGH), Vector2(0.0, FLT_PLAIN_HIGH)]
 	return [Vector2(objJunction.fltMiddle, -0.1), Vector2(objJunction.fltMiddle - 0.02, 0.12), Vector2(objJunction.fltMiddle - 0.35, 0.13),
 			Vector2(fltWall, RoadJunction.FLT_PAVING_HIGH), Vector2(fltWall - 0.03, RoadJunction.FLT_WALL_HIGH), Vector2(fltWall - 0.45, RoadJunction.FLT_WALL_HIGH),
 			Vector2(fltInside, 0.85), Vector2(fltInside * 0.6, 1.25), Vector2(fltInside * 0.27, 1.45), Vector2(0.0, 1.5)]
@@ -188,20 +196,24 @@ static func _outline(objJunction: RoadJunction) -> Array[Vector2]:
 
 func _middle(objJunction: RoadJunction) -> void:
 	var arrMiddle: Array[Vector2] = _outline(objJunction)
+	var bolMonument: bool = RoadJunction.has_monument(objJunction.dicNode)
+	var arrMadeOf: Array[Stuff] = ARR_PLAIN if bolMonument else ARR_MADE_OF
 	for intTurn: int in INT_ROUND:
 		var vc3P: Vector3 = _round(intTurn)
 		var vc3Q: Vector3 = _round(intTurn + 1)
 		var fltDone: float = 0.0
-		for intStrip: int in ARR_MADE_OF.size():
+		for intStrip: int in arrMadeOf.size():
 			var vc2A: Vector2 = arrMiddle[intStrip]
 			var vc2B: Vector2 = arrMiddle[intStrip + 1]
 			var vc3Out: Vector3 = (vc3P + vc3Q) * (vc2B.y - vc2A.y) + Vector3.UP * 2.0 * (vc2A.x - vc2B.x)
 			var fltLong: float = TAU * maxf(vc2A.x, 4.0) / float(INT_ROUND)
 			_colTint = Color.WHITE if intStrip < 2 and (intTurn & 1) == 0 else Color.BLACK
 			_quad(vc3P * vc2A.x + Vector3(0.0, vc2A.y, 0.0), vc3Q * vc2A.x + Vector3(0.0, vc2A.y, 0.0), vc3Q * vc2B.x + Vector3(0.0, vc2B.y, 0.0), vc3P * vc2B.x + Vector3(0.0, vc2B.y, 0.0),
-					Vector2(float(intTurn) * fltLong, fltDone), Vector2(float(intTurn + 1) * fltLong, fltDone + vc2A.distance_to(vc2B)), ARR_MADE_OF[intStrip], false, Vector3.UP if ARR_MADE_OF[intStrip] == Stuff.GRASS else Vector3.ZERO, vc3Out)
+					Vector2(float(intTurn) * fltLong, fltDone), Vector2(float(intTurn + 1) * fltLong, fltDone + vc2A.distance_to(vc2B)), arrMadeOf[intStrip], false, Vector3.UP if arrMadeOf[intStrip] == Stuff.GRASS else Vector3.ZERO, vc3Out)
 			fltDone += vc2A.distance_to(vc2B)
 	_colTint = Color.BLACK
+	if bolMonument:
+		return
 	for intBush: int in 9:
 		var intAt: int = objJunction.intNode * 97 + intBush
 		_bush(_round(0).rotated(Vector3.UP, (float(intBush) + _chance(intAt, 1)) * TAU / 9.0) * objJunction.fltWall * (0.38 + 0.42 * _chance(intAt, 2)) + Vector3(0.0, 1.15, 0.0), 0.5 + 0.5 * _chance(intAt, 3), intAt)
