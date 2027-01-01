@@ -221,12 +221,12 @@ func _blocks(arrHouses: Array[RoadPlaces.House], vc3Middle: Vector3, bolRidge: b
 	for objHouse: RoadPlaces.House in arrHouses:
 		if (objHouse.fltRoof > 0.0) != bolRidge:
 			continue
-		var fltHigh: float = objHouse.vc3Size.y + objHouse.fltRoof + RoadPlaces.FLT_FOOT
+		var fltHigh: float = objHouse.vc3Size.y + objHouse.fltRoof + objHouse.fltFoot
 		var vc3X: Vector3 = objHouse.trnAt.basis.x * objHouse.vc3Size.x
 		var vc3Z: Vector3 = objHouse.trnAt.basis.z * objHouse.vc3Size.z
 		var vc3At: Vector3 = objHouse.trnAt.origin - vc3Middle
 		var colWall: Color = objHouse.colWall
-		fltOut.append_array([vc3X.x, 0.0, vc3Z.x, vc3At.x, 0.0, fltHigh, 0.0, vc3At.y - RoadPlaces.FLT_FOOT, vc3X.z, 0.0, vc3Z.z, vc3At.z, 1.0, colWall.r, colWall.g, colWall.b])
+		fltOut.append_array([vc3X.x, 0.0, vc3Z.x, vc3At.x, 0.0, fltHigh, 0.0, vc3At.y - objHouse.fltFoot, vc3X.z, 0.0, vc3Z.z, vc3At.z, 1.0, colWall.r, colWall.g, colWall.b])
 	return fltOut
 
 

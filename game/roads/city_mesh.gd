@@ -90,6 +90,8 @@ static func far_blocks(arrHouses: Array[RoadPlaces.House], vc3From: Vector3) -> 
 		var vc3Size: Vector3 = objHouse.vc3Size
 		var trnAt: Transform3D = Transform3D(objHouse.trnAt.basis, objHouse.trnAt.origin - vc3From)
 		_far_block(fltOut, trnAt, Vector3(0.0, -RoadPlaces.FLT_FOOT, 0.0), vc3Size + Vector3(0.0, RoadPlaces.FLT_FOOT, 0.0), stuff(objHouse.intKind, false), objHouse.colWall)
+		if objHouse.fltFoot > RoadPlaces.FLT_FOOT: # (The shader counts its storeys from one depth for all.)
+			_far_block(fltOut, trnAt, Vector3(0.0, -objHouse.fltFoot, 0.0), Vector3(vc3Size.x, objHouse.fltFoot - RoadPlaces.FLT_FOOT, vc3Size.z), Stuff.RENDER, objHouse.colWall)
 		var vc3Crown: Vector3 = crown(objHouse)
 		if vc3Crown != Vector3.ZERO:
 			_far_block(fltOut, trnAt, Vector3(0.0, vc3Size.y, 0.0), vc3Crown, Stuff.RENDER, COL_PLANT)
@@ -125,7 +127,7 @@ func _shell(objHouse: RoadPlaces.House) -> void:
 		var trnSide: Transform3D = _in_mesh(side(objHouse, intSide))
 		var fltHalf: float = side_long(objHouse, intSide) * 0.5
 		_colTint = objHouse.colWall
-		_city_wall(trnSide, fltHalf, -RoadPlaces.FLT_FOOT, fltHigh, float(intSide) * 256.0, stuff(objHouse.intKind, (intSide & 1) == 1))
+		_city_wall(trnSide, fltHalf, -objHouse.fltFoot, fltHigh, float(intSide) * 256.0, stuff(objHouse.intKind, (intSide & 1) == 1))
 		_city_wall(trnSide, fltHalf, fltHigh, fltHigh + FLT_PARAPET, 0.0, Stuff.RENDER)
 	_colTint = objHouse.colRoof
 	_quad(trnAt * Vector3(-vc3Half.x, fltHigh + FLT_PARAPET, vc3Half.z), trnAt * Vector3(vc3Half.x, fltHigh + FLT_PARAPET, vc3Half.z), trnAt * Vector3(vc3Half.x, fltHigh + FLT_PARAPET, -vc3Half.z), trnAt * Vector3(-vc3Half.x, fltHigh + FLT_PARAPET, -vc3Half.z),

@@ -28,6 +28,9 @@ const FLT_CLOSE_ROAD: float = 5.85
 const FLT_MOST_CLOSER: float = 15.0
 ## Where it is built up is kept for squares this big (m).
 const FLT_TOWN: float = 25.0
+## The ground beside a house is looked at every so many metres, and its walls end at least this far below the lowest (m).
+const FLT_LOOK_BESIDE: float = 10.0
+const FLT_BURIED: float = 1.0
 ## Nothing of a landmark is further from its middle than this (m).
 const FLT_LANDMARK: float = 165.0
 ## A roof over pumps no further than this from a petrol station's shop belongs to it, and a car park to a fast food place (m).
@@ -447,6 +450,20 @@ func dice(intBox: int) -> int:
 	return hash(Vector2i(middle(intBox).round())) & 0xffff
 
 
+## The lowest ground along the long walls of a house, or fltLowest if that is lower: it is that of the corners.
+static func _lowest_beside(trnAt: Transform3D, vc2Size: Vector2, fltLowest: float, cbGround: Callable) -> float:
+	for intSide: int in 4:
+		var bolFront: bool = (intSide & 1) == 0
+		var fltLong: float = vc2Size.x if bolFront else vc2Size.y
+		var fltOut: float = (vc2Size.y if bolFront else vc2Size.x) * (0.5 if intSide < 2 else -0.5)
+		var intParts: int = ceili(fltLong / FLT_LOOK_BESIDE)
+		for intPart: int in range(1, intParts):
+			var fltAlong: float = (float(intPart) / float(intParts) - 0.5) * fltLong
+			var vc3Here: Vector3 = trnAt * (Vector3(fltAlong, 0.0, fltOut) if bolFront else Vector3(fltOut, 0.0, fltAlong))
+			fltLowest = minf(fltLowest, float(cbGround.call(vc3Here.x, vc3Here.z)))
+	return fltLowest
+
+
 ## One box as a house to draw, standing on land that cbGround(x, z) knows the height of. The same every time.
 func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	var vc2At: Vector2 = middle(intBox)
@@ -469,6 +486,8 @@ func house(intBox: int, cbGround: Callable) -> RoadPlaces.House:
 	objHouse.trnAt = Transform3D(bssAt, Vector3(vc2At.x, fltFloor + 0.12, vc2At.y))
 	if is_on_tunnel(intBox): # Its walls end just inside the roof.
 		objHouse.trnAt.origin.y = fltMiddle + RoadGround.FLT_UNDER + TunnelMesh.FLT_TOP + RoadPlaces.FLT_FOOT - 0.5
+	else:
+		objHouse.fltFoot = maxf(RoadPlaces.FLT_FOOT, objHouse.trnAt.origin.y - _lowest_beside(objHouse.trnAt, vc2Size, fltLowest, cbGround) + FLT_BURIED)
 	objHouse.vc3Size = Vector3(vc2Size.x, vc2High.x, vc2Size.y)
 	objHouse.fltRoof = vc2High.y
 	objHouse.intDice = dice(intBox)
